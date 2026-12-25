@@ -266,6 +266,23 @@ def link_is_dead(guests, url, size):
         later.stop()
 
 
+def caller_hangs_up(guests, url_page, size):
+    """The program ends the call; the guest page has to notice at once and free camera and microphone."""
+    lalia = Lalia(url_page, size)
+    try:
+        page = guests.open(lalia.link())
+        if not until(page, mark(page, "connected"), 15) or not lalia.event("connected", 5):
+            check(False, "connected for the hang-up of the program")
+            raise Stop
+        lalia.process.send_signal(signal.SIGINT)
+        over = until(page, "document.querySelector('#leave').hidden"
+                     " && media.getTracks().every(t => t.readyState === 'ended')", 5)
+        check(bool(over), "the page ends the call within 5 s after the program hangs up")
+        page.context.close()
+    finally:
+        lalia.stop()
+
+
 def conversation(guests, case, url, lalia):
     """One whole call. Returns the measured values."""
     started = time.monotonic()
@@ -371,6 +388,7 @@ def run(playwright, name, page_url):
         (OUT / f"{name}.json").write_text(json.dumps(values, indent=2) + "\n")
         if case["extra"]:
             link_is_dead(guests, url, case["size"])
+        caller_hangs_up(guests, page_url, case["size"])
     except Stop:
         pass
     except Error as error:

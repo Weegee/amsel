@@ -188,6 +188,9 @@ async function join() {
     pc.addTransceiver(track, { direction: 'sendrecv', streams: [media] });
   }
   await pc.setLocalDescription(await pc.createOffer());
+  // The caller hanging up closes DTLS at once; the connection state follows much later.
+  const transport = pc.getSenders()[0].transport;
+  transport.onstatechange = () => { if (transport.state === 'closed') end(T.ended); };
   const offer = readOffer(pc.localDescription.sdp);
   const ufrag = await packOffer(offer, keys.guest);
   await pc.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password) });
