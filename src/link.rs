@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the link carries, and the check of a guest's first packet.
+//!
+//! The guest cannot answer over a second channel. It packs what the native side has to know (its
+//! certificate fingerprint, payload types, SSRCs) into the ICE username of its first STUN packet
+//! and signs it with a key from the link.
+
+use std::net::IpAddr;
+
+use anyhow::{Context, Result};
+use aws_lc_rs::{constant_time::verify_slices_are_equal, hkdf, hmac, rand};
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD_NO_PAD as ICE, URL_SAFE_NO_PAD as URL};
+use str0m::ice::StunMessage;
+
+const VERSION: u8 = 1;
+/// Every username fragment of a guest starts with this.
+const PREFIX: &str = "lalia1";
+/// Length of the signed part in Base64: 48 bytes of data, 12 bytes of signature.
+const SIGNED: usize = 80;
+/// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
+const USERNAME_MAX: usize = 128;
+
+/// One call: a fresh secret and the fingerprint of a fresh certificate.
+pub struct Invite {
+    secret: [u8; 16],
+    fingerprint: [u8; 32],
+    password: String,
+    key: hmac::Key,
+}
+
+/// What a guest told about itself. Only `Invite::check` makes one, after the signature was right.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guest {
+    /// The username fragment the guest gave us, which contains all of the below.
+    pub local_ufrag: String,
+    pub ufrag: String,
+    pub password: String,
+    pub fingerprint: Vec<u8>,
+    pub opus: u8,
+    pub h264: u8,
+    /// Payload type of H.264 retransmissions, if the browser has one.
+    pub rtx: Option<u8>,
+    pub mid_ext: u8,
+    pub twcc_ext: u8,
+    pub audio_ssrc: u32,
+    pub video_ssrc: u32,
+    pub rtx_ssrc: Option<u32>,
+}
+
+/// Why a packet did not come from an invited guest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Refusal {
+    /// Not a STUN request for Lalia at all; stay silent about it.
+    Noise,
+    /// Made for Lalia, but without the secret of this link.
+    WrongSecret,
+}
+
+impl Invite {
+    pub fn new(fingerprint: [u8; 32]) -> Result<Self> {
+        let mut secret = [0; 16];
+        rand::fill(&mut secret).context("random numbers")?;
+        Ok(Self::with_secret(secret, fingerprint))
+    }
+
+    fn with_secret(secret: [u8; 16], fingerprint: [u8; 32]) -> Self {
+        let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, &fingerprint).extract(&secret);
+        let derive = |info: &[u8]| {
+            let mut out = [0u8; 32];
+            // 32 bytes are always a valid length for HKDF-SHA256.
+            prk.expand(&[info], hkdf::HKDF_SHA256).and_then(|okm| okm.fill(&mut out)).expect("HKDF length");
+            out
+        };
+        let password = ICE.encode(&derive(b"lalia 1 ice")[..18]);
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"lalia 1 guest"));
+        Invite { secret, fingerprint, password, key }
+    }
+
+    /// The ICE password of the native side.
+    pub fn password(&self) -> &str {
+        &self.password
+    }
+
+    /// The part of the link after `#`.
+    pub fn fragment(&self, port: u16, addresses: &[IpAddr]) -> String {
+        let mut b = vec![VERSION];
+        b.extend(self.secret);
+        b.extend(self.fingerprint);
+        b.extend(port.to_be_bytes());
+        for address in addresses {
+            match address {
+                IpAddr::V4(a) => {
+                    b.push(4);
+                    b.extend(a.octets());
+                }
+                IpAddr::V6(a) => {
+                    b.push(6);
+                    b.extend(a.octets());
+                }
+            }
+        }
+        URL.encode(b)
+    }
+
+    /// Checks the first packet of a guest.
+    pub fn check(&self, packet: &[u8]) -> Result<Guest, Refusal> {
+        let message = StunMessage::parse(packet).map_err(|_| Refusal::Noise)?;
+        if !message.is_binding_request() {
+            return Err(Refusal::Noise);
+        }
+        let (local, remote) = message.split_username().ok_or(Refusal::Noise)?;
+        if !local.starts_with(PREFIX) || !fits(local, remote) {
+            return Err(Refusal::Noise);
+        }
+        if !message.verify(self.password.as_bytes(), sha1_hmac) {
+            return Err(Refusal::WrongSecret);
+        }
+        self.read(local, remote).ok_or(Refusal::WrongSecret)
+    }
+
+    fn read(&self, local: &str, remote: &str) -> Option<Guest> {
+        let (signed, password) = local.strip_prefix(PREFIX)?.split_at_checked(SIGNED)?;
+        let b = ICE.decode(signed).ok()?;
+        let (data, signature) = b.split_at_checked(48)?;
+        let text = [data, remote.as_bytes(), b":", password.as_bytes()].concat();
+        let expected = hmac::sign(&self.key, &text);
+        verify_slices_are_equal(&expected.as_ref()[..12], signature).ok()?;
+        let number = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+        let some = |n: u32| (n != 0).then_some(n);
+        // Extension ids above 14 need another header form, and no browser uses them here.
+        let valid = |id: u8| (1..=14).contains(&id);
+        let payload = |pt: u8| (35..=127).contains(&pt);
+        let (mid_ext, twcc_ext) = (data[35] >> 4, data[35] & 15);
+        if !valid(mid_ext) || !valid(twcc_ext) || !payload(data[32]) || !payload(data[33]) {
+            return None;
+        }
+        Some(Guest {
+            local_ufrag: local.into(),
+            ufrag: remote.into(),
+            password: password.into(),
+            fingerprint: data[..32].into(),
+            opus: data[32],
+            h264: data[33],
+            rtx: Some(data[34]).filter(|pt| payload(*pt)),
+            mid_ext,
+            twcc_ext,
+            audio_ssrc: some(number(36))?,
+            video_ssrc: some(number(40))?,
+            rtx_ssrc: some(number(44)),
+        })
+    }
+}
+
+/// Whether the native side can send its own checks to this guest: "remote:local" is as long.
+fn fits(local: &str, remote: &str) -> bool {
+    local.len() + 1 + remote.len() <= USERNAME_MAX
+}
+
+fn sha1_hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 20] {
+    let mut context = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, key));
+    for part in parts {
+        context.update(part);
+    }
+    context.sign().as_ref().try_into().expect("SHA-1 has 20 bytes")
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use str0m::ice::TransId;
+
+    // The same values are in tests/test_page.py: both sides have to agree byte for byte.
+    const FRAGMENT: &str =
+        "AQABAgMEBQYHCAkKCwwNDg8REREREREREREREREREREREREREREREREREREREREREZxABMAAAgEGIAENuAAAAAAAAAAAAAAAAQ";
+    const PASSWORD: &str = "wrzJdyechtgeLeu+823SitFo";
+    const UFRAG: &str = "lalia1IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrpi+Qk2hyb4Ars6Weabcdefghijklmnopqrstuvwx";
+
+    fn invite() -> Invite {
+        Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
+    }
+
+    fn request(username: &str, password: &str) -> Vec<u8> {
+        let message = StunMessage::binding_request(username, TransId::new(), true, 1, 1, true);
+        let mut buf = vec![0; 1000];
+        let n = message.to_bytes(Some(password.as_bytes()), &mut buf, sha1_hmac).unwrap();
+        buf.truncate(n);
+        buf
+    }
+
+    #[test]
+    fn link_and_password_match_the_page() {
+        let addresses = ["192.0.2.1".parse().unwrap(), "2001:db8::1".parse().unwrap()];
+        assert_eq!(invite().fragment(40000, &addresses), FRAGMENT);
+        assert_eq!(invite().password(), PASSWORD);
+    }
+
+    #[test]
+    fn an_invited_guest_is_read() {
+        let guest = invite().check(&request(&format!("{UFRAG}:abcd"), PASSWORD)).unwrap();
+        assert_eq!(guest.fingerprint, [0x22; 32]);
+        assert_eq!((guest.ufrag.as_str(), guest.password.as_str()), ("abcd", "abcdefghijklmnopqrstuvwx"));
+        assert_eq!((guest.opus, guest.h264, guest.rtx), (111, 108, Some(109)));
+        assert_eq!((guest.mid_ext, guest.twcc_ext), (4, 3));
+        assert_eq!((guest.audio_ssrc, guest.video_ssrc, guest.rtx_ssrc), (1001, 1002, Some(1003)));
+    }
+
+    #[test]
+    fn everything_else_is_refused() {
+        let i = invite();
+        let good = format!("{UFRAG}:abcd");
+        assert_eq!(i.check(b"hello"), Err(Refusal::Noise));
+        assert_eq!(i.check(&request("other:abcd", PASSWORD)), Err(Refusal::Noise));
+        assert_eq!(i.check(&request(&good, "another password of 24 c")), Err(Refusal::WrongSecret));
+        // The right ICE password, but someone else's fingerprint, name or password.
+        let changed = good.replacen("IiIi", "IiIj", 1);
+        assert_eq!(i.check(&request(&changed, PASSWORD)), Err(Refusal::WrongSecret));
+        assert_eq!(i.check(&request(&format!("{UFRAG}:abce"), PASSWORD)), Err(Refusal::WrongSecret));
+        assert_eq!(i.check(&request(&format!("{UFRAG}y:abcd"), PASSWORD)), Err(Refusal::WrongSecret));
+        assert_eq!(i.check(&request("lalia1:abcd", PASSWORD)), Err(Refusal::WrongSecret));
+        // Chromium and WebKit use 24 characters for the password and 4 for the name, Firefox 32 and 8.
+        assert!(fits(&"x".repeat(6 + SIGNED + 32), "12345678"));
+        assert!(!fits(&"x".repeat(6 + SIGNED + 34), "12345678"));
+    }
+
+    #[test]
+    fn the_secret_differs_in_every_call() {
+        let (a, b) = (Invite::new([1; 32]).unwrap(), Invite::new([1; 32]).unwrap());
+        assert_ne!(a.password(), b.password());
+    }
+}

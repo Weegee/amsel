@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Everything that builds and tests Lalia: Rust, GStreamer and three browsers without a window.
+FROM mcr.microsoft.com/playwright/python:v1.66.1-resolute
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    cargo rustc rustfmt rust-clippy pkg-config gettext clang cmake make shellcheck iproute2 tcpdump \
+    libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+    gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+    gstreamer1.0-plugins-ugly gstreamer1.0-libav mesa-va-drivers \
+ && rm -rf /var/lib/apt/lists/*
+RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir playwright==1.66.1
+# Firefox has no H.264 of its own; this is the plugin it would download at its first start.
+RUN curl -fsSLo /tmp/gmp.zip \
+    https://ciscobinary.openh264.org/openh264-linux64-1bca62311e447fd9c39fc93de2c4b96cd5ce971c.zip \
+ && echo "23a34a28c539290b0e3147f25f0d69ca6c930166dc0d8ee08ad2af0b0747727078306fca07ab415fbfb2715605f3d205426c575260f8caf0230c6c5c7855ba08  /tmp/gmp.zip" \
+    | sha512sum -c - \
+ && python3 -I -m zipfile -e /tmp/gmp.zip /opt/gmp/gmp-gmpopenh264/system && rm /tmp/gmp.zip
+ENV MOZ_GMP_PATH=/opt/gmp/gmp-gmpopenh264/system
