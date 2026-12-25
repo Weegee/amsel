@@ -169,3 +169,21 @@ msgstr "Der UDP-Port lässt sich nicht öffnen"
 
 msgid "This computer has no address a guest could reach. Name one with --address."
 msgstr "Dieser Rechner hat keine Adresse, die ein Gast erreichen kann. Gib eine mit --address an."
+
+msgid "The option “{}” needs a value."
+msgstr "Die Option „{}“ braucht einen Wert."
+
+msgid "There is no option “{}”."
+msgstr "Die Option „{}“ gibt es nicht."
+
+msgid "The argument “{}” is one too many."
+msgstr "Das Argument „{}“ ist zu viel."
+
+msgid "The option “{}” takes no value."
+msgstr "Die Option „{}“ nimmt keinen Wert."
+
+msgid "“{}” is not readable text."
+msgstr "„{}“ ist kein lesbarer Text."
+
+msgid "The options cannot be read: {}"
+msgstr "Die Optionen lassen sich nicht lesen: {}"

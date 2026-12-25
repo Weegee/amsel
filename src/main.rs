@@ -83,6 +83,21 @@ enum Task {
     Version,
 }
 
+/// Says in the user's language what `lexopt` refused.
+fn refused(error: lexopt::Error) -> String {
+    use lexopt::Error::*;
+    match error {
+        MissingValue { option: Some(option) } => fill(gettext("The option “{}” needs a value."), &[&option]),
+        UnexpectedOption(option) => fill(gettext("There is no option “{}”."), &[&option]),
+        UnexpectedArgument(value) => {
+            fill(gettext("The argument “{}” is one too many."), &[&value.to_string_lossy()])
+        }
+        UnexpectedValue { option, .. } => fill(gettext("The option “{}” takes no value."), &[&option]),
+        NonUnicodeValue(value) => fill(gettext("“{}” is not readable text."), &[&value.to_string_lossy()]),
+        other => fill(gettext("The options cannot be read: {}"), &[&other.to_string()]),
+    }
+}
+
 fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     use lexopt::prelude::*;
     let mut o = Options {
@@ -96,9 +111,8 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     };
     let mut call = false;
     let mut parser = lexopt::Parser::from_args(args);
-    let value =
-        |parser: &mut lexopt::Parser| parser.value().and_then(|v| v.string()).map_err(|e| e.to_string());
-    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+    let value = |parser: &mut lexopt::Parser| parser.value().and_then(|v| v.string()).map_err(refused);
+    while let Some(arg) = parser.next().map_err(refused)? {
         match arg {
             Short('p') | Long("page") => {
                 let page = value(&mut parser)?;
@@ -143,7 +157,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Value(other) => {
                 return Err(fill(gettext("There is no command “{}”."), &[&other.to_string_lossy()]));
             }
-            other => return Err(other.unexpected().to_string()),
+            other => return Err(refused(other.unexpected())),
         }
     }
     if !call {
@@ -518,6 +532,19 @@ mod tests {
             &["link"],
         ] {
             assert!(parse(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn refusals_name_the_option() {
+        for (args, option) in [
+            (&["call", "--nope"][..], "“--nope”"),
+            (&["call", "-x"], "“-x”"),
+            (&["call", "--port"], "“--port”"),
+            (&["call", "--json=1"], "“--json”"),
+        ] {
+            let message = parse(args).unwrap_err();
+            assert!(message.contains(option), "{args:?}: {message}");
         }
     }
 
