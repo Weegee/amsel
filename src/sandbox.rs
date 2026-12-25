@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the process may still do while it reads what strangers send: Landlock limits the files and
+//! forbids TCP, seccomp forbids the system calls an attacker would want next. Neither needs any
+//! setup, and both hold until the process ends.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use landlock::{
+    ABI, Access, AccessFs, AccessNet, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus, Scope,
+};
+use seccompiler::{BpfProgram, SeccompAction, SeccompFilter, SeccompRule, apply_filter_all_threads};
+
+fn directory(variable: &str, fallback: &str) -> Option<PathBuf> {
+    let set = std::env::var_os(variable).filter(|v| !v.is_empty()).map(PathBuf::from);
+    set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback)))
+}
+
+/// Limits the files this thread and every thread started by it can reach. Returns "full",
+/// "partial" or "none", as far as the kernel enforces it.
+pub fn files(camera: Option<&str>, translations: Option<PathBuf>) -> &'static str {
+    match restrict(camera, translations) {
+        Ok(RulesetStatus::FullyEnforced) => "full",
+        Ok(RulesetStatus::PartiallyEnforced) => "partial",
+        Ok(RulesetStatus::NotEnforced) | Err(_) => "none",
+    }
+}
+
+fn restrict(camera: Option<&str>, translations: Option<PathBuf>) -> Result<RulesetStatus> {
+    let abi = ABI::V6;
+    let (read, all) = (AccessFs::from_read(abi), AccessFs::from_all(abi));
+    let mut readable: Vec<PathBuf> =
+        ["/usr", "/etc", "/proc", "/sys", "/lib", "/lib64", "/bin", "/dev"].map(PathBuf::from).into();
+    readable.extend(std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from));
+    readable.extend(directory("XDG_DATA_HOME", ".local/share").map(|d| d.join("gstreamer-1.0")));
+    for variable in ["GST_PLUGIN_PATH", "GST_PLUGIN_SYSTEM_PATH", "LIBVA_DRIVERS_PATH"] {
+        if let Some(value) = std::env::var_os(variable) {
+            readable.extend(std::env::split_paths(&value));
+        }
+    }
+    readable.extend(translations);
+    let mut writable: Vec<PathBuf> = ["/dev/dri", "/dev/null"].map(PathBuf::from).into();
+    writable.extend(camera.map(PathBuf::from));
+    if let Some(cache) = directory("XDG_CACHE_HOME", ".cache") {
+        // GStreamer writes its registry there at the first start.
+        let _ = std::fs::create_dir_all(cache.join("gstreamer-1.0"));
+        writable
+            .extend(["gstreamer-1.0", "mesa_shader_cache", "mesa_shader_cache_db"].map(|d| cache.join(d)));
+    }
+    // Paths which do not exist are left out.
+    let status = Ruleset::default()
+        .handle_access(all)?
+        .handle_access(AccessNet::from_all(abi))?
+        .scope(Scope::from_all(abi))?
+        .create()?
+        .add_rules(landlock::path_beneath_rules(readable, read))?
+        .add_rules(landlock::path_beneath_rules(writable, all))?
+        .restrict_self()?;
+    Ok(status.ruleset)
+}
+
+/// System calls with which a taken over process would start programs, look into others, change
+/// what it sees or load code into the kernel.
+const DENIED: [i64; 22] = [
+    libc::SYS_execve,
+    libc::SYS_execveat,
+    libc::SYS_ptrace,
+    libc::SYS_process_vm_readv,
+    libc::SYS_process_vm_writev,
+    libc::SYS_mount,
+    libc::SYS_umount2,
+    libc::SYS_unshare,
+    libc::SYS_setns,
+    libc::SYS_pivot_root,
+    libc::SYS_chroot,
+    libc::SYS_bpf,
+    libc::SYS_perf_event_open,
+    libc::SYS_keyctl,
+    libc::SYS_add_key,
+    libc::SYS_request_key,
+    libc::SYS_userfaultfd,
+    libc::SYS_io_uring_setup,
+    libc::SYS_kexec_load,
+    libc::SYS_init_module,
+    libc::SYS_finit_module,
+    libc::SYS_open_by_handle_at,
+];
+
+/// Forbids these calls to all threads. Everything else stays allowed: graphics drivers differ from
+/// computer to computer, so a list of allowed calls would break calls somewhere.
+pub fn calls() -> Result<()> {
+    let rules: BTreeMap<i64, Vec<SeccompRule>> = DENIED.iter().map(|&n| (n, Vec::new())).collect();
+    let filter = SeccompFilter::new(
+        rules,
+        SeccompAction::Allow,
+        SeccompAction::Errno(libc::EPERM as u32),
+        std::env::consts::ARCH.try_into().context("architecture")?,
+    )?;
+    let program: BpfProgram = filter.try_into()?;
+    apply_filter_all_threads(&program)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::ErrorKind;
+    use std::net::{TcpStream, UdpSocket};
+    use std::process::Command;
+
+    use super::*;
+
+    const INSIDE: &str = "LALIA_SANDBOX_TEST";
+
+    /// The restrictions cannot be lifted again, so they are tried in a process of their own.
+    #[test]
+    fn a_restricted_process_keeps_only_what_a_call_needs() {
+        if std::env::var_os(INSIDE).is_none() {
+            let name = "sandbox::tests::a_restricted_process_keeps_only_what_a_call_needs";
+            let run = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name, "--nocapture"])
+                .env(INSIDE, "1")
+                .output()
+                .unwrap();
+            print!("{}", String::from_utf8_lossy(&run.stdout));
+            eprint!("{}", String::from_utf8_lossy(&run.stderr));
+            assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"));
+            return;
+        }
+        let own = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        assert!(std::fs::read(own).is_ok());
+        let level = files(None, None);
+        if level == "none" {
+            eprintln!("BLOCKED: this kernel has no Landlock");
+            return;
+        }
+        calls().unwrap();
+        let denied = |e: std::io::Error| assert_eq!(e.kind(), ErrorKind::PermissionDenied, "{e}");
+        denied(std::fs::read(own).unwrap_err());
+        denied(Command::new("/usr/bin/true").status().unwrap_err());
+        std::fs::read("/etc/hostname").unwrap();
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.send_to(b"x", socket.local_addr().unwrap()).unwrap();
+        if level == "full" {
+            denied(TcpStream::connect("127.0.0.1:9").unwrap_err());
+        }
+    }
+}

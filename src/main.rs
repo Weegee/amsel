@@ -5,11 +5,13 @@ mod link;
 mod measure;
 mod media;
 mod net;
+mod sandbox;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -334,7 +336,7 @@ impl Restarts {
 }
 
 /// Runs one call. None means a signal stopped it before anyone connected.
-fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
+fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result<Option<Summary>> {
     let (post, inbox) = mailbox()?;
     let mut host = Host::new(&options.addresses, options.port)?;
     let mut receiver = Receiver::new(options.software)?;
@@ -342,9 +344,16 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
     let mut sender = Sender::new(&source, options.size, options.software, move |kind, frame| {
         post.send((kind, frame));
     })?;
+    // Everything that needs a program or a new file is open by now.
+    if sandbox::calls().is_err() && restricted == "full" {
+        restricted = "partial";
+    }
+    if restricted != "full" {
+        note(&gettext("This kernel cannot restrict what the program may access."));
+    }
     let url = format!("{}#{}", options.page, host.fragment());
     if options.json {
-        out(&serde_json::json!({"event": "link", "url": url}).to_string());
+        out(&serde_json::json!({"event": "link", "url": url, "sandbox": restricted}).to_string());
     } else {
         out(&url);
     }
@@ -479,16 +488,20 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
     }))
 }
 
+/// Where the translations are looked for.
+fn locale_dir() -> Option<PathBuf> {
+    std::env::var_os("TEXTDOMAINDIR")
+        .map(Into::into)
+        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.parent()?.join("share/locale")))
+}
+
 fn translations() {
     // SAFETY: called first in main, before any other thread exists.
     unsafe {
         gettextrs::setlocale(LocaleCategory::LcMessages, "");
         gettextrs::setlocale(LocaleCategory::LcCType, "");
     }
-    let dir = std::env::var_os("TEXTDOMAINDIR")
-        .map(Into::into)
-        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.parent()?.join("share/locale")));
-    if let Some(dir) = dir {
+    if let Some(dir) = locale_dir() {
         let _ = gettextrs::bindtextdomain(PROG, dir);
     }
     let _ = gettextrs::bind_textdomain_codeset(PROG, "UTF-8");
@@ -523,6 +536,8 @@ fn main() -> ExitCode {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
     }
+    // Before GStreamer starts a thread, which would keep the rights it was born with.
+    let restricted = sandbox::files(options.camera.as_deref(), locale_dir());
     if let Err(e) = gstreamer::init() {
         complain(&e.to_string(), "");
         return ExitCode::FAILURE;
@@ -534,7 +549,7 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    match call(&options, &signal) {
+    match call(&options, &signal, restricted) {
         Ok(Some(summary)) if options.json => out(&summary.json()),
         Ok(Some(summary)) => summary.print(),
         Ok(None) => {}

@@ -382,6 +382,11 @@ def run(playwright, name, page_url):
         lalia = Lalia(page_url, case["size"])
         url = lalia.link()
         if case["extra"]:
+            level = lalia.seen("link")[0].get("sandbox")
+            if level == "full":
+                check(True, "the program runs with restricted rights")
+            else:
+                report("BLOCKED", f"restricted rights: this kernel enforces them only as “{level}”")
             wrong_secret(guests, url, lalia)
         values = conversation(guests, case, url, lalia)
         values["browser"] = {"name": kind, "version": browser.version}

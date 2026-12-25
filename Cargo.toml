@@ -15,8 +15,11 @@ gettext-rs = { version = "0.9", features = ["gettext-system"] }
 gstreamer = "0.25"
 gstreamer-app = "0.25"
 gstreamer-video = "0.25"
+landlock = "0.4.8"
 lexopt = "0.3"
+libc = "0.2"
 rustix = { version = "1", features = ["event", "time", "process"] }
+seccompiler = "0.5"
 serde_json = "1"
 signal-hook = "0.4"
 str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }

@@ -199,3 +199,6 @@ msgstr "Niemand ist innerhalb von 60 Minuten beigetreten, der Link ist abgelaufe
 
 msgid "Start the call again to get a new link."
 msgstr "Starte den Anruf neu, dann bekommst du einen neuen Link."
+
+msgid "This kernel cannot restrict what the program may access."
+msgstr "Dieser Kernel kann nicht einschränken, worauf das Programm zugreifen darf."
