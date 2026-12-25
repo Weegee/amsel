@@ -78,7 +78,7 @@ Steam Deck OLED (AMD Custom APU 0932), SteamOS, Kernel 7.3.9-valve1. Im Containe
 
 - **Ton ohne Bild:** Das Programm blieb stumm, wenn nie ein Bild ankam. Behoben, Test `sound_arrives_without_pictures` (belegt).
 - **WebKit und die Kameragröße:** Bittet der Test die Testkamera um 960×540, kodiert WebKit unter Linux kein Bild (0 Bilder in fünf Läufen). Ohne die Bitte kamen in fünf Läufen 343 bis 351 Bilder an. Der WebKit-Test verzichtet deshalb darauf (belegt, Ursache nicht untersucht).
-- **WebKit stockt:** Der Vorversuch sah das Senden in 2 von 5 Läufen nach rund 114 Bildern enden. Im fertigen Test trat das nicht auf; er meldet es als WARN.
+- **WebKit stockt:** Der Vorversuch sah das Senden in 2 von 5 Läufen nach rund 114 Bildern enden. Im fertigen Test stockt WebKit in etwa 1 von 5 Läufen, auch bei 1280×720, nach einer Verkleinerung durch WebRTC selbst, einmal schon nach dem ersten Bild (abgeleitet: Kodierer unter Linux). Der Test meldet das als WARN, wenn alle kodierten Bilder angekommen sind.
 
 ## Wiederholen
 

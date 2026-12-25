@@ -6,7 +6,7 @@ Auftrag: belegen oder widerlegen, dass ein Browser nur mit einem Link einem Rust
 
 ## Bewiesen
 
-- Bild und Ton in beide Richtungen: Chromium 161 für 30 s bei 540p und 720p, Firefox 162 und WebKit 27.2 für 12 s (belegt).
+- Bild und Ton in beide Richtungen: Chromium 161 für 30 s bei 540p und 720p, Firefox 162 und WebKit 27.2 für 12 s (belegt; in etwa 1 von 5 Läufen stockt das Bild von WebKit, siehe unten).
 - Kein Paket verlässt den Rechner; erlaubt sind nur Bekanntmachungen im eigenen Netzabschnitt (belegt).
 - Falsches Geheimnis und zweiter Gast werden abgewiesen; nach dem Gespräch ist der Link wertlos (belegt, Chromium).
 - Das Programm kodiert und dekodiert in Hardware (VA-API), Ausweichweg in Software (belegt in Tests).
@@ -16,7 +16,7 @@ Auftrag: belegen oder widerlegen, dass ein Browser nur mit einem Link einem Rust
 - Safari auf dem iPhone: WebKit unter Linux hat andere Kamera, Kodierer und Rechte (nicht geprüft).
 - Verbindung über Router, IPv6 aus dem Internet und Mobilfunk (nicht geprüft).
 - Echte Kamera (`--camera`), Mikrofon und Akkuverbrauch (nicht geprüft).
-- WebKit unter Linux sendet kein Bild, sobald man seine Testkamera um 960×540 bittet; die Seite bittet um 1280×720 (belegt, Ursache nicht untersucht).
+- WebKit unter Linux sendet kein Bild, sobald man seine Testkamera um 960×540 bittet; die Seite bittet um 1280×720 (belegt, Ursache nicht untersucht). Auch bei 1280×720 hört es in etwa 1 von 5 Läufen auf zu senden, nachdem WebRTC selbst das Bild verkleinert hat, einmal schon nach dem ersten Bild (abgeleitet: Kodierer unter Linux).
 
 ## Werte mit Chromium, Mitte aus drei Läufen
 
