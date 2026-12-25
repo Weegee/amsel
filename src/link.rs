@@ -104,7 +104,7 @@ impl Invite {
     }
 
     /// What a guest's page does: the counterpart of `read`, as the name the guest sends to.
-    #[cfg(test)]
+    #[cfg(any(test, fuzzing))]
     pub fn pack(&self, guest: &Guest) -> String {
         let mut data = guest.fingerprint.clone();
         data.extend([guest.opus, guest.h264, guest.rtx.unwrap_or(0), guest.mid_ext << 4 | guest.twcc_ext]);
@@ -178,10 +178,19 @@ fn sha1_hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 20] {
     context.sign().as_ref().try_into().expect("SHA-1 has 20 bytes")
 }
 
+/// A guest's request as a browser would send it.
+#[cfg(any(test, fuzzing))]
+pub fn request(username: &str, password: &str) -> Vec<u8> {
+    let message = StunMessage::binding_request(username, str0m::ice::TransId::new(), true, 1, 1, true);
+    let mut buf = vec![0; 1000];
+    let n = message.to_bytes(Some(password.as_bytes()), &mut buf, sha1_hmac).expect("fits into 1000 bytes");
+    buf.truncate(n);
+    buf
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use str0m::ice::TransId;
 
     // The same values are in tests/test_page.py: both sides have to agree byte for byte.
     const FRAGMENT: &str =
@@ -191,14 +200,6 @@ pub mod tests {
 
     fn invite() -> Invite {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
-    }
-
-    pub fn request(username: &str, password: &str) -> Vec<u8> {
-        let message = StunMessage::binding_request(username, TransId::new(), true, 1, 1, true);
-        let mut buf = vec![0; 1000];
-        let n = message.to_bytes(Some(password.as_bytes()), &mut buf, sha1_hmac).unwrap();
-        buf.truncate(n);
-        buf
     }
 
     #[test]
@@ -244,6 +245,39 @@ pub mod tests {
         assert_eq!(name, UFRAG);
         let again = i.check(&request(&format!("{name}:abcd"), PASSWORD)).unwrap();
         assert_eq!(again, guest);
+    }
+
+    #[test]
+    fn random_packets_are_refused() {
+        let i = invite();
+        let good = request(&format!("{UFRAG}:abcd"), PASSWORD);
+        let expected = i.check(&good).unwrap();
+        // A fixed seed, so that a failure can be repeated.
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut random = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state as usize
+        };
+        for n in 0..200_000 {
+            let data: Vec<u8> = if n % 2 == 0 {
+                (0..random() % 600).map(|_| random() as u8).collect()
+            } else {
+                let mut data = good.clone();
+                for _ in 0..1 + random() % 8 {
+                    let at = random() % data.len();
+                    data[at] ^= random() as u8;
+                }
+                data.truncate(data.len() - random() % 4);
+                data
+            };
+            // Bytes behind the message integrity are not signed; a change there is no other guest.
+            if let Ok(guest) = i.check(&data) {
+                assert_eq!(guest, expected, "input {n}");
+                assert_eq!(n % 2, 1, "random bytes made a guest");
+            }
+        }
     }
 
     #[test]

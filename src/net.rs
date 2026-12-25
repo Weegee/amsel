@@ -646,7 +646,7 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::link::tests::request;
+    use crate::link::request;
     use str0m::rtp::RtpWrite;
 
     const LOCAL: &str = "127.0.0.1";

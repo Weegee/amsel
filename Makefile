@@ -5,12 +5,18 @@ MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
 JOBS ?= 4
 CARGO = cargo
 BOX = tests/box.sh
+FUZZ_SECONDS ?= 60
+FUZZ_TARGET = x86_64-unknown-linux-gnu
+# Coverage for libFuzzer with the stable compiler.
+FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 \
+	-Cllvm-args=-sanitizer-coverage-inline-8bit-counters -Cllvm-args=-sanitizer-coverage-pc-table \
+	-Cllvm-args=-sanitizer-coverage-trace-compares -Ccodegen-units=1 -Cdebug-assertions
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=lalia src/main.rs src/net.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-browsers pot
+.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz pot
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -24,7 +30,21 @@ uninstall:
 	rm -f $(BINDIR)/lalia $(MODIR)/lalia.mo
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-unit check-text check-call check-browsers
+check: check-deps check-unit check-text check-call check-browsers
+
+# Known vulnerabilities, licences and sources of the dependencies; needs the network.
+check-deps:
+	$(BOX) online tests/deps.sh
+
+# Not part of check. Finds are kept in target/fuzz/ and never committed.
+fuzz:
+	$(BOX) online cargo fetch --locked --manifest-path fuzz/Cargo.toml
+	$(BOX) offline env RUSTFLAGS='$(FUZZ_FLAGS)' cargo build --release --locked --offline -j$(JOBS) \
+		--manifest-path fuzz/Cargo.toml --target $(FUZZ_TARGET) --target-dir target/box/fuzz
+	$(BOX) offline sh -c 'set -e; for name in first_packet signed_packet; do \
+		mkdir -p target/fuzz/$$name; \
+		target/box/fuzz/$(FUZZ_TARGET)/release/$$name -max_total_time=$(FUZZ_SECONDS) -max_len=600 \
+			-artifact_prefix=target/fuzz/ target/fuzz/$$name; done'
 
 check-unit:
 	$(BOX) online cargo fetch --locked
@@ -33,7 +53,7 @@ check-unit:
 check-text: check-unit
 	$(BOX) offline cargo fmt --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
-	$(BOX) offline shellcheck tests/box.sh tests/net.sh
+	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/lalia.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/lalia.pot'
 

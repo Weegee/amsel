@@ -15,3 +15,15 @@ RUN curl -fsSLo /tmp/gmp.zip \
     | sha512sum -c - \
  && python3 -I -m zipfile -e /tmp/gmp.zip /opt/gmp/gmp-gmpopenh264/system && rm /tmp/gmp.zip
 ENV MOZ_GMP_PATH=/opt/gmp/gmp-gmpopenh264/system
+# The checks of the dependencies (make check-deps), as released by their authors.
+RUN curl -fsSLo /tmp/deny.tgz \
+    https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz \
+ && curl -fsSLo /tmp/audit.tgz \
+    https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-musl-v0.23.0.tgz \
+ && printf '%s  %s\n' \
+    f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c /tmp/deny.tgz \
+    4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811 /tmp/audit.tgz \
+    | sha256sum -c - \
+ && tar -xzf /tmp/deny.tgz -C /usr/local/bin --strip-components=1 --wildcards '*/cargo-deny' \
+ && tar -xzf /tmp/audit.tgz -C /usr/local/bin --strip-components=1 --wildcards '*/cargo-audit' \
+ && rm /tmp/deny.tgz /tmp/audit.tgz
