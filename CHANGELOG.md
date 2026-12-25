@@ -6,3 +6,4 @@
 - A link expires after 60 minutes if nobody joins. Strangers cost little time, and error messages never repeat the secret of a link.
 - The program gives up rights it does not need: no personal files, no TCP, no other programs.
 - `make check` checks the dependencies, and `make fuzz` tries what strangers send with random data.
+- The guest page runs only its own script and does not work inside another page.

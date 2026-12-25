@@ -11,4 +11,5 @@ One-to-one voice and video calls by link. The owner creates a link in a native p
 - Code, commits and commands in English; visible text through gettext in English and German. p94-hig applies to CLI, messages, docs, and later to windows and the guest page; no window or page design before the user has picked a variant.
 - Call links, addresses and keys are private: never in logs, commits or test fixtures (use documentation addresses).
 - Tests use generated pictures and sound only: no real camera or microphone, no window that takes the focus, no system changes.
+- The guest page allows only its own script and style: run `make page` after every change to `web/index.html`.
 - Check with `make check`. It builds and tests in a container (`tests/box.sh`, podman), because SteamOS lacks the GStreamer headers; the calls run in real browsers without any network. A crash of the ICE library limits the guest's STUN username to 128 characters, see `src/link.rs`.

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+  content="default-src 'none'; script-src 'sha256-F2PdOfYOll9sLqNah3NbZlUsTg0tPFi9coE6TbdbCYg='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -32,6 +32,7 @@ const TEXTS = {
     link: 'This link is incomplete. Copy it again in full.',
     secure: 'The browser allows camera and microphone only on a secure page (https).',
     media: 'Camera or microphone is not available: ', codec: 'This browser does not offer H.264 video.',
+    framed: 'Open this link in its own tab to join.',
   },
   de: {
     join: 'Beitreten', leave: 'Auflegen',
@@ -41,6 +42,7 @@ const TEXTS = {
     link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
     secure: 'Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https).',
     media: 'Kamera oder Mikrofon ist nicht verfügbar: ', codec: 'Dieser Browser bietet kein H.264-Video an.',
+    framed: 'Öffne den Link in einem eigenen Tab, um beizutreten.',
   },
 };
 const LANG = navigator.language.startsWith('de') ? 'de' : 'en';
@@ -204,8 +206,10 @@ $('join').onclick = () => join().catch(error => end(T[error.message] || String(e
 window.addEventListener('pagehide', () => pc?.close());
 try {
   readLink(location.hash.slice(1));
-  say(isSecureContext ? T.ready : T.secure);
-  $('join').disabled = !isSecureContext;
+  // Another page around this one could trick the guest into joining.
+  const problem = window.top !== window ? T.framed : !isSecureContext ? T.secure : '';
+  say(problem || T.ready);
+  $('join').disabled = !!problem;
 } catch {
   say(T.link);
 }

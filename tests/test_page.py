@@ -20,6 +20,7 @@ FRAGMENT = "AQABAgMEBQYHCAkKCwwNDg8REREREREREREREREREREREREREREREREREREREREREZxA
 PASSWORD = "wrzJdyechtgeLeu+823SitFo"
 UFRAG = "lalia1IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrpi+Qk2hyb4Ars6Weabcdefghijklmnopqrstuvwx"
 INCOMPLETE = "This link is incomplete. Copy it again in full."
+FRAMED = "Open this link in its own tab to join."
 
 PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));
@@ -54,6 +55,9 @@ def main():
             return 3
         context = browser.new_context(locale="en-US")
         page = context.new_page()
+        violations, requests = [], []
+        page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
+        page.on("request", lambda r: requests.append(r.url.split("#")[0]))
         page.goto(f"{url}#{FRAGMENT}")
         link = page.evaluate("([f]) => readLink(f)", [FRAGMENT])
         check(link["port"] == 40000, "the page reads the port from the link")
@@ -67,6 +71,25 @@ def main():
             other.goto(url + part)
             ok = other.is_disabled("#join") and other.text_content("#state") == INCOMPLETE
             check(ok, f"{name}: the button stays disabled and the page says the link is incomplete")
+        check(not violations, "loading the page breaks no rule of its policy")
+        check(set(requests) <= {url, "data:,"}, "the page loads nothing but itself")
+        ran = page.evaluate("""() => {
+          try {
+            const script = document.createElement('script');
+            script.textContent = 'window.injected = true';
+            document.body.append(script);
+          } catch {}
+          return window.injected === true;
+        }""")
+        check(not ran, "a script added later does not run")
+        outer = context.new_page()
+        outer.goto(url.replace("index.html", "elsewhere"))
+        outer.evaluate("u => document.body.append(Object.assign(document.createElement('iframe'), {src: u}))",
+                       f"{url}#{FRAGMENT}")
+        frame = outer.frame_locator("iframe")
+        frame.locator("#state:not(:empty)").wait_for()
+        check(frame.locator("#join").is_disabled() and frame.locator("#state").text_content() == FRAMED,
+              "inside another page the button stays disabled")
         browser.close()
     server.shutdown()
     return 1 if failed else 0

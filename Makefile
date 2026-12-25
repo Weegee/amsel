@@ -16,7 +16,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=lalia src/main.rs src/net.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz pot
+.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page pot
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -51,6 +51,7 @@ check-unit:
 	$(BOX) offline cargo test --release --locked --offline -j$(JOBS)
 
 check-text: check-unit
+	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline cargo fmt --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
 	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh
@@ -69,6 +70,10 @@ check-browsers: check-call
 
 check-firefox check-webkit: check-%:
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
+
+# After every change to web/index.html.
+page:
+	python3 tools/page-policy.py
 
 pot:
 	$(XGETTEXT) -o po/lalia.pot
