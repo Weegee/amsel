@@ -3,3 +3,4 @@
 ## 0.2.0 (unreleased)
 
 - A broken packet or a decoder error no longer ends the call; only the picture pauses briefly.
+- A link expires after 60 minutes if nobody joins. Strangers cost little time, and error messages never repeat the secret of a link.

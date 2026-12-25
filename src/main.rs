@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use gettextrs::{LocaleCategory, gettext, pgettext};
+use rustix::process::{Resource, Rlimit, setrlimit};
 
 use crate::measure::{Report, Snapshot};
 use crate::media::{Kind, Receiver, Sender, Source};
@@ -83,6 +84,20 @@ enum Task {
     Version,
 }
 
+/// Cuts off everything from the first “#” on: it may be the secret of a link.
+fn without_secret(text: &str) -> String {
+    match text.split_once('#') {
+        Some((before, _)) => format!("{before}#…"),
+        None => text.to_string(),
+    }
+}
+
+/// A process image on disk would hold the keys of the call.
+fn no_core_dump() {
+    let none = Rlimit { current: Some(0), maximum: Some(0) };
+    let _ = setrlimit(Resource::Core, none);
+}
+
 /// Says in the user's language what `lexopt` refused.
 fn refused(error: lexopt::Error) -> String {
     use lexopt::Error::*;
@@ -90,11 +105,13 @@ fn refused(error: lexopt::Error) -> String {
         MissingValue { option: Some(option) } => fill(gettext("The option “{}” needs a value."), &[&option]),
         UnexpectedOption(option) => fill(gettext("There is no option “{}”."), &[&option]),
         UnexpectedArgument(value) => {
-            fill(gettext("The argument “{}” is one too many."), &[&value.to_string_lossy()])
+            fill(gettext("The argument “{}” is one too many."), &[&without_secret(&value.to_string_lossy())])
         }
         UnexpectedValue { option, .. } => fill(gettext("The option “{}” takes no value."), &[&option]),
-        NonUnicodeValue(value) => fill(gettext("“{}” is not readable text."), &[&value.to_string_lossy()]),
-        other => fill(gettext("The options cannot be read: {}"), &[&other.to_string()]),
+        NonUnicodeValue(value) => {
+            fill(gettext("“{}” is not readable text."), &[&without_secret(&value.to_string_lossy())])
+        }
+        other => fill(gettext("The options cannot be read: {}"), &[&without_secret(&other.to_string())]),
     }
 }
 
@@ -119,7 +136,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
                 let web = page.starts_with("http://") || page.starts_with("https://");
                 if !web || page.contains('#') || page.contains(char::is_whitespace) {
                     let text = gettext("--page needs an http:// or https:// address without “#”, not “{}”.");
-                    return Err(fill(text, &[&page]));
+                    return Err(fill(text, &[&without_secret(&page)]));
                 }
                 o.page = page;
             }
@@ -127,7 +144,10 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
                 let text = value(&mut parser)?;
                 match text.parse::<IpAddr>() {
                     Ok(address) if !address.is_unspecified() => o.addresses.push(address),
-                    _ => return Err(fill(gettext("--address needs an IP address, not “{}”."), &[&text])),
+                    _ => {
+                        let what = gettext("--address needs an IP address, not “{}”.");
+                        return Err(fill(what, &[&without_secret(&text)]));
+                    }
                 }
             }
             Short('P') | Long("port") => {
@@ -136,7 +156,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
                     Ok(port @ 1024..) => o.port = port,
                     _ => {
                         let what = gettext("--port needs a number from 1024 to 65535, not “{}”.");
-                        return Err(fill(what, &[&text]));
+                        return Err(fill(what, &[&without_secret(&text)]));
                     }
                 }
             }
@@ -145,7 +165,12 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
                 match text.as_str() {
                     "540" => o.size = 540,
                     "720" => o.size = 720,
-                    _ => return Err(fill(gettext("--size needs 540 or 720, not “{}”."), &[&text])),
+                    _ => {
+                        return Err(fill(
+                            gettext("--size needs 540 or 720, not “{}”."),
+                            &[&without_secret(&text)],
+                        ));
+                    }
                 }
             }
             Short('c') | Long("camera") => o.camera = Some(value(&mut parser)?),
@@ -155,7 +180,8 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
             Value(other) => {
-                return Err(fill(gettext("There is no command “{}”."), &[&other.to_string_lossy()]));
+                let other = without_secret(&other.to_string_lossy());
+                return Err(fill(gettext("There is no command “{}”."), &[&other]));
             }
             other => return Err(refused(other.unexpected())),
         }
@@ -322,7 +348,7 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
     } else {
         out(&url);
     }
-    note(&gettext("Waiting for the guest. Ctrl+C stops."));
+    note(&gettext("Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops."));
 
     let mut gate = Gate::default();
     let mut restarts = Restarts::default();
@@ -374,6 +400,13 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
                 }
                 Happening::Estimate(kbit) => sender.set_bitrate(kbit),
                 Happening::Closed(how) => end = Some(how),
+                Happening::Expired => {
+                    if options.json {
+                        out(&serde_json::json!({"event": "expired"}).to_string());
+                    }
+                    let what = gettext("Nobody joined within 60 minutes, so the link has expired.");
+                    bail!("{what}\n{}", gettext("Start the call again to get a new link."));
+                }
             }
         }
         while let Some((kind, frame)) = inbox.take() {
@@ -464,6 +497,7 @@ fn translations() {
 
 fn main() -> ExitCode {
     translations();
+    no_core_dump();
     let options = match arguments(std::env::args_os().skip(1)) {
         Ok(Task::Call(options)) => options,
         Ok(Task::Help) => {
@@ -585,6 +619,30 @@ mod tests {
         assert!((0..5).all(|_| restarts.allow(t)));
         assert!(!restarts.allow(t + Duration::from_secs(59)));
         assert!(restarts.allow(t + Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn messages_never_repeat_a_secret() {
+        const LINK: &str = "https://example.org/#SECRETSECRET";
+        let page = format!("--page={LINK}");
+        for args in [
+            &["call", &page][..],
+            &["call", LINK],
+            &[LINK],
+            &["call", "--size", LINK],
+            &["call", "--port", LINK],
+            &["call", "--address", LINK],
+        ] {
+            let message = parse(args).unwrap_err();
+            assert!(!message.contains("SECRETSECRET"), "{args:?}: {message}");
+        }
+    }
+
+    #[test]
+    fn no_core_dump_is_written() {
+        no_core_dump();
+        let limit = rustix::process::getrlimit(Resource::Core);
+        assert_eq!((limit.current, limit.maximum), (Some(0), Some(0)));
     }
 
     #[test]

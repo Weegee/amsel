@@ -143,8 +143,8 @@ msgstr "Kodierer"
 msgid "Decoder"
 msgstr "Dekodierer"
 
-msgid "Waiting for the guest. Ctrl+C stops."
-msgstr "Warte auf den Gast. Strg+C beendet."
+msgid "Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops."
+msgstr "Warte auf den Gast. Der Link gilt 60 Minuten und für einen Anruf. Strg+C beendet."
 
 msgid "Refused a guest without the secret of this link."
 msgstr "Gast ohne das Geheimnis dieses Links abgewiesen."
@@ -193,3 +193,9 @@ msgstr "Das Bild des Gastes lässt sich nicht dekodieren."
 
 msgid "Try again with --software."
 msgstr "Versuche es noch einmal mit --software."
+
+msgid "Nobody joined within 60 minutes, so the link has expired."
+msgstr "Niemand ist innerhalb von 60 Minuten beigetreten, der Link ist abgelaufen."
+
+msgid "Start the call again to get a new link."
+msgstr "Starte den Anruf neu, dann bekommst du einen neuen Link."

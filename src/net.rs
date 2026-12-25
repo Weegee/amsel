@@ -4,7 +4,7 @@
 //! str0m does no I/O itself. The first packet of a guest carries everything that is needed to
 //! create the session, see `link.rs`; until then nothing is answered.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::fd::{AsFd, OwnedFd};
@@ -37,6 +37,14 @@ const RTX: u32 = 0x1a11_a003;
 const HANDSHAKE: Duration = Duration::from_secs(15);
 /// How long the connection may be gone before the call counts as lost.
 const LOST: Duration = Duration::from_secs(10);
+/// How long a link admits a guest.
+const VALID: Duration = Duration::from_secs(3600);
+/// Signature checks per second for one source and for all of them. The total is far above what a
+/// guest needs, so that a flood cannot easily lock the guest out.
+const CHECKS_PER_SOURCE: u32 = 50;
+const CHECKS: u32 = 20_000;
+/// Sources counted on their own.
+const SOURCES: usize = 1024;
 /// Refusals remembered, so that each is reported once.
 const REMEMBER: usize = 64;
 
@@ -172,6 +180,41 @@ fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>>
     Ok(sockets)
 }
 
+/// Limits how many packets of strangers are looked at, in windows of one second.
+#[derive(Default)]
+struct Limiter {
+    since: Option<Instant>,
+    total: u32,
+    sources: HashMap<IpAddr, u32>,
+}
+
+impl Limiter {
+    fn allow(&mut self, source: IpAddr, now: Instant) -> bool {
+        if self.since.is_none_or(|t| now >= t + Duration::from_secs(1)) {
+            self.since = Some(now);
+            self.total = 0;
+            self.sources.clear();
+        }
+        if self.total >= CHECKS {
+            return false;
+        }
+        // One machine has a whole /64 of IPv6 addresses.
+        let key = match source.to_canonical() {
+            IpAddr::V6(a) => IpAddr::V6(Ipv6Addr::from_bits(a.to_bits() & !u128::from(u64::MAX))),
+            v4 => v4,
+        };
+        if self.sources.len() < SOURCES || self.sources.contains_key(&key) {
+            let count = self.sources.entry(key).or_default();
+            if *count >= CHECKS_PER_SOURCE {
+                return false;
+            }
+            *count += 1;
+        }
+        self.total += 1;
+        true
+    }
+}
+
 pub enum Happening {
     /// Each guest is reported at most once per reason.
     Refused(Reason),
@@ -185,6 +228,8 @@ pub enum Happening {
     KeyframeWanted,
     /// The guest sent something unreadable; the picture needs a keyframe.
     Damaged,
+    /// Nobody joined in time; the link admits nobody any more.
+    Expired,
     /// What the bandwidth estimation allows for video, in kbit/s.
     Estimate(u32),
     Closed(End),
@@ -263,6 +308,11 @@ pub struct Host {
     next: Instant,
     /// Rounds in a row in which a socket could not be read.
     failed: u32,
+    opened: Instant,
+    /// `VALID`, shorter only in tests.
+    valid: Duration,
+    expired: bool,
+    limiter: Limiter,
 }
 
 impl Host {
@@ -286,6 +336,10 @@ impl Host {
             traffic: (0, 0),
             next: Instant::now(),
             failed: 0,
+            opened: Instant::now(),
+            valid: VALID,
+            expired: false,
+            limiter: Limiter::default(),
         })
     }
 
@@ -411,6 +465,11 @@ impl Host {
                 out.push(Happening::Closed(End::Lost));
             }
         }
+        // A call that has begun is never cut off; only waiting for a guest ends.
+        if self.session.is_none() && !self.expired && now >= self.opened + self.valid {
+            self.expired = true;
+            out.push(Happening::Expired);
+        }
         Ok(out)
     }
 
@@ -428,12 +487,18 @@ impl Host {
             if s.rtc.accepts(&input) {
                 return self.feed(input, out);
             }
+            if !self.limiter.allow(source.ip(), now) {
+                return Ok(());
+            }
             let reason = match self.invite.check(data) {
                 Ok(_) => Reason::Busy,
                 Err(Refusal::WrongSecret) => Reason::WrongSecret,
                 Err(Refusal::Noise) => return Ok(()),
             };
             self.refuse(reason, source, out);
+            return Ok(());
+        }
+        if now >= self.opened + self.valid || !self.limiter.allow(source.ip(), now) {
             return Ok(());
         }
         match self.invite.check(data) {
@@ -602,7 +667,11 @@ mod tests {
     impl TestGuest {
         /// `named` replaces the fingerprint the guest tells about itself.
         fn new(host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
-            let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+            Self::at(LOCAL, host, ufrag, named)
+        }
+
+        fn at(ip: &str, host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
+            let socket = UdpSocket::bind((ip, 0)).unwrap();
             socket.set_nonblocking(true).unwrap();
             let address = socket.local_addr().unwrap();
             let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
@@ -785,6 +854,82 @@ mod tests {
         assert_eq!(seen.len(), 1);
         socket.set_nonblocking(true).unwrap();
         assert!(socket.recv_from(&mut [0; 100]).is_err(), "a stranger got an answer");
+    }
+
+    /// A request with a well formed name, signed with another secret.
+    fn forged() -> Vec<u8> {
+        let other = Invite::new([0; 32]).unwrap();
+        request(&format!("lalia1{}:abcd", "A".repeat(104)), other.password())
+    }
+
+    fn silent(socket: &UdpSocket) -> bool {
+        socket.set_nonblocking(true).unwrap();
+        socket.recv_from(&mut [0; 100]).is_err()
+    }
+
+    #[test]
+    fn nothing_is_answered_without_the_secret() {
+        let mut host = host();
+        let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+        for i in 0..1000u32 {
+            let data = if i % 2 == 0 { forged() } else { i.to_be_bytes().repeat(8) };
+            socket.send_to(&data, host.sockets[0].1).unwrap();
+            if i % 100 == 99 {
+                host.drive().unwrap();
+            }
+        }
+        run(&mut host, &mut [], Duration::from_millis(200), |_, _| false);
+        assert!(silent(&socket), "a stranger got an answer");
+    }
+
+    #[test]
+    fn one_source_is_limited() {
+        let mut host = host();
+        let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+        let forged = forged();
+        for _ in 0..200 {
+            socket.send_to(&forged, host.sockets[0].1).unwrap();
+        }
+        host.drive().unwrap();
+        assert_eq!(host.limiter.total, CHECKS_PER_SOURCE);
+        assert!(silent(&socket));
+        let mut guest = TestGuest::at("127.0.0.2", &host, "abcd", None);
+        connect(&mut host, &mut guest);
+    }
+
+    #[test]
+    fn the_limits_hold_over_all_sources() {
+        let (mut limiter, now) = (Limiter::default(), Instant::now());
+        let source = |n: u32| IpAddr::from((0x0a00_0000 + n).to_be_bytes());
+        let allowed = (0..30_000).filter(|&n| limiter.allow(source(n), now)).count();
+        assert_eq!(allowed, CHECKS as usize);
+        assert_eq!(limiter.sources.len(), SOURCES);
+        assert!(limiter.allow(source(0), now + Duration::from_secs(1)));
+        // Addresses of one /64 count as one source.
+        let mut limiter = Limiter::default();
+        let near = |n: u16| format!("2001:db8::{n:x}").parse().unwrap();
+        let allowed = (0..200).filter(|&n| limiter.allow(near(n), now)).count();
+        assert_eq!(allowed, CHECKS_PER_SOURCE as usize);
+    }
+
+    #[test]
+    fn an_expired_link_admits_nobody() {
+        let mut host = host();
+        host.valid = Duration::ZERO;
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(1), |_, _| false);
+        assert_eq!(seen.iter().filter(|h| matches!(h, Happening::Expired)).count(), 1);
+        assert!(!connected(&seen) && !guest.connected);
+    }
+
+    #[test]
+    fn a_running_call_outlives_the_link() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        host.valid = Duration::ZERO;
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_millis(300), |_, _| false);
+        assert!(!seen.iter().any(|h| matches!(h, Happening::Expired | Happening::Closed(_))));
     }
 
     #[test]
