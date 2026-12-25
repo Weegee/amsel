@@ -1,0 +1,13 @@
+# Lalia
+
+One-to-one voice and video calls by link. The owner creates a link in a native program, sends it with any messenger, the other person opens it in a browser (Safari on iPhone, Chrome) or in the same program. Audio and video run peer to peer.
+
+- Goals, in this order: works reliably and is trivially simple; best audio and video quality at the lowest bandwidth; lowest CPU, GPU and battery use; no server where that is possible. No group calls, no accounts, no chat.
+- Desktop: Rust, Linux, Wayland, PipeWire, VA-API. Android (later): the same Rust core plus MediaCodec, Camera2 and a thin Kotlin UI. Guest: a small static page without third-party scripts.
+- Connection: try direct first (address and certificate fingerprint in the link's fragment), then a tiny relay that only passes encrypted connection data. No TURN unless the user decides it.
+- Background: `docs/development/konzept.md`, evidence in `docs/development/evidence/`. Statements marked (inferred) there are not proven.
+- Separate from Prosopon (web version for FaceTime links): no shared code base, nothing about Apple's service here. Code may be copied from the user's own GPL project `prosopon-native` (media core).
+- Local project: no GitHub, no push, no publishing. Version 0.1.0, SemVer. Licence GPL-3.0-or-later.
+- Code, commits and commands in English; visible text through gettext in English and German. p94-hig applies to CLI, messages, docs, and later to windows and the guest page; no window or page design before the user has picked a variant.
+- Call links, addresses and keys are private: never in logs, commits or test fixtures (use documentation addresses).
+- Tests use generated pictures and sound only: no real camera or microphone, no window that takes the focus, no system changes.
