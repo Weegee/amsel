@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Real calls between `lalia call` and a browser without a window.
+
+Usage: tests/call.py CASE...   CASE is chromium-540, chromium-720, firefox or webkit.
+
+Run inside the container after `. tests/net.sh`: the network there leads nowhere and every packet
+to the outside is recorded. Exit: 0 all passed, 1 a failure, 2 usage, 3 something was BLOCKED.
+Links are secrets and are never printed or written.
+"""
+
+import base64
+import collections
+import functools
+import http.server
+import ipaddress
+import json
+import os
+import pathlib
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+from playwright.sync_api import Error, sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+TARGET = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+PROGRAM = os.environ.get("LALIA_BIN") or str(TARGET / "release/lalia")
+OUT = ROOT / "target/e2e"
+# The addresses of tests/net.sh.
+ADDRESSES = ["192.0.2.1", "2001:db8::1"]
+CONTROL = "198.51.100.1"
+LOCAL_ONLY = [ipaddress.ip_network("224.0.0.0/24"), ipaddress.ip_network("ff02::/16")]
+
+CHROMIUM = ["--use-fake-device-for-media-stream=fps=30", "--use-fake-ui-for-media-stream",
+            "--autoplay-policy=no-user-gesture-required"]
+FIREFOX = {"media.navigator.streams.fake": True, "media.navigator.permission.disabled": True,
+           "media.peerconnection.ice.loopback": True,
+           "media.peerconnection.ice.obfuscate_host_addresses": False}
+# The page stays as it is; only the camera of this test is asked for a smaller picture.
+SMALL = """const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = c => original(
+  {...c, video: {...c.video, width: {ideal: 960}, height: {ideal: 540}}});"""
+
+CASES = {
+    "chromium-540": {"browser": "chromium", "size": 540, "seconds": 30, "pictures": 750, "extra": True},
+    "chromium-720": {"browser": "chromium", "size": 720, "seconds": 30, "pictures": 750, "extra": False},
+    "firefox": {"browser": "firefox", "size": 540, "seconds": 12, "pictures": 60, "extra": False},
+    "webkit": {"browser": "webkit", "size": 540, "seconds": 12, "pictures": 60, "extra": False},
+}
+
+verdicts = collections.Counter()
+case_name = ""
+
+
+def report(verdict, text):
+    verdicts[verdict] += 1
+    print(f"{verdict:<7}  {case_name}: {text}", flush=True)
+
+
+def check(ok, text):
+    report("PASS" if ok else "FAIL", text)
+    return ok
+
+
+def private(text):
+    """Removes the fragment of any link from a message."""
+    return re.sub(r"#\S+", "#…", str(text))
+
+
+class Stop(Exception):
+    """The case cannot go on; the reason is already reported."""
+
+
+class Lalia:
+    """One run of `lalia call --json`."""
+
+    def __init__(self, page, size, port=None):
+        args = [PROGRAM, "call", "--json", f"--page={page}", f"--size={size}"]
+        args += [f"--address={a}" for a in ADDRESSES]
+        args += [f"--port={port}"] if port else []
+        self.lines = []
+        self.errors = collections.deque(maxlen=5)
+        self.changed = threading.Condition()
+        self.over = False
+        self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                        env={**os.environ, "LC_ALL": "C.UTF-8"})
+        threading.Thread(target=self.read, daemon=True).start()
+        threading.Thread(target=lambda: self.errors.extend(self.process.stderr), daemon=True).start()
+
+    def read(self):
+        for line in self.process.stdout:
+            with self.changed:
+                self.lines.append(json.loads(line))
+                self.changed.notify_all()
+        with self.changed:
+            self.over = True
+            self.changed.notify_all()
+
+    def seen(self, name):
+        return [line for line in self.lines if line["event"] == name]
+
+    def event(self, name, timeout):
+        """The first line of this kind, waiting for it up to `timeout` seconds."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.seen(name) or self.over, timeout)
+            return next(iter(self.seen(name)), None)
+
+    def link(self):
+        event = self.event("link", 30)
+        if not event:
+            check(False, f"the program prints a link; its last words: {private(' '.join(self.errors)).strip() or 'none'}")
+            raise Stop
+        return event["url"]
+
+    def exit(self, timeout=15):
+        try:
+            return self.process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def stop(self):
+        if self.process.poll() is None:
+            self.process.send_signal(signal.SIGINT)
+            if self.exit(5) is None:
+                self.process.kill()
+                self.process.wait()
+
+
+class Capture:
+    """Everything that leaves through dummy0, with one packet of our own as a control."""
+
+    def __init__(self):
+        self.file = OUT / f"{case_name}.pcap"
+        self.file.unlink(missing_ok=True)
+        self.process = subprocess.Popen(
+            ["tcpdump", "-i", "dummy0", "-nn", "-U", "--immediate-mode", "-Z", "root", "-w", str(self.file)],
+            stderr=subprocess.PIPE, text=True)
+        self.listening = any("listening on" in line for line in self.process.stderr)
+        if self.listening:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.sendto(b"control", (CONTROL, 9))
+
+    def judge(self):
+        time.sleep(0.5)
+        self.process.send_signal(signal.SIGINT)
+        self.process.communicate(timeout=10)
+        if not self.listening:
+            return report("BLOCKED", "no contact to the outside: tcpdump does not run here")
+        lines = subprocess.run(["tcpdump", "-nn", "-r", str(self.file)], capture_output=True, text=True,
+                               check=True).stdout.splitlines()
+        control, outside = False, collections.Counter()
+        for line in lines:
+            words = line.split()
+            if len(words) < 5 or words[1] not in ("IP", "IP6"):
+                outside[" ".join(words[1:5])] += 1
+                continue
+            target = words[4].rstrip(":")
+            try:
+                address = ipaddress.ip_address(target)
+            except ValueError:
+                address = ipaddress.ip_address(target.rsplit(".", 1)[0])
+            if str(address) == CONTROL and target.endswith(".9"):
+                control = True
+            elif not any(address in network for network in LOCAL_ONLY):
+                outside[target] += 1
+        if outside:
+            check(False, "no contact to the outside: " + ", ".join(f"{t} ({n})" for t, n in outside.items()))
+        elif not control:
+            report("BLOCKED", "no contact to the outside: the control packet was not recorded")
+        else:
+            check(True, "no contact to the outside")
+
+
+def until(page, expression, timeout):
+    """Polls the page. `wait_for_function` would need eval, which the page's policy forbids."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        value = page.evaluate(expression)
+        if value:
+            return value
+        page.wait_for_timeout(100)
+    return None
+
+
+def mark(page, name):
+    return f"performance.getEntriesByName('{name}')[0]?.startTime"
+
+
+def stats(page):
+    return page.evaluate("async () => [...(await pc.getStats()).values()]")
+
+
+def rtp(entries, direction, kind):
+    # Chromium and WebKit list an empty audio entry with SSRC 0.
+    found = [e for e in entries if e["type"] == direction and e.get("kind") == kind and e.get("ssrc") != 0]
+    return found[0] if found else {}
+
+
+class Guests:
+    def __init__(self, browser, case):
+        self.browser = browser
+        self.case = case
+
+    def open(self, url):
+        """A new person opens the link and joins as soon as the button allows it."""
+        permissions = {"permissions": ["camera", "microphone"]} if self.case["browser"] == "webkit" else {}
+        context = self.browser.new_context(locale="en-US", **permissions)
+        if self.case["size"] == 540:
+            context.add_init_script(SMALL)
+        page = context.new_page()
+        page.goto(url)
+        page.click("#join:enabled", timeout=10000)
+        return page
+
+
+def wrong_secret(guests, url, lalia):
+    page_url, fragment = url.split("#")
+    changed = fragment[:5] + ("B" if fragment[5] == "A" else "A") + fragment[6:]
+    page = guests.open(f"{page_url}#{changed}")
+    refused = lalia.event("refused", 10)
+    check(refused is not None and refused["reason"] == "wrong-secret", "a wrong secret is refused")
+    check(lalia.event("connected", 3) is None and page.evaluate(mark(page, "connected")) is None,
+          "a wrong secret never connects")
+    page.context.close()
+
+
+def second_guest(guests, url, lalia, first):
+    before = rtp(stats(first), "inbound-rtp", "video").get("framesDecoded", 0)
+    page = guests.open(url)
+    end = time.monotonic() + 10
+    while time.monotonic() < end and not any(e["reason"] == "busy" for e in lalia.seen("refused")):
+        page.wait_for_timeout(100)
+    check(any(e["reason"] == "busy" for e in lalia.seen("refused")), "a second guest is refused")
+    page.wait_for_timeout(3000)
+    check(page.evaluate(mark(page, "connected")) is None, "the second guest never connects")
+    page.context.close()
+    after = rtp(stats(first), "inbound-rtp", "video").get("framesDecoded", 0)
+    check(after > before and not lalia.seen("ended"), "the first call goes on meanwhile")
+
+
+def link_is_dead(guests, url, size):
+    page = guests.open(url)
+    page.wait_for_timeout(3000)
+    check(page.evaluate(mark(page, "connected")) is None, "after the call the link does not connect")
+    page.context.close()
+    # The same port again, as a next call with a forwarded port would use it.
+    page_url, fragment = url.split("#")
+    data = base64.urlsafe_b64decode(fragment + "=" * (-len(fragment) % 4))
+    later = Lalia(page_url, size, port=int.from_bytes(data[49:51]))
+    try:
+        later.link()
+        page = guests.open(url)
+        refused = later.event("refused", 10)
+        check(refused is not None and refused["reason"] == "wrong-secret" and not later.seen("connected"),
+              "the next call on the same port refuses the old link")
+        page.context.close()
+        later.stop()
+        check(later.exit() == 130, "Ctrl+C ends a waiting call with status 130")
+    finally:
+        later.stop()
+
+
+def conversation(guests, case, url, lalia):
+    """One whole call. Returns the measured values."""
+    started = time.monotonic()
+    page = guests.open(url)
+    if not until(page, mark(page, "connected"), 15):
+        state = page.text_content("#state")
+        if guests.case["browser"] == "firefox" and "H.264" in state:
+            report("BLOCKED", "this Firefox offers no H.264 video")
+            raise Stop
+        check(False, f"connected: the page says “{private(state)}”")
+        raise Stop
+    check(lalia.event("connected", 5) is not None, "connected")
+    first_frame = until(page, mark(page, "first-frame"), 10)
+    check(first_frame is not None, "the page shows a first picture")
+    if case["extra"]:
+        page.wait_for_timeout(5000)
+        second_guest(guests, url, lalia, page)
+    # The call lasts as long as the case says, counted from the page's side.
+    elapsed = "performance.now() - performance.getEntriesByName('connected')[0].startTime"
+    page.wait_for_timeout(max(0, case["seconds"] * 1000 - 3000 - page.evaluate(elapsed)))
+    earlier = rtp(stats(page), "outbound-rtp", "video").get("framesEncoded", 0)
+    page.wait_for_timeout(max(0, case["seconds"] * 1000 - page.evaluate(elapsed)))
+    entries = stats(page)
+    seconds = page.evaluate(elapsed) / 1000
+    servers = page.evaluate("pc.getConfiguration().iceServers.length")
+    page.click("#leave")
+    ended = lalia.event("ended", 20)
+    check(ended is not None and ended["reason"] == "guest", "hanging up ends the call")
+    check(lalia.exit() == 0, "the program exits with status 0")
+    if not ended:
+        raise Stop
+    page.context.close()
+
+    video_in, video_out = rtp(entries, "inbound-rtp", "video"), rtp(entries, "outbound-rtp", "video")
+    audio_in = rtp(entries, "inbound-rtp", "audio")
+    wanted = case["pictures"]
+    check(video_in.get("framesDecoded", 0) >= wanted,
+          f"pictures reach the browser: {video_in.get('framesDecoded', 0)} decoded, {wanted} wanted")
+    stalled = video_out.get("framesEncoded", 0) <= earlier
+    if guests.case["browser"] == "webkit" and ended["decoded"] >= 60 and stalled:
+        report("WARN", f"WebKit stopped encoding after {video_out.get('framesEncoded', 0)} pictures")
+    else:
+        check(ended["decoded"] >= wanted,
+              f"pictures reach the program: {ended['decoded']} decoded, {wanted} wanted")
+    check(ended["audio_ms"] > (case["seconds"] - 5) * 1000 and ended["audio_peak"] > 1000,
+          f"sound reaches the program: {ended['audio_ms']} ms, peak {ended['audio_peak']} of 32768")
+    energy = audio_in.get("totalAudioEnergy")
+    check(audio_in.get("bytesReceived", 0) > 0 and (energy is None or energy > 0.1),
+          f"sound reaches the browser: {audio_in.get('bytesReceived', 0)} bytes, energy {energy}")
+    if energy is None:
+        report("SKIP", "loudness in the browser: this browser does not report it")
+    if guests.case["browser"] == "chromium":
+        check((video_in.get("frameWidth"), video_in.get("frameHeight")) == (case["size"] * 16 // 9, case["size"]),
+              f"the browser gets {case['size']}p: {video_in.get('frameWidth')}x{video_in.get('frameHeight')}")
+    remote = {ipaddress.ip_address(e.get("address") or e.get("ip"))
+              for e in entries if e["type"] == "remote-candidate" and (e.get("address") or e.get("ip"))}
+    check(remote <= {ipaddress.ip_address(a) for a in ADDRESSES} and servers == 0,
+          "the browser only knows the addresses of the link and no ICE server")
+
+    def kbit(direction, field):
+        total = sum(e.get(field, 0) for e in entries if e["type"] == direction)
+        return round(total * 8 / 1000 / seconds, 1)
+
+    native_first = lalia.seen("first-frame")
+    return {
+        "first_frame_ms": round(first_frame) if first_frame else None,
+        "page_open_to_end_s": round(time.monotonic() - started, 1),
+        "native_first_frame_ms": native_first[0]["ms"] if native_first else None,
+        "native": ended,
+        "page": {
+            "kbit_in": kbit("inbound-rtp", "bytesReceived"),
+            "kbit_out": kbit("outbound-rtp", "bytesSent"),
+            "frames_decoded": video_in.get("framesDecoded"),
+            "frames_encoded": video_out.get("framesEncoded"),
+            "width": video_in.get("frameWidth"),
+            "height": video_in.get("frameHeight"),
+            "encoder": video_out.get("encoderImplementation"),
+            "decoder": video_in.get("decoderImplementation"),
+        },
+    }
+
+
+def run(playwright, name, page_url):
+    case = CASES[name]
+    kind = case["browser"]
+    options = {"chromium": {"args": CHROMIUM}, "firefox": {"firefox_user_prefs": FIREFOX}, "webkit": {}}
+    try:
+        browser = getattr(playwright, kind).launch(**options[kind])
+    except Error as error:
+        return report("BLOCKED", f"{kind} does not start: {str(error).splitlines()[0]}")
+    capture = Capture()
+    lalia = None
+    try:
+        guests = Guests(browser, case)
+        lalia = Lalia(page_url, case["size"])
+        url = lalia.link()
+        if case["extra"]:
+            wrong_secret(guests, url, lalia)
+        values = conversation(guests, case, url, lalia)
+        values["browser"] = {"name": kind, "version": browser.version}
+        (OUT / f"{name}.json").write_text(json.dumps(values, indent=2) + "\n")
+        if case["extra"]:
+            link_is_dead(guests, url, case["size"])
+    except Stop:
+        pass
+    except Error as error:
+        check(False, private(error).splitlines()[0])
+    finally:
+        if lalia:
+            lalia.stop()
+        browser.close()
+        capture.judge()
+
+
+def main(names):
+    global case_name
+    if not names or any(n not in CASES for n in names):
+        print(f"Usage: tests/call.py CASE...\nCASE is one of: {', '.join(CASES)}", file=sys.stderr)
+        return 2
+    OUT.mkdir(parents=True, exist_ok=True)
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+                                             functools.partial(Quiet, directory=str(ROOT / "web")))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    page_url = f"http://localhost:{server.server_address[1]}/index.html"
+    with sync_playwright() as playwright:
+        for case_name in names:
+            (OUT / f"{case_name}.json").unlink(missing_ok=True)
+            run(playwright, case_name, page_url)
+    server.shutdown()
+    print(", ".join(f"{verdicts[v]} {v}" for v in ("PASS", "FAIL", "WARN", "SKIP", "BLOCKED")))
+    return 1 if verdicts["FAIL"] else 3 if verdicts["BLOCKED"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

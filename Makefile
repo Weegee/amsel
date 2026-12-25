@@ -10,7 +10,7 @@ BOX = tests/box.sh
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=lalia src/main.rs src/net.rs
 
-.PHONY: build install uninstall check check-unit check-text pot
+.PHONY: build install uninstall check check-unit check-text check-call pot
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -24,7 +24,7 @@ uninstall:
 	rm -f $(BINDIR)/lalia $(MODIR)/lalia.mo
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-unit check-text
+check: check-unit check-text check-call
 
 check-unit:
 	$(BOX) online cargo fetch --locked
@@ -33,9 +33,15 @@ check-unit:
 check-text: check-unit
 	$(BOX) offline cargo fmt --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
-	$(BOX) offline shellcheck tests/box.sh
+	$(BOX) offline shellcheck tests/box.sh tests/net.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/lalia.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/lalia.pot'
+
+# The calls are measured, so nothing else may run beside them.
+check-call: check-text
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
+	$(BOX) offline python3 tests/test_page.py
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
 pot:
 	$(XGETTEXT) -o po/lalia.pot
