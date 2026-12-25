@@ -32,12 +32,12 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 
 ## Was noch niemand gezeigt hat
 
-- Weg 2 ist nur für Daten belegt, nicht für Bild und Ton.
+- Weg 2 ist mit Bild und Ton am Rechner belegt, siehe `report.md`; ein echtes iPhone fehlt noch.
 - Ob nativ weniger Strom braucht als der Browser, hat für deine Geräte niemand gemessen.
 - Ob ein Anruf in Safari weiterläuft, wenn das iPhone gesperrt wird, ist offen.
 
 ## Nächster Schritt
 
-Ein kleiner Prototyp prüft genau das Riskanteste: Rechner, Link, Browser, Bild und Ton direkt und ohne Vermittler. Für den letzten Test braucht er dich und ein iPhone. Erst danach lohnen sich Oberfläche, Android und Klingeln.
+Der Prototyp steht. Als Nächstes prüfst du ihn mit Laptop und iPhone nach `report.md`. Erst danach lohnen sich Oberfläche, Android und Klingeln.
 
 Belege: Ordner `evidence/`

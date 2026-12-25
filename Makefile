@@ -10,7 +10,7 @@ BOX = tests/box.sh
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=lalia src/main.rs src/net.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call pot
+.PHONY: build install uninstall check check-unit check-text check-call check-browsers pot
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -24,7 +24,7 @@ uninstall:
 	rm -f $(BINDIR)/lalia $(MODIR)/lalia.mo
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-unit check-text check-call
+check: check-unit check-text check-call check-browsers
 
 check-unit:
 	$(BOX) online cargo fetch --locked
@@ -42,6 +42,13 @@ check-call: check-text
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
 	$(BOX) offline python3 tests/test_page.py
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
+
+# Not measured, so these two may run side by side.
+check-browsers: check-call
+	$(MAKE) -j2 check-firefox check-webkit
+
+check-firefox check-webkit: check-%:
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 pot:
 	$(XGETTEXT) -o po/lalia.pot

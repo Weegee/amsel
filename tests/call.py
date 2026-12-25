@@ -210,7 +210,8 @@ class Guests:
         """A new person opens the link and joins as soon as the button allows it."""
         permissions = {"permissions": ["camera", "microphone"]} if self.case["browser"] == "webkit" else {}
         context = self.browser.new_context(locale="en-US", **permissions)
-        if self.case["size"] == 540:
+        # WebKit for Linux encodes nothing once its mock camera is asked for a size; see the report.
+        if self.case["size"] == 540 and self.case["browser"] != "webkit":
             context.add_init_script(SMALL)
         page = context.new_page()
         page.goto(url)
