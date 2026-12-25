@@ -315,13 +315,14 @@ impl Receiver {
             "avdec_h264 name=recv-dec"
         };
         // The queues never drop: while the decoder starts up, the keyframe is the oldest entry.
+        // Neither sink waits for a first buffer (async=false), so sound plays without pictures.
         let pipeline = parse(&format!(
             "appsrc name=recv-src is-live=true format=time max-buffers=0 max-bytes=0 max-time=0 \
              caps=video/x-h264,stream-format=byte-stream,alignment=au \
-             ! h264parse ! {decode} ! fakesink name=recv-sink sync=false \
+             ! h264parse ! {decode} ! fakesink name=recv-sink sync=false async=false \
              appsrc name=recv-asrc is-live=true format=time \
              caps=audio/x-opus,channel-mapping-family=0,channels=2,rate=48000 \
-             ! opusdec name=recv-opus ! audio/x-raw,format=S16LE ! appsink name=recv-aout sync=false"
+             ! opusdec name=recv-opus ! audio/x-raw,format=S16LE ! appsink name=recv-aout sync=false async=false"
         ))?;
         let pictures = Arc::new(AtomicU64::new(0));
         let count = pictures.clone();
@@ -515,6 +516,26 @@ mod tests {
                 r.samples,
                 r.peak
             );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// A guest whose camera delivers nothing must still be heard.
+    #[test]
+    fn sound_arrives_without_pictures() {
+        gst::init().unwrap();
+        let receiver = Arc::new(Receiver::new(true).unwrap());
+        let into = receiver.clone();
+        let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
+            if kind == Kind::Audio {
+                into.push(kind, frame);
+            }
+        })
+        .unwrap();
+        sender.start().unwrap();
+        let begin = Instant::now();
+        while receiver.received().samples <= 24000 {
+            assert!(begin.elapsed() < Duration::from_secs(5), "{} samples", receiver.received().samples);
             std::thread::sleep(Duration::from_millis(20));
         }
     }
