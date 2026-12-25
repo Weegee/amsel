@@ -4,6 +4,10 @@
 // The command that uses this module follows with the connection.
 #[allow(dead_code)]
 mod link;
+#[allow(dead_code)]
+mod measure;
+#[allow(dead_code)]
+mod media;
 
 fn main() {
     println!("lalia {}", env!("CARGO_PKG_VERSION"));
