@@ -1,14 +1,528 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Lalia: one-to-one voice and video calls by link.
 
-// The command that uses this module follows with the connection.
-#[allow(dead_code)]
 mod link;
-#[allow(dead_code)]
 mod measure;
-#[allow(dead_code)]
 mod media;
+mod net;
 
-fn main() {
-    println!("lalia {}", env!("CARGO_PKG_VERSION"));
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::io::{IsTerminal, Write};
+use std::net::IpAddr;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, bail};
+use gettextrs::{LocaleCategory, gettext, pgettext};
+
+use crate::measure::{Report, Snapshot};
+use crate::media::{Kind, Receiver, Sender, Source};
+use crate::net::{End, Gate, Happening, Host, Reason, mailbox};
+
+const PROG: &str = "lalia";
+
+/// Replaces `{}` in a translated text, one argument after the other.
+fn fill(text: String, args: &[&str]) -> String {
+    args.iter().fold(text, |t, a| t.replacen("{}", a, 1))
+}
+
+/// Writes one line of results. A closed pipe ends silently.
+fn out(line: &str) {
+    let _ = writeln!(std::io::stdout(), "{line}");
+}
+
+fn note(line: &str) {
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
+struct Style {
+    bold: &'static str,
+    code: &'static str,
+    bad: &'static str,
+    off: &'static str,
+}
+
+fn style(terminal: bool) -> Style {
+    let set = |name| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    let dumb = std::env::var_os("TERM").is_none_or(|t| t == "dumb");
+    if !set("NO_COLOR") && (set("FORCE_COLOR") || (terminal && !dumb)) {
+        Style { bold: "\x1b[1m", code: "\x1b[36m", bad: "\x1b[31m", off: "\x1b[0m" }
+    } else {
+        Style { bold: "", code: "", bad: "", off: "" }
+    }
+}
+
+fn complain(what: &str, help: &str) {
+    let s = style(std::io::stderr().is_terminal());
+    note(&format!("{PROG}: {}{}{} {what}", s.bad, gettext("error:"), s.off));
+    if !help.is_empty() {
+        note(help);
+    }
+}
+
+#[derive(Debug)]
+struct Options {
+    page: String,
+    addresses: Vec<IpAddr>,
+    port: u16,
+    size: i32,
+    camera: Option<String>,
+    software: bool,
+    json: bool,
+}
+
+#[derive(Debug)]
+enum Task {
+    Call(Options),
+    /// No command at all: the short help.
+    Nothing,
+    Help,
+    Version,
+}
+
+fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
+    use lexopt::prelude::*;
+    let mut o = Options {
+        page: String::new(),
+        addresses: Vec::new(),
+        port: 0,
+        size: 720,
+        camera: None,
+        software: false,
+        json: false,
+    };
+    let mut call = false;
+    let mut parser = lexopt::Parser::from_args(args);
+    let value =
+        |parser: &mut lexopt::Parser| parser.value().and_then(|v| v.string()).map_err(|e| e.to_string());
+    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+        match arg {
+            Short('p') | Long("page") => {
+                let page = value(&mut parser)?;
+                let web = page.starts_with("http://") || page.starts_with("https://");
+                if !web || page.contains('#') || page.contains(char::is_whitespace) {
+                    let text = gettext("--page needs an http:// or https:// address without “#”, not “{}”.");
+                    return Err(fill(text, &[&page]));
+                }
+                o.page = page;
+            }
+            Short('a') | Long("address") => {
+                let text = value(&mut parser)?;
+                match text.parse::<IpAddr>() {
+                    Ok(address) if !address.is_unspecified() => o.addresses.push(address),
+                    _ => return Err(fill(gettext("--address needs an IP address, not “{}”."), &[&text])),
+                }
+            }
+            Short('P') | Long("port") => {
+                let text = value(&mut parser)?;
+                match text.parse() {
+                    Ok(port @ 1024..) => o.port = port,
+                    _ => {
+                        let what = gettext("--port needs a number from 1024 to 65535, not “{}”.");
+                        return Err(fill(what, &[&text]));
+                    }
+                }
+            }
+            Short('s') | Long("size") => {
+                let text = value(&mut parser)?;
+                match text.as_str() {
+                    "540" => o.size = 540,
+                    "720" => o.size = 720,
+                    _ => return Err(fill(gettext("--size needs 540 or 720, not “{}”."), &[&text])),
+                }
+            }
+            Short('c') | Long("camera") => o.camera = Some(value(&mut parser)?),
+            Long("software") => o.software = true,
+            Long("json") => o.json = true,
+            Short('h') | Long("help") => return Ok(Task::Help),
+            Short('V') | Long("version") => return Ok(Task::Version),
+            Value(command) if !call && command == "call" => call = true,
+            Value(other) => {
+                return Err(fill(gettext("There is no command “{}”."), &[&other.to_string_lossy()]));
+            }
+            other => return Err(other.unexpected().to_string()),
+        }
+    }
+    if !call {
+        return Ok(Task::Nothing);
+    }
+    if o.page.is_empty() {
+        return Err(gettext("“lalia call” needs --page=URL, the address of the guest page."));
+    }
+    Ok(Task::Call(o))
+}
+
+fn usage(s: &Style) -> String {
+    format!("{} {}{PROG} call --page=URL [{}]{}", gettext("Usage:"), s.code, gettext("OPTIONS"), s.off)
+}
+
+fn hint() -> String {
+    fill(gettext("“{} --help” lists the options."), &[PROG])
+}
+
+fn help() {
+    let s = style(std::io::stdout().is_terminal());
+    let example = |what: String, command: &str| out(&format!("  {what}\n    {}{command}{}", s.code, s.off));
+    let option = |name: &str, what: String| out(&format!("  {}{name:<22}{} {what}", s.code, s.off));
+    out(&format!("{}\n", usage(&s)));
+    out(&gettext("Call someone who opens a link in a browser. Audio and video go directly"));
+    out(&format!("{}\n", gettext("to this computer; no server takes part.")));
+    out(&format!("{}{}{}", s.bold, gettext("Examples"), s.off));
+    example(gettext("Print a link and wait for one guest:"), "lalia call --page=https://example.org/lalia/");
+    example(
+        gettext("Offer the public address of the router and a forwarded port:"),
+        "lalia call --page=URL --address=203.0.113.7 --port=40000",
+    );
+    out(&format!("\n{}{}{}", s.bold, gettext("Options"), s.off));
+    option("-p, --page=URL", gettext("Put this address of the guest page into the link"));
+    option("-a, --address=ADDR", gettext("Put this IP address into the link; repeatable"));
+    option("-P, --port=PORT", gettext("Listen on this UDP port, 1024 to 65535"));
+    option("-s, --size=HEIGHT", gettext("Send pictures 540 or 720 high (default: 720)"));
+    option("-c, --camera=DEVICE", gettext("Send the camera instead of the test picture"));
+    option("    --software", gettext("Encode and decode without the GPU"));
+    option("    --json", gettext("Print one JSON object per event"));
+    option("-h, --help", gettext("Show this help"));
+    option("-V, --version", gettext("Show the version"));
+    out(&format!("\n{}", gettext("Without --address the link names the addresses of this computer.")));
+    out(&gettext("Without --camera a moving test picture and a test tone are sent."));
+    out(&gettext("Incoming pictures and sound are decoded and counted, not shown or played."));
+}
+
+fn number(value: f64, digits: usize) -> String {
+    // Translators: the decimal separator of numbers.
+    format!("{value:.digits$}").replace('.', &pgettext("decimal separator", "."))
+}
+
+/// What a finished call came to.
+struct Summary {
+    reason: &'static str,
+    seconds: f64,
+    sent: u64,
+    decoded: u64,
+    width: i32,
+    height: i32,
+    audio_ms: u64,
+    audio_peak: u16,
+    kbit_out: f64,
+    kbit_in: f64,
+    report: Option<Report>,
+    encoder: &'static str,
+    decoder: &'static str,
+}
+
+impl Summary {
+    /// Whether both encoding and decoding ran on the GPU.
+    fn hardware(&self) -> bool {
+        self.encoder.starts_with("va") && self.decoder.starts_with("va")
+    }
+
+    fn json(&self) -> String {
+        let round = |v: f64| (v * 1000.0).round() / 1000.0;
+        let mut line = serde_json::json!({
+            "event": "ended",
+            "reason": self.reason,
+            "seconds": round(self.seconds),
+            "sent": self.sent,
+            "decoded": self.decoded,
+            "width": self.width,
+            "height": self.height,
+            "audio_ms": self.audio_ms,
+            "audio_peak": self.audio_peak,
+            "kbit_out": round(self.kbit_out),
+            "kbit_in": round(self.kbit_in),
+            "encoder": self.encoder,
+            "decoder": self.decoder,
+            "hardware": self.hardware(),
+        });
+        if let Some(r) = &self.report {
+            let parts: BTreeMap<_, _> = r.parts.iter().map(|(p, v)| (*p, round(*v))).collect();
+            let gpu: BTreeMap<_, _> = r.gpu_percent.iter().map(|(p, v)| (p, round(*v))).collect();
+            line["cpu_ms_per_picture"] = round(r.cpu_ms).into();
+            line["cpu_percent"] = round(r.cpu_percent).into();
+            line["cpu_ms_by_part"] = serde_json::json!(parts);
+            line["gpu_percent"] = serde_json::json!(gpu);
+        }
+        line.to_string()
+    }
+
+    fn print(&self) {
+        let s = style(std::io::stdout().is_terminal());
+        let title = match self.reason {
+            "guest" => gettext("Call ended: the guest hung up."),
+            "lost" => gettext("Call ended: the connection was lost."),
+            _ => gettext("Call ended: stopped here."),
+        };
+        out(&format!("{}{title}{}", s.bold, s.off));
+        // Pad by characters; format! counts them the same way.
+        let row = |name: String, value: String| out(&format!("  {name:<22} {value}"));
+        row(gettext("Duration"), format!("{} s", number(self.seconds, 1)));
+        row(gettext("Pictures sent"), self.sent.to_string());
+        let size = format!("{} ({}x{})", self.decoded, self.width, self.height);
+        row(gettext("Pictures decoded"), size);
+        let loudness = number(f64::from(self.audio_peak) / 327.68, 0);
+        let audio = number(self.audio_ms as f64 / 1000.0, 1);
+        row(gettext("Audio received"), fill(gettext("{} s, peak {} %"), &[&audio, &loudness]));
+        row(gettext("Sent"), format!("{} kbit/s", number(self.kbit_out, 0)));
+        row(gettext("Received"), format!("{} kbit/s", number(self.kbit_in, 0)));
+        if let Some(r) = &self.report {
+            let value =
+                fill(gettext("{} ms ({} % of one core)"), &[&number(r.cpu_ms, 2), &number(r.cpu_percent, 1)]);
+            row(gettext("CPU time per picture"), value);
+        }
+        row(gettext("Encoder"), self.encoder.to_string());
+        row(gettext("Decoder"), self.decoder.to_string());
+    }
+}
+
+/// Runs one call. None means a signal stopped it before anyone connected.
+fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
+    let (post, inbox) = mailbox()?;
+    let mut host = Host::new(&options.addresses, options.port)?;
+    let receiver = Receiver::new(options.software)?;
+    let source = options.camera.clone().map_or(Source::Test, Source::Camera);
+    let mut sender = Sender::new(&source, options.size, options.software, move |kind, frame| {
+        post.send((kind, frame));
+    })?;
+    let url = format!("{}#{}", options.page, host.fragment());
+    if options.json {
+        out(&serde_json::json!({"event": "link", "url": url}).to_string());
+    } else {
+        out(&url);
+    }
+    note(&gettext("Waiting for the guest. Ctrl+C stops."));
+
+    let mut gate = Gate::default();
+    let mut connected: Option<(Snapshot, Instant)> = None;
+    let mut first_frame = false;
+    let mut sent = 0u64;
+    let mut end = None;
+    while end.is_none() && signal.load(Relaxed) == 0 {
+        // Whatever this round queues has to go out before the loop may sleep.
+        let mut moved = false;
+        for happening in host.drive()? {
+            moved = true;
+            match happening {
+                Happening::Refused(reason) => {
+                    let (word, text) = match reason {
+                        Reason::WrongSecret => {
+                            ("wrong-secret", gettext("Refused a guest without the secret of this link."))
+                        }
+                        Reason::Busy => ("busy", gettext("Refused a second guest.")),
+                    };
+                    if options.json {
+                        out(&serde_json::json!({"event": "refused", "reason": word}).to_string());
+                    }
+                    note(&text);
+                }
+                Happening::Connected => {
+                    sender.start()?;
+                    connected = Some((Snapshot::now(0, 0), Instant::now()));
+                    if options.json {
+                        let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
+                        out(&serde_json::json!({"event": "connected", "ms": ms}).to_string());
+                    }
+                    note(&gettext("Connected."));
+                }
+                Happening::Media { kind: Kind::Audio, frame, .. } => receiver.push(Kind::Audio, frame),
+                Happening::Media { kind: Kind::Video, frame, keyframe, contiguous } => {
+                    let (show, ask) = gate.check(keyframe, contiguous, Instant::now());
+                    if ask {
+                        host.want_keyframe();
+                    }
+                    if show {
+                        receiver.push(Kind::Video, frame);
+                    }
+                }
+                Happening::KeyframeWanted => sender.keyframe(),
+                Happening::Estimate(kbit) => sender.set_bitrate(kbit),
+                Happening::Closed(how) => end = Some(how),
+            }
+        }
+        while let Some((kind, frame)) = inbox.take() {
+            moved = true;
+            host.send(kind, &frame)?;
+            if kind == Kind::Video && connected.is_some() {
+                sent += 1;
+            }
+        }
+        if let Some(e) = sender.error().or_else(|| receiver.error()) {
+            bail!(e);
+        }
+        if options.json && !first_frame && receiver.received().pictures > 0 {
+            first_frame = true;
+            let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
+            out(&serde_json::json!({"event": "first-frame", "ms": ms}).to_string());
+        }
+        if !moved {
+            // Until the first picture is out of the decoder, look more often.
+            let limit = if connected.is_some() && !first_frame { 10 } else { 500 };
+            host.wait(&inbox, Duration::from_millis(limit))?;
+        }
+    }
+
+    let Some((from, at)) = connected else {
+        host.hang_up();
+        if end.is_some() {
+            bail!(gettext("The guest left before the connection was complete."));
+        }
+        return Ok(None);
+    };
+    // Counted while the threads of the pipelines still exist.
+    let received = receiver.received();
+    let report = Report::new(&from, &Snapshot::now(sent, received.pictures));
+    let elapsed = at.elapsed().as_secs_f64();
+    // Without pictures there is no report; the counters are the same either way.
+    let (seconds, sent, decoded) =
+        report.as_ref().map_or((elapsed, sent, received.pictures), |r| (r.seconds, r.sent, r.shown));
+    let (out_bytes, in_bytes) = host.traffic();
+    let kbit = |bytes: u64| bytes as f64 * 8.0 / 1000.0 / seconds.max(0.001);
+    host.hang_up();
+    Ok(Some(Summary {
+        reason: match end {
+            Some(End::Guest) => "guest",
+            Some(End::Lost) => "lost",
+            None => "signal",
+        },
+        seconds,
+        sent,
+        decoded,
+        width: received.width,
+        height: received.height,
+        audio_ms: received.samples / 48,
+        audio_peak: received.peak,
+        kbit_out: kbit(out_bytes),
+        kbit_in: kbit(in_bytes),
+        report,
+        encoder: sender.encoder(),
+        decoder: receiver.decoder(),
+    }))
+}
+
+fn translations() {
+    // SAFETY: called first in main, before any other thread exists.
+    unsafe {
+        gettextrs::setlocale(LocaleCategory::LcMessages, "");
+        gettextrs::setlocale(LocaleCategory::LcCType, "");
+    }
+    let dir = std::env::var_os("TEXTDOMAINDIR")
+        .map(Into::into)
+        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.parent()?.join("share/locale")));
+    if let Some(dir) = dir {
+        let _ = gettextrs::bindtextdomain(PROG, dir);
+    }
+    let _ = gettextrs::bind_textdomain_codeset(PROG, "UTF-8");
+    let _ = gettextrs::textdomain(PROG);
+}
+
+fn main() -> ExitCode {
+    translations();
+    let options = match arguments(std::env::args_os().skip(1)) {
+        Ok(Task::Call(options)) => options,
+        Ok(Task::Help) => {
+            help();
+            return ExitCode::SUCCESS;
+        }
+        Ok(Task::Version) => {
+            out(&format!("{PROG} {}", env!("CARGO_PKG_VERSION")));
+            return ExitCode::SUCCESS;
+        }
+        Ok(Task::Nothing) => {
+            note(&usage(&style(std::io::stderr().is_terminal())));
+            note(&hint());
+            return ExitCode::from(2);
+        }
+        Err(what) => {
+            complain(&what, &hint());
+            return ExitCode::from(2);
+        }
+    };
+
+    let signal = Arc::new(AtomicUsize::new(0));
+    for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
+    }
+    if let Err(e) = gstreamer::init() {
+        complain(&e.to_string(), "");
+        return ExitCode::FAILURE;
+    }
+    if let Some((name, package)) = media::missing() {
+        complain(
+            &fill(gettext("GStreamer cannot find “{}”."), &[name]),
+            &fill(gettext("Check that the package {} is installed."), &[package]),
+        );
+        return ExitCode::FAILURE;
+    }
+    match call(&options, &signal) {
+        Ok(Some(summary)) if options.json => out(&summary.json()),
+        Ok(Some(summary)) => summary.print(),
+        Ok(None) => {}
+        Err(e) => {
+            complain(&format!("{e:#}"), "");
+            return ExitCode::FAILURE;
+        }
+    }
+    match signal.load(Relaxed) {
+        0 => ExitCode::SUCCESS,
+        n => ExitCode::from(128 + n as u8),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Task, String> {
+        arguments(args.iter().map(|a| a.into()))
+    }
+
+    #[test]
+    fn options_are_understood() {
+        let Ok(Task::Call(o)) = parse(&[
+            "call",
+            "--page=http://localhost:8080/",
+            "-a",
+            "192.0.2.1",
+            "--address=2001:db8::1",
+            "--port=40000",
+            "--size=540",
+            "-c",
+            "/dev/video0",
+            "--software",
+            "--json",
+        ]) else {
+            panic!("not a call")
+        };
+        assert_eq!(o.page, "http://localhost:8080/");
+        assert_eq!(o.addresses.len(), 2);
+        assert!(o.port == 40000 && o.size == 540 && o.software && o.json);
+        assert_eq!(o.camera.as_deref(), Some("/dev/video0"));
+        assert!(matches!(parse(&[]), Ok(Task::Nothing)));
+        assert!(matches!(parse(&["call", "-h"]), Ok(Task::Help)));
+    }
+
+    #[test]
+    fn wrong_options_are_refused() {
+        let page = "--page=https://example.org/";
+        assert!(parse(&["call"]).unwrap_err().contains("--page"));
+        for args in [
+            &["call", page, "--size=600"][..],
+            &["call", "--page=ftp://x"],
+            &["call", "--page=https://example.org/#a"],
+            &["call", page, "--port=80"],
+            &["call", page, "--address=nowhere"],
+            &["call", page, "--address=0.0.0.0"],
+            &["call", page, "--nope"],
+            &["link"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn placeholders_are_filled_in_order() {
+        assert_eq!(fill("{} of {}".into(), &["1", "2"]), "1 of 2");
+    }
 }

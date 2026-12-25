@@ -1,0 +1,171 @@
+# German translation of lalia.
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: lalia 0.1.0\n"
+"PO-Revision-Date: 2026-12-25 20:30+0100\n"
+"Last-Translator: Weegee\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "error:"
+msgstr "Fehler:"
+
+msgid "--page needs an http:// or https:// address without “#”, not “{}”."
+msgstr "--page braucht eine Adresse mit http:// oder https:// ohne „#“, nicht „{}“."
+
+msgid "--address needs an IP address, not “{}”."
+msgstr "--address braucht eine IP-Adresse, nicht „{}“."
+
+msgid "--port needs a number from 1024 to 65535, not “{}”."
+msgstr "--port braucht eine Zahl von 1024 bis 65535, nicht „{}“."
+
+msgid "--size needs 540 or 720, not “{}”."
+msgstr "--size braucht 540 oder 720, nicht „{}“."
+
+msgid "There is no command “{}”."
+msgstr "Den Befehl „{}“ gibt es nicht."
+
+msgid "“lalia call” needs --page=URL, the address of the guest page."
+msgstr "„lalia call“ braucht --page=URL, die Adresse der Gastseite."
+
+msgid "Usage:"
+msgstr "Aufruf:"
+
+msgid "OPTIONS"
+msgstr "OPTIONEN"
+
+msgid "“{} --help” lists the options."
+msgstr "„{} --help“ zeigt die Optionen."
+
+msgid "Call someone who opens a link in a browser. Audio and video go directly"
+msgstr "Jemanden anrufen, der einen Link im Browser öffnet. Bild und Ton gehen"
+
+msgid "to this computer; no server takes part."
+msgstr "direkt an diesen Rechner; kein Server ist beteiligt."
+
+msgid "Examples"
+msgstr "Beispiele"
+
+msgid "Print a link and wait for one guest:"
+msgstr "Einen Link ausgeben und auf einen Gast warten:"
+
+msgid "Offer the public address of the router and a forwarded port:"
+msgstr "Die öffentliche Adresse des Routers und einen freigegebenen Port angeben:"
+
+msgid "Options"
+msgstr "Optionen"
+
+msgid "Put this address of the guest page into the link"
+msgstr "Diese Adresse der Gastseite in den Link setzen"
+
+msgid "Put this IP address into the link; repeatable"
+msgstr "Diese IP-Adresse in den Link setzen; mehrfach möglich"
+
+msgid "Listen on this UDP port, 1024 to 65535"
+msgstr "Diesen UDP-Port öffnen, 1024 bis 65535"
+
+msgid "Send pictures 540 or 720 high (default: 720)"
+msgstr "Bilder mit 540 oder 720 Zeilen senden (Vorgabe: 720)"
+
+msgid "Send the camera instead of the test picture"
+msgstr "Die Kamera statt des Testbilds senden"
+
+msgid "Encode and decode without the GPU"
+msgstr "Ohne Grafikeinheit kodieren und dekodieren"
+
+msgid "Print one JSON object per event"
+msgstr "Je Ereignis ein JSON-Objekt ausgeben"
+
+msgid "Show this help"
+msgstr "Diese Hilfe zeigen"
+
+msgid "Show the version"
+msgstr "Die Version zeigen"
+
+msgid "Without --address the link names the addresses of this computer."
+msgstr "Ohne --address nennt der Link die Adressen dieses Rechners."
+
+msgid "Without --camera a moving test picture and a test tone are sent."
+msgstr "Ohne --camera werden ein bewegtes Testbild und ein Testton gesendet."
+
+msgid "Incoming pictures and sound are decoded and counted, not shown or played."
+msgstr "Empfangenes wird dekodiert und gezählt, nicht gezeigt oder abgespielt."
+
+# Translators: the decimal separator of numbers.
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+msgid "Call ended: the guest hung up."
+msgstr "Anruf beendet: Der Gast hat aufgelegt."
+
+msgid "Call ended: the connection was lost."
+msgstr "Anruf beendet: Die Verbindung ist abgebrochen."
+
+msgid "Call ended: stopped here."
+msgstr "Anruf beendet: hier abgebrochen."
+
+msgid "Duration"
+msgstr "Dauer"
+
+msgid "Pictures sent"
+msgstr "Gesendete Bilder"
+
+msgid "Pictures decoded"
+msgstr "Dekodierte Bilder"
+
+msgid "Audio received"
+msgstr "Empfangener Ton"
+
+msgid "{} s, peak {} %"
+msgstr "{} s, Spitze {} %"
+
+msgid "Sent"
+msgstr "Gesendet"
+
+msgid "Received"
+msgstr "Empfangen"
+
+msgid "{} ms ({} % of one core)"
+msgstr "{} ms ({} % eines Kerns)"
+
+msgid "CPU time per picture"
+msgstr "CPU-Zeit je Bild"
+
+msgid "Encoder"
+msgstr "Kodierer"
+
+msgid "Decoder"
+msgstr "Dekodierer"
+
+msgid "Waiting for the guest. Ctrl+C stops."
+msgstr "Warte auf den Gast. Strg+C beendet."
+
+msgid "Refused a guest without the secret of this link."
+msgstr "Gast ohne das Geheimnis dieses Links abgewiesen."
+
+msgid "Refused a second guest."
+msgstr "Zweiten Gast abgewiesen."
+
+msgid "Connected."
+msgstr "Verbunden."
+
+msgid "The guest left before the connection was complete."
+msgstr "Der Gast war weg, bevor die Verbindung stand."
+
+msgid "GStreamer cannot find “{}”."
+msgstr "GStreamer findet „{}“ nicht."
+
+msgid "Check that the package {} is installed."
+msgstr "Prüfe, ob das Paket {} installiert ist."
+
+msgid "The UDP port cannot be opened"
+msgstr "Der UDP-Port lässt sich nicht öffnen"
+
+msgid "This computer has no address a guest could reach. Name one with --address."
+msgstr "Dieser Rechner hat keine Adresse, die ein Gast erreichen kann. Gib eine mit --address an."

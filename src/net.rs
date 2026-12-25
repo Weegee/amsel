@@ -1,0 +1,799 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! WebRTC transport: one UDP port, one invited guest, H.264 and Opus in and out.
+//!
+//! str0m does no I/O itself. The first packet of a guest carries everything that is needed to
+//! create the session, see `link.rs`; until then nothing is answered.
+
+use std::collections::HashSet;
+use std::io::ErrorKind;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::os::fd::{AsFd, OwnedFd};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use aws_lc_rs::digest;
+use gettextrs::gettext;
+use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
+use str0m::bwe::{Bitrate, BweKind};
+use str0m::config::{DtlsCert, Fingerprint};
+use str0m::crypto::CryptoProvider;
+use str0m::format::{Codec, FormatParams};
+use str0m::ice::IceCreds;
+use str0m::media::{Frequency, KeyframeRequestKind, MediaKind, MediaTime, Mid, Pt};
+use str0m::net::{Protocol, Receive};
+use str0m::rtp::{Extension, ExtensionMap};
+use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig};
+
+use crate::link::{Guest, Invite, Refusal};
+use crate::media::{Frame, Kind};
+
+/// SSRCs of what the native side sends; the guest page does not need to know them.
+const AUDIO: u32 = 0x1a11_a001;
+const VIDEO: u32 = 0x1a11_a002;
+const RTX: u32 = 0x1a11_a003;
+/// How long an invited guest may take to finish the handshake.
+const HANDSHAKE: Duration = Duration::from_secs(15);
+/// How long the connection may be gone before the call counts as lost.
+const LOST: Duration = Duration::from_secs(10);
+/// Refusals remembered, so that each is reported once.
+const REMEMBER: usize = 64;
+
+/// Sends messages into a loop that sleeps in `Host::wait`.
+pub struct Post<T> {
+    tx: Sender<T>,
+    fd: Arc<OwnedFd>,
+}
+
+impl<T> Clone for Post<T> {
+    fn clone(&self) -> Self {
+        Post { tx: self.tx.clone(), fd: self.fd.clone() }
+    }
+}
+
+impl<T> Post<T> {
+    /// Returns false once the receiving loop is gone.
+    pub fn send(&self, msg: T) -> bool {
+        self.tx.send(msg).is_ok() && rustix::io::write(&*self.fd, &1u64.to_ne_bytes()).is_ok()
+    }
+}
+
+pub struct Inbox<T> {
+    rx: Receiver<T>,
+    fd: Arc<OwnedFd>,
+}
+
+impl<T> Inbox<T> {
+    pub fn take(&self) -> Option<T> {
+        self.rx.try_recv().ok()
+    }
+}
+
+pub fn mailbox<T>() -> Result<(Post<T>, Inbox<T>)> {
+    let fd = Arc::new(eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)?);
+    let (tx, rx) = channel();
+    Ok((Post { tx, fd: fd.clone() }, Inbox { rx, fd }))
+}
+
+/// Decides which incoming frames may reach the decoder. At the start and after a gap it holds
+/// frames back until a keyframe arrives, and keeps asking for one.
+#[derive(Default)]
+pub struct Gate {
+    open: bool,
+    asked: Option<Instant>,
+}
+
+impl Gate {
+    const REPEAT: Duration = Duration::from_millis(500);
+
+    /// Returns whether to show the frame and whether to ask for a keyframe now.
+    pub fn check(&mut self, keyframe: bool, contiguous: bool, now: Instant) -> (bool, bool) {
+        self.open = keyframe || (self.open && contiguous);
+        if self.open {
+            self.asked = None;
+            return (true, false);
+        }
+        let ask = self.asked.is_none_or(|t| now >= t + Self::REPEAT);
+        if ask {
+            self.asked = Some(now);
+        }
+        (false, ask)
+    }
+}
+
+/// The first stable global IPv6 address in the text of /proc/net/if_inet6; a temporary privacy
+/// address only if there is no other.
+fn stable_ipv6(text: &str) -> Option<Ipv6Addr> {
+    let usable = text.lines().filter_map(|line| {
+        let mut columns = line.split_whitespace();
+        let address = Ipv6Addr::from(u128::from_str_radix(columns.next()?, 16).ok()?);
+        let scope = u8::from_str_radix(columns.nth(2)?, 16).ok()?;
+        let flags = u8::from_str_radix(columns.next()?, 16).ok()?;
+        let unique_local = address.octets()[0] & 0xfe == 0xfc;
+        // Deprecated, tentative and duplicate addresses do not work.
+        (scope == 0 && !unique_local && flags & 0x68 == 0).then_some((flags & 1, address))
+    });
+    usable.min_by_key(|(temporary, _)| *temporary).map(|(_, address)| address)
+}
+
+/// The addresses of this computer a guest could reach. Nothing is sent to find them.
+fn own_addresses() -> Vec<IpAddr> {
+    let v6 = std::fs::read_to_string("/proc/net/if_inet6").ok().and_then(|t| stable_ipv6(&t));
+    // Connecting a UDP socket only chooses the route and with it the source address.
+    let v4 = UdpSocket::bind("0.0.0.0:0").and_then(|s| {
+        s.connect("192.0.2.1:9")?;
+        s.local_addr()
+    });
+    let v4 = v4.ok().map(|a| a.ip()).filter(|ip| !ip.is_loopback() && !ip.is_unspecified());
+    v4.into_iter().chain(v6.map(IpAddr::V6)).collect()
+}
+
+/// Binds one socket per address, all on the same port. An address that is not ours (the public
+/// one of a router) only goes into the link; the own address of that family is bound for it.
+fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>> {
+    let mut sockets: Vec<(UdpSocket, SocketAddr)> = Vec::new();
+    let mut port = port;
+    let mut open = |ip: IpAddr, sockets: &mut Vec<(UdpSocket, SocketAddr)>| -> Result<bool> {
+        if sockets.iter().any(|(_, a)| a.ip() == ip) {
+            return Ok(true);
+        }
+        match UdpSocket::bind((ip, port)) {
+            Ok(socket) => {
+                socket.set_nonblocking(true)?;
+                let address = socket.local_addr()?;
+                port = address.port();
+                sockets.push((socket, address));
+                Ok(true)
+            }
+            Err(e) if e.kind() == ErrorKind::AddrNotAvailable => Ok(false),
+            Err(e) => Err(e).context(gettext("The UDP port cannot be opened")),
+        }
+    };
+    let mut elsewhere = Vec::new();
+    for &ip in addresses {
+        if !open(ip, &mut sockets)? {
+            elsewhere.push(ip.is_ipv4());
+        }
+    }
+    if !elsewhere.is_empty() {
+        for ip in own_addresses().into_iter().filter(|ip| elsewhere.contains(&ip.is_ipv4())) {
+            open(ip, &mut sockets)?;
+        }
+    }
+    if sockets.is_empty() {
+        bail!(gettext("This computer has no address a guest could reach. Name one with --address."));
+    }
+    Ok(sockets)
+}
+
+pub enum Happening {
+    /// Each guest is reported at most once per reason.
+    Refused(Reason),
+    Connected,
+    Media {
+        kind: Kind,
+        frame: Frame,
+        keyframe: bool,
+        contiguous: bool,
+    },
+    KeyframeWanted,
+    /// What the bandwidth estimation allows for video, in kbit/s.
+    Estimate(u32),
+    Closed(End),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Reason {
+    WrongSecret,
+    Busy,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum End {
+    /// The guest hung up.
+    Guest,
+    /// The connection broke off.
+    Lost,
+}
+
+fn mids() -> (Mid, Mid) {
+    // The guest page numbers its media sections in this order.
+    ("0".into(), "1".into())
+}
+
+/// The settings both ends of a session share: what the guest told decides the numbers.
+fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert) -> RtcConfig {
+    let mut extensions = ExtensionMap::empty();
+    extensions.set(guest.mid_ext, Extension::RtpMid);
+    extensions.set(guest.twcc_ext, Extension::TransportSequenceNumber);
+    let mut config = RtcConfig::new()
+        .set_crypto_provider(provider.clone())
+        .set_dtls_cert(certificate.clone())
+        .clear_codecs()
+        .set_extension_map(extensions)
+        .enable_bwe(Some(Bitrate::kbps(600)))
+        .set_stats_interval(Some(Duration::from_secs(1)));
+    config.codec_config().add_config(
+        guest.opus.into(),
+        None,
+        Codec::Opus,
+        Frequency::FORTY_EIGHT_KHZ,
+        Some(2),
+        FormatParams { min_p_time: Some(10), use_inband_fec: Some(true), ..Default::default() },
+    );
+    config.codec_config().add_h264(guest.h264.into(), guest.rtx.map(Into::into), true, 0x42e01f);
+    config
+}
+
+struct Session {
+    rtc: Rtc,
+    opus: Pt,
+    h264: Pt,
+    since: Instant,
+    connected: bool,
+    gone: Option<Instant>,
+    closed: bool,
+}
+
+pub struct Host {
+    sockets: Vec<(UdpSocket, SocketAddr)>,
+    /// The addresses the link names.
+    addresses: Vec<IpAddr>,
+    invite: Invite,
+    provider: Arc<CryptoProvider>,
+    certificate: DtlsCert,
+    session: Option<Session>,
+    refused: HashSet<(Reason, SocketAddr)>,
+    traffic: (u64, u64),
+    next: Instant,
+}
+
+impl Host {
+    /// Opens the port and prepares one call. An empty `addresses` means the own ones, and
+    /// port 0 a free one.
+    pub fn new(addresses: &[IpAddr], port: u16) -> Result<Host> {
+        let addresses = if addresses.is_empty() { own_addresses() } else { addresses.to_vec() };
+        let sockets = bind(&addresses, port)?;
+        let provider = Arc::new(str0m::crypto::from_feature_flags());
+        let certificate = provider.dtls_provider.generate_certificate().context("certificate")?;
+        let hash = digest::digest(&digest::SHA256, &certificate.certificate);
+        let invite = Invite::new(hash.as_ref().try_into().context("SHA-256")?)?;
+        Ok(Host {
+            sockets,
+            addresses,
+            invite,
+            provider,
+            certificate,
+            session: None,
+            refused: HashSet::new(),
+            traffic: (0, 0),
+            next: Instant::now(),
+        })
+    }
+
+    /// The part of the link after `#`.
+    pub fn fragment(&self) -> String {
+        self.invite.fragment(self.sockets[0].1.port(), &self.addresses)
+    }
+
+    /// When the first valid packet of the current guest arrived.
+    pub fn guest_since(&self) -> Option<Instant> {
+        self.session.as_ref().map(|s| s.since)
+    }
+
+    /// Bytes sent and received so far.
+    pub fn traffic(&self) -> (u64, u64) {
+        self.traffic
+    }
+
+    fn session(&self, guest: &Guest, now: Instant) -> Result<Session> {
+        let (audio, video) = mids();
+        let mut rtc = config(guest, &self.provider, &self.certificate)
+            .set_local_ice_credentials(IceCreds {
+                ufrag: guest.local_ufrag.clone(),
+                pass: self.invite.password().into(),
+            })
+            .build(now);
+        for (_, address) in &self.sockets {
+            rtc.add_local_candidate(Candidate::host(*address, "udp")?);
+        }
+        let mut api = rtc.direct_api();
+        api.set_ice_controlling(false);
+        api.set_remote_ice_credentials(IceCreds { ufrag: guest.ufrag.clone(), pass: guest.password.clone() });
+        api.set_remote_fingerprint(Fingerprint {
+            hash_func: "sha-256".into(),
+            bytes: guest.fingerprint.clone(),
+        });
+        api.declare_media(audio, MediaKind::Audio);
+        api.declare_media(video, MediaKind::Video);
+        api.expect_stream_rx(guest.audio_ssrc.into(), None, audio, None).suppress_nack(true);
+        api.expect_stream_rx(guest.video_ssrc.into(), guest.rtx_ssrc.map(Into::into), video, None);
+        api.declare_stream_tx(AUDIO.into(), None, audio, None);
+        api.declare_stream_tx(VIDEO.into(), guest.rtx.map(|_| RTX.into()), video, None);
+        api.enable_twcc_feedback();
+        api.start_dtls(false)?;
+        rtc.bwe().set_bitrate(Bitrate::kbps(0), Bitrate::kbps(1500));
+        Ok(Session {
+            rtc,
+            opus: guest.opus.into(),
+            h264: guest.h264.into(),
+            since: now,
+            connected: false,
+            gone: None,
+            closed: false,
+        })
+    }
+
+    /// Sends one frame to the guest, if there is a connected one.
+    pub fn send(&mut self, kind: Kind, frame: &Frame) -> Result<()> {
+        let Some(session) = self.session.as_mut().filter(|s| s.connected && !s.closed) else {
+            return Ok(());
+        };
+        let (audio, video) = mids();
+        let (mid, pt, time) = match kind {
+            Kind::Audio => {
+                let time = MediaTime::new(frame.pts * 48 / 1_000_000, Frequency::FORTY_EIGHT_KHZ);
+                (audio, session.opus, time)
+            }
+            Kind::Video => (video, session.h264, MediaTime::from_90khz(frame.pts * 9 / 100_000)),
+        };
+        // With the direct API the writer lists no payload types; the guest's own number is used.
+        if let Some(writer) = session.rtc.writer(mid) {
+            writer.write(pt, Instant::now(), time, frame.data.clone())?;
+        }
+        Ok(())
+    }
+
+    /// Asks the guest for a new keyframe.
+    pub fn want_keyframe(&mut self) {
+        if let Some(session) = self.session.as_mut()
+            && let Some(mut writer) = session.rtc.writer(mids().1)
+        {
+            let _ = writer.request_keyframe(None, KeyframeRequestKind::Pli);
+        }
+    }
+
+    /// Moves all pending input and output, then returns what happened. Never blocks.
+    pub fn drive(&mut self) -> Result<Vec<Happening>> {
+        let mut out = Vec::new();
+        self.drain(&mut out)?;
+        let mut buf = [0u8; 2000];
+        for i in 0..self.sockets.len() {
+            // A flood must not keep the loop from its other work.
+            for _ in 0..256 {
+                match self.sockets[i].0.recv_from(&mut buf) {
+                    Ok((n, source)) => self.packet(&buf[..n], source, self.sockets[i].1, &mut out)?,
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                    // The other side has closed its socket; ICE notices and ends the call.
+                    Err(e) if e.kind() == ErrorKind::ConnectionRefused => continue,
+                    Err(e) => return Err(e).context("UDP receive"),
+                }
+            }
+        }
+        let now = Instant::now();
+        if now >= self.next {
+            self.feed(Input::Timeout(now), &mut out)?;
+        }
+        if let Some(s) = &mut self.session {
+            if !s.connected && now >= s.since + HANDSHAKE {
+                self.session = None;
+            } else if !s.closed && s.gone.is_some_and(|t| now >= t + LOST) {
+                s.closed = true;
+                out.push(Happening::Closed(End::Lost));
+            }
+        }
+        Ok(out)
+    }
+
+    fn packet(
+        &mut self,
+        data: &[u8],
+        source: SocketAddr,
+        destination: SocketAddr,
+        out: &mut Vec<Happening>,
+    ) -> Result<()> {
+        let Ok(contents) = data.try_into() else { return Ok(()) };
+        let now = Instant::now();
+        let input = Input::Receive(now, Receive { proto: Protocol::Udp, source, destination, contents });
+        if let Some(s) = &self.session {
+            if s.rtc.accepts(&input) {
+                return self.feed(input, out);
+            }
+            let reason = match self.invite.check(data) {
+                Ok(_) => Reason::Busy,
+                Err(Refusal::WrongSecret) => Reason::WrongSecret,
+                Err(Refusal::Noise) => return Ok(()),
+            };
+            self.refuse(reason, source, out);
+            return Ok(());
+        }
+        match self.invite.check(data) {
+            Ok(guest) => {
+                // Numbers str0m cannot work with end this attempt, not the program.
+                self.session = Some(self.session(&guest, now)?);
+                self.feed(input, out)
+            }
+            Err(Refusal::WrongSecret) => {
+                self.refuse(Reason::WrongSecret, source, out);
+                Ok(())
+            }
+            Err(Refusal::Noise) => Ok(()),
+        }
+    }
+
+    fn refuse(&mut self, reason: Reason, source: SocketAddr, out: &mut Vec<Happening>) {
+        if self.refused.len() < REMEMBER && self.refused.insert((reason, source)) {
+            out.push(Happening::Refused(reason));
+        }
+    }
+
+    /// Hands input to the session. A handshake that fails drops the guest and keeps waiting.
+    fn feed(&mut self, input: Input, out: &mut Vec<Happening>) -> Result<()> {
+        let Some(s) = &mut self.session else { return Ok(()) };
+        let result = s.rtc.handle_input(input).map_err(anyhow::Error::from);
+        let result = result.and_then(|()| self.drain(out));
+        match result {
+            Err(_) if self.session.as_ref().is_some_and(|s| !s.connected) => {
+                self.session = None;
+                Ok(())
+            }
+            other => other,
+        }
+    }
+
+    fn drain(&mut self, out: &mut Vec<Happening>) -> Result<()> {
+        let Some(s) = &mut self.session else {
+            self.next = Instant::now() + Duration::from_secs(1);
+            return Ok(());
+        };
+        loop {
+            match s.rtc.poll_output()? {
+                Output::Timeout(at) => {
+                    self.next = at;
+                    return Ok(());
+                }
+                Output::Transmit(t) => {
+                    let socket = self.sockets.iter().find(|(_, a)| *a == t.source);
+                    // UDP may drop; a full buffer or a closed peer is handled like packet loss.
+                    if let Some((socket, _)) = socket {
+                        let _ = socket.send_to(&t.contents, t.destination);
+                    }
+                }
+                Output::Event(event) => match event {
+                    Event::Connected => {
+                        s.connected = true;
+                        out.push(Happening::Connected);
+                    }
+                    Event::MediaData(m) => {
+                        let (kind, rate) = if m.mid == mids().0 {
+                            (Kind::Audio, Frequency::FORTY_EIGHT_KHZ)
+                        } else {
+                            (Kind::Video, Frequency::NINETY_KHZ)
+                        };
+                        let ticks = u128::from(m.time.rebase(rate).numer());
+                        let pts = (ticks * 1_000_000_000 / u128::from(rate.get())) as u64;
+                        out.push(Happening::Media {
+                            kind,
+                            keyframe: m.is_keyframe(),
+                            contiguous: m.contiguous,
+                            frame: Frame { data: m.data, pts },
+                        });
+                    }
+                    Event::KeyframeRequest(_) => out.push(Happening::KeyframeWanted),
+                    Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
+                        out.push(Happening::Estimate((estimate.as_u64() * 9 / 10_000) as u32));
+                    }
+                    Event::PeerStats(p) => self.traffic = (p.peer_bytes_tx, p.peer_bytes_rx),
+                    Event::IceConnectionStateChange(state) => {
+                        let gone = state == IceConnectionState::Disconnected;
+                        s.gone = gone.then(|| s.gone.unwrap_or_else(Instant::now));
+                    }
+                    Event::Closed if !s.closed => {
+                        s.closed = true;
+                        out.push(Happening::Closed(End::Guest));
+                    }
+                    _ => {}
+                },
+            }
+        }
+    }
+
+    /// Tells the guest that the call is over.
+    pub fn hang_up(&mut self) {
+        let Some(s) = &mut self.session else { return };
+        s.closed = true;
+        if s.rtc.close().is_err() {
+            return;
+        }
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            if self.drain(&mut Vec::new()).is_err()
+                || !self.session.as_ref().is_some_and(|s| s.rtc.is_alive())
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            if let Some(s) = &mut self.session {
+                let _ = s.rtc.handle_input(Input::Timeout(Instant::now()));
+            }
+        }
+    }
+
+    /// Sleeps until a packet, a message or a deadline is due.
+    pub fn wait<T>(&self, inbox: &Inbox<T>, limit: Duration) -> Result<()> {
+        let sleep = self.next.saturating_duration_since(Instant::now()).min(limit);
+        let timeout = Timespec { tv_sec: sleep.as_secs() as _, tv_nsec: sleep.subsec_nanos() as _ };
+        let mut fds = vec![PollFd::from_borrowed_fd(inbox.fd.as_fd(), PollFlags::IN)];
+        fds.extend(self.sockets.iter().map(|(socket, _)| PollFd::new(socket, PollFlags::IN)));
+        match poll(&mut fds, Some(&timeout)) {
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
+            Err(e) => return Err(e).context("poll"),
+        }
+        if fds[0].revents().contains(PollFlags::IN) {
+            let _ = rustix::io::read(&*inbox.fd, &mut [0u8; 8]);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::link::tests::request;
+
+    const LOCAL: &str = "127.0.0.1";
+
+    fn host() -> Host {
+        Host::new(&[LOCAL.parse().unwrap()], 0).unwrap()
+    }
+
+    /// What a browser would be, made from str0m.
+    struct TestGuest {
+        rtc: Rtc,
+        socket: UdpSocket,
+        address: SocketAddr,
+        connected: bool,
+        got: Vec<(Mid, Vec<u8>)>,
+    }
+
+    impl TestGuest {
+        /// `named` replaces the fingerprint the guest tells about itself.
+        fn new(host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
+            let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+            socket.set_nonblocking(true).unwrap();
+            let address = socket.local_addr().unwrap();
+            let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
+            let hash = digest::digest(&digest::SHA256, &certificate.certificate);
+            let mut guest = Guest {
+                local_ufrag: String::new(),
+                ufrag: ufrag.into(),
+                password: "abcdefghijklmnopqrstuvwx".into(),
+                fingerprint: named.map_or_else(|| hash.as_ref().into(), |f| f.into()),
+                opus: 111,
+                h264: 108,
+                rtx: Some(109),
+                mid_ext: 4,
+                twcc_ext: 3,
+                audio_ssrc: 1001,
+                video_ssrc: 1002,
+                rtx_ssrc: Some(1003),
+            };
+            guest.local_ufrag = host.invite.pack(&guest);
+            let (audio, video) = mids();
+            let now = Instant::now();
+            let mut rtc = config(&guest, &host.provider, &certificate)
+                .set_local_ice_credentials(IceCreds {
+                    ufrag: guest.ufrag.clone(),
+                    pass: guest.password.clone(),
+                })
+                .build(now);
+            rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
+            rtc.add_remote_candidate(Candidate::host(host.sockets[0].1, "udp").unwrap());
+            let remote = digest::digest(&digest::SHA256, &host.certificate.certificate);
+            let mut api = rtc.direct_api();
+            api.set_ice_controlling(true);
+            api.set_remote_ice_credentials(IceCreds {
+                ufrag: guest.local_ufrag.clone(),
+                pass: host.invite.password().into(),
+            });
+            api.set_remote_fingerprint(Fingerprint {
+                hash_func: "sha-256".into(),
+                bytes: remote.as_ref().into(),
+            });
+            api.declare_media(audio, MediaKind::Audio);
+            api.declare_media(video, MediaKind::Video);
+            api.declare_stream_tx(guest.audio_ssrc.into(), None, audio, None);
+            api.declare_stream_tx(guest.video_ssrc.into(), Some(1003.into()), video, None);
+            api.expect_stream_rx(AUDIO.into(), None, audio, None).suppress_nack(true);
+            api.expect_stream_rx(VIDEO.into(), Some(RTX.into()), video, None);
+            api.enable_twcc_feedback();
+            api.start_dtls(true).unwrap();
+            TestGuest { rtc, socket, address, connected: false, got: Vec::new() }
+        }
+
+        fn drive(&mut self) {
+            let mut buf = [0u8; 2000];
+            while let Ok((n, source)) = self.socket.recv_from(&mut buf) {
+                let Ok(contents) = buf[..n].try_into() else { continue };
+                let packet = Receive { proto: Protocol::Udp, source, destination: self.address, contents };
+                let _ = self.rtc.handle_input(Input::Receive(Instant::now(), packet));
+                self.drain();
+            }
+            let _ = self.rtc.handle_input(Input::Timeout(Instant::now()));
+            self.drain();
+        }
+
+        fn drain(&mut self) {
+            loop {
+                match self.rtc.poll_output() {
+                    Ok(Output::Timeout(_)) | Err(_) => return,
+                    Ok(Output::Transmit(t)) => {
+                        let _ = self.socket.send_to(&t.contents, t.destination);
+                    }
+                    Ok(Output::Event(Event::Connected)) => self.connected = true,
+                    Ok(Output::Event(Event::MediaData(m))) => self.got.push((m.mid, m.data.to_vec())),
+                    Ok(Output::Event(_)) => {}
+                }
+            }
+        }
+
+        fn send(&mut self, mid: Mid, pt: u8, time: MediaTime, data: &[u8]) {
+            if let Some(writer) = self.rtc.writer(mid) {
+                writer.write(pt.into(), Instant::now(), time, data.to_vec()).unwrap();
+            }
+        }
+    }
+
+    fn nal(header: u8, len: usize) -> Vec<u8> {
+        // 0x11 upwards never forms a start code.
+        let body = (0..len).map(|i| 0x11 + (i % 200) as u8);
+        [0, 0, 0, 1, header].into_iter().chain(body).collect()
+    }
+
+    fn picture() -> Vec<u8> {
+        [nal(0x67, 12), nal(0x68, 4), nal(0x65, 9000)].concat()
+    }
+
+    const SOUND: [u8; 40] = [0xfc; 40];
+
+    /// Drives host and guests until `done` or for `limit`, and returns what the host saw.
+    fn run(
+        host: &mut Host,
+        guests: &mut [&mut TestGuest],
+        limit: Duration,
+        mut done: impl FnMut(&[Happening], &[&mut TestGuest]) -> bool,
+    ) -> Vec<Happening> {
+        let (_post, inbox) = mailbox::<()>().unwrap();
+        let end = Instant::now() + limit;
+        let mut seen = Vec::new();
+        while Instant::now() < end && !done(&seen, guests) {
+            for guest in guests.iter_mut() {
+                guest.drive();
+            }
+            seen.extend(host.drive().unwrap());
+            host.wait(&inbox, Duration::from_millis(2)).unwrap();
+        }
+        seen
+    }
+
+    fn connected(seen: &[Happening]) -> bool {
+        seen.iter().any(|h| matches!(h, Happening::Connected))
+    }
+
+    fn refusals(seen: &[Happening]) -> Vec<Reason> {
+        seen.iter().filter_map(|h| if let Happening::Refused(r) = h { Some(*r) } else { None }).collect()
+    }
+
+    fn connect(host: &mut Host, guest: &mut TestGuest) {
+        let seen =
+            run(host, &mut [guest], Duration::from_secs(10), |seen, g| connected(seen) && g[0].connected);
+        assert!(connected(&seen) && guest.connected, "not connected");
+    }
+
+    #[test]
+    fn an_invited_guest_exchanges_media() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let (audio, video) = mids();
+        let (_post, inbox) = mailbox::<()>().unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut arrived = HashSet::new();
+        let mut back = HashSet::new();
+        for n in 0u64.. {
+            assert!(Instant::now() < end, "host got {arrived:?}, guest got {back:?}");
+            let time = n * 33_333_333;
+            host.send(Kind::Video, &Frame { data: picture().into(), pts: time }).unwrap();
+            host.send(Kind::Audio, &Frame { data: SOUND.to_vec().into(), pts: time }).unwrap();
+            guest.send(video, 108, MediaTime::from_90khz(n * 3000), &picture());
+            guest.send(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);
+            for h in host.drive().unwrap() {
+                if let Happening::Media { kind, frame, .. } = h {
+                    let expected = if kind == Kind::Audio { SOUND.to_vec() } else { picture() };
+                    assert_eq!(*frame.data, expected[..]);
+                    arrived.insert(kind == Kind::Audio);
+                }
+            }
+            guest.drive();
+            for (mid, data) in guest.got.drain(..) {
+                let expected = if mid == audio { SOUND.to_vec() } else { picture() };
+                assert_eq!(data, expected);
+                back.insert(mid == audio);
+            }
+            if arrived.len() == 2 && back.len() == 2 {
+                break;
+            }
+            host.wait(&inbox, Duration::from_millis(20)).unwrap();
+        }
+        host.hang_up();
+    }
+
+    #[test]
+    fn a_wrong_secret_is_refused_once() {
+        let mut host = host();
+        let other = Invite::new([0; 32]).unwrap();
+        let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+        let name = format!("lalia1{}:abcd", "A".repeat(104));
+        for _ in 0..10 {
+            socket.send_to(&request(&name, other.password()), host.sockets[0].1).unwrap();
+        }
+        let seen = run(&mut host, &mut [], Duration::from_millis(500), |_, _| false);
+        assert_eq!(refusals(&seen), [Reason::WrongSecret]);
+        assert_eq!(seen.len(), 1);
+        socket.set_nonblocking(true).unwrap();
+        assert!(socket.recv_from(&mut [0; 100]).is_err(), "a stranger got an answer");
+    }
+
+    #[test]
+    fn a_second_guest_is_refused() {
+        let mut host = host();
+        let mut first = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut first);
+        let mut second = TestGuest::new(&host, "efgh", None);
+        let seen = run(&mut host, &mut [&mut first, &mut second], Duration::from_secs(2), |_, _| false);
+        assert_eq!(refusals(&seen), [Reason::Busy]);
+        assert!(!second.connected);
+        assert!(!seen.iter().any(|h| matches!(h, Happening::Closed(_))));
+        for i in 0..5 {
+            host.send(Kind::Audio, &Frame { data: SOUND.to_vec().into(), pts: i * 20_000_000 }).unwrap();
+            run(&mut host, &mut [&mut first], Duration::from_millis(20), |_, _| false);
+        }
+        assert!(!first.got.is_empty(), "the first guest no longer gets anything");
+    }
+
+    #[test]
+    fn another_certificate_fails() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", Some([9; 32]));
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(3), |_, _| false);
+        assert!(!connected(&seen));
+    }
+
+    #[test]
+    fn gate_waits_for_a_keyframe_after_a_gap() {
+        let (mut gate, t) = (Gate::default(), Instant::now());
+        // The first keyframe can get lost while the connection is being set up.
+        assert_eq!(gate.check(false, true, t), (false, true));
+        assert_eq!(gate.check(true, true, t), (true, false));
+        assert_eq!(gate.check(false, true, t), (true, false));
+        assert_eq!(gate.check(false, false, t), (false, true));
+        assert_eq!(gate.check(false, true, t), (false, false));
+        assert_eq!(gate.check(false, true, t + Gate::REPEAT), (false, true));
+        assert_eq!(gate.check(true, true, t + Gate::REPEAT), (true, false));
+    }
+
+    #[test]
+    fn only_stable_global_ipv6_addresses_are_offered() {
+        let lines = "\
+            00000000000000000000000000000001 01 80 10 80       lo\n\
+            fd000000000000000000000000000001 02 40 00 80     eth0\n\
+            20010db8000000000000000000000002 02 40 00 01     eth0\n\
+            20010db8000000000000000000000003 02 40 00 20     eth0\n\
+            20010db8000000000000000000000001 02 40 00 00     eth0\n";
+        assert_eq!(stable_ipv6(lines), Some("2001:db8::1".parse().unwrap()));
+        let temporary = "20010db8000000000000000000000002 02 40 00 01 eth0\n";
+        assert_eq!(stable_ipv6(temporary), Some("2001:db8::2".parse().unwrap()));
+        assert_eq!(stable_ipv6(""), None);
+    }
+}

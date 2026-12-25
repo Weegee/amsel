@@ -103,6 +103,19 @@ impl Invite {
         URL.encode(b)
     }
 
+    /// What a guest's page does: the counterpart of `read`, as the name the guest sends to.
+    #[cfg(test)]
+    pub fn pack(&self, guest: &Guest) -> String {
+        let mut data = guest.fingerprint.clone();
+        data.extend([guest.opus, guest.h264, guest.rtx.unwrap_or(0), guest.mid_ext << 4 | guest.twcc_ext]);
+        for ssrc in [guest.audio_ssrc, guest.video_ssrc, guest.rtx_ssrc.unwrap_or(0)] {
+            data.extend(ssrc.to_be_bytes());
+        }
+        let text = [&data[..], guest.ufrag.as_bytes(), b":", guest.password.as_bytes()].concat();
+        data.extend(&hmac::sign(&self.key, &text).as_ref()[..12]);
+        format!("{PREFIX}{}{}", ICE.encode(data), guest.password)
+    }
+
     /// Checks the first packet of a guest.
     pub fn check(&self, packet: &[u8]) -> Result<Guest, Refusal> {
         let message = StunMessage::parse(packet).map_err(|_| Refusal::Noise)?;
@@ -180,7 +193,7 @@ pub mod tests {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
     }
 
-    fn request(username: &str, password: &str) -> Vec<u8> {
+    pub fn request(username: &str, password: &str) -> Vec<u8> {
         let message = StunMessage::binding_request(username, TransId::new(), true, 1, 1, true);
         let mut buf = vec![0; 1000];
         let n = message.to_bytes(Some(password.as_bytes()), &mut buf, sha1_hmac).unwrap();
@@ -221,6 +234,16 @@ pub mod tests {
         // Chromium and WebKit use 24 characters for the password and 4 for the name, Firefox 32 and 8.
         assert!(fits(&"x".repeat(6 + SIGNED + 32), "12345678"));
         assert!(!fits(&"x".repeat(6 + SIGNED + 34), "12345678"));
+    }
+
+    #[test]
+    fn what_is_packed_is_read_again() {
+        let i = invite();
+        let guest = i.check(&request(&format!("{UFRAG}:abcd"), PASSWORD)).unwrap();
+        let name = i.pack(&guest);
+        assert_eq!(name, UFRAG);
+        let again = i.check(&request(&format!("{name}:abcd"), PASSWORD)).unwrap();
+        assert_eq!(again, guest);
     }
 
     #[test]
