@@ -187,3 +187,9 @@ msgstr "„{}“ ist kein lesbarer Text."
 
 msgid "The options cannot be read: {}"
 msgstr "Die Optionen lassen sich nicht lesen: {}"
+
+msgid "The picture of the guest cannot be decoded."
+msgstr "Das Bild des Gastes lässt sich nicht dekodieren."
+
+msgid "Try again with --software."
+msgstr "Versuche es noch einmal mit --software."

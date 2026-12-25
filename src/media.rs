@@ -289,6 +289,13 @@ pub struct Received {
     pub peak: u16,
 }
 
+/// What arrived and was decoded, kept over a restart of the pipeline.
+#[derive(Default, Clone)]
+struct Counters {
+    pictures: Arc<AtomicU64>,
+    sound: Arc<Sound>,
+}
+
 #[derive(Default)]
 struct Sound {
     samples: AtomicU64,
@@ -299,8 +306,8 @@ pub struct Receiver {
     pipeline: gst::Pipeline,
     video: gst_app::AppSrc,
     audio: gst_app::AppSrc,
-    pictures: Arc<AtomicU64>,
-    sound: Arc<Sound>,
+    counted: Counters,
+    software: bool,
     decoder: &'static str,
     /// Errors stay: the bus hands each one out once.
     failed: Mutex<Option<String>>,
@@ -308,6 +315,16 @@ pub struct Receiver {
 
 impl Receiver {
     pub fn new(software: bool) -> Result<Self> {
+        Self::counting(software, Counters::default())
+    }
+
+    /// Replaces the pipeline after an error with a new one; the counters carry on.
+    pub fn restart(&mut self) -> Result<()> {
+        *self = Self::counting(self.software, self.counted.clone())?;
+        Ok(())
+    }
+
+    fn counting(software: bool, counted: Counters) -> Result<Self> {
         let hardware = !software && exists("vah264dec");
         let decode = if hardware {
             "vah264dec name=recv-dec ! video/x-raw(memory:VAMemory)"
@@ -324,15 +341,13 @@ impl Receiver {
              caps=audio/x-opus,channel-mapping-family=0,channels=2,rate=48000 \
              ! opusdec name=recv-opus ! audio/x-raw,format=S16LE ! appsink name=recv-aout sync=false async=false"
         ))?;
-        let pictures = Arc::new(AtomicU64::new(0));
-        let count = pictures.clone();
+        let count = counted.pictures.clone();
         let pad = element::<gst::Element>(&pipeline, "recv-sink")?.static_pad("sink").context("pad")?;
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
             count.fetch_add(1, Relaxed);
             gst::PadProbeReturn::Ok
         });
-        let sound = Arc::new(Sound::default());
-        let heard = sound.clone();
+        let heard = counted.sound.clone();
         element::<gst_app::AppSink>(&pipeline, "recv-aout")?.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
@@ -358,8 +373,8 @@ impl Receiver {
             pipeline,
             video,
             audio,
-            pictures,
-            sound,
+            counted,
+            software,
             decoder: if hardware { "vah264dec" } else { "avdec_h264" },
             failed: Mutex::new(None),
         })
@@ -382,11 +397,11 @@ impl Receiver {
         let caps = self.pipeline.by_name("recv-sink").and_then(|e| e.static_pad("sink")?.current_caps());
         let side = |name| caps.as_ref().and_then(|c| c.structure(0)?.get::<i32>(name).ok()).unwrap_or(0);
         Received {
-            pictures: self.pictures.load(Relaxed),
+            pictures: self.counted.pictures.load(Relaxed),
             width: side("width"),
             height: side("height"),
-            samples: self.sound.samples.load(Relaxed),
-            peak: self.sound.peak.load(Relaxed),
+            samples: self.counted.sound.samples.load(Relaxed),
+            peak: self.counted.sound.peak.load(Relaxed),
         }
     }
 
@@ -538,6 +553,32 @@ mod tests {
             assert!(begin.elapsed() < Duration::from_secs(5), "{} samples", receiver.received().samples);
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn a_restarted_receiver_goes_on_counting() {
+        gst::init().unwrap();
+        let receiver = Arc::new(Mutex::new(Receiver::new(true).unwrap()));
+        let into = receiver.clone();
+        let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
+            into.lock().unwrap().push(kind, frame);
+        })
+        .unwrap();
+        sender.start().unwrap();
+        let pictures = || receiver.lock().unwrap().received().pictures;
+        let until = |count: u64| {
+            let begin = Instant::now();
+            while pictures() < count {
+                assert!(begin.elapsed() < Duration::from_secs(10), "{} of {count} pictures", pictures());
+                sender.keyframe();
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        };
+        until(10);
+        receiver.lock().unwrap().push(Kind::Video, Frame { data: vec![0xaa; 4000].into(), pts: 0 });
+        receiver.lock().unwrap().restart().unwrap();
+        assert_eq!(receiver.lock().unwrap().error(), None);
+        until(pictures() + 10);
     }
 
     #[test]

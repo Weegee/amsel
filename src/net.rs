@@ -87,6 +87,11 @@ pub struct Gate {
 impl Gate {
     const REPEAT: Duration = Duration::from_millis(500);
 
+    /// Holds everything back again, until the next keyframe.
+    pub fn lost(&mut self) {
+        self.open = false;
+    }
+
     /// Returns whether to show the frame and whether to ask for a keyframe now.
     pub fn check(&mut self, keyframe: bool, contiguous: bool, now: Instant) -> (bool, bool) {
         self.open = keyframe || (self.open && contiguous);
@@ -178,6 +183,8 @@ pub enum Happening {
         contiguous: bool,
     },
     KeyframeWanted,
+    /// The guest sent something unreadable; the picture needs a keyframe.
+    Damaged,
     /// What the bandwidth estimation allows for video, in kbit/s.
     Estimate(u32),
     Closed(End),
@@ -195,6 +202,13 @@ pub enum End {
     Guest,
     /// The connection broke off.
     Lost,
+}
+
+/// Whether an error on a UDP socket only tells that packets did not get through; ICE notices
+/// when the other side stays away.
+fn passing(error: ErrorKind) -> bool {
+    use ErrorKind::*;
+    matches!(error, ConnectionRefused | ConnectionReset | HostUnreachable | NetworkUnreachable | NetworkDown)
 }
 
 fn mids() -> (Mid, Mid) {
@@ -247,6 +261,8 @@ pub struct Host {
     refused: HashSet<(Reason, SocketAddr)>,
     traffic: (u64, u64),
     next: Instant,
+    /// Rounds in a row in which a socket could not be read.
+    failed: u32,
 }
 
 impl Host {
@@ -269,6 +285,7 @@ impl Host {
             refused: HashSet::new(),
             traffic: (0, 0),
             next: Instant::now(),
+            failed: 0,
         })
     }
 
@@ -357,7 +374,10 @@ impl Host {
     /// Moves all pending input and output, then returns what happened. Never blocks.
     pub fn drive(&mut self) -> Result<Vec<Happening>> {
         let mut out = Vec::new();
-        self.drain(&mut out)?;
+        if self.drain(&mut out).is_err() {
+            self.damaged(&mut out);
+        }
+        let mut failure = None;
         let mut buf = [0u8; 2000];
         for i in 0..self.sockets.len() {
             // A flood must not keep the loop from its other work.
@@ -365,11 +385,19 @@ impl Host {
                 match self.sockets[i].0.recv_from(&mut buf) {
                     Ok((n, source)) => self.packet(&buf[..n], source, self.sockets[i].1, &mut out)?,
                     Err(e) if e.kind() == ErrorKind::WouldBlock => break,
-                    // The other side has closed its socket; ICE notices and ends the call.
-                    Err(e) if e.kind() == ErrorKind::ConnectionRefused => continue,
-                    Err(e) => return Err(e).context("UDP receive"),
+                    Err(e) if e.kind() == ErrorKind::Interrupted || passing(e.kind()) => continue,
+                    // Try again in the next round; the socket may recover.
+                    Err(e) => {
+                        failure = Some(e);
+                        break;
+                    }
                 }
             }
+        }
+        match failure {
+            Some(e) if self.failed >= 100 => return Err(e).context("UDP receive"),
+            Some(_) => self.failed += 1,
+            None => self.failed = 0,
         }
         let now = Instant::now();
         if now >= self.next {
@@ -428,18 +456,31 @@ impl Host {
         }
     }
 
+    /// The session refused something from a connected guest. Once DTLS is up, anything the guest
+    /// sends must not end the call unless the library has closed it.
+    fn damaged(&mut self, out: &mut Vec<Happening>) {
+        let Some(s) = &mut self.session else { return };
+        if !s.connected {
+            self.session = None;
+        } else if s.rtc.is_alive() {
+            if !out.iter().any(|h| matches!(h, Happening::Damaged)) {
+                out.push(Happening::Damaged);
+            }
+        } else if !s.closed {
+            s.closed = true;
+            out.push(Happening::Closed(End::Lost));
+        }
+    }
+
     /// Hands input to the session. A handshake that fails drops the guest and keeps waiting.
     fn feed(&mut self, input: Input, out: &mut Vec<Happening>) -> Result<()> {
         let Some(s) = &mut self.session else { return Ok(()) };
         let result = s.rtc.handle_input(input).map_err(anyhow::Error::from);
         let result = result.and_then(|()| self.drain(out));
-        match result {
-            Err(_) if self.session.as_ref().is_some_and(|s| !s.connected) => {
-                self.session = None;
-                Ok(())
-            }
-            other => other,
+        if result.is_err() {
+            self.damaged(out);
         }
+        Ok(())
     }
 
     fn drain(&mut self, out: &mut Vec<Happening>) -> Result<()> {
@@ -541,6 +582,7 @@ impl Host {
 mod tests {
     use super::*;
     use crate::link::tests::request;
+    use str0m::rtp::RtpWrite;
 
     const LOCAL: &str = "127.0.0.1";
 
@@ -768,6 +810,71 @@ mod tests {
         let mut guest = TestGuest::new(&host, "abcd", Some([9; 32]));
         let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(3), |_, _| false);
         assert!(!connected(&seen));
+    }
+
+    #[test]
+    fn a_bad_picture_does_not_end_the_call() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let (_post, inbox) = mailbox::<()>().unwrap();
+        let (mut media, mut damaged) = (0, 0);
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut n = 0u16;
+        while Instant::now() < end && (n < 200 || media < 190) {
+            if n < 200 {
+                let data: &[u8] = match n {
+                    50 | 120 => &[0x78, 0xff, 0xff, 1, 2],
+                    _ => &[0x65, 0x88, 1, 2, 3, 4],
+                };
+                let time = u32::from(n) * 3000;
+                let seq = u64::from(n + 100).into();
+                let packet = RtpWrite::new(108.into(), seq, time, Instant::now(), data.to_vec()).marker(true);
+                guest.rtc.direct_api().stream_tx(&1002.into()).unwrap().write_rtp(packet);
+                n += 1;
+            }
+            guest.drive();
+            for h in host.drive().unwrap() {
+                match h {
+                    Happening::Media { .. } => media += 1,
+                    Happening::Damaged => damaged += 1,
+                    Happening::Closed(_) => panic!("the call ended"),
+                    _ => {}
+                }
+            }
+            host.wait(&inbox, Duration::from_millis(5)).unwrap();
+        }
+        assert!(media >= 190, "only {media} pictures arrived, {damaged} damaged");
+        assert!(damaged > 0, "the bad packets were not noticed");
+    }
+
+    #[test]
+    fn junk_from_the_guest_does_not_end_the_call() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        // A fixed seed, so that a failure can be repeated.
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut random = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for i in 0..10_000 {
+            let mut data: Vec<u8> = (0..1 + random() % 1200).map(|_| random() as u8).collect();
+            // Half of them look like RTP, RTCP or DTLS, which reach deeper.
+            if i % 2 == 0 {
+                data[0] = [0x80, 0x81, 0x90, 22, 23, 21][(random() % 6) as usize];
+            }
+            guest.socket.send_to(&data, host.sockets[0].1).unwrap();
+            if i % 100 == 99 {
+                let seen = host.drive().unwrap();
+                assert!(!seen.iter().any(|h| matches!(h, Happening::Closed(_))), "the call ended");
+            }
+        }
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_millis(500), |_, _| false);
+        assert!(!seen.iter().any(|h| matches!(h, Happening::Closed(_))), "the call ended");
     }
 
     #[test]

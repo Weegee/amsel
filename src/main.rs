@@ -291,11 +291,27 @@ impl Summary {
     }
 }
 
+/// Times the decoder was started anew, so that a broken one does not go on forever.
+#[derive(Default)]
+struct Restarts(Vec<Instant>);
+
+impl Restarts {
+    /// At most five in any minute.
+    fn allow(&mut self, now: Instant) -> bool {
+        self.0.retain(|&t| now < t + Duration::from_secs(60));
+        let free = self.0.len() < 5;
+        if free {
+            self.0.push(now);
+        }
+        free
+    }
+}
+
 /// Runs one call. None means a signal stopped it before anyone connected.
 fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
     let (post, inbox) = mailbox()?;
     let mut host = Host::new(&options.addresses, options.port)?;
-    let receiver = Receiver::new(options.software)?;
+    let mut receiver = Receiver::new(options.software)?;
     let source = options.camera.clone().map_or(Source::Test, Source::Camera);
     let mut sender = Sender::new(&source, options.size, options.software, move |kind, frame| {
         post.send((kind, frame));
@@ -309,6 +325,7 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
     note(&gettext("Waiting for the guest. Ctrl+C stops."));
 
     let mut gate = Gate::default();
+    let mut restarts = Restarts::default();
     let mut connected: Option<(Snapshot, Instant)> = None;
     let mut first_frame = false;
     let mut sent = 0u64;
@@ -351,6 +368,10 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
                     }
                 }
                 Happening::KeyframeWanted => sender.keyframe(),
+                Happening::Damaged => {
+                    gate.lost();
+                    host.want_keyframe();
+                }
                 Happening::Estimate(kbit) => sender.set_bitrate(kbit),
                 Happening::Closed(how) => end = Some(how),
             }
@@ -362,8 +383,18 @@ fn call(options: &Options, signal: &AtomicUsize) -> Result<Option<Summary>> {
                 sent += 1;
             }
         }
-        if let Some(e) = sender.error().or_else(|| receiver.error()) {
+        if let Some(e) = sender.error() {
             bail!(e);
+        }
+        // What the guest sends can upset the decoder; a fresh one carries on.
+        if let Some(e) = receiver.error() {
+            if !restarts.allow(Instant::now()) {
+                let text = gettext("The picture of the guest cannot be decoded.");
+                bail!("{text} {}\n{e}", gettext("Try again with --software."));
+            }
+            receiver.restart()?;
+            gate.lost();
+            host.want_keyframe();
         }
         if options.json && !first_frame && receiver.received().pictures > 0 {
             first_frame = true;
@@ -546,6 +577,14 @@ mod tests {
             let message = parse(args).unwrap_err();
             assert!(message.contains(option), "{args:?}: {message}");
         }
+    }
+
+    #[test]
+    fn the_decoder_is_not_restarted_forever() {
+        let (mut restarts, t) = (Restarts::default(), Instant::now());
+        assert!((0..5).all(|_| restarts.allow(t)));
+        assert!(!restarts.allow(t + Duration::from_secs(59)));
+        assert!(restarts.allow(t + Duration::from_secs(60)));
     }
 
     #[test]
