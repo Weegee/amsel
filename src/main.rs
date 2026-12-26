@@ -97,8 +97,10 @@ fn without_secret(text: &str) -> String {
 
 /// A process image on disk would hold the keys of the call.
 fn no_core_dump() {
-    let none = Rlimit { current: Some(0), maximum: Some(0) };
-    let _ = setrlimit(Resource::Core, none);
+    // One byte, not zero: a limit of 0 does not stop a crash handler named in core_pattern, a
+    // limit of exactly 1 does (fs/coredump.c), and no file fits into one byte either.
+    let one = Rlimit { current: Some(1), maximum: Some(1) };
+    let _ = setrlimit(Resource::Core, one);
 }
 
 /// Says in the user's language what `lexopt` refused.
@@ -918,7 +920,7 @@ mod tests {
     fn no_core_dump_is_written() {
         no_core_dump();
         let limit = rustix::process::getrlimit(Resource::Core);
-        assert_eq!((limit.current, limit.maximum), (Some(0), Some(0)));
+        assert_eq!((limit.current, limit.maximum), (Some(1), Some(1)));
     }
 
     #[test]
