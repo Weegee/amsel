@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-rxDo4TMYeKxNTuk0c5GKev2Cj1ZplHWND+OnpNTgsAA='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-EVAS+ziMlnyh7hnPI10eZBq32/2bsT5bKRX1G8r6lu4=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types lalia">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -80,13 +80,282 @@ const AUDIO = 0x1a11a001, VIDEO = 0x1a11a002, RTX = 0x1a11a003;
 const utf8 = text => new TextEncoder().encode(text);
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=+$/, '');
 
+const VERSION = 2;
+// ML-KEM-768 for browsers without their own: mlkem-native 2.1.0 as WebAssembly, see web/mlkem/.
+// mlkem-native: Copyright (c) The mlkem-native project authors, used under the ISC licence:
+// Permission to use, copy, modify, and/or distribute this software for any purpose with or without
+// fee is hereby granted, provided that the above copyright notice and this permission notice appear
+// in all copies. THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+// REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO
+// EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR
+// ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+// CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+// PERFORMANCE OF THIS SOFTWARE.
+// Built with Ubuntu clang version 21.1.8 (6ubuntu1).
+const MLKEM = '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';
+
+const concat = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+};
+const number = (n, size) => Uint8Array.from({ length: size }, (_, i) => n / 256 ** (size - 1 - i) % 256);
+
+// The functions of TLS 1.3 (RFC 8446, section 7.1) over one hash function; see src/keys.rs, which
+// has the same ones.
+function schedule(name, size) {
+  const hash = async data => new Uint8Array(await crypto.subtle.digest(name, Uint8Array.from(data)));
+  const mac = async (key, data) => new Uint8Array(await crypto.subtle.sign('HMAC',
+    await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: name }, false, ['sign']), data));
+  // One block is enough: at most `size` bytes are asked for.
+  const expand = async (secret, label, context, length) => (await mac(secret, concat(number(length, 2),
+    [6 + label.length], utf8('tls13 ' + label), [context.length], context, [1]))).slice(0, length);
+  const derive = async (secret, label, transcript) => expand(secret, label, await hash(transcript), size);
+  return {
+    hash, expand, derive,
+    async secrets(psk, shared) {
+      const zero = new Uint8Array(size);
+      const early = await mac(zero, psk);
+      const handshake = await mac(await derive(early, 'derived', []), shared);
+      return { handshake, master: await mac(await derive(handshake, 'derived', []), zero) };
+    },
+    async finished(traffic, transcript) {
+      return mac(await expand(traffic, 'finished', [], size), await hash(transcript));
+    },
+    async export(exporter, label, context) {
+      return expand(await derive(exporter, label, []), 'exporter', await hash(context), 32);
+    },
+  };
+}
+const TLS = schedule('SHA-384', 48);
+
+// ML-KEM-768 from the browser where it has it, otherwise from mlkem-native above.
+async function makeKem() {
+  try {
+    const pair = await crypto.subtle.generateKey({ name: 'ML-KEM-768' }, false, ['decapsulateBits']);
+    return {
+      from: 'browser',
+      key: new Uint8Array(await crypto.subtle.exportKey('raw-public', pair.publicKey)),
+      open: async ciphertext => new Uint8Array(
+        await crypto.subtle.decapsulateBits({ name: 'ML-KEM-768' }, pair.privateKey, ciphertext)),
+    };
+  } catch {
+    return bundledKem(crypto.getRandomValues(new Uint8Array(64)));
+  }
+}
+
+async function bundledKem(seed) {
+  const code = Uint8Array.from(atob(MLKEM), c => c.charCodeAt(0));
+  const { exports: kem } = (await WebAssembly.instantiate(code)).instance;
+  const at = (name, size) => new Uint8Array(kem.memory.buffer, kem[name](), size);
+  at('seed', 64).set(seed);
+  if (kem.generate() !== 0) throw new Error('unsupported');
+  return {
+    from: 'bundled',
+    key: at('public_key', 1184).slice(),
+    secret: () => at('secret_key', 2400),
+    async open(ciphertext) {
+      at('ciphertext', 1088).set(ciphertext);
+      const failed = kem.decapsulate();
+      const shared = at('shared', 32).slice();
+      kem.forget();
+      if (failed) throw new Error('unconfirmed');
+      return shared;
+    },
+  };
+}
+
+const COMMIT = nonce => TLS.hash(concat(utf8('lalia commitment'), nonce));
+
+// The first message, with everything the answer needs later. Only tests give the parts.
+async function makeHello(kem, x25519, nonce = crypto.getRandomValues(new Uint8Array(32))) {
+  kem ??= await makeKem();
+  x25519 ??= await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits']);
+  const key = new Uint8Array(await crypto.subtle.exportKey('raw', x25519.publicKey));
+  return { kem, x25519, nonce, message: concat([1, VERSION], kem.key, key, await COMMIT(nonce)) };
+}
+
+// Checks the answer of the program. Gives the keys and the last message; see src/keys.rs.
+async function finishHello(hello, answer, psk, prints) {
+  if (answer.length !== 1202 || answer[0] !== 2 || answer[1] !== VERSION) throw new Error('unconfirmed');
+  const [told, finished] = [answer.slice(0, 1154), answer.slice(1154)];
+  const peer = await crypto.subtle.importKey('raw', told.slice(1090, 1122), { name: 'X25519' }, false, []);
+  const shared = concat(await hello.kem.open(told.slice(2, 1090)), new Uint8Array(
+    await crypto.subtle.deriveBits({ name: 'X25519', public: peer }, hello.x25519.privateKey, 256)));
+  let transcript = concat(utf8('lalia key agreement'), ...prints, hello.message, told);
+  const { handshake, master } = await TLS.secrets(psk, shared);
+  const expected = await TLS.finished(await TLS.derive(handshake, 's hs traffic', transcript), transcript);
+  // Every byte is compared, however early one differs.
+  if (expected.reduce((n, x, i) => n | x ^ finished[i], 0) !== 0) throw new Error('unconfirmed');
+  const traffic = await TLS.derive(handshake, 'c hs traffic', transcript);
+  transcript = concat(transcript, finished);
+  const exporter = await TLS.derive(master, 'exp master', transcript);
+  const last = concat([3, VERSION], hello.nonce);
+  const done = concat(last, await TLS.finished(traffic, concat(transcript, last)));
+  const b = await TLS.export(exporter, 'EXPORTER-lalia code', concat(hello.nonce, told.slice(1122)));
+  const digits = String((b[0] * 2 ** 24 + (b[1] << 16 | b[2] << 8 | b[3])) % 1e6).padStart(6, '0');
+  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video'].map(
+    async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-lalia ${name}`, []), kid)));
+  return { done, lanes, code: `${digits.slice(0, 3)} ${digits.slice(3)}` };
+}
+
+// Key and salt of one SFrame stream (RFC 9605, section 4.4.2), suite AES_256_GCM_SHA512_128.
+async function frameKey(base, kid) {
+  const secret = await crypto.subtle.importKey('raw', base, 'HKDF', false, ['deriveBits']);
+  const derive = async (label, bytes) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF',
+    hash: 'SHA-512', salt: new Uint8Array(), info: concat(utf8(label), number(kid, 8), [0, 5]) }, secret, bytes * 8));
+  return {
+    kid, salt: await derive('SFrame 1.0 Secret salt ', 12),
+    key: await crypto.subtle.importKey('raw', await derive('SFrame 1.0 Secret key ', 32), 'AES-GCM', false,
+      ['encrypt', 'decrypt']),
+  };
+}
+
+// Runs in a worker and encrypts every frame before it is sent, see src/sframe.rs. Without a key
+// nothing passes in either direction.
+function frames() {
+  'use strict';
+  const lanes = {};
+  const count = { sealed: 0, opened: 0, refused: 0, held: 0 };
+  const concat = (...parts) => {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const part of parts) { out.set(part, at); at += part.length; }
+    return out;
+  };
+  const nonce = (salt, counter) => {
+    const out = salt.slice();
+    for (let i = 11, n = counter; n > 0; i--, n = Math.floor(n / 256)) out[i] ^= n % 256;
+    return out;
+  };
+  const header = (kid, counter) => {
+    const bytes = [];
+    for (let n = counter; n > 0; n = Math.floor(n / 256)) bytes.unshift(n % 256);
+    return counter < 8 ? [kid << 4 | counter] : [kid << 4 | 8 | bytes.length - 1, ...bytes];
+  };
+
+  async function seal(lane, metadata, plain) {
+    const counter = lane.next++;
+    const told = new Uint8Array(header(lane.kid, counter));
+    const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce(lane.salt, counter),
+      additionalData: concat(told, metadata) }, lane.key, plain);
+    return concat(told, new Uint8Array(body));
+  }
+
+  async function open(lane, metadata, sealed) {
+    const size = sealed[0] & 8 ? (sealed[0] & 7) + 1 : 0;
+    if (sealed.length < 17 + size || sealed[0] >> 4 !== lane.kid) throw new Error('header');
+    const counter = size ? sealed.subarray(1, 1 + size).reduce((n, b) => n * 256 + b, 0) : sealed[0] & 7;
+    if (counter > Number.MAX_SAFE_INTEGER - 1) throw new Error('counter');
+    const fresh = () => counter >= lane.next || counter >= lane.next - 128 && !lane.seen.has(counter);
+    if (!fresh()) throw new Error('repeated');
+    const body = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(lane.salt, counter),
+      additionalData: concat(sealed.subarray(0, 1 + size), metadata) }, lane.key, sealed.subarray(1 + size));
+    // Only a genuine frame moves the window of 128.
+    lane.seen.add(counter);
+    if (counter >= lane.next) {
+      lane.next = counter + 1;
+      for (const old of lane.seen) if (old < lane.next - 128) lane.seen.delete(old);
+    }
+    return new Uint8Array(body);
+  }
+
+  // Where the NAL units of a picture begin and end, without their start codes.
+  function units(data) {
+    const found = [];
+    for (let i = 0; i + 3 <= data.length; i++) {
+      if (data[i + 2] > 1) i += 2;
+      else if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 1) { found.push([i + 3, data.length]); i += 2; }
+    }
+    for (let k = 0; k + 1 < found.length; k++) {
+      let end = found[k + 1][0] - 3;
+      while (end > found[k][0] && data[end - 1] === 0) end--;
+      found[k][1] = end;
+    }
+    return found.filter(([from, to]) => to > from);
+  }
+  const kind = (data, [from]) => data[from] & 31;
+  const slice = (data, unit) => kind(data, unit) === 1 || kind(data, unit) === 5;
+
+  // Emulation prevention: no start code can appear inside.
+  function escape(data) {
+    const out = new Uint8Array(data.length + (data.length >> 1) + 1);
+    let zeros = 0, n = 0;
+    for (const b of data) {
+      if (zeros === 2 && b <= 3) { out[n++] = 3; zeros = 0; }
+      out[n++] = b;
+      zeros = b === 0 ? zeros + 1 : 0;
+    }
+    return out.subarray(0, n);
+  }
+  function unescape(data) {
+    const out = new Uint8Array(data.length);
+    let zeros = 0, n = 0;
+    for (const b of data) {
+      if (zeros === 2 && b === 3) { zeros = 0; continue; }
+      out[n++] = b;
+      zeros = b === 0 ? zeros + 1 : 0;
+    }
+    return out.subarray(0, n);
+  }
+
+  async function sealPicture(lane, data) {
+    const all = units(data), first = all.findIndex(u => slice(data, u));
+    if (first < 0 || all[first][1] - all[first][0] < 3) throw new Error('no slice');
+    const from = all[first][0], clear = data.slice(from, from + 3);
+    const copies = all.slice(0, first).filter(u => [7, 8].includes(kind(data, u)))
+      .flatMap(([a, b]) => [[0, 0, 0, 1], data.subarray(a, b)]);
+    const sealed = await seal(lane, clear, data);
+    return concat(...copies, [0, 0, 0, 1, clear[0]], escape(concat(clear.subarray(1), sealed)), [0x80]);
+  }
+
+  async function openPicture(lane, data) {
+    const unit = units(data).find(u => slice(data, u));
+    if (!unit || data[unit[1] - 1] !== 0x80) throw new Error('no slice');
+    const body = unescape(data.subarray(unit[0] + 1, unit[1] - 1));
+    return open(lane, concat([data[unit[0]]], body.subarray(0, 2)), body.subarray(2));
+  }
+
+  async function pass(frame, { kid, video, out }) {
+    const lane = lanes[kid];
+    if (!lane) { count.held++; return null; }
+    const data = new Uint8Array(frame.data);
+    // Opus sends nothing at all in some pauses.
+    if (data.length === 0) return null;
+    try {
+      const work = out ? video ? sealPicture : (l, d) => seal(l, [], d) : video ? openPicture : (l, d) => open(l, [], d);
+      frame.data = (await work(lane, data)).slice().buffer;
+      count[out ? 'sealed' : 'opened']++;
+      return frame;
+    } catch {
+      count.refused++;
+      return null;
+    }
+  }
+
+  self.onmessage = ({ data }) => {
+    if (data === 'count') return self.postMessage({ ...count });
+    for (const lane of data) lanes[lane.kid] = { ...lane, next: 0, seen: new Set() };
+  };
+  self.onrtctransform = ({ transformer }) => {
+    transformer.readable.pipeThrough(new TransformStream({
+      async transform(frame, controller) {
+        const passed = await pass(frame, transformer.options);
+        if (passed) controller.enqueue(passed);
+      },
+    })).pipeTo(transformer.writable);
+  };
+  if (self.testing) Object.assign(self.testing, { seal, open, sealPicture, openPicture });
+}
+
 function readLink(fragment) {
   // Messengers like to make a full stop or a bracket part of the link.
   const whole = fragment.replace(/(?:%[0-9A-Fa-f]{2}|[^A-Za-z0-9_-])+$/, '');
   const text = atob(whole.replace(/-/g, '+').replace(/_/g, '/'));
   const b = Uint8Array.from(text, c => c.charCodeAt(0));
   if (b[0] === 1) throw new Error('old');
-  if (b.length < 72 || b[0] !== 2) throw new Error('link');
+  if (b.length < 72 || b[0] !== VERSION) throw new Error('link');
   const link = { secret: b.slice(1, 33), fingerprint: b.slice(33, 65), port: b[65] << 8 | b[66], addresses: [] };
   for (let i = 67; i < b.length;) {
     const size = { 4: 4, 6: 16 }[b[i]];
@@ -104,6 +373,7 @@ async function deriveKeys(link) {
   const derive = async info => new Uint8Array(await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: link.fingerprint, info: utf8(info) }, secret, 256));
   return {
+    psk: await derive('lalia 2 keys'),
     password: base64((await derive('lalia 2 ice')).slice(0, 18)),
     guest: await crypto.subtle.importKey('raw', await derive('lalia 2 guest'),
       { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
@@ -143,7 +413,7 @@ async function packOffer(offer, key) {
   const bytes = new Uint8Array(data.buffer);
   const signed = new Uint8Array([...bytes, ...utf8(`${offer.ufrag}:${offer.password}`)]);
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, signed));
-  return 'lalia2' + base64(new Uint8Array([...bytes, ...signature.slice(0, 12)])) + offer.password;
+  return `lalia${VERSION}` + base64(new Uint8Array([...bytes, ...signature.slice(0, 12)])) + offer.password;
 }
 
 function buildAnswer(offer, link, ufrag, password) {

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Writes the content security policy of the guest page, with the checksums of its own parts.
 
-The page may run its one script and use its one style sheet, nothing else.
+The page may run its one script and use its one style sheet, nothing else. That script may start
+WebAssembly (ML-KEM, see build-mlkem.py) and one worker out of its own text (the policy “lalia”).
 Exit: 0 done or up to date, 1 the policy does not match, 2 wrong usage or an unexpected page.
 """
 
@@ -25,9 +26,10 @@ def checksum(page, tag):
 
 
 def policy(page):
-    return (f"default-src 'none'; script-src {checksum(page, 'script')}; style-src {checksum(page, 'style')}; "
+    return (f"default-src 'none'; script-src {checksum(page, 'script')} 'wasm-unsafe-eval'; "
+            f"worker-src blob:; style-src {checksum(page, 'style')}; "
             "img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; "
-            "trusted-types 'none'")
+            "trusted-types lalia")
 
 
 def main():

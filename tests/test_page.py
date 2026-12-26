@@ -8,6 +8,7 @@ Needs Playwright with Chromium, see tests/Containerfile. Exit: 0 all passed, 1 a
 
 import functools
 import http.server
+import json
 import pathlib
 import sys
 import threading
@@ -29,6 +30,106 @@ PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));
   return packOffer({fingerprint: Array(32).fill(0x22), opus: 111, h264: 108, rtx: 109, mid: 4, twcc: 3,
     ssrcs: [1001, 1002, 1003], ufrag: 'abcd', password: 'abcdefghijklmnopqrstuvwx'}, keys.guest);
+}"""
+
+VECTORS = """async ([vectors, agreement]) => {
+  const hex = text => Uint8Array.from(text.match(/../g) ?? [], x => parseInt(x, 16));
+  const text = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  const found = { generate: 0, decapsulate: 0, browser: null };
+  for (const t of vectors.generate) {
+    const kem = await bundledKem(hex(t.d + t.z));
+    found.generate += text(kem.key) === t.ek && text(kem.secret()) === t.dk;
+  }
+  for (const t of vectors.decapsulate) {
+    const kem = await bundledKem(new Uint8Array(64));
+    kem.secret().set(hex(t.dk));
+    found.decapsulate += text(await kem.open(hex(t.c))) === t.k;
+  }
+  try {
+    found.browser = 0;
+    for (const t of vectors.generate) {
+      const key = await crypto.subtle.importKey('raw-seed', hex(t.d + t.z), 'ML-KEM-768', true, ['decapsulateBits']);
+      const jwk = await crypto.subtle.exportKey('jwk', key);
+      found.browser += text(Uint8Array.from(atob(jwk.pub.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) === t.ek;
+    }
+  } catch (error) { found.browser = error.name; }
+  // RFC 8448, section 4: the resumed handshake with SHA-256.
+  const rfc = await schedule('SHA-256', 32).secrets(
+    hex('4ecd0eb6ec3b4d87f5d6028f922ca4c5851a277fd41311c9e62d2c9492e1c4f3'),
+    hex('f44194756ff9ec9d25180635d66ea6824c6ab3bf179977be37f723570e7ccb2e'));
+  found.schedule = [text(rfc.handshake), text(rfc.master)];
+
+  // The agreement the program has worked out from the same numbers.
+  const given = Object.fromEntries(Object.entries(agreement.given).map(([k, v]) => [k, hex(v)]));
+  const kem = await bundledKem(hex(vectors.generate[0].d + vectors.generate[0].z));
+  // A private X25519 key as PKCS #8 (RFC 8410, section 7).
+  const privateKey = await crypto.subtle.importKey('pkcs8',
+    concat(hex('302e020100300506032b656e04220420'), given.guest_x25519), { name: 'X25519' }, true, ['deriveBits']);
+  const { x } = await crypto.subtle.exportKey('jwk', privateKey);
+  const publicKey = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'X25519', x }, { name: 'X25519' }, true, []);
+  const hello = await makeHello(kem, { privateKey, publicKey }, given.guest_nonce);
+  const sha384 = async data => text(new Uint8Array(await crypto.subtle.digest('SHA-384', data)));
+  const host = await crypto.subtle.importKey('pkcs8',
+    concat(hex('302e020100300506032b656e04220420'), given.host_x25519), { name: 'X25519' }, true, ['deriveBits']);
+  const hostKey = (await crypto.subtle.exportKey('jwk', host)).x;
+  const answer = concat([2, 2], given.ciphertext, Uint8Array.from(atob(hostKey.replace(/-/g, '+').replace(/_/g, '/')),
+    c => c.charCodeAt(0)), given.host_nonce, hex(agreement.expected.answer_finished));
+  const prints = [given.host_print, given.guest_print];
+  const wrong = async (data, psk, told) => {
+    const again = { ...hello, kem: { open: async () => given.kem_shared } };
+    return finishHello(again, data, psk, told).then(() => 'accepted', error => error.message);
+  };
+  found.refused = [];
+  for (const at of [0, 1, 2, 1089, 1090, 1121, 1122, 1153, 1154, 1201]) {
+    const changed = answer.slice();
+    changed[at] ^= 1;
+    // A changed ciphertext gives another secret, which this stand-in for ML-KEM cannot show; the transcript does.
+    found.refused.push(await wrong(changed, given.psk, prints));
+  }
+  found.refused.push(await wrong(answer, new Uint8Array(32), prints), await wrong(answer, given.psk, [prints[1], prints[0]]),
+    await wrong(hello.message, given.psk, prints), await wrong(answer.slice(1), given.psk, prints));
+
+  const agreed = await finishHello(hello, answer, given.psk, prints);
+  globalThis.testing = {};
+  frames();
+  const { seal, open, sealPicture, openPicture } = testing;
+  const lane = kid => ({ ...agreed.lanes[kid], next: 0, seen: new Set() });
+  found.agreement = {
+    hello_sha384: await sha384(hello.message), answer_sha384: await sha384(answer), done: text(agreed.done),
+    code: agreed.code, sealed_sound: text(await seal(lane(0), [], given.sound)),
+    sealed_picture: text(await sealPicture(lane(3), given.picture)),
+  };
+
+  // Frames: every one comes back, and nothing changed, repeated or mirrored is accepted.
+  const fails = work => work.then(() => false, () => true);
+  const out = lane(1), back = lane(1);
+  found.back = 0;
+  for (let n = 0; n < 300; n++) {
+    const picture = concat(given.picture, Uint8Array.from({ length: n }, (_, i) => i * 7 % 5));
+    found.back += text(await openPicture(back, await sealPicture(out, picture))) === text(picture);
+  }
+  const sealed = await sealPicture(lane(1), given.picture);
+  const slice = sealed.length - (await seal(lane(1), [], given.picture)).length;
+  found.changed = 0;
+  let tried = 0;
+  for (let at = slice; at < sealed.length; at++, tried++) {
+    const changed = sealed.slice();
+    changed[at] ^= 0x40;
+    found.changed += await fails(openPicture(lane(1), changed));
+  }
+  found.changed = found.changed === tried && tried > 50;
+  const sound = lane(0), heard = lane(0), packets = [];
+  for (let n = 0; n < 400; n++) packets.push(await seal(sound, [], Uint8Array.of(n >> 8, n & 255)));
+  await open(heard, [], packets[2]);
+  await open(heard, [], packets[0]);
+  found.repeated = await fails(open(heard, [], packets[2])) && await fails(open(heard, [], packets[0]));
+  await open(heard, [], packets[200]);
+  found.repeated &&= await fails(open(heard, [], packets[72])) && !await fails(open(heard, [], packets[73]));
+  found.mirrored = await fails(open(lane(2), [], packets[5]))
+    && await fails(open({ ...lane(2), kid: 0 }, [], packets[5]));
+  // The page itself keeps no way to look into its worker.
+  delete globalThis.testing;
+  return found;
 }"""
 
 failed = []
@@ -124,6 +225,31 @@ def messages(context, url):
           "both languages have the same texts, none names an error class")
 
 
+def encryption(page):
+    """The page's own ML-KEM, key schedule and frames against published and shared vectors."""
+    folder = ROOT / "tests/vectors"
+    vectors = json.loads((folder / "ml-kem-768.json").read_text())
+    agreement = json.loads((folder / "agreement.json").read_text())
+    found = page.evaluate(VECTORS, [vectors, agreement])
+    check(found["generate"] == len(vectors["generate"]) and found["decapsulate"] == len(vectors["decapsulate"]),
+          "the bundled ML-KEM-768 fits the vectors of NIST")
+    if isinstance(found["browser"], str):
+        print(f"SKIP  ML-KEM-768 of the browser: it has none ({found['browser']})", flush=True)
+    else:
+        check(found["browser"] == len(vectors["generate"]), "the ML-KEM-768 of the browser fits the vectors of NIST")
+    check(found["schedule"] == ["005cb112fd8eb4ccc623bb88a07c64b3ede1605363fc7d0df8c7ce4ff0fb4ae6",
+                                "e2d32d4ed66dd37897a0e80c84107503ce58bf8aad4cb55a5002d77ecb890ece"],
+          "the key schedule fits RFC 8448")
+    expected = {k: agreement["expected"][k] for k in found["agreement"]}
+    check(found["agreement"] == expected, "page and program agree on the same keys, check code and frames")
+    check(len(found["refused"]) == 14 and "accepted" not in found["refused"],
+          "a changed answer, another secret, another certificate and a mirrored message are refused")
+    check(found["back"] == 300, "every encrypted picture comes back byte for byte")
+    check(found["changed"], "a changed frame is refused")
+    check(found["repeated"], "a repeated or very old frame is refused")
+    check(found["mirrored"], "a frame of the other direction is refused")
+
+
 def main():
     handler = functools.partial(Quiet, directory=str(ROOT / "web"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -148,6 +274,7 @@ def main():
         check(password == PASSWORD, "page and program derive the same ICE password")
         check(page.evaluate(PACK, [FRAGMENT]) == UFRAG, "page and program pack the same ICE username")
         check(page.is_enabled("#join"), "a complete link enables the button")
+        encryption(page)
         for name, part, says_so in (("no fragment", "", INCOMPLETE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
                                     ("a link of version 1", "#" + OLD_FRAGMENT, OLD)):
             other = context.new_page()

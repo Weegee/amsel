@@ -2,7 +2,7 @@
 # Everything that builds and tests Lalia: Rust, GStreamer and three browsers without a window.
 FROM mcr.microsoft.com/playwright/python:v1.66.1-resolute
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    cargo rustc rustfmt rust-clippy pkg-config gettext clang cmake make shellcheck iproute2 tcpdump \
+    cargo rustc rustfmt rust-clippy pkg-config gettext clang lld cmake make shellcheck iproute2 tcpdump \
     libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
     gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
     gstreamer1.0-plugins-ugly gstreamer1.0-libav mesa-va-drivers \
@@ -27,3 +27,9 @@ RUN curl -fsSLo /tmp/deny.tgz \
  && tar -xzf /tmp/deny.tgz -C /usr/local/bin --strip-components=1 --wildcards '*/cargo-deny' \
  && tar -xzf /tmp/audit.tgz -C /usr/local/bin --strip-components=1 --wildcards '*/cargo-audit' \
  && rm /tmp/deny.tgz /tmp/audit.tgz
+# ML-KEM for browsers without their own, built by tools/build-mlkem.py. This is version 2.1.0.
+RUN curl -fsSLo /tmp/mlkem.tgz \
+    https://github.com/pq-code-package/mlkem-native/archive/4d69d6b0358e678e3a694ea1bb8404a41770f68e.tar.gz \
+ && echo "807f66de6a4339d2174a3f8c42c141dc8d84b8dce9239ffab2de86572ee03c047f1b1dde3a42058ee6e0af522a68bb09b02f7e5d978e8ef0d88045c8c7417e45  /tmp/mlkem.tgz" \
+    | sha512sum -c - \
+ && mkdir /opt/mlkem-native && tar -xzf /tmp/mlkem.tgz -C /opt/mlkem-native --strip-components=1 && rm /tmp/mlkem.tgz
