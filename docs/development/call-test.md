@@ -8,7 +8,7 @@ Vorbereitung: Gastseite unter https bereitstellen, dann `lalia call --page=URL -
 
 | Nr. | Min | Tun | Erwarten | Notieren |
 |---|---|---|---|---|
-| 1 | 4 | Link im selben WLAN in Safari auf dem iPhone öffnen, beitreten, sprechen | Verbunden in unter 5 s, Ton und Bild kommen an (Zahlen am Ende) | Zeit, Meldungen |
+| 1 | 4 | Link im selben WLAN in Safari auf dem iPhone öffnen, Vorschau starten, beitreten, sprechen, unter „Mehr“ den Prüfcode vergleichen | Verbunden in unter 5 s, Ton und Bild kommen an (Zahlen am Ende), gleicher Prüfcode wie im Programm | Zeit, Meldungen, Fassung von iOS |
 | 2 | 3 | Kamera verweigern, dann „Noch einmal versuchen“ und erlauben | Meldung nennt den Weg; danach klappt es | Kam die Frage erneut? |
 | 3 | 3 | Während des Anrufs WLAN ausschalten und innerhalb von 30 s wieder ein | „Verbindung unterbrochen“, dann weiter | Sekunden bis zum Bild |
 | 4 | 2 | Bildschirm sperren, nach 10 s entsperren | Anruf läuft weiter oder verbindet neu | Was passiert |

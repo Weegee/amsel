@@ -22,7 +22,7 @@ Lege `web/index.html` auf einen beliebigen Webspeicher mit https und erzeuge dan
 lalia call --page=https://example.org/lalia/
 ```
 
-Lalia gibt den Link aus. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, tippt auf den Knopf und erlaubt Kamera und Mikrofon.
+Lalia gibt den Link aus. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei.
 
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
 - Ohne `--camera=/dev/video0` sendet Lalia ein bewegtes Testbild. Der Ton ist immer ein Testton.

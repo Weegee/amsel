@@ -46,10 +46,9 @@ Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nich
 - Aufwand: L. Setzt Kontakte und eigene Geräte voraus.
 - Sicherheit: Es entsteht ein Weg, einen Anruf zu übernehmen; er braucht eine Bestätigung am ersten Gerät.
 
-## Vergleichscode, Einstellungen im Gespräch, Gruppen
+## Einstellungen im Gespräch, Gruppen
 
-- Vergleichscode hinter einem Schloss-Symbol: S, siehe [security.md](security.md). Braucht die neue Ansicht.
-- Einstellungen zu Bild und Ton im Gespräch: M. Braucht ein Fenster im Programm und die neue Ansicht.
+- Einstellungen zu Bild und Ton im Gespräch: M. Braucht ein Fenster im Programm.
 - Gruppenanrufe: irgendwann, ausdrücklich nicht jetzt.
 
 ## Widerspruch
@@ -61,6 +60,6 @@ Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 ## Vorschlag zur Reihenfolge
 
 1. Bild anzeigen und Ton abspielen im Programm, mit Mikrofon (ohne das ist kein echtes Gespräch möglich).
-2. Quantensichere Verschlüsselung ([post-quantum.md](post-quantum.md)).
-3. Klingeln und Annehmen.
+2. Klingeln und Annehmen.
+3. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
 4. Vermittler, dann Kontakte, dann Verschieben.

@@ -22,7 +22,7 @@ Put `web/index.html` on any web space with https, then create a link:
 lalia call --page=https://example.org/lalia/
 ```
 
-Lalia prints the link. Send it to your guest with any messenger. The guest opens it, taps the button and allows camera and microphone.
+Lalia prints the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins.
 
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
 - Without `--camera=/dev/video0` Lalia sends a moving test picture. The sound is always a test tone.

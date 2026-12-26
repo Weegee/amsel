@@ -284,7 +284,8 @@ class Guests:
             context.add_init_script(script)
         page = context.new_page()
         page.goto(url)
-        page.click("#join:enabled", timeout=10000)
+        page.click("#preview", timeout=10000)
+        page.click("#join", timeout=10000)
         return page
 
 
@@ -343,7 +344,7 @@ def without_encryption(playwright, page_url):
         page = browser.new_page(locale="en-US")
         page.goto(lalia.link())
         said = state_says(page, "This browser cannot encrypt the call from end to end.", 5)
-        check(bool(said) and page.is_disabled("#join") and not lalia.seen("connected"),
+        check(bool(said) and page.is_hidden("#preview") and not lalia.seen("connected"),
               "a browser which cannot encrypt frames gets no call")
     finally:
         lalia.stop()
@@ -360,7 +361,7 @@ def caller_hangs_up(guests, url_page, size):
             raise Stop
         lalia.process.send_signal(signal.SIGINT)
         over = until(page, "document.querySelector('#leave').hidden"
-                     " && media.getTracks().every(t => t.readyState === 'ended')", 5)
+                     " && [...media.getTracks()].every(t => t.readyState === 'ended')", 5)
         check(bool(over), "the page ends the call within 5 s after the program hangs up")
         page.context.close()
     finally:
@@ -438,7 +439,7 @@ def interrupted(guests, page_url):
         ended = lalia.event("ended", 20)
         network("net_back")
         check(bool(lost), "after 30 s without network the page gives up")
-        check(page.is_hidden("#join"), "the page offers no new attempt for a used link")
+        check(page.is_hidden("#retry"), "the page offers no new attempt for a used link")
         check(ended is not None and ended["reason"] == "lost" and lalia.exit() == 0,
               "after 30 s without network the program ends the call as lost")
         page.context.close()
@@ -504,6 +505,40 @@ def bad_network(guests, name, page_url):
         lalia.stop()
 
 
+def controls(page, lalia):
+    """Microphone off, camera off and on again, and the panel “More”, in a running call."""
+    loud = "async () => [...(await pc.getStats()).values()].find(x => x.type === 'media-source' && x.kind === 'audio')"
+    sent = lambda: rtp(stats(page), "outbound-rtp", "video").get("framesEncoded", 0)
+    page.click("#mute")
+    until(page, f"({loud})().then(x => x.audioLevel === 0)", 5)
+    before = page.evaluate(loud)["totalAudioEnergy"]
+    page.wait_for_timeout(1000)
+    check(page.evaluate(loud)["totalAudioEnergy"] == before and page.text_content("#mute") == "Unmute"
+          and "Your microphone is off." in page.text_content("#state"), "a muted microphone sends silence")
+    page.click("#mute")
+    page.wait_for_timeout(1500)
+    check(page.evaluate(loud)["totalAudioEnergy"] > before, "the microphone comes back")
+
+    page.click("#camera")
+    page.wait_for_timeout(500)
+    off = sent()
+    page.wait_for_timeout(1000)
+    check(sent() == off and page.evaluate("media.getVideoTracks().length") == 0
+          and "Your camera is off." in page.text_content("#state"), "a camera switched off stops and sends nothing")
+    page.click("#camera")
+    page.wait_for_timeout(2000)
+    check(sent() > off + 15 and page.text_content("#state") == "Connected.", "the camera comes back in the same call")
+
+    page.click("#more")
+    page.wait_for_timeout(2500)
+    values = page.eval_on_selector_all("#panel dd", "all => all.map(x => x.textContent)")
+    check(page.text_content("#code") == lalia.seen("code")[-1]["code"] and page.is_hidden("#mute"),
+          "“More” shows the check code of the program")
+    check(len(values) == 6 and all(v and v != "unknown" for v in values), f"“More” shows all values: {', '.join(values)}")
+    page.click("#close")
+    check(page.is_visible("#mute") and page.is_hidden("#panel"), "“Close” brings the buttons back")
+
+
 def conversation(guests, case, url, lalia):
     """One whole call. Returns the measured values."""
     started = time.monotonic()
@@ -522,6 +557,7 @@ def conversation(guests, case, url, lalia):
     if case["extra"]:
         page.wait_for_timeout(5000)
         second_guest(guests, url, lalia, page)
+        controls(page, lalia)
     # The call lasts as long as the case says, counted from the page's side.
     elapsed = "performance.now() - performance.getEntriesByName('connected')[0].startTime"
 

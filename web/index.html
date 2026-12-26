@@ -2,22 +2,79 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-qqYph5cNNmGVK9yhSHrOoRV21ypFt3CGjRbCa+krJeE=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types lalia">
+  content="default-src 'none'; script-src 'sha256-K84lycqSX4EeMRF1V+FItPzT0E8xUblaIMBWSzbywBM=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-iM6uNwqva4MQyvYfcdl3aC7r8x1io6wMtneIcjWxqtM='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types lalia">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
-  :root { color-scheme: light dark; font: 1.1em system-ui, sans-serif; }
-  body { margin: 1em; }
-  button { font: inherit; padding: .5em 1em; }
-  video { display: block; margin-top: 1em; max-width: 100%; }
+  :root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --line: #767b85;
+          --main: #0a5bc4; --on-main: #fff; --stop: #a8201a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --main: #9cc4ff;
+            --on-main: #06213f; --stop: #ffb0a8; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 1.125rem/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100dvh;
+         display: flex; flex-direction: column; gap: .75rem; max-width: 40rem; margin: 0 auto;
+         padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+  [hidden] { display: none !important; }
+  .picture { position: relative; flex: 1 1 12rem; min-height: 9rem; border-radius: 1rem; overflow: hidden;
+             background: var(--soft); }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  [data-view=call] #self { inset: auto .5rem .5rem auto; width: 28%; height: auto; aspect-ratio: 3/4;
+                           object-fit: cover; border-radius: .75rem; border: 2px solid var(--fg); }
+  p { overflow-wrap: anywhere; }
+  .strong { font-weight: 600; }
+  svg { vertical-align: -.1em; margin-right: .35em; }
+  button { font: inherit; min-height: 3.25rem; min-width: 3rem; padding: .5rem .75rem; border-radius: .75rem;
+           border: 2px solid var(--line); background: var(--soft); color: var(--fg); overflow-wrap: anywhere; }
+  button.main { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 600; }
+  button.stop { border-color: var(--stop); color: var(--stop); background: var(--bg); font-weight: 600; }
+  .column { display: flex; flex-direction: column; gap: .5rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: .5rem; }
+  /* With “More” open the picture makes room, so that hanging up stays on the screen. */
+  body:has(#panel:not([hidden])) .picture { flex-basis: 6rem; min-height: 6rem; }
+  .panel { border: 2px solid var(--line); border-radius: 1rem; padding: .75rem; }
+  .code { font-size: 1.75rem; font-weight: 600; letter-spacing: .05em; }
+  dl { display: flex; flex-direction: column; gap: .25rem; }
+  dl div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; }
+  dd { margin-left: auto; font-variant-numeric: tabular-nums; }
 </style>
-<button id="join" disabled></button>
-<button id="leave" hidden></button>
-<p id="state" role="status"></p>
-<video id="remote" autoplay playsinline></video>
+<div class="picture" data-in="ready connecting call" hidden>
+  <video id="remote" autoplay playsinline></video>
+  <video id="self" autoplay playsinline muted></video>
+</div>
+<p id="state" class="strong" role="status"></p>
+<p id="hint" data-in="start" data-t="hint" hidden></p>
+<button id="preview" class="main" data-in="start" data-t="preview" hidden></button>
+<div class="column" data-in="ready" hidden>
+  <button id="join" class="main" data-t="join"></button>
+  <button id="sound" data-t="joinSound"></button>
+</div>
+<div id="panel" class="panel column" hidden>
+  <p class="strong"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span data-t="code"></span></p>
+  <p id="code" class="code"></p>
+  <p data-t="codeText"></p>
+  <p data-t="encryption"></p>
+  <p class="strong" data-t="values"></p>
+  <dl>
+    <div><dt data-t="size"></dt><dd id="size"></dd></div>
+    <div><dt data-t="rate"></dt><dd id="rate"></dd></div>
+    <div><dt data-t="kbit"></dt><dd id="kbit"></dd></div>
+    <div><dt data-t="delay"></dt><dd id="delay"></dd></div>
+    <div><dt data-t="loss"></dt><dd id="loss"></dd></div>
+    <div><dt data-t="path"></dt><dd id="path"></dd></div>
+  </dl>
+  <button id="close" data-t="close"></button>
+</div>
+<div id="tools" class="row" data-in="call" hidden>
+  <button id="mute"></button><button id="camera"></button><button id="more" data-t="more"></button>
+</div>
+<button id="leave" class="stop" data-in="connecting call" data-t="leave" hidden></button>
+<button id="retry" class="main" data-in="again" data-t="retry" hidden></button>
 <script>
 'use strict';
 // The caller's program reads the ICE username this page puts together, see src/link.rs. Both
@@ -25,10 +82,14 @@
 
 const TEXTS = {
   en: {
-    join: 'Join', leave: 'Hang up', retry: 'Try again',
-    ready: 'Your camera and microphone start when you join.',
-    connecting: 'Connecting …', connected: 'Connected.',
-    interrupted: 'Connection interrupted. Trying to reconnect …',
+    start: 'You are invited to a video call.',
+    hint: 'Your browser will ask for camera and microphone. The other side sees and hears you only once you join.',
+    preview: 'Start preview', join: 'Join with video', joinSound: 'Sound only',
+    leave: 'Hang up', retry: 'Try again',
+    ready: 'This is how the other side sees you once you join.',
+    readySound: 'No camera was found. The other side will only hear you.',
+    connecting: 'Connecting\u00a0…', connected: 'Connected.',
+    interrupted: 'Connection interrupted. Trying to reconnect\u00a0…',
     lost: 'The connection was lost. For another call, ask for a new link.',
     ended: 'The call has ended. For another call, ask for a new link.',
     failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
@@ -36,22 +97,34 @@ const TEXTS = {
     old: 'This link comes from an older version of Lalia. Ask for a new link.',
     secure: 'The browser allows camera and microphone only on a secure page (https).',
     codec: 'This browser does not offer H.264 video.',
-    outdated: 'This browser cannot encrypt the call from end to end. Update it: Lalia needs Safari 17, Chrome 141, Firefox 130 or newer.',
+    outdated: 'This browser cannot encrypt the call from end to end. Update it or open the link in Safari or Chrome. Lalia needs Safari 17, Chrome 141, Firefox 130 or newer.',
     unconfirmed: 'The encryption could not be confirmed, so the call did not start. Ask for a new link.',
     framed: 'Open this link in its own tab to join.',
     unsupported: 'This app cannot make calls. Open the link in Safari or Chrome.',
     blocked: 'Camera and microphone are blocked. Tap “Try again” and allow them.',
-    blockedApple: 'If no question appears: tap the page menu in the address bar, open the website settings and allow camera and microphone.',
+    blockedApple: 'If no question appears: tap the menu next to the address, open the settings of this website and allow camera and microphone.',
     nomic: 'No microphone was found. Connect one and try again.',
     busy: 'Another app is using the camera or microphone. Close it and try again.',
-    audioOnly: 'No camera, so the other side only hears you.',
+    mute: 'Mute', unmute: 'Unmute', micOff: 'Your microphone is off.',
+    cameraOff: 'Stop camera', cameraOn: 'Start camera', camOff: 'Your camera is off.',
+    noCamera: 'No camera was found.', busyCamera: 'Another app is using the camera.',
+    blockedCamera: 'The camera is blocked. Allow it in the website settings of the browser.',
+    more: 'More', close: 'Close', code: 'Check code',
+    codeText: 'Read the digits to each other. If both sides see the same ones, nobody sits in between. If not, hang up.',
+    encryption: 'Picture and sound are encrypted from end to end, also against future quantum computers. The network still sees who calls whom, when, and how much data flows.',
+    values: 'Values', size: 'Picture', rate: 'Pictures per second', kbit: 'Data rate', delay: 'Delay', loss: 'Loss',
+    path: 'Connection', unknown: 'unknown', local: 'direct, same network', internet: 'direct, internet',
     other: 'Something went wrong. Try again.',
   },
   de: {
-    join: 'Beitreten', leave: 'Auflegen', retry: 'Noch einmal versuchen',
-    ready: 'Kamera und Mikrofon starten, sobald du beitrittst.',
-    connecting: 'Verbindung wird aufgebaut …', connected: 'Verbunden.',
-    interrupted: 'Verbindung unterbrochen. Ich verbinde neu …',
+    start: 'Du bist zu einem Videoanruf eingeladen.',
+    hint: 'Der Browser fragt gleich nach Kamera und Mikrofon. Die andere Seite sieht und hört dich erst, wenn du beitrittst.',
+    preview: 'Vorschau starten', join: 'Mit Bild beitreten', joinSound: 'Nur mit Ton',
+    leave: 'Auflegen', retry: 'Noch einmal versuchen',
+    ready: 'So sieht dich die andere Seite, sobald du beitrittst.',
+    readySound: 'Es wurde keine Kamera gefunden. Die andere Seite hört dich nur.',
+    connecting: 'Verbindung wird aufgebaut\u00a0…', connected: 'Verbunden.',
+    interrupted: 'Verbindung unterbrochen. Ich verbinde neu\u00a0…',
     lost: 'Die Verbindung ist abgebrochen. Für einen neuen Anruf brauchst du einen neuen Link.',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
@@ -59,15 +132,23 @@ const TEXTS = {
     old: 'Der Link stammt von einer älteren Fassung von Lalia. Bitte um einen neuen Link.',
     secure: 'Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https).',
     codec: 'Dieser Browser bietet kein H.264-Video an.',
-    outdated: 'Dieser Browser kann den Anruf nicht von Ende zu Ende verschlüsseln. Aktualisiere ihn: Lalia braucht Safari 17, Chrome 141, Firefox 130 oder neuer.',
+    outdated: 'Dieser Browser kann den Anruf nicht von Ende zu Ende verschlüsseln. Aktualisiere ihn oder öffne den Link in Safari oder Chrome. Lalia braucht Safari 17, Chrome 141, Firefox 130 oder neuer.',
     unconfirmed: 'Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen. Bitte um einen neuen Link.',
     framed: 'Öffne den Link in einem eigenen Tab, um beizutreten.',
     unsupported: 'Diese App kann keine Anrufe. Öffne den Link in Safari oder Chrome.',
     blocked: 'Kamera und Mikrofon sind gesperrt. Tippe auf „Noch einmal versuchen“ und erlaube beides.',
-    blockedApple: 'Kommt keine Frage: Tippe in der Adressleiste auf das Seitenmenü, öffne die Website-Einstellungen und erlaube Kamera und Mikrofon.',
+    blockedApple: 'Kommt keine Frage: Tippe neben der Adresse auf das Menü, öffne die Einstellungen dieser Website und erlaube Kamera und Mikrofon.',
     nomic: 'Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es noch einmal.',
     busy: 'Eine andere App benutzt Kamera oder Mikrofon. Beende sie und versuche es noch einmal.',
-    audioOnly: 'Ohne Kamera: Die andere Seite hört dich nur.',
+    mute: 'Stumm schalten', unmute: 'Mikrofon starten', micOff: 'Dein Mikrofon ist aus.',
+    cameraOff: 'Kamera stoppen', cameraOn: 'Kamera starten', camOff: 'Deine Kamera ist aus.',
+    noCamera: 'Es wurde keine Kamera gefunden.', busyCamera: 'Eine andere App benutzt die Kamera.',
+    blockedCamera: 'Die Kamera ist gesperrt. Erlaube sie in den Website-Einstellungen des Browsers.',
+    more: 'Mehr', close: 'Schließen', code: 'Prüfcode',
+    codeText: 'Lest euch die Ziffern vor. Seht ihr beide dieselben, sitzt niemand dazwischen. Sonst legt auf.',
+    encryption: 'Bild und Ton sind von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Das Netz sieht weiterhin, wer wann mit wem spricht und wie viele Daten fließen.',
+    values: 'Werte', size: 'Bild', rate: 'Bilder je Sekunde', kbit: 'Datenrate', delay: 'Verzögerung', loss: 'Verlust',
+    path: 'Verbindung', unknown: 'unbekannt', local: 'direkt, im selben Netz', internet: 'direkt, übers Internet',
     other: 'Etwas ist schiefgegangen. Versuche es noch einmal.',
   },
 };
@@ -75,6 +156,12 @@ const LANG = navigator.language.startsWith('de') ? 'de' : 'en';
 const T = TEXTS[LANG];
 const $ = id => document.getElementById(id);
 const say = text => { $('state').textContent = text; };
+// Shows one step: start, ready, connecting, call, again (another try helps) or over.
+function view(name) {
+  document.body.dataset.view = name;
+  for (const part of document.querySelectorAll('[data-in]')) part.hidden = !part.dataset.in.split(' ').includes(name);
+  if (name !== 'call') more(false);
+}
 
 const MID = 'urn:ietf:params:rtp-hdrext:sdes:mid';
 const TWCC = 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01';
@@ -462,18 +549,13 @@ function end(text, again) {
   for (const peer of [spare, pc]) if (peer) close(peer);
   wake?.release().catch(() => {});
   media?.getTracks().forEach(track => track.stop());
-  $('remote').srcObject = null;
-  $('leave').hidden = true;
+  $('remote').srcObject = $('self').srcObject = null;
   say(text);
-  if (again) {
-    $('join').textContent = T.retry;
-    $('join').onclick = () => location.reload();
-    $('join').disabled = $('join').hidden = false;
-  }
+  view(again ? 'again' : 'over');
   if (newLink) location.reload();
 }
 
-// The values of the running call for a later view which shows them; no address is in them.
+// The values of the running call, shown under “More”; no address is in them.
 // Rates are means since the last call of this function. What a browser does not say is null.
 let counted = {};
 async function technical() {
@@ -508,6 +590,79 @@ async function technical() {
   };
 }
 
+// The own picture, unless there is none or it would cover the small one of the other side.
+function showSelf() {
+  $('self').hidden = !media?.getVideoTracks().length || !$('panel').hidden;
+}
+
+let reading;
+async function readValues() {
+  const v = await technical();
+  if (!v) return;
+  const put = (id, value, unit = '') => {
+    $(id).textContent = value === null || Number.isNaN(value) ? T.unknown : value.toLocaleString(LANG) + unit;
+  };
+  put('size', v.height_in, 'p');
+  put('rate', v.fps_in === null ? null : Math.round(v.fps_in));
+  put('kbit', v.kbit_in, ' kbit/s');
+  put('delay', v.rtt_ms, ' ms');
+  put('loss', v.loss_in === null ? null : Math.round(v.loss_in * 1000) / 10, ' %');
+  $('path').textContent = v.path === null ? T.unknown : v.path === 'local' ? T.local : T.internet;
+}
+
+// The panel takes the place of the buttons, except for the one which ends the call.
+function more(open) {
+  clearInterval(reading);
+  if (open) {
+    readValues();
+    reading = setInterval(readValues, 1000);
+  }
+  $('panel').hidden = !open;
+  $('tools').hidden = open || document.body.dataset.view !== 'call';
+  showSelf();
+}
+
+// What the buttons do next and what the call is like now.
+function status(problem) {
+  const muted = !media.getAudioTracks()[0].enabled, picture = media.getVideoTracks().length > 0;
+  $('mute').textContent = muted ? T.unmute : T.mute;
+  $('camera').textContent = picture ? T.cameraOff : T.cameraOn;
+  showSelf();
+  $('code').textContent = pc.code;
+  say(broken ? T.interrupted : [T.connected, muted && T.micOff, problem || !picture && T.camOff].filter(Boolean).join(' '));
+}
+
+function toggleSound() {
+  const track = media.getAudioTracks()[0];
+  track.enabled = !track.enabled;
+  status();
+}
+
+// Off means that the camera itself stops, light included.
+async function toggleCamera() {
+  let problem;
+  $('camera').disabled = true;
+  try {
+    const track = media.getVideoTracks()[0];
+    if (track) {
+      track.stop();
+      media.removeTrack(track);
+    } else {
+      const fresh = (await navigator.mediaDevices.getUserMedia({ video: PICTURE })).getVideoTracks()[0];
+      if (over) return fresh.stop();
+      media.addTrack(fresh);
+    }
+    await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire));
+  } catch (error) {
+    console.warn(error);
+    problem = { NotFoundError: T.noCamera, OverconstrainedError: T.noCamera, NotReadableError: T.busyCamera,
+      AbortError: T.busyCamera, NotAllowedError: T.blockedCamera }[error.name] ?? T.other;
+  } finally {
+    $('camera').disabled = false;
+  }
+  if (!over) status(problem);
+}
+
 // A screen which goes dark would make Safari mute camera and microphone.
 async function keepAwake() {
   try {
@@ -531,8 +686,9 @@ function established() {
   if (spare) close(spare);
   spare = null;
   performance.mark('connected');
-  $('leave').hidden = false;
-  say(media.getVideoTracks().length ? T.connected : `${T.connected} ${T.audioOnly}`);
+  if (document.body.dataset.view !== 'call') view('call');
+  technical();
+  status();
 }
 
 // The old connection stays until a new one stands: closing it would end the call at the other side.
@@ -599,11 +755,12 @@ function reason(error) {
   return T[error.message] || T.other;
 }
 
+const PICTURE = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' };
+
 // Without a usable camera the call goes on with sound only.
 async function capture() {
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: true, video:
-      { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+    return await navigator.mediaDevices.getUserMedia({ audio: true, video: PICTURE });
   } catch (error) {
     if (!['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error.name)) throw error;
     return navigator.mediaDevices.getUserMedia({ audio: true });
@@ -644,6 +801,8 @@ function agree(peer, hello, prints) {
       const { lanes, done, code } = await finishHello(hello, new Uint8Array(data), keys.psk, prints());
       peer.worker.postMessage(lanes);
       channel.send(done);
+      // From here on a camera which is switched on or off reaches this connection too.
+      peer.confirmed = true;
       await wire(peer);
       peer.code = code;
       changed(peer);
@@ -684,14 +843,30 @@ async function connect() {
   return peer;
 }
 
-async function join() {
-  started = true;
-  $('join').hidden = true;
-  say(T.connecting);
-  link = readLink(location.hash.slice(1));
-  keys = await deriveKeys(link);
+async function preview() {
+  $('preview').disabled = true;
   await checkBrowser();
   media = await capture();
+  const picture = media.getVideoTracks().length > 0;
+  $('self').srcObject = media;
+  $('join').hidden = !picture;
+  $('sound').classList.toggle('main', !picture);
+  say(picture ? T.ready : T.readySound);
+  view('ready');
+}
+
+async function join(picture) {
+  started = true;
+  if (!picture) {
+    for (const track of media.getVideoTracks()) {
+      track.stop();
+      media.removeTrack(track);
+    }
+  }
+  say(T.connecting);
+  view('connecting');
+  link = readLink(location.hash.slice(1));
+  keys = await deriveKeys(link);
   // One certificate for every connection of this call: by it the program knows the same guest.
   certificate = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
   giveUp = setTimeout(() => end(T.failed, true), 20000);
@@ -701,10 +876,17 @@ async function join() {
 }
 
 document.documentElement.lang = LANG;
-$('join').textContent = T.join;
-$('leave').textContent = T.leave;
+for (const part of document.querySelectorAll('[data-t]')) part.textContent = T[part.dataset.t];
+const failed = error => end(reason(error), error.message !== 'outdated');
+$('preview').onclick = () => preview().catch(failed);
+$('join').onclick = () => join(true).catch(failed);
+$('sound').onclick = () => join(false).catch(failed);
+$('mute').onclick = toggleSound;
+$('camera').onclick = toggleCamera;
+$('more').onclick = () => more(true);
+$('close').onclick = () => more(false);
 $('leave').onclick = () => end(T.ended);
-$('join').onclick = () => join().catch(error => end(reason(error), true));
+$('retry').onclick = () => location.reload();
 // A new link pasted into this tab changes only the part after “#” and loads nothing by itself.
 window.addEventListener('hashchange', () => {
   if (started && !over) newLink = true;
@@ -722,10 +904,11 @@ try {
   // Another page around this one could trick the guest into joining.
   const problem = window.top !== window ? T.framed : !isSecureContext ? T.secure
     : !navigator.mediaDevices ? T.unsupported : !window.RTCRtpScriptTransform ? T.outdated : '';
-  say(problem || T.ready);
-  $('join').disabled = !!problem;
+  say(problem || T.start);
+  view(problem ? 'over' : 'start');
 } catch (error) {
   say(error.message === 'old' ? T.old : T.link);
+  view('over');
 }
 </script>
 </html>

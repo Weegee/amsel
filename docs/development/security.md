@@ -53,6 +53,7 @@ Stand 2026-12-26.
 Beide Seiten leiten sechs Ziffern aus der Schlüsselvereinbarung ab. Sind sie gleich, sitzt niemand dazwischen.
 Der Gast legt sich fest, bevor er die Zahl des Programms sieht. Ein Angreifer kann deshalb nicht nach gleichen Ziffern suchen: Ein Versuch gelingt mit 1 zu 1 000 000, und ein Link erlaubt höchstens 64 Vereinbarungen.
 Eine ausgetauschte Gastseite kann den Code fälschen.
+Der Gast findet ihn unter „Mehr“, das Programm nennt ihn nach „Verbunden.“. Nach einer Unterbrechung gilt ein neuer.
 
 ## Nicht geprüft
 

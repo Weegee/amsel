@@ -560,6 +560,11 @@ fn tell_code(options: &Options, code: &str) {
     if options.json {
         out(&serde_json::json!({"event": "code", "code": code}).to_string());
     }
+    // Translators: {} is six digits. “More” is the button of the guest page.
+    let text = gettext(
+        "Check code {}. Your guest finds it under “More”. If both are the same, nobody sits in between.",
+    );
+    note(&fill(text, &[code]));
 }
 
 /// Runs one call. None means a signal stopped it before anyone connected.

@@ -63,6 +63,7 @@ check-text: check-unit
 check-call: check-text
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
 	$(BOX) offline python3 tests/test_page.py
+	$(BOX) offline python3 tools/render-views.py --check
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
 # Not measured, so these two may run side by side.

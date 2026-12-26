@@ -183,7 +183,7 @@ def messages(context, url):
     page.goto(url)
     page.evaluate("f => { location.hash = f; }", FRAGMENT)
     try:
-        page.locator("#join:enabled").wait_for(timeout=5000)
+        page.locator("#preview:visible").wait_for(timeout=5000)
         ok = True
     except Error:
         ok = False
@@ -191,10 +191,17 @@ def messages(context, url):
     for tail in (".", ",)", "%20", ">…"):
         page = context.new_page()
         page.goto(f"{url}#{FRAGMENT}{tail}")
-        check(page.is_enabled("#join"), f"a link with “{tail}” behind it is read")
+        check(page.is_visible("#preview"), f"a link with “{tail}” behind it is read")
     page = context.new_page()
     page.goto(f"{url}#{FRAGMENT[:30]}.{FRAGMENT[30:]}")
-    check(page.is_disabled("#join"), "a link damaged in the middle stays refused")
+    check(page.is_hidden("#preview"), "a link damaged in the middle stays refused")
+    page = context.new_page()
+    page.add_init_script("""navigator.mediaDevices.getUserMedia = () => { window.asked = true; return new Promise(() => {}); };""")
+    page.goto(f"{url}#{FRAGMENT}")
+    page.wait_for_timeout(500)
+    before = page.evaluate("window.asked")
+    page.click("#preview")
+    check(before is None and page.evaluate("window.asked"), "the camera is asked for only after a tap")
     page = context.new_page()
     page.goto(f"{url}#{FRAGMENT}")
     page.evaluate("window.before = true")
@@ -205,33 +212,35 @@ def messages(context, url):
         page = context.new_page()
         page.add_init_script(BROKEN % name)
         page.goto(f"{url}#{FRAGMENT}")
-        page.click("#join")
-        ok = says(page, text) and page.text_content("#join") == "Try again" and page.is_enabled("#join")
+        page.click("#preview")
+        ok = says(page, text) and page.is_visible("#retry") and page.is_hidden("#preview")
         check(ok, f"{name}: the page names the cause and offers another try")
     page = context.new_page()
     page.add_init_script(BROKEN % "NoCamera")
     page.goto(f"{url}#{FRAGMENT}")
-    page.click("#join")
+    page.click("#preview")
+    check(says(page, "No camera was found.") and page.is_hidden("#join"), "without a camera the page offers sound only")
+    page.click("#sound")
     page.wait_for_timeout(1000)
     offer = page.evaluate("readOffer(pc.localDescription.sdp).ssrcs.map(n => n > 0)")
     check(offer[:2] == [True, True], "without a camera the offer still has a video channel")
     page = context.new_page()
     page.add_init_script("delete window.RTCRtpScriptTransform")
     page.goto(f"{url}#{FRAGMENT}")
-    check(page.is_disabled("#join") and says(page, OUTDATED), "a browser which cannot encrypt frames is refused")
+    check(says(page, OUTDATED) and page.is_hidden("#preview"), "a browser which cannot encrypt frames is refused")
     page = context.new_page()
     page.add_init_script("""const make = crypto.subtle.generateKey.bind(crypto.subtle);
       crypto.subtle.generateKey = (wanted, ...rest) => wanted.name === 'X25519'
         ? Promise.reject(new DOMException('text of the browser', 'NotSupportedError')) : make(wanted, ...rest);
       navigator.mediaDevices.getUserMedia = async () => { window.asked = true; };""")
     page.goto(f"{url}#{FRAGMENT}")
-    page.click("#join")
-    check(says(page, OUTDATED) and not page.evaluate("window.asked"),
+    page.click("#preview")
+    check(says(page, OUTDATED) and page.is_hidden("#retry") and not page.evaluate("window.asked"),
           "a browser without X25519 is refused before it asks for the camera")
     page = context.new_page()
     page.add_init_script("Object.defineProperty(Navigator.prototype, 'mediaDevices', {get: () => undefined})")
     page.goto(f"{url}#{FRAGMENT}")
-    check(page.is_disabled("#join") and says(page, "Open the link in Safari or Chrome."),
+    check(says(page, "Open the link in Safari or Chrome.") and page.is_hidden("#preview"),
           "a browser without camera access is named")
     texts = page.evaluate("TEXTS")
     same = texts["en"].keys() == texts["de"].keys()
@@ -287,14 +296,14 @@ def main():
         password = page.evaluate("async ([f]) => (await deriveKeys(readLink(f))).password", [FRAGMENT])
         check(password == PASSWORD, "page and program derive the same ICE password")
         check(page.evaluate(PACK, [FRAGMENT]) == UFRAG, "page and program pack the same ICE username")
-        check(page.is_enabled("#join"), "a complete link enables the button")
+        check(page.is_visible("#preview") and page.is_hidden("#join"), "a complete link offers the preview first")
         encryption(page)
         for name, part, says_so in (("no fragment", "", INCOMPLETE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
                                     ("a link of version 1", "#" + OLD_FRAGMENT, OLD)):
             other = context.new_page()
             other.goto(url + part)
-            ok = other.is_disabled("#join") and other.text_content("#state") == says_so
-            check(ok, f"{name}: the button stays disabled and the page says why")
+            ok = other.is_hidden("#preview") and other.text_content("#state") == says_so
+            check(ok, f"{name}: the page offers no button and says why")
         check(not violations, "loading the page breaks no rule of its policy")
         check(set(requests) <= {url, "data:,"}, "the page loads nothing but itself")
         ran = page.evaluate("""() => {
@@ -312,8 +321,8 @@ def main():
                        f"{url}#{FRAGMENT}")
         frame = outer.frame_locator("iframe")
         frame.locator("#state:not(:empty)").wait_for()
-        check(frame.locator("#join").is_disabled() and frame.locator("#state").text_content() == FRAMED,
-              "inside another page the button stays disabled")
+        check(frame.locator("#preview").is_hidden() and frame.locator("#state").text_content() == FRAMED,
+              "inside another page there is no button")
         messages(context, url)
         browser.close()
     server.shutdown()

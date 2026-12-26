@@ -158,6 +158,10 @@ msgstr "Gast abgewiesen, dessen Verschlüsselung sich nicht bestätigen ließ."
 msgid "Connected."
 msgstr "Verbunden."
 
+#. Translators: {} is six digits. “More” is the button of the guest page.
+msgid "Check code {}. Your guest finds it under “More”. If both are the same, nobody sits in between."
+msgstr "Prüfcode {}. Dein Gast findet ihn unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
+
 msgid "The guest left before the connection was complete."
 msgstr "Der Gast war weg, bevor die Verbindung stand."
 

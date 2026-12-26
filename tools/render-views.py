@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Renders the drafts of the guest page and measures them.
+"""Renders the guest page and its drafts and measures them.
 
 Usage: tools/render-views.py [--check]
-Without --check the pictures in docs/development/views/guest-page/ are written anew. Both ways
+Without --check the pictures in docs/development/views/guest-page/ are written anew, those of the
+real page as built-*. Both ways
 measure every state: size of text and buttons, contrast, nothing wider than the screen, also with
 text twice as large. Exit status 1 if anything is too small, too faint or cut off.
 """
@@ -14,6 +15,22 @@ from playwright.sync_api import sync_playwright
 VIEWS = pathlib.Path(__file__).resolve().parent.parent / "docs/development/views/guest-page"
 STATES = ["ready", "connecting", "call", "interrupted", "blocked", "ended", "details"]
 PHONE, DESKTOP = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
+SMALL = {"width": 320, "height": 568}
+PAGE = VIEWS.parents[3] / "web/index.html"
+# A made-up link with documentation addresses, as in tests/test_page.py.
+LINK = "AgABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
+# How each state of the real page comes about, with the test picture of Chromium and no other side.
+CALL = """media = await capture(); pc = { code: '123 456', stream: media.clone(), close() {}, worker: { terminate() {} } };
+  technical = async () => ({ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4' });
+  $('self').srcObject = media; show(); established();"""
+BUILT = {
+    "start": "", "ready": "await preview();",
+    "connecting": "await preview(); say(T.connecting); view('connecting');",
+    "call": CALL, "muted": CALL + "toggleSound(); await toggleCamera();",
+    "interrupted": CALL + "broken = true; status();", "details": CALL + "more(true); await readValues();",
+    "blocked": "end(`${T.blocked} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
+    "outdated": "say(T.outdated); view('over');",
+}
 
 MEASURE = """() => {
   const faults = [];
@@ -43,13 +60,40 @@ MEASURE = """() => {
 }"""
 
 
+def built(browser, write):
+    """The real page: every state in both languages and colours, small and large, also with large text."""
+    faults = []
+    for scheme in ["light", "dark"]:
+        for size, scale in [(PHONE, 100), (SMALL, 100), (PHONE, 200), (DESKTOP, 100)]:
+            for lang in ["de", "en"]:
+                context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang)
+                for state, steps in BUILT.items():
+                    page = context.new_page()
+                    page.goto(f"{PAGE.as_uri()}#{LINK}")
+                    page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
+                    page.wait_for_timeout(60)
+                    faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
+                               for f in page.evaluate(MEASURE)]
+                    # All states on the phone in light colours; the call and its panel also otherwise.
+                    usual = scheme == "light" and size is PHONE
+                    other = state in ("call", "details") and (scheme == "light" or size is PHONE)
+                    if write and lang == "de" and scale == 100 and (usual or other):
+                        kind = {390: "phone", 320: "small", 1280: "desktop"}[size["width"]]
+                        page.screenshot(path=VIEWS / f"built-{state}-{kind}-{scheme}.png", full_page=True)
+                    page.close()
+                context.close()
+    return faults
+
+
 def main(arguments):
     if arguments not in ([], ["--check"]):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     faults = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                                                   "--autoplay-policy=no-user-gesture-required"])
+        faults += built(browser, not arguments)
         for scheme in ["light", "dark"]:
             for size in [PHONE, DESKTOP]:
                 page = browser.new_page(viewport=size, color_scheme=scheme)
