@@ -263,13 +263,15 @@ class Guests:
         self.browser = browser
         self.case = case
 
-    def open(self, url):
+    def open(self, url, script=None):
         """A new person opens the link and joins as soon as the button allows it."""
         permissions = {"permissions": ["camera", "microphone"]} if self.case["browser"] == "webkit" else {}
         context = self.browser.new_context(locale="en-US", **permissions)
         # WebKit for Linux encodes nothing once its mock camera is asked for a size; see the report.
         if self.case["size"] == 540 and self.case["browser"] != "webkit":
             context.add_init_script(SMALL)
+        if script:
+            context.add_init_script(script)
         page = context.new_page()
         page.goto(url)
         page.click("#join:enabled", timeout=10000)
@@ -362,11 +364,18 @@ def pictures_go_on(page, timeout=10):
     return False
 
 
+# Keeps every connection the page makes.
+PEERS = """window.peers = [];
+window.RTCPeerConnection = class extends RTCPeerConnection {
+  constructor(...args) { super(...args); window.peers.push(this); }
+};"""
+
+
 def interrupted(guests, page_url):
     """The network goes away for a while, for longer, and for too long."""
     lalia = Lalia(page_url, 540, port=PORT)
     try:
-        page = guests.open(lalia.link())
+        page = guests.open(lalia.link(), PEERS)
         if not check(bool(until(page, mark(page, "connected"), 15) and lalia.event("connected", 5)), "connected"):
             raise Stop
         page.wait_for_timeout(3000)
@@ -379,13 +388,20 @@ def interrupted(guests, page_url):
 
         page.wait_for_timeout(3000)
         before = len(lalia.seen("interrupted")), len(lalia.seen("resumed"))
+        page.evaluate("() => { window.first = pc; }")
+        start = time.monotonic()
         network(f"net_out {PORT}")
         said = state_says(page, "interrupted", 15)
-        page.wait_for_timeout(8000)
+        # Two attempts at once, as after the page has slept.
+        page.evaluate("() => { reconnect(); reconnect(); }")
+        page.wait_for_timeout(max(0, 20 - (time.monotonic() - start)) * 1000)
         network("net_back")
         check(bool(said), "the page says that the connection is interrupted")
         check(bool(state_says(page, "Connected.", 15)) and pictures_go_on(page),
               "after a longer break the call goes on")
+        check(page.evaluate("() => pc !== window.first"), "a new connection has taken over")
+        check(page.evaluate("() => peers.filter(p => p.connectionState !== 'closed').length") == 1,
+              "no other connection stays open")
         end = time.monotonic() + 10
         while time.monotonic() < end and len(lalia.seen("resumed")) <= before[1]:
             page.wait_for_timeout(100)

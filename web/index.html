@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-fM5X6EPZ8oYYIyqk7EDR/tXCvg/iwR0ZIsr9eps0r4M='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-N3Rj9fnkUZPwDOecMllxXArgFb+N5foOIOxHYARzolQ='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -256,11 +256,22 @@ function established() {
 }
 
 // The old connection stays until a new one stands: closing it would end the call at the other side.
+// Timers and events start attempts at the same time; only the newest one is kept. One whose DTLS
+// already stands is waited for: its goodbye would end the call.
+let attempt = 0;
 async function reconnect() {
-  if (over) return;
+  if (over || spare?.getSenders()[0].transport.state === 'connected') return;
+  const mine = ++attempt;
   spare?.close();
-  const next = await connect();
-  if (over || !broken && pc.connectionState === 'connected') next.close();
+  spare = null;
+  let next;
+  try {
+    next = await connect();
+  } catch (error) {
+    console.warn(error); // The next tick tries again.
+    return;
+  }
+  if (mine !== attempt || over || !broken && pc.connectionState === 'connected') next.close();
   else spare = next;
 }
 
