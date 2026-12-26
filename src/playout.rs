@@ -90,6 +90,9 @@ pub struct Ring {
 
 /// Pulls with too much sound before a piece is dropped: about a second of 10 ms pieces.
 const PATIENCE: u32 = 100;
+/// More than this beyond the wanted delay is cut at once; a speaker which missed its turns would
+/// never be caught up with piece by piece.
+const FAR: usize = 60 * MILLISECOND;
 
 impl Ring {
     /// Samples held.
@@ -113,6 +116,10 @@ impl Ring {
                 return None;
             }
             self.primed = true;
+            // What gathered before the speaker took its first block would delay the whole call.
+            let extra = self.samples.len().saturating_sub(wanted.max(out.len()) + out.len());
+            self.samples.drain(..extra);
+            self.dropped += u64::from(extra > 0);
         }
         if self.samples.len() < out.len() {
             // Ran out: play what is left and wait again.
@@ -129,8 +136,9 @@ impl Ring {
         // Far more than wanted for a while: the delay would stay for the rest of the call.
         let spare = wanted + 40 * MILLISECOND;
         self.over = if self.samples.len() > spare + out.len() { self.over + 1 } else { 0 };
-        if self.over > PATIENCE || self.samples.len() > wanted + 500 * MILLISECOND {
-            let drop = out.len().min(self.samples.len() - out.len());
+        if self.over > PATIENCE || self.samples.len() > wanted + 5 * FAR {
+            let excess = self.samples.len().saturating_sub(wanted + out.len());
+            let drop = if excess > FAR { excess } else { out.len().min(self.samples.len() - out.len()) };
             self.samples.drain(..drop);
             self.dropped += 1;
             self.over = 0;
@@ -259,5 +267,21 @@ mod tests {
         assert_eq!(due, start + Duration::from_millis(140));
         assert_eq!(sync.due(10_000_000, start), start + LONGEST_WAIT);
         assert_eq!(sync.due(0, start + Duration::from_secs(2)), start + Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_speaker_which_falls_behind_does_not_add_delay() {
+        let mut ring = Ring::default();
+        let target = Duration::from_millis(30);
+        let mut out = [0; 480];
+        // A minute in which the speaker takes four per cent less than arrives.
+        for n in 0..6000 {
+            ring.push(&[1; 480], n * 10_000_000);
+            if n % 25 != 0 {
+                ring.pull(&mut out, target);
+            }
+            assert!(ring.len() <= 140 * MILLISECOND, "{} ms after {n} pieces", ring.len() / MILLISECOND);
+        }
+        assert_eq!(ring.underruns, 0);
     }
 }
