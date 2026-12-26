@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-NsFi8yMxBYDLGU8KoElhhCRMPH+fX8nAH2RfOWEOKqM='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-4PGl/Y8Yj7YQ1mnV0BCCJBfWnynC/x4ONdIocrSb7e0='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -28,6 +28,8 @@ const TEXTS = {
     join: 'Join', leave: 'Hang up', retry: 'Try again',
     ready: 'Your camera and microphone start when you join.',
     connecting: 'Connecting …', connected: 'Connected.',
+    interrupted: 'Connection interrupted. Trying to reconnect …',
+    lost: 'The connection was lost. Try again or switch between Wi-Fi and mobile data.',
     ended: 'The call has ended. For another call, ask for a new link.',
     failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
     link: 'This link is incomplete. Copy it again in full.',
@@ -46,6 +48,8 @@ const TEXTS = {
     join: 'Beitreten', leave: 'Auflegen', retry: 'Noch einmal versuchen',
     ready: 'Kamera und Mikrofon starten, sobald du beitrittst.',
     connecting: 'Verbindung wird aufgebaut …', connected: 'Verbunden.',
+    interrupted: 'Verbindung unterbrochen. Ich verbinde neu …',
+    lost: 'Die Verbindung ist abgebrochen. Versuche es noch einmal oder wechsle zwischen WLAN und Mobilfunk.',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
     link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
@@ -163,23 +167,95 @@ function buildAnswer(offer, link, ufrag, password) {
   ].join('\r\n') + '\r\n';
 }
 
-let pc, media, started = false, over = false, newLink = false;
+// The connection in use, and while it is interrupted a second one which may replace it.
+let pc, spare, media, link, keys, certificate, wake, started = false, over = false, newLink = false;
+let giveUp, retry, gone, connected = false, broken = false;
 
 // A link is for one call, so only a failed attempt offers another one.
-function end(text, retry) {
+function end(text, again) {
   if (over) return;
   over = true;
+  clearTimeout(giveUp);
+  clearInterval(retry);
+  clearTimeout(gone);
+  spare?.close();
   pc?.close();
+  wake?.release().catch(() => {});
   media?.getTracks().forEach(track => track.stop());
   $('remote').srcObject = null;
   $('leave').hidden = true;
   say(text);
-  if (retry) {
+  if (again) {
     $('join').textContent = T.retry;
     $('join').onclick = () => location.reload();
     $('join').disabled = $('join').hidden = false;
   }
   if (newLink) location.reload();
+}
+
+// A screen which goes dark would make Safari mute camera and microphone.
+async function keepAwake() {
+  try {
+    wake = await navigator.wakeLock?.request('screen');
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
+function show() {
+  $('remote').srcObject = pc.stream;
+}
+
+function established() {
+  if (!connected) keepAwake();
+  connected = true;
+  broken = false;
+  clearTimeout(giveUp);
+  clearInterval(retry);
+  clearTimeout(gone);
+  spare?.close();
+  spare = null;
+  performance.mark('connected');
+  $('leave').hidden = false;
+  say(media.getVideoTracks().length ? T.connected : `${T.connected} ${T.audioOnly}`);
+}
+
+// The old connection stays until a new one stands: closing it would end the call at the other side.
+async function reconnect() {
+  if (over) return;
+  spare?.close();
+  const next = await connect();
+  if (over || !broken && pc.connectionState === 'connected') next.close();
+  else spare = next;
+}
+
+function interrupted() {
+  if (broken) return;
+  broken = true;
+  say(T.interrupted);
+  setTimeout(() => { if (broken) reconnect(); }, 3000);
+  retry = setInterval(reconnect, 8000);
+  gone = setTimeout(() => end(T.lost, true), 30000);
+}
+
+function changed(peer) {
+  const state = peer.connectionState;
+  if (peer === spare && state === 'connected') {
+    pc.onconnectionstatechange = null;
+    pc.close();
+    pc = spare;
+    spare = null;
+    show();
+    established();
+  }
+  if (peer !== pc) return;
+  if (state === 'connected') established();
+  else if (state === 'disconnected' && connected) interrupted();
+  else if (state === 'failed') {
+    if (!connected) return end(T.failed, true);
+    interrupted();
+    reconnect();
+  } else if (state === 'closed') end(T.ended);
 }
 
 // The name of the error decides; the browser's own text helps nobody who is not a developer.
@@ -206,43 +282,38 @@ async function capture() {
   }
 }
 
+async function connect() {
+  const peer = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle', certificates: [certificate] });
+  peer.stream = new MediaStream();
+  peer.ontrack = event => peer.stream.addTrack(event.track);
+  peer.onconnectionstatechange = () => changed(peer);
+  // The program needs a video channel even from a guest without a camera.
+  for (const track of [media.getAudioTracks()[0], media.getVideoTracks()[0] ?? 'video']) {
+    peer.addTransceiver(track, { direction: 'sendrecv', streams: [media] });
+  }
+  await peer.setLocalDescription(await peer.createOffer());
+  // The caller hanging up closes DTLS at once; the connection state follows much later.
+  const transport = peer.getSenders()[0].transport;
+  transport.onstatechange = () => { if (transport.state === 'closed' && peer === pc) end(T.ended); };
+  const offer = readOffer(peer.localDescription.sdp);
+  const ufrag = await packOffer(offer, keys.guest);
+  await peer.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password) });
+  return peer;
+}
+
 async function join() {
   started = true;
   $('join').hidden = true;
   say(T.connecting);
-  const link = readLink(location.hash.slice(1));
-  const keys = await deriveKeys(link);
+  link = readLink(location.hash.slice(1));
+  keys = await deriveKeys(link);
   media = await capture();
-  const audioOnly = !media.getVideoTracks().length;
-  pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
-  const remote = new MediaStream();
-  $('remote').srcObject = remote;
+  // One certificate for every connection of this call: by it the program knows the same guest.
+  certificate = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
+  giveUp = setTimeout(() => end(T.failed, true), 20000);
+  pc = await connect();
+  show();
   $('remote').requestVideoFrameCallback?.(() => performance.mark('first-frame'));
-  pc.ontrack = event => remote.addTrack(event.track);
-  const giveUp = setTimeout(() => end(T.failed, true), 20000);
-  pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected') {
-      clearTimeout(giveUp);
-      performance.mark('connected');
-      $('leave').hidden = false;
-      say(audioOnly ? `${T.connected} ${T.audioOnly}` : T.connected);
-    } else if (pc.connectionState === 'failed') {
-      if ($('leave').hidden) end(T.failed, true); else end(T.ended);
-    } else if (pc.connectionState === 'closed') {
-      end(T.ended);
-    }
-  };
-  // The program needs a video channel even from a guest without a camera.
-  for (const track of [media.getAudioTracks()[0], media.getVideoTracks()[0] ?? 'video']) {
-    pc.addTransceiver(track, { direction: 'sendrecv', streams: [media] });
-  }
-  await pc.setLocalDescription(await pc.createOffer());
-  // The caller hanging up closes DTLS at once; the connection state follows much later.
-  const transport = pc.getSenders()[0].transport;
-  transport.onstatechange = () => { if (transport.state === 'closed') end(T.ended); };
-  const offer = readOffer(pc.localDescription.sdp);
-  const ufrag = await packOffer(offer, keys.guest);
-  await pc.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password) });
 }
 
 document.documentElement.lang = LANG;
@@ -254,6 +325,10 @@ $('join').onclick = () => join().catch(error => end(reason(error), true));
 window.addEventListener('hashchange', () => {
   if (started && !over) newLink = true;
   else location.reload();
+});
+window.addEventListener('online', () => { if (connected && !over) reconnect(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && connected && !over) keepAwake();
 });
 window.addEventListener('pagehide', () => { if (started) end(T.ended); });
 // Back from the browser's cache the page would still claim to be connected.

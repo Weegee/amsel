@@ -383,6 +383,12 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     }
                     note(&text);
                 }
+                // The guest opened a new connection; the call goes on where it was.
+                Happening::Connected if connected.is_some() => {
+                    gate.lost();
+                    host.want_keyframe();
+                    sender.keyframe();
+                }
                 Happening::Connected => {
                     sender.start()?;
                     connected = Some((Snapshot::now(0, 0), Instant::now()));
@@ -401,6 +407,18 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     if show {
                         receiver.push(Kind::Video, frame);
                     }
+                }
+                Happening::Interrupted => {
+                    if options.json {
+                        out(&serde_json::json!({"event": "interrupted"}).to_string());
+                    }
+                    note(&gettext("The connection is interrupted. Waiting up to 30 seconds for the guest."));
+                }
+                Happening::Resumed => {
+                    if options.json {
+                        out(&serde_json::json!({"event": "resumed"}).to_string());
+                    }
+                    note(&gettext("The connection is back."));
                 }
                 Happening::KeyframeWanted => sender.keyframe(),
                 Happening::Damaged => {
@@ -447,7 +465,9 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
         }
         if !moved {
             // Until the first picture is out of the decoder, look more often.
-            let limit = if connected.is_some() && !first_frame { 10 } else { 500 };
+            // A guest without a camera never sends a picture.
+            let starting = connected.as_ref().is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(10));
+            let limit = if starting && !first_frame { 10 } else { 500 };
             host.wait(&inbox, Duration::from_millis(limit))?;
         }
     }

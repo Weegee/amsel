@@ -3,7 +3,7 @@
 """Real calls between `lalia call` and a browser without a window.
 
 Usage: tests/call.py [--runs N] [--plain] CASE...
-CASE is chromium-540, chromium-720, firefox or webkit. With --runs the call is repeated and
+CASE is chromium-540, chromium-720, firefox, webkit or interrupted (the network goes away). With --runs the call is repeated and
 target/e2e/CASE.runs.json holds every run with mean and spread. With --plain the program runs
 without --json and only its wake-ups and CPU time are measured (CASE.plain.json).
 
@@ -55,7 +55,9 @@ CASES = {
     "chromium-720": {"browser": "chromium", "size": 720, "seconds": 30, "pictures": 750, "extra": False},
     "firefox": {"browser": "firefox", "size": 540, "seconds": 12, "pictures": 60, "extra": False},
     "webkit": {"browser": "webkit", "size": 540, "seconds": 12, "pictures": 60, "extra": False},
+    "interrupted": {"browser": "chromium", "size": 540},
 }
+PORT = 40000
 
 verdicts = collections.Counter()
 case_name = ""
@@ -319,6 +321,70 @@ def caller_hangs_up(guests, url_page, size):
         lalia.stop()
 
 
+def network(command):
+    """net_out or net_back of tests/net.sh, which exports them to this process."""
+    subprocess.run(["bash", "-c", command], check=True)
+
+
+def state_says(page, text, timeout):
+    return until(page, f"document.querySelector('#state').textContent.includes('{text}')", timeout)
+
+
+def pictures_go_on(page, timeout=10):
+    decoded = lambda: rtp(stats(page), "inbound-rtp", "video").get("framesDecoded", 0)
+    start = None
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        now = decoded()
+        start = now if start is None or now < start else start
+        if now > start + 30:
+            return True
+        page.wait_for_timeout(200)
+    return False
+
+
+def interrupted(guests, page_url):
+    """The network goes away for a while, for longer, and for too long."""
+    lalia = Lalia(page_url, 540, port=PORT)
+    try:
+        page = guests.open(lalia.link())
+        if not check(bool(until(page, mark(page, "connected"), 15) and lalia.event("connected", 5)), "connected"):
+            raise Stop
+        page.wait_for_timeout(3000)
+
+        network(f"net_out {PORT}")
+        page.wait_for_timeout(12000)
+        network("net_back")
+        check(bool(state_says(page, "Connected.", 15)) and pictures_go_on(page) and not lalia.seen("ended"),
+              "after 12 s without network the call goes on")
+
+        page.wait_for_timeout(3000)
+        before = len(lalia.seen("interrupted")), len(lalia.seen("resumed"))
+        network(f"net_out {PORT}")
+        said = state_says(page, "interrupted", 15)
+        page.wait_for_timeout(8000)
+        network("net_back")
+        check(bool(said), "the page says that the connection is interrupted")
+        check(bool(state_says(page, "Connected.", 15)) and pictures_go_on(page),
+              "after a longer break the call goes on")
+        end = time.monotonic() + 10
+        while time.monotonic() < end and len(lalia.seen("resumed")) <= before[1]:
+            page.wait_for_timeout(100)
+        check(len(lalia.seen("interrupted")) > before[0] and len(lalia.seen("resumed")) > before[1],
+              "the program reports the break and the return")
+
+        network(f"net_out {PORT}")
+        lost = state_says(page, "The connection was lost.", 50)
+        ended = lalia.event("ended", 20)
+        network("net_back")
+        check(bool(lost), "after 30 s without network the page gives up")
+        check(ended is not None and ended["reason"] == "lost" and lalia.exit() == 0,
+              "after 30 s without network the program ends the call as lost")
+        page.context.close()
+    finally:
+        lalia.stop()
+
+
 def conversation(guests, case, url, lalia):
     """One whole call. Returns the measured values."""
     started = time.monotonic()
@@ -475,6 +541,9 @@ def run(playwright, name, page_url, runs=1, plain=False):
     lalia = None
     try:
         guests = Guests(browser, case)
+        if name == "interrupted":
+            interrupted(guests, page_url)
+            return
         if plain:
             found = [plain_call(guests, case, page_url) for _ in range(runs)]
             summarize(OUT / f"{name}.plain.json", found)

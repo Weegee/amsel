@@ -24,7 +24,7 @@ use str0m::ice::IceCreds;
 use str0m::media::{Frequency, KeyframeRequestKind, MediaKind, MediaTime, Mid, Pt};
 use str0m::net::{Protocol, Receive};
 use str0m::rtp::{Extension, ExtensionMap};
-use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig};
+use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
 
 use crate::link::{Guest, Invite, Refusal};
 use crate::media::{Frame, Kind};
@@ -35,8 +35,13 @@ const VIDEO: u32 = 0x1a11_a002;
 const RTX: u32 = 0x1a11_a003;
 /// How long an invited guest may take to finish the handshake.
 const HANDSHAKE: Duration = Duration::from_secs(15);
+/// Silence after which a call counts as interrupted, and after which the guest may replace the
+/// connection with a new one.
+const QUIET: Duration = Duration::from_secs(3);
 /// How long the connection may be gone before the call counts as lost.
-const LOST: Duration = Duration::from_secs(10);
+const LOST: Duration = Duration::from_secs(30);
+/// Connections one guest may open during a call.
+const RECONNECTS: usize = 64;
 /// How long a link admits a guest.
 const VALID: Duration = Duration::from_secs(3600);
 /// Signature checks per second for one source and for all of them. The total is far above what a
@@ -230,6 +235,10 @@ pub enum Happening {
     Damaged,
     /// Nobody joined in time; the link admits nobody any more.
     Expired,
+    /// Nothing has come from the guest for some seconds.
+    Interrupted,
+    /// The guest is back.
+    Resumed,
     /// What the bandwidth estimation allows for video, in kbit/s.
     Estimate(u32),
     Closed(End),
@@ -291,7 +300,15 @@ struct Session {
     h264: Pt,
     since: Instant,
     connected: bool,
-    gone: Option<Instant>,
+    fingerprint: Vec<u8>,
+}
+
+/// A call which has begun. It outlives the connection, which the guest may open anew.
+struct Call {
+    /// Of the guest's certificate: only this guest may come back.
+    fingerprint: Vec<u8>,
+    heard: Instant,
+    interrupted: bool,
     closed: bool,
 }
 
@@ -303,6 +320,14 @@ pub struct Host {
     provider: Arc<CryptoProvider>,
     certificate: DtlsCert,
     session: Option<Session>,
+    call: Option<Call>,
+    /// ICE names of the guest already used, so that a recorded packet opens nothing again.
+    used: HashSet<String>,
+    /// Bytes of earlier connections.
+    carried: (u64, u64),
+    /// `QUIET` and `LOST`, shorter only in tests.
+    quiet: Duration,
+    lost: Duration,
     refused: HashSet<(Reason, SocketAddr)>,
     traffic: (u64, u64),
     next: Instant,
@@ -332,6 +357,11 @@ impl Host {
             provider,
             certificate,
             session: None,
+            call: None,
+            used: HashSet::new(),
+            carried: (0, 0),
+            quiet: QUIET,
+            lost: LOST,
             refused: HashSet::new(),
             traffic: (0, 0),
             next: Instant::now(),
@@ -355,7 +385,7 @@ impl Host {
 
     /// Bytes sent and received so far.
     pub fn traffic(&self) -> (u64, u64) {
-        self.traffic
+        (self.carried.0 + self.traffic.0, self.carried.1 + self.traffic.1)
     }
 
     fn session(&self, guest: &Guest, now: Instant) -> Result<Session> {
@@ -391,14 +421,14 @@ impl Host {
             h264: guest.h264.into(),
             since: now,
             connected: false,
-            gone: None,
-            closed: false,
+            fingerprint: guest.fingerprint.clone(),
         })
     }
 
     /// Sends one frame to the guest, if there is a connected one.
     pub fn send(&mut self, kind: Kind, frame: &Frame) -> Result<()> {
-        let Some(session) = self.session.as_mut().filter(|s| s.connected && !s.closed) else {
+        let closed = self.call.as_ref().is_some_and(|c| c.closed);
+        let Some(session) = self.session.as_mut().filter(|s| s.connected && !closed) else {
             return Ok(());
         };
         let (audio, video) = mids();
@@ -457,16 +487,21 @@ impl Host {
         if now >= self.next {
             self.feed(Input::Timeout(now), &mut out)?;
         }
-        if let Some(s) = &mut self.session {
-            if !s.connected && now >= s.since + HANDSHAKE {
-                self.session = None;
-            } else if !s.closed && s.gone.is_some_and(|t| now >= t + LOST) {
-                s.closed = true;
+        if self.session.as_ref().is_some_and(|s| !s.connected && now >= s.since + HANDSHAKE) {
+            self.session = None;
+        }
+        if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
+            let silence = now.saturating_duration_since(call.heard);
+            if silence >= self.lost {
+                call.closed = true;
                 out.push(Happening::Closed(End::Lost));
+            } else if call.interrupted != (silence >= self.quiet) {
+                call.interrupted = !call.interrupted;
+                out.push(if call.interrupted { Happening::Interrupted } else { Happening::Resumed });
             }
         }
         // A call that has begun is never cut off; only waiting for a guest ends.
-        if self.session.is_none() && !self.expired && now >= self.opened + self.valid {
+        if self.call.is_none() && self.session.is_none() && !self.expired && now >= self.opened + self.valid {
             self.expired = true;
             out.push(Happening::Expired);
         }
@@ -483,35 +518,49 @@ impl Host {
         let Ok(contents) = data.try_into() else { return Ok(()) };
         let now = Instant::now();
         let input = Input::Receive(now, Receive { proto: Protocol::Udp, source, destination, contents });
-        if let Some(s) = &self.session {
-            if s.rtc.accepts(&input) {
-                return self.feed(input, out);
+        if self.session.as_ref().is_some_and(|s| s.rtc.accepts(&input)) {
+            if self.session.as_ref().is_some_and(|s| s.connected) {
+                self.heard(now);
             }
-            if !self.limiter.allow(source.ip(), now) {
-                return Ok(());
-            }
-            let reason = match self.invite.check(data) {
-                Ok(_) => Reason::Busy,
-                Err(Refusal::WrongSecret) => Reason::WrongSecret,
-                Err(Refusal::Noise) => return Ok(()),
-            };
-            self.refuse(reason, source, out);
+            return self.feed(input, out);
+        }
+        let waiting = self.session.is_none() && self.call.is_none();
+        if (waiting && now >= self.opened + self.valid) || !self.limiter.allow(source.ip(), now) {
             return Ok(());
         }
-        if now >= self.opened + self.valid || !self.limiter.allow(source.ip(), now) {
-            return Ok(());
-        }
-        match self.invite.check(data) {
-            Ok(guest) => {
-                // Numbers str0m cannot work with end this attempt, not the program.
-                self.session = Some(self.session(&guest, now)?);
-                self.feed(input, out)
-            }
+        let guest = match self.invite.check(data) {
+            Ok(guest) => guest,
             Err(Refusal::WrongSecret) => {
                 self.refuse(Reason::WrongSecret, source, out);
-                Ok(())
+                return Ok(());
             }
-            Err(Refusal::Noise) => Ok(()),
+            Err(Refusal::Noise) => return Ok(()),
+        };
+        if !waiting {
+            let known =
+                self.call.as_ref().map(|c| &c.fingerprint).or(self.session.as_ref().map(|s| &s.fingerprint));
+            if known != Some(&guest.fingerprint) {
+                self.refuse(Reason::Busy, source, out);
+                return Ok(());
+            }
+            // The guest itself: a new connection replaces one which has gone quiet.
+            let quiet = self.call.as_ref().is_some_and(|c| !c.closed && now >= c.heard + self.quiet);
+            if !quiet || self.used.contains(&guest.local_ufrag) || self.used.len() >= RECONNECTS {
+                return Ok(());
+            }
+            self.carried = self.traffic();
+            self.traffic = (0, 0);
+        }
+        // Numbers str0m cannot work with end this attempt, not the program.
+        let session = self.session(&guest, now)?;
+        self.used.insert(guest.local_ufrag);
+        self.session = Some(session);
+        self.feed(input, out)
+    }
+
+    fn heard(&mut self, now: Instant) {
+        if let Some(call) = &mut self.call {
+            call.heard = now;
         }
     }
 
@@ -531,8 +580,8 @@ impl Host {
             if !out.iter().any(|h| matches!(h, Happening::Damaged)) {
                 out.push(Happening::Damaged);
             }
-        } else if !s.closed {
-            s.closed = true;
+        } else if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
+            call.closed = true;
             out.push(Happening::Closed(End::Lost));
         }
     }
@@ -569,6 +618,14 @@ impl Host {
                 Output::Event(event) => match event {
                     Event::Connected => {
                         s.connected = true;
+                        let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());
+                        match &mut self.call {
+                            Some(call) => call.heard = heard,
+                            None => {
+                                self.call =
+                                    Some(Call { fingerprint, heard, interrupted: false, closed: false });
+                            }
+                        }
                         out.push(Happening::Connected);
                     }
                     Event::MediaData(m) => {
@@ -591,13 +648,11 @@ impl Host {
                         out.push(Happening::Estimate((estimate.as_u64() * 9 / 10_000) as u32));
                     }
                     Event::PeerStats(p) => self.traffic = (p.peer_bytes_tx, p.peer_bytes_rx),
-                    Event::IceConnectionStateChange(state) => {
-                        let gone = state == IceConnectionState::Disconnected;
-                        s.gone = gone.then(|| s.gone.unwrap_or_else(Instant::now));
-                    }
-                    Event::Closed if !s.closed => {
-                        s.closed = true;
-                        out.push(Happening::Closed(End::Guest));
+                    Event::Closed => {
+                        if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
+                            call.closed = true;
+                            out.push(Happening::Closed(End::Guest));
+                        }
                     }
                     _ => {}
                 },
@@ -608,7 +663,9 @@ impl Host {
     /// Tells the guest that the call is over.
     pub fn hang_up(&mut self) {
         let Some(s) = &mut self.session else { return };
-        s.closed = true;
+        if let Some(call) = &mut self.call {
+            call.closed = true;
+        }
         if s.rtc.close().is_err() {
             return;
         }
@@ -662,6 +719,9 @@ mod tests {
         address: SocketAddr,
         connected: bool,
         got: Vec<(Mid, Vec<u8>)>,
+        certificate: DtlsCert,
+        /// The ICE name it asks for, which its first packet carries.
+        name: String,
     }
 
     impl TestGuest {
@@ -671,10 +731,19 @@ mod tests {
         }
 
         fn at(ip: &str, host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
+            let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
+            Self::with(certificate, ip, host, ufrag, named)
+        }
+
+        /// The same page with a new connection, as after a network change.
+        fn again(&self, host: &Host, ufrag: &str) -> Self {
+            Self::with(self.certificate.clone(), LOCAL, host, ufrag, None)
+        }
+
+        fn with(certificate: DtlsCert, ip: &str, host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
             let socket = UdpSocket::bind((ip, 0)).unwrap();
             socket.set_nonblocking(true).unwrap();
             let address = socket.local_addr().unwrap();
-            let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
             let hash = digest::digest(&digest::SHA256, &certificate.certificate);
             let mut guest = Guest {
                 local_ufrag: String::new(),
@@ -720,7 +789,8 @@ mod tests {
             api.expect_stream_rx(VIDEO.into(), Some(RTX.into()), video, None);
             api.enable_twcc_feedback();
             api.start_dtls(true).unwrap();
-            TestGuest { rtc, socket, address, connected: false, got: Vec::new() }
+            let name = guest.local_ufrag;
+            TestGuest { rtc, socket, address, connected: false, got: Vec::new(), certificate, name }
         }
 
         fn drive(&mut self) {
@@ -947,6 +1017,91 @@ mod tests {
             run(&mut host, &mut [&mut first], Duration::from_millis(20), |_, _| false);
         }
         assert!(!first.got.is_empty(), "the first guest no longer gets anything");
+    }
+
+    /// A call which has gone quiet after `quiet`.
+    fn quiet_call(quiet: Duration) -> (Host, TestGuest) {
+        let mut host = host();
+        host.quiet = quiet;
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let seen = run(&mut host, &mut [], quiet * 3, |_, _| false);
+        assert!(seen.iter().any(|h| matches!(h, Happening::Interrupted)));
+        (host, guest)
+    }
+
+    #[test]
+    fn the_same_guest_may_come_back() {
+        let (mut host, first) = quiet_call(Duration::from_millis(100));
+        let mut second = first.again(&host, "efgh");
+        let seen = run(&mut host, &mut [&mut second], Duration::from_secs(10), |seen, g| {
+            connected(seen) && g[0].connected && seen.iter().any(|h| matches!(h, Happening::Resumed))
+        });
+        assert!(connected(&seen) && second.connected, "not connected again");
+        assert!(seen.iter().any(|h| matches!(h, Happening::Resumed)));
+        assert!(refusals(&seen).is_empty());
+    }
+
+    #[test]
+    fn a_replayed_first_packet_changes_nothing() {
+        let (mut host, first) = quiet_call(Duration::from_millis(100));
+        let mut second = first.again(&host, "efgh");
+        run(&mut host, &mut [&mut second], Duration::from_secs(10), |seen, g| {
+            connected(seen) && g[0].connected
+        });
+        run(&mut host, &mut [], Duration::from_millis(300), |_, _| false);
+        // The name of the connection which was replaced, as a recording of its first packet has it.
+        let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+        let replay = request(&format!("{}:abcd", first.name), host.invite.password());
+        socket.send_to(&replay, host.sockets[0].1).unwrap();
+        let seen = run(&mut host, &mut [], Duration::from_millis(100), |_, _| false);
+        assert!(!connected(&seen) && refusals(&seen).is_empty());
+        assert!(silent(&socket), "the replayed packet got an answer");
+        let back = run(&mut host, &mut [&mut second], Duration::from_secs(10), |seen, _| {
+            seen.iter().any(|h| matches!(h, Happening::Resumed))
+        });
+        assert!(back.iter().any(|h| matches!(h, Happening::Resumed)), "the second connection is gone");
+    }
+
+    #[test]
+    fn another_certificate_is_busy() {
+        let (mut host, _first) = quiet_call(Duration::from_millis(100));
+        let mut stranger = TestGuest::new(&host, "efgh", None);
+        let seen = run(&mut host, &mut [&mut stranger], Duration::from_secs(1), |_, _| false);
+        assert_eq!(refusals(&seen), [Reason::Busy]);
+        assert!(!stranger.connected);
+    }
+
+    #[test]
+    fn an_active_call_is_not_replaced() {
+        let mut host = host();
+        host.quiet = Duration::from_secs(1);
+        let mut first = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut first);
+        let mut second = first.again(&host, "efgh");
+        let (audio, _) = mids();
+        let (mut seen, end) = (Vec::new(), Instant::now() + Duration::from_secs(2));
+        for n in 0u64.. {
+            if Instant::now() >= end {
+                break;
+            }
+            first.send(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);
+            seen.extend(run(&mut host, &mut [&mut first, &mut second], Duration::from_millis(20), |_, _| {
+                false
+            }));
+        }
+        assert!(!second.connected && !connected(&seen) && refusals(&seen).is_empty());
+        assert!(!seen.iter().any(|h| matches!(h, Happening::Interrupted | Happening::Closed(_))));
+    }
+
+    #[test]
+    fn a_call_which_stays_quiet_is_lost() {
+        let mut host = host();
+        (host.quiet, host.lost) = (Duration::from_millis(100), Duration::from_millis(300));
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let seen = run(&mut host, &mut [], Duration::from_millis(600), |_, _| false);
+        assert_eq!(seen.iter().filter(|h| matches!(h, Happening::Closed(End::Lost))).count(), 1);
     }
 
     #[test]

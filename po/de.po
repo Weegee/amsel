@@ -202,3 +202,9 @@ msgstr "Starte den Anruf neu, dann bekommst du einen neuen Link."
 
 msgid "This kernel cannot restrict what the program may access."
 msgstr "Dieser Kernel kann nicht einschränken, worauf das Programm zugreifen darf."
+
+msgid "The connection is interrupted. Waiting up to 30 seconds for the guest."
+msgstr "Die Verbindung ist unterbrochen. Ich warte bis zu 30 Sekunden auf den Gast."
+
+msgid "The connection is back."
+msgstr "Die Verbindung ist wieder da."
