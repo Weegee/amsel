@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Amsel
+Comment=One-to-one video calls by link
+Comment[de]=Videoanrufe zu zweit per Link
+Exec=amsel
+Icon=amsel
+Categories=Network;Telephony;
+# Gives the window its name and icon. A call needs a page, so there is nothing to start from a menu yet.
+NoDisplay=true

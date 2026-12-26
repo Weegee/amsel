@@ -132,9 +132,11 @@ def cpu_seconds(pid):
 class Amsel:
     """One run of `amsel call`, with --json unless `plain`."""
 
-    def __init__(self, page, size, port=None, plain=False):
+    def __init__(self, page, size, port=None, plain=False, window=False, extra=()):
         self.plain = plain
-        args = [PROGRAM, "call", f"--page={page}", f"--size={size}"]
+        args = [PROGRAM, "call", f"--page={page}", f"--size={size}", *extra]
+        # With a window the test picture stands for the camera and the window asks before the call.
+        args += ["--camera=test"] if window else ["--no-window"]
         args += [] if plain else ["--json", "--stats"]
         args += [f"--address={a}" for a in ADDRESSES]
         args += [f"--port={port}"] if port else []
@@ -144,7 +146,8 @@ class Amsel:
         self.changed = threading.Condition()
         self.over = False
         self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                        env={**os.environ, "LC_ALL": "C.UTF-8"})
+                                        # A window speaks the language of its desktop, tests the plain one.
+                                        env=os.environ if window else {**os.environ, "LC_ALL": "C.UTF-8"})
         threading.Thread(target=self.read, daemon=True).start()
         threading.Thread(target=lambda: self.errors.extend(self.process.stderr), daemon=True).start()
 

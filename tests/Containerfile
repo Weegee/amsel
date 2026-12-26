@@ -7,8 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
     gstreamer1.0-plugins-ugly gstreamer1.0-libav mesa-va-drivers \
     libgtk-4-dev gstreamer1.0-gtk4 libpipewire-0.3-dev libspa-0.2-dev \
-    pipewire pipewire-bin wireplumber dbus sway grim wtype wlrctl breeze-gtk-theme fonts-noto-core \
- && rm -rf /var/lib/apt/lists/*
+    pipewire pipewire-bin wireplumber dbus sway grim wtype wlrctl breeze-gtk-theme fonts-noto-core locales \
+ && locale-gen de_DE.UTF-8 && rm -rf /var/lib/apt/lists/*
 RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir playwright==1.66.1
 # Firefox has no H.264 of its own; this is the plugin it would download at its first start.
 RUN curl -fsSLo /tmp/gmp.zip \

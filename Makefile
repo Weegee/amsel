@@ -10,6 +10,7 @@ BINDIR = $(PREFIX)/bin
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
 MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
+APPDIR = $(PREFIX)/share/applications
 JOBS ?= 4
 CARGO = cargo
 BOX = tests/box.sh
@@ -24,7 +25,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/main.rs src/net.rs src/call.rs src/window.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page mlkem measure pot install-files dist
+.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps fuzz page mlkem measure pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -34,6 +35,7 @@ install: build install-files
 # Installs what is already built; packages set DESTDIR and PREFIX=/usr.
 install-files:
 	install -Dm755 target/release/amsel $(DESTDIR)$(BINDIR)/amsel
+	install -Dm644 data/io.github.Weegee.Amsel.desktop $(DESTDIR)$(APPDIR)/io.github.Weegee.Amsel.desktop
 	install -Dm644 data/amsel.svg $(DESTDIR)$(ICONDIR)/amsel.svg
 	install -Dm644 data/amsel-dark.svg $(DESTDIR)$(DARKICONDIR)/amsel.svg
 	install -d $(DESTDIR)$(MODIR)
@@ -48,10 +50,10 @@ dist:
 	@cd dist && sha256sum amsel-$(VERSION).tar | tee amsel-$(VERSION).tar.sha256
 
 uninstall:
-	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg
+	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-deps check-unit check-text check-call check-browsers
+check: check-deps check-unit check-text check-call check-window check-browsers
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
 check-deps:
@@ -87,8 +89,12 @@ check-call: check-text
 	$(BOX) offline python3 tools/render-views.py --check
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
+# A call through the window, on a screen and with sound devices which do not exist.
+check-window: check-call
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/window.py'
+
 # Not measured, so these two may run side by side.
-check-browsers: check-call
+check-browsers: check-window
 	$(MAKE) -j2 check-firefox check-webkit
 
 check-firefox check-webkit: check-%:
