@@ -74,7 +74,7 @@ VECTORS = """async ([vectors, agreement]) => {
   const host = await crypto.subtle.importKey('pkcs8',
     concat(hex('302e020100300506032b656e04220420'), given.host_x25519), { name: 'X25519' }, true, ['deriveBits']);
   const hostKey = (await crypto.subtle.exportKey('jwk', host)).x;
-  const answer = concat([2, 2], given.ciphertext, Uint8Array.from(atob(hostKey.replace(/-/g, '+').replace(/_/g, '/')),
+  const answer = concat([2, VERSION], given.ciphertext, Uint8Array.from(atob(hostKey.replace(/-/g, '+').replace(/_/g, '/')),
     c => c.charCodeAt(0)), given.host_nonce, hex(agreement.expected.answer_finished));
   const prints = [given.host_print, given.guest_print];
   const wrong = async (data, psk, told) => {
