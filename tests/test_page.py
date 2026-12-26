@@ -197,12 +197,14 @@ def messages(context, url):
     page.goto(f"{url}#{FRAGMENT[:30]}.{FRAGMENT[30:]}")
     check(page.is_hidden("#preview"), "a link damaged in the middle stays refused")
     page = context.new_page()
-    page.add_init_script("""navigator.mediaDevices.getUserMedia = () => { window.asked = true; return new Promise(() => {}); };""")
+    page.add_init_script("""navigator.mediaDevices.getUserMedia = wanted => { window.asked = wanted; return new Promise(() => {}); };""")
     page.goto(f"{url}#{FRAGMENT}")
     page.wait_for_timeout(500)
     before = page.evaluate("window.asked")
     page.click("#preview")
-    check(before is None and page.evaluate("window.asked"), "the camera is asked for only after a tap")
+    check(before is None and page.evaluate("!!window.asked"), "the camera is asked for only after a tap")
+    check(page.evaluate("Object.values(window.asked.audio).join()") == "true,true,true",
+          "the browser's echo and noise removal and level control are asked for")
     page = context.new_page()
     page.goto(f"{url}#{FRAGMENT}")
     page.evaluate("window.before = true")
@@ -220,8 +222,8 @@ def messages(context, url):
     page.add_init_script(BROKEN % "NoCamera")
     page.goto(f"{url}#{FRAGMENT}")
     page.click("#preview")
-    check(says(page, "No camera was found.") and page.is_hidden("#join"), "without a camera the page offers sound only")
-    page.click("#sound")
+    check(says(page, "No camera was found.") and page.is_visible("#join"), "without a camera the page offers sound only")
+    page.click("#join")
     page.wait_for_timeout(1000)
     offer = page.evaluate("readOffer(pc.localDescription.sdp).ssrcs.map(n => n > 0)")
     check(offer[:2] == [True, True], "without a camera the offer still has a video channel")
@@ -247,6 +249,234 @@ def messages(context, url):
     same = texts["en"].keys() == texts["de"].keys()
     check(same and not any("Error" in t for t in [*texts["en"].values(), *texts["de"].values()]),
           "both languages have the same texts, none names an error class")
+
+
+# The page is never connected here: a drawn picture stands for the other side, the buttons are real.
+FAKE_CALL = """() => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
+  const paint = () => canvas.getContext('2d').fillRect(0, 0, 640, 360);
+  paint();
+  setInterval(paint, 100);
+  technical = async () => null;
+  join = async () => {
+    say(T.connecting);
+    view('connecting');
+    pc = { code: '123 456', stream: canvas.captureStream(10), close() {}, worker: { terminate() {} } };
+    show();
+    established();
+  };
+}"""
+SEEN_TOUR = "try { localStorage.setItem('amsel-tour', '1'); } catch {}"
+QUIET = "document.body.classList.contains('quiet')"
+SOUND = "media.getAudioTracks()[0].enabled"
+VIEW = "document.body.dataset.view"
+
+
+def comes(page, expression, timeout=2000):
+    """Polls the page; its policy forbids the eval which `wait_for_function` needs."""
+    for _ in range(timeout // 100):
+        if page.evaluate(expression):
+            return True
+        page.wait_for_timeout(100)
+    return bool(page.evaluate(expression))
+
+
+def centre(page, selector):
+    box = page.locator(selector).bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def hold(page, selector):
+    page.mouse.move(*centre(page, selector))
+    page.mouse.down()
+    page.wait_for_timeout(800)
+    page.mouse.up()
+
+
+def away(page):
+    """The pointer leaves the buttons and nothing keeps the focus, as when nobody touches anything."""
+    page.mouse.move(5, 300)
+    page.evaluate("document.activeElement.blur()")
+
+
+def in_call(context, url):
+    page = context.new_page()
+    page.goto(f"{url}#{FRAGMENT}")
+    page.click("#preview")
+    page.locator("#join:visible").wait_for()
+    page.evaluate(FAKE_CALL)
+    page.click("#join")
+    comes(page, "document.body.dataset.picture === 'live'", 5000)
+    return page
+
+
+def call_view(browser, url):
+    """Buttons which go and come back, holding, mute, keyboard, “More” and Back in a running call."""
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, has_touch=True)
+    context.add_init_script(SEEN_TOUR)
+    page = in_call(context, url)
+    away(page)
+    page.wait_for_timeout(3000)
+    early = page.evaluate(QUIET)
+    check(not early and comes(page, QUIET, 2500), "after four seconds without a touch the buttons go")
+    page.wait_for_timeout(300)
+    check(page.evaluate("getComputedStyle(document.getElementById('stack')).opacity") == "0",
+          "nothing of the buttons is left to see")
+    where = centre(page, "#mute")
+    page.touchscreen.tap(*where)
+    check(not page.evaluate(QUIET) and page.evaluate(SOUND),
+          "a tap where a button was only brings the buttons back")
+    page.touchscreen.tap(*where)
+    check(not page.evaluate(SOUND), "the next tap switches the microphone off")
+    check(page.text_content("#mute") == "Muted" and "Your microphone is off." in page.text_content("#state"),
+          "button and line say that the microphone is off")
+    away(page)
+    comes(page, QUIET, 6000)
+    check(page.is_visible("#mutedSign"), "with the buttons gone a small sign says that the microphone is off")
+    page.mouse.move(10, 300)
+    check(not page.evaluate(QUIET) and page.is_hidden("#mutedSign"), "the pointer brings the buttons back")
+    page.click("#mute")
+
+    hold(page, "#mute")
+    check(page.is_visible("#explain") and "Turns your sound off" in page.text_content("#explain")
+          and page.evaluate(SOUND), "holding a symbol explains it and switches nothing")
+    page.wait_for_timeout(4500)
+    check(not page.evaluate(QUIET), "the buttons stay while an explanation is open")
+    page.mouse.click(10, 300)
+    check(page.is_hidden("#explain"), "a tap elsewhere closes the explanation")
+    hold(page, "#leave")
+    check(page.evaluate(VIEW) == "call" and "Ends the call." in page.text_content("#explain"),
+          "holding “Hang up” explains it and does not hang up")
+    page.keyboard.press("Escape")
+    check(page.is_hidden("#explain"), "Escape closes the explanation")
+    check(page.get_attribute("#camera", "title") == "Turns your picture off and on again.",
+          "a computer shows the explanation under the pointer")
+
+    away(page)
+    comes(page, QUIET, 6000)
+    page.keyboard.press("Tab")
+    check(not page.evaluate(QUIET), "a key brings the buttons back")
+    for _ in range(8):
+        if page.evaluate("document.activeElement.id") == "mute":
+            break
+        page.keyboard.press("Tab")
+    page.mouse.move(5, 300)
+    page.wait_for_timeout(5000)
+    check(page.evaluate("document.activeElement.id") == "mute" and not page.evaluate(QUIET),
+          "the buttons stay while one has the keyboard")
+    page.keyboard.press("Space")
+    check(not page.evaluate(SOUND), "Space switches the focused button")
+    page.keyboard.press("Enter")
+    check(page.evaluate(SOUND), "Enter switches it back")
+    page.focus("#pip")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowLeft")
+    check(page.get_attribute("#pip", "data-corner") == "tl", "the arrow keys move the own picture")
+    start, end = centre(page, "#pip"), (370, 500)
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=5)
+    page.mouse.up()
+    check(page.get_attribute("#pip", "data-corner") == "br", "dragging moves the own picture into a corner")
+
+    check(page.is_visible("#backdrop"), "bars around the other picture are filled with it")
+    page.set_viewport_size({"width": 640, "height": 360})
+    check(comes(page, "document.getElementById('backdrop').hidden"), "without bars nothing is filled in")
+    page.set_viewport_size({"width": 390, "height": 844})
+
+    page.mouse.move(10, 300)
+    page.click("#more")
+    page.wait_for_timeout(4500)
+    check(page.is_visible("#panel") and not page.evaluate(QUIET), "“More” opens and stays")
+    check(page.is_hidden("#switch") == (page.evaluate("document.body.classList.contains('onecamera')")),
+          "the camera can be changed only where there are two")
+    page.keyboard.press("Escape")
+    check(comes(page, "!history.state?.more") and page.is_hidden("#panel"), "Escape closes “More”")
+    page.click("#more")
+    page.click("#always")
+    page.click("#close")
+    away(page)
+    page.wait_for_timeout(5000)
+    check(not page.evaluate(QUIET), "“Always show the buttons” keeps them")
+    page.click("#more")
+    page.click("#always")
+    page.go_back()
+    check(comes(page, "!document.getElementById('panel').open") and page.evaluate(VIEW) == "call",
+          "Back closes “More” and the call goes on")
+
+    page.go_back()
+    check(comes(page, "document.getElementById('state').textContent.includes('The call goes on.')")
+          and page.evaluate(VIEW) == "call", "Back during the call asks to use “Hang up” and keeps the call")
+    page.keyboard.press("Shift")
+    check(comes(page, "history.state?.call === true") and page.text_content("#state") == "Connected.",
+          "after a key the call goes on as before")
+    page.go_back()
+    check(comes(page, "document.getElementById('state').textContent.includes('The call goes on.')")
+          and page.evaluate(VIEW) == "call", "Back is caught again after that")
+    page.mouse.click(10, 300)
+
+    page.click("#more")
+    page.click("#again")
+    check(page.is_visible("#tour") and page.is_hidden("#panel") and page.text_content("#tourStep") == "1 of 3",
+          "“More” shows the introduction again")
+    page.click("#tourNext")
+    page.click("#tourNext")
+    page.click("#tourNext")
+    check(comes(page, "history.state?.call === true") and page.is_hidden("#tour") and page.evaluate(VIEW) == "call",
+          "after it the call is as before")
+
+    page.evaluate("document.getElementById('remote').srcObject = null")
+    comes(page, "document.body.dataset.picture === ''")
+    away(page)
+    page.wait_for_timeout(5000)
+    check(not page.evaluate(QUIET), "without a picture of the other side the buttons stay")
+    page.mouse.move(10, 300)
+    page.click("#leave")
+    check(page.evaluate(VIEW) == "over" and page.evaluate("media.getTracks().every(t => t.readyState === 'ended')"),
+          "“Hang up” ends the call and frees camera and microphone")
+    context.close()
+
+
+def preview_view(browser, url):
+    """The introduction at the first time, and camera and microphone switched before joining."""
+    context = browser.new_context(locale="en-US", viewport={"width": 320, "height": 568})
+    page = context.new_page()
+    page.goto(f"{url}#{FRAGMENT}")
+    page.click("#preview")
+    page.locator("#tour:visible").wait_for()
+    check(page.text_content("#tourStep") == "1 of 3", "the first preview starts with the introduction")
+    page.click("#tourNext")
+    check(page.text_content("#tourStep") == "2 of 3", "“Next” goes on")
+    page.go_back()
+    check(comes(page, "document.getElementById('tourStep').textContent === '1 of 3'"),
+          "Back goes one step back in it")
+    page.click("#tourNext")
+    page.click("#tourNext")
+    check(page.text_content("#tourNext") == "Done", "it has three steps")
+    page.click("#tourNext")
+    check(page.is_hidden("#tour") and comes(page, "history.state === null"), "“Done” closes it")
+    page.reload()
+    page.click("#preview")
+    page.locator("#join:visible").wait_for()
+    page.wait_for_timeout(300)
+    check(page.is_hidden("#tour"), "the introduction comes only once")
+    check(page.text_content("#state") == "This is how the other side sees you." and page.is_visible("#tip"),
+          "the preview says what it shows and how to get explanations")
+    hold(page, "#camera")
+    check(page.is_visible("#explain") and page.evaluate("media.getVideoTracks().length") == 1,
+          "holding a symbol of the preview switches nothing")
+    page.click("#camera")
+    check(comes(page, "media.getVideoTracks().length === 0") and page.text_content("#camera") == "Camera off"
+          and "Your camera is off." in page.text_content("#state"), "the camera can be switched off before joining")
+    page.click("#mute")
+    page.evaluate(FAKE_CALL)
+    page.click("#join")
+    check(comes(page, f"{VIEW} === 'call'") and not page.evaluate(SOUND)
+          and page.evaluate("media.getVideoTracks().length") == 0 and page.text_content("#mute") == "Muted",
+          "who joins with camera and microphone off stays so")
+    page.go_back()
+    check(page.evaluate(VIEW) == "call", "Back does not hang up")
+    context.close()
 
 
 def encryption(page):
@@ -281,7 +511,9 @@ def main():
     url = f"http://localhost:{server.server_address[1]}/index.html"
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch()
+            browser = playwright.chromium.launch(args=["--use-fake-device-for-media-stream",
+                                                       "--use-fake-ui-for-media-stream",
+                                                       "--autoplay-policy=no-user-gesture-required"])
         except Error as error:
             print(f"BLOCKED  Chromium does not start: {str(error).splitlines()[0]}")
             return 3
@@ -325,7 +557,10 @@ def main():
         frame.locator("#state:not(:empty)").wait_for()
         check(frame.locator("#preview").is_hidden() and frame.locator("#state").text_content() == FRAMED,
               "inside another page there is no button")
+        context.add_init_script(SEEN_TOUR)
         messages(context, url)
+        preview_view(browser, url)
+        call_view(browser, url)
         browser.close()
     server.shutdown()
     return 1 if failed else 0

@@ -268,6 +268,13 @@ def rtp(entries, direction, kind):
     return found[0] if found else {}
 
 
+def press(page, button):
+    """The buttons of a running call go after a while; the pointer brings them back."""
+    page.mouse.move(5, 5)
+    page.mouse.move(9, 9)
+    page.click(button)
+
+
 class Guests:
     def __init__(self, browser, case):
         self.browser = browser
@@ -282,6 +289,8 @@ class Guests:
             context.add_init_script(SMALL)
         if script:
             context.add_init_script(script)
+        # The introduction of the first time is tested in tests/test_page.py.
+        context.add_init_script("try { localStorage.setItem('amsel-tour', '1'); } catch {}")
         page = context.new_page()
         page.goto(url)
         page.click("#preview", timeout=10000)
@@ -471,7 +480,7 @@ def bad_network(guests, name, page_url):
             page.wait_for_timeout(250)
             samples.append(sample())
         network("net_back")
-        page.click("#leave")
+        press(page, "#leave")
         ended = amsel.event("ended", 20)
         check(amsel.exit() == 0, "the program exits with status 0")
         page.context.close()
@@ -509,38 +518,43 @@ def controls(page, amsel):
     """Microphone off, camera off and on again, and the panel “More”, in a running call."""
     loud = "async () => [...(await pc.getStats()).values()].find(x => x.type === 'media-source' && x.kind === 'audio')"
     sent = lambda: rtp(stats(page), "outbound-rtp", "video").get("framesEncoded", 0)
-    page.click("#mute")
+    press(page, "#mute")
     until(page, f"({loud})().then(x => x.audioLevel === 0)", 5)
     before = page.evaluate(loud)["totalAudioEnergy"]
     page.wait_for_timeout(1000)
-    check(page.evaluate(loud)["totalAudioEnergy"] == before and page.text_content("#mute") == "Unmute"
+    check(page.evaluate(loud)["totalAudioEnergy"] == before and page.text_content("#mute") == "Muted"
           and "Your microphone is off." in page.text_content("#state"), "a muted microphone sends silence")
-    page.click("#mute")
+    press(page, "#mute")
     page.wait_for_timeout(1500)
     check(page.evaluate(loud)["totalAudioEnergy"] > before, "the microphone comes back")
 
-    page.click("#camera")
+    press(page, "#camera")
     page.wait_for_timeout(500)
     off = sent()
     page.wait_for_timeout(1000)
     check(sent() == off and page.evaluate("media.getVideoTracks().length") == 0
           and "Your camera is off." in page.text_content("#state"), "a camera switched off stops and sends nothing")
-    page.click("#camera")
+    press(page, "#camera")
     page.wait_for_timeout(2000)
     check(sent() > off + 15 and page.text_content("#state") == "Connected.", "the camera comes back in the same call")
 
-    page.click("#more")
+    press(page, "#more")
     page.wait_for_timeout(2500)
     values = page.eval_on_selector_all("#panel dd", "all => all.map(x => x.textContent)")
-    check(page.text_content("#code") == amsel.seen("code")[-1]["code"] and page.is_hidden("#mute"),
+    check(page.text_content("#code") == amsel.seen("code")[-1]["code"] and page.is_visible("#panel"),
           "“More” shows the check code of the program")
     check(len(values) == 6 and all(v and v != "unknown" for v in values), f"“More” shows all values: {', '.join(values)}")
     page.click("#close")
     check(page.is_visible("#mute") and page.is_hidden("#panel"), "“Close” brings the buttons back")
-    page.click("#more")
+    press(page, "#more")
     page.go_back()
     page.wait_for_selector("#panel", state="hidden", timeout=5000)
     check(page.is_visible("#mute"), "Back closes “More” and the call goes on")
+    page.go_back()
+    page.wait_for_timeout(1000)
+    check(bool(state_says(page, "The call goes on.", 5)) and not amsel.seen("ended"),
+          "Back during the call does not hang up")
+    page.mouse.click(5, 5)
 
 
 def conversation(guests, case, url, amsel):
@@ -590,7 +604,7 @@ def conversation(guests, case, url, amsel):
     if case["extra"]:
         report("PASS", f"seen: {requests['pli']} requests for a full picture, {requests['keyframes']} full pictures")
     servers = page.evaluate("pc.getConfiguration().iceServers.length")
-    page.click("#leave")
+    press(page, "#leave")
     ended = amsel.event("ended", 20)
     check(ended is not None and ended["reason"] == "guest", "hanging up ends the call")
     # Each picture and each packet of sound was one encrypted frame. The counts are read a moment
@@ -726,7 +740,7 @@ def plain_call(guests, case, page_url):
         seconds = time.monotonic() - at
         found = {"wakeups_per_s": per_second(first, wakeups(pid), seconds),
                  "cpu_percent": round((cpu_seconds(pid) - busy) / seconds * 100, 2)}
-        page.click("#leave")
+        press(page, "#leave")
         check(amsel.exit() == 0, "the program exits with status 0")
         page.context.close()
         return found
