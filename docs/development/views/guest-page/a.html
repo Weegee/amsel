@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="text-scale" content="scale">
+<title>Lalia: Ein Knopf je Schritt</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --line: #767b85;
+          --main: #0a5bc4; --on-main: #fff; --stop: #a8201a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --main: #9cc4ff;
+            --on-main: #06213f; --stop: #ffb0a8; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 1.125rem/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100dvh;
+         display: flex; flex-direction: column; gap: .75rem; max-width: 40rem; margin: 0 auto;
+         padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+  [hidden] { display: none !important; }
+  .picture { position: relative; flex: 1 1 12rem; min-height: 9rem; border-radius: 1rem; overflow: hidden;
+             background: var(--soft); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .self { position: absolute; right: .5rem; bottom: .5rem; width: 28%; aspect-ratio: 3/4; border-radius: .75rem;
+          overflow: hidden; border: 2px solid var(--fg); }
+  p { overflow-wrap: anywhere; }
+  .state { font-weight: 600; }
+  button { font: inherit; min-height: 3.25rem; min-width: 3rem; padding: .5rem .75rem; border-radius: .75rem;
+           border: 2px solid var(--line); background: var(--soft); color: var(--fg); overflow-wrap: anywhere; }
+  button.main { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 600; }
+  button.stop { border-color: var(--stop); color: var(--stop); background: var(--bg); font-weight: 600; }
+  .column { display: flex; flex-direction: column; gap: .5rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: .5rem; }
+  .four { grid-template-columns: 1fr 1fr; }
+  .panel { border: 2px solid var(--line); border-radius: 1rem; padding: .75rem; display: flex;
+           flex-direction: column; gap: .5rem; }
+  dl { display: grid; grid-template-columns: auto auto; gap: .25rem 1rem; }
+  dd { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="picture" data-in="ready connecting call interrupted details">
+  <canvas data-hue="200"></canvas>
+  <div class="self" data-in="call interrupted details"><canvas data-hue="20"></canvas></div>
+</div>
+<p class="state" id="state" role="status"></p>
+<p data-in="blocked" data-t="apple"></p>
+<div class="column" data-in="ready">
+  <button class="main" data-t="joinPicture"></button>
+  <button data-t="joinSound"></button>
+</div>
+<div class="column" data-in="blocked"><button class="main" data-t="retry"></button></div>
+<div class="panel" data-in="details">
+  <p class="state" data-t="code"></p>
+  <p data-t="codeText"></p>
+  <p data-t="words"></p>
+  <p class="state" data-t="values"></p>
+    <dl>
+      <dt data-t="size"></dt><dd>720p</dd>
+      <dt data-t="rate"></dt><dd>30</dd>
+      <dt data-t="kbit"></dt><dd>1430 kbit/s</dd>
+      <dt data-t="delay"></dt><dd>24 ms</dd>
+      <dt data-t="loss"></dt><dd>0 %</dd>
+      <dt data-t="path"></dt><dd data-t="direct"></dd>
+    </dl>
+  <button data-t="close"></button>
+</div>
+<div class="row" data-in="call interrupted">
+  <button data-t="mute"></button><button data-t="camera"></button><button data-t="more"></button>
+</div>
+<div class="column" data-in="connecting call interrupted"><button class="stop" data-t="leave"></button></div>
+<script>
+'use strict';
+const TEXTS = {
+  de: {
+    ready: 'So sieht dich die andere Seite, sobald du beitrittst.', join: 'Beitreten',
+    joinPicture: 'Mit Bild beitreten', joinSound: 'Nur mit Ton', picture: 'Bild: an', sound: 'Ton: an',
+    connecting: 'Verbindung wird aufgebaut …', connected: 'Verbunden.',
+    interrupted: 'Verbindung unterbrochen. Ich verbinde neu …',
+    blocked: 'Kamera und Mikrofon sind gesperrt. Tippe auf „Noch einmal versuchen“ und erlaube beides.',
+    apple: 'Kommt keine Frage: Tippe in der Adressleiste auf das Seitenmenü, öffne die Website-Einstellungen und erlaube Kamera und Mikrofon.',
+    ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
+    retry: 'Noch einmal versuchen', leave: 'Auflegen', mute: 'Stumm schalten', camera: 'Kamera aus',
+    more: 'Mehr', close: 'Schließen', code: 'Prüfcode', values: 'Werte',
+    codeText: 'Lest euch diese Wörter vor. Sind sie gleich, hört niemand mit.', words: 'Anker · Birne · Wolke · Segel',
+    size: 'Bild', rate: 'Bilder je Sekunde', kbit: 'Datenrate', delay: 'Verzögerung', loss: 'Verlust',
+    path: 'Verbindung', direct: 'direkt', you: 'Testbild',
+  },
+  en: {
+    ready: 'This is how the other side sees you once you join.', join: 'Join',
+    joinPicture: 'Join with video', joinSound: 'Sound only', picture: 'Video: on', sound: 'Sound: on',
+    connecting: 'Connecting …', connected: 'Connected.',
+    interrupted: 'Connection interrupted. Trying to reconnect …',
+    blocked: 'Camera and microphone are blocked. Tap “Try again” and allow them.',
+    apple: 'If no question appears: tap the page menu in the address bar, open the website settings and allow camera and microphone.',
+    ended: 'The call has ended. For another call, ask for a new link.',
+    retry: 'Try again', leave: 'Hang up', mute: 'Mute', camera: 'Camera off',
+    more: 'More', close: 'Close', code: 'Check code', values: 'Values',
+    codeText: 'Read these words to each other. If they match, nobody is listening in.',
+    words: 'Anchor · Pear · Cloud · Sail',
+    size: 'Picture', rate: 'Pictures per second', kbit: 'Data rate', delay: 'Delay', loss: 'Loss',
+    path: 'Connection', direct: 'direct', you: 'Test picture',
+  },
+};
+const query = new URLSearchParams(location.search);
+const state = query.get('state') || 'ready';
+const lang = query.get('lang') === 'en' ? 'en' : 'de';
+document.documentElement.lang = lang;
+for (const e of document.querySelectorAll('[data-in]')) e.hidden = !e.dataset.in.split(' ').includes(state);
+for (const e of document.querySelectorAll('[data-t]')) e.textContent = TEXTS[lang][e.dataset.t];
+const word = document.getElementById('state');
+word.textContent = TEXTS[lang][{ ready: 'ready', connecting: 'connecting', call: 'connected', details: 'connected',
+  interrupted: 'interrupted', blocked: 'blocked', ended: 'ended' }[state]];
+// A drawn pattern instead of people.
+for (const canvas of document.querySelectorAll('canvas')) {
+  canvas.width = 360; canvas.height = 480;
+  const g = canvas.getContext('2d'), hue = Number(canvas.dataset.hue);
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = `hsl(${hue + i * 12} 45% ${30 + i * 5}%)`;
+    g.beginPath(); g.arc(180, 560, 520 - i * 52, 0, 2 * Math.PI); g.fill();
+  }
+}
+</script>
+</body>
+</html>
