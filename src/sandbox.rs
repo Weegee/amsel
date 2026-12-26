@@ -93,10 +93,20 @@ const DENIED: [i64; 22] = [
     libc::SYS_open_by_handle_at,
 ];
 
+/// Marks a system call number of the x32 interface.
+#[cfg(target_arch = "x86_64")]
+const X32: i64 = 0x4000_0000;
+
 /// Forbids these calls to all threads. Everything else stays allowed: graphics drivers differ from
 /// computer to computer, so a list of allowed calls would break calls somewhere.
 pub fn calls() -> Result<()> {
-    let rules: BTreeMap<i64, Vec<SeccompRule>> = DENIED.iter().map(|&n| (n, Vec::new())).collect();
+    #[allow(unused_mut)]
+    let mut rules: BTreeMap<i64, Vec<SeccompRule>> = DENIED.iter().map(|&n| (n, Vec::new())).collect();
+    // The kernel takes the x32 numbers as well, where some calls have numbers of their own.
+    #[cfg(target_arch = "x86_64")]
+    for n in DENIED.iter().copied().chain([520, 521, 528, 539, 540, 545]) {
+        rules.insert(n | X32, Vec::new());
+    }
     let filter = SeccompFilter::new(
         rules,
         SeccompAction::Allow,
@@ -154,6 +164,13 @@ mod tests {
         if level == "full" {
             denied(TcpStream::connect("127.0.0.1:9").unwrap_err());
             denied(UnixStream::connect(&path).unwrap_err());
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            // SAFETY: execve with null pointers, which fails without the filter as well.
+            let result = unsafe { libc::syscall(X32 | 520, 0, 0, 0) };
+            assert_eq!(result, -1);
+            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::EPERM));
         }
     }
 }
