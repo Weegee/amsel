@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-12-26)
+
+- Picture and sound are encrypted from end to end, safe against future quantum computers, in every browser. There is no call without it. What stays visible is in `docs/development/security.md`.
+- Links hold a secret of 256 bits and have a new format: replace `web/index.html` together with the program. A link of an older version is refused with a message.
+- The guest needs Safari 17, Chrome 141, Firefox 130 or newer. An older browser is told so before it asks for the camera.
+- Both sides show a check code of six digits which reveals somebody in between.
+- Guest page: a preview before joining, joining with sound only, buttons for microphone and camera, and the check code and values of the call under “More”.
+- `--json`: new event `code`, new reason `unconfirmed`, and `sealed`, `opened` and `refused` in `stats`.
+
 ## 0.2.0 (2026-12-26)
 
 - `--stats`, `--json` and the summary tell delay, loss and rates, and why a picture is less good.

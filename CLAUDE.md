@@ -7,9 +7,10 @@ One-to-one voice and video calls by link. The owner creates a link in a native p
 - Connection: try direct first (address and certificate fingerprint in the link's fragment), then a tiny relay that only passes encrypted connection data. No TURN unless the user decides it.
 - Background: `docs/development/konzept.md`, evidence in `docs/development/evidence/`. Statements marked (inferred) there are not proven.
 - Separate from Prosopon (web version for FaceTime links): no shared code base, nothing about Apple's service here. Code may be copied from the user's own GPL project `prosopon-native` (media core).
-- Private repository Weegee/lalia; the user allowed push and release on 2026-12-25. The guest page is also public in Weegee/lalia-guest and must be updated there whenever it changes. Version 0.2.0, SemVer. Licence GPL-3.0-or-later.
+- Private repository Weegee/lalia; the user allowed push and release on 2026-12-25. The guest page is also public in Weegee/lalia-guest and must be updated there whenever it changes. Version 0.3.0, SemVer. Licence GPL-3.0-or-later.
 - Code, commits and commands in English; visible text through gettext in English and German. p94-hig applies to CLI, messages, docs, and later to windows and the guest page; no window or page design before the user has picked a variant.
 - Call links, addresses and keys are private: never in logs, commits or test fixtures (use documentation addresses).
 - Tests use generated pictures and sound only: no real camera or microphone, no window that takes the focus, no system changes.
-- The guest page allows only its own script and style: run `make page` after every change to `web/index.html`.
+- The guest page allows only its own script and style, WebAssembly for ML-KEM and one worker out of its own text: run `make page` after every change to `web/index.html`, and `make mlkem` first after a change to `web/mlkem/`.
+- Picture and sound are always encrypted from end to end (`src/keys.rs`, `src/sframe.rs`, the same in `web/index.html`), without a switch or a fallback. `tests/vectors/agreement.json` ties both sides together; a change of the format raises `VERSION` in `src/link.rs` and in the page. Design: `docs/development/post-quantum.md`.
 - Check with `make check`. It builds and tests in a container (`tests/box.sh`, podman), because SteamOS lacks the GStreamer headers; the calls run in real browsers without any network. A crash of the ICE library limits the guest's STUN username to 128 characters, see `src/link.rs`.

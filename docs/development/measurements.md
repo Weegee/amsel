@@ -3,6 +3,29 @@
 Alle Zahlen: Steam Deck (AMD), Container, je drei Läufe, Mittel ± Standardabweichung. Sie gelten nicht für luna (Intel, lüfterlos).
 Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.json`.
 
+## 2026-12-26: Verschlüsselung von Ende zu Ende (Basis 3159e6c)
+
+**Ergebnis:** Der Anruf leidet nicht spürbar: Die Verbindung steht im selben Netz etwa 6 ms später, die CPU des Programms bleibt in der Streuung.
+
+| Kennzahl, mit `--json` | 540p vorher | 540p nachher | 720p vorher | 720p nachher |
+|---|---|---|---|---|
+| Verbunden, ms ab dem ersten Paket | 4,0 ± 0,0 | 10,3 ± 0,6 | 4,0 ± 0,0 | 10,0 ± 0,0 |
+| Erstes Bild im Programm, ms | 161 ± 0 | 169 ± 7 | 194 ± 0 | 198 ± 4 |
+| CPU, % eines Kerns | 8,7 ± 0,1 | 8,7 ± 0,0 (in der Streuung) | 9,2 ± 0,2 | 9,1 ± 0,1 (in der Streuung) |
+| CPU je Bild, ms | 2,9 ± 0,0 | 2,9 ± 0,1 (in der Streuung) | 3,1 ± 0,1 | 3,1 ± 0,0 (in der Streuung) |
+| Zum Browser, kbit/s | 837 ± 12 | 839 ± 2 (in der Streuung) | 1528 ± 12 | 1567 ± 17 |
+| Speicher, MiB | 150 ± 3 | 150 ± 3 | 195 ± 1 | 196 ± 1 |
+
+Über das Internet kommt beim Verbinden ein Umlauf dazu. Das erste Bild auf der Seite ist nicht vergleichbar, weil jetzt ein Tipp mehr davor liegt. Ein erster Lauf bei Fremdlast auf dem Rechner zeigte nachher bis zu 3 Prozentpunkte mehr CPU; die Wiederholung in umgekehrter Reihenfolge nicht.
+
+| Gastseite, je Bild von 6 KB, zwei Läufe | Verschlüsseln, ms | Entschlüsseln, ms | Erste Nachricht, ms |
+|---|---|---|---|
+| Chromium (ML-KEM des Browsers) | 0,12 bis 0,15 | 0,08 bis 0,10 | 1 |
+| Firefox (mitgeliefert) | 0,29 bis 0,42 | 0,16 bis 0,32 | 7 bis 12 |
+| WebKit (mitgeliefert) | 0,28 bis 0,33 | 0,17 bis 0,31 | 5 bis 7 |
+
+Auf einem Telefon ist das ungeprüft.
+
 ## 2026-12-26: Aufwachen ohne --json (Basis 3a472a1)
 
 **Ergebnis:** Die Schleife wacht nicht mehr alle 10 ms auf; der gemessene Gewinn liegt in der Streuung.

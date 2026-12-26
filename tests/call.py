@@ -661,6 +661,7 @@ def conversation(guests, case, url, lalia):
         "first_frame_ms": round(first_frame) if first_frame else None,
         "page_open_to_end_s": round(time.monotonic() - started, 1),
         "native_first_frame_ms": native_first[0]["ms"] if native_first else None,
+        "connected_ms": lalia.seen("connected")[0]["ms"],
         "wakeups_per_s": rate,
         "memory_mib": memory,
         "requests": requests,
@@ -684,6 +685,7 @@ def metrics(values):
     found = {
         "first_frame_page_ms": values["first_frame_ms"],
         "first_frame_program_ms": values["native_first_frame_ms"],
+        "connected_program_ms": values["connected_ms"],
         "kbit_to_browser": page["kbit_in"],
         "kbit_from_browser": page["kbit_out"],
         "cpu_percent": native.get("cpu_percent"),
