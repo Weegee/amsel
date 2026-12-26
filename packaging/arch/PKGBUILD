@@ -19,7 +19,7 @@ makedepends=('cargo' 'clang' 'gettext' 'make' 'pkgconf')
 # The C part (aws-lc) must not be GCC LTO objects, which the linker of Rust cannot read.
 options=('!lto')
 source=("$pkgname-$pkgver.tar")
-sha256sums=('fc8632e10c765ab998ab4116dce2a9b913a25d6372b417418a5ecbb1c7db90d0')
+sha256sums=('f2de24df2a26aa058c423d71a84fbc289afc25257fe4a280734fd667c8c763f4')
 
 prepare() {
 	cd "$pkgname-$pkgver" || exit 1
