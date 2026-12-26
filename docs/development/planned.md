@@ -14,6 +14,15 @@ Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nich
 - Offen: Wie nimmst du ohne Fenster an (Terminal, Benachrichtigung)? Wie lange klingelt es?
 - Sicherheit: besser. Ein Fremder mit dem Link sieht nichts ohne deine Zustimmung.
 
+## Klingeln auf den eigenen Geräten
+
+- Nutzen: Ein Anruf erreicht dich auf Telefon und Rechnern, auch wenn kein Terminal offen ist.
+- Weg Android ohne Google: eigene App, geweckt über UnifiedPush oder eine eigene Verbindung, dazu eine Vollbild-Mitteilung mit Annehmen und Ablehnen. Ab Android 14 kann die Vollbild-Erlaubnis fehlen, dann bleibt eine Kurzmitteilung.
+- Weg KDE: ein Dienst spielt den Klingelton selbst und zeigt Annehmen und Ablehnen in der Mitteilung.
+- Weg iPhone ohne App: höchstens eine Mitteilung per Web-Push über Apples Dienst, ohne Garantie für die Zustellung.
+- Aufwand: L. Android-App, Hintergrunddienst und ein Weg, der die Geräte erreicht.
+- Stand der Belege: nur teilweise belegt, nicht auf Geräten geprüft. Quellen: [UnifiedPush für Android](https://unifiedpush.org/developers/spec/android/), [Vollbild-Grenzen in Android](https://source.android.com/docs/core/permissions/fsi-limits), [Mitteilungs-Portal](https://raw.githubusercontent.com/flatpak/xdg-desktop-portal/HEAD/data/org.freedesktop.portal.Notification.xml), [Apple zu Web-Push](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers).
+
 ## Dreistufiger Verbindungsaufbau
 
 - Nutzen: Anrufe klappen auch hinter Routern ohne offenen Port.
