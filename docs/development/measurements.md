@@ -16,6 +16,8 @@ Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.
 | Zum Browser, kbit/s | 837 ± 12 | 839 ± 2 (in der Streuung) | 1528 ± 12 | 1567 ± 17 |
 | Speicher, MiB | 150 ± 3 | 150 ± 3 | 195 ± 1 | 196 ± 1 |
 
+Die Grenze für die Rate zum Browser bei 720p in `tests/call.py` ist um diesen Mehrbedarf von 1590 auf 1630 kbit/s angehoben, damit der Abstand wie vorher bleibt; 540p bleibt bei 860.
+
 Über das Internet kommt beim Verbinden ein Umlauf dazu. Das erste Bild auf der Seite ist nicht vergleichbar, weil jetzt ein Tipp mehr davor liegt. Ein erster Lauf bei Fremdlast auf dem Rechner zeigte nachher bis zu 3 Prozentpunkte mehr CPU; die Wiederholung in umgekehrter Reihenfolge nicht.
 
 | Gastseite, je Bild von 6 KB, zwei Läufe | Verschlüsseln, ms | Entschlüsseln, ms | Erste Nachricht, ms |

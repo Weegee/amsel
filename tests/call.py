@@ -537,6 +537,10 @@ def controls(page, lalia):
     check(len(values) == 6 and all(v and v != "unknown" for v in values), f"“More” shows all values: {', '.join(values)}")
     page.click("#close")
     check(page.is_visible("#mute") and page.is_hidden("#panel"), "“Close” brings the buttons back")
+    page.click("#more")
+    page.go_back()
+    page.wait_for_selector("#panel", state="hidden", timeout=5000)
+    check(page.is_visible("#mute"), "Back closes “More” and the call goes on")
 
 
 def conversation(guests, case, url, lalia):
@@ -594,7 +598,8 @@ def conversation(guests, case, url, lalia):
     sent = (rtp(entries, "outbound-rtp", "video").get("framesSent", 0)
             + rtp(entries, "outbound-rtp", "audio").get("packetsSent", 0))
     check(sent > 0 and frames["sealed"] >= sent and frames["refused"] == 0,
-          f"the browser sends nothing unencrypted: {sent} sent, {frames['sealed']} encrypted")
+          f"the browser sends nothing unencrypted: {sent} sent, {frames['sealed']} encrypted, "
+          f"{frames['refused']} refused {frames.get('why', '')}")
     check(frames["opened"] > 0, f"the browser decrypts what arrives: {frames['opened']} frames, none refused")
     told = lalia.seen("stats")
     check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
@@ -648,7 +653,7 @@ def conversation(guests, case, url, lalia):
           "the browser only knows the addresses of the link and no ICE server")
 
     if guests.case["browser"] == "chromium":
-        most = {540: 860, 720: 1590}[case["size"]]
+        most = {540: 860, 720: 1630}[case["size"]]
         sent = sum(e.get("bytesReceived", 0) for e in entries if e["type"] == "inbound-rtp") * 8 / 1000 / seconds
         check(sent <= most, f"rate to the browser with sound: {sent:.0f} kbit/s, at most {most}")
 

@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-K84lycqSX4EeMRF1V+FItPzT0E8xUblaIMBWSzbywBM=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-iM6uNwqva4MQyvYfcdl3aC7r8x1io6wMtneIcjWxqtM='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types lalia">
+  content="default-src 'none'; script-src 'sha256-jZCgDYv3Gl/iYu3YXJssaqkrMQj11SqoexIMeKlG5Ik=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-iM6uNwqva4MQyvYfcdl3aC7r8x1io6wMtneIcjWxqtM='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types lalia">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -420,8 +420,10 @@ function frames() {
       frame.data = (await work(lane, data)).slice().buffer;
       count[out ? 'sealed' : 'opened']++;
       return frame;
-    } catch {
+    } catch (error) {
       count.refused++;
+      // Which step failed, never a byte of the frame.
+      count.why = (out ? 'seal ' : 'open ') + (video ? 'video ' : 'audio ') + (error.message || error.name);
       return null;
     }
   }
@@ -883,8 +885,10 @@ $('join').onclick = () => join(true).catch(failed);
 $('sound').onclick = () => join(false).catch(failed);
 $('mute').onclick = toggleSound;
 $('camera').onclick = toggleCamera;
-$('more').onclick = () => more(true);
-$('close').onclick = () => more(false);
+// “More” is one step of its own: Back closes it and the call goes on.
+$('more').onclick = () => { history.pushState({ more: true }, ''); more(true); };
+$('close').onclick = () => { more(false); history.back(); };
+window.addEventListener('popstate', () => { if (!$('panel').hidden) more(false); });
 $('leave').onclick = () => end(T.ended);
 $('retry').onclick = () => location.reload();
 // A new link pasted into this tab changes only the part after “#” and loads nothing by itself.
