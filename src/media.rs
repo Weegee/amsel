@@ -1095,37 +1095,45 @@ mod tests {
         }
     }
 
-    /// Packets and bytes of sound sent in 5 seconds.
-    fn sound_sent(wave: &str, dtx: bool) -> (u64, u64) {
+    /// The sizes of the sound packets sent until there are `enough`, or in 5 seconds.
+    fn sound_sent(wave: &str, dtx: bool, enough: Option<usize>) -> Vec<usize> {
         gst::init().unwrap();
-        let sent = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
-        let count = sent.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
         let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
             if kind == Kind::Audio {
-                count.0.fetch_add(1, Relaxed);
-                count.1.fetch_add(frame.data.len() as u64, Relaxed);
+                let _ = tx.send(frame.data.len());
             }
         })
         .unwrap();
         sender.pipeline.by_name("send-tone").unwrap().set_property_from_str("wave", wave);
         sender.pipeline.by_name("send-opus").unwrap().set_property("dtx", dtx);
         sender.start().unwrap();
-        std::thread::sleep(Duration::from_secs(5));
-        (sent.0.load(Relaxed), sent.1.load(Relaxed))
+        match enough {
+            // Counted in packets, because the start takes up to seconds on a busy computer.
+            Some(n) => (0..n).map(|_| rx.recv_timeout(Duration::from_secs(20)).unwrap()).collect(),
+            None => {
+                std::thread::sleep(Duration::from_secs(5));
+                rx.try_iter().collect()
+            }
+        }
     }
 
     #[test]
     fn a_pause_in_silence_costs_little_audio() {
-        let (packets, bytes) = sound_sent("silence", true);
-        assert!(packets > 0, "nothing was sent at all");
-        let kbit = bytes * 8 / 5 / 1000;
+        let sizes = sound_sent("silence", true, None);
+        assert!(!sizes.is_empty(), "nothing was sent at all");
+        let kbit = sizes.iter().sum::<usize>() * 8 / 5 / 1000;
         assert!(kbit <= 4, "{kbit} kbit/s of silence");
     }
 
+    /// Opus chooses between two ways to code this tone, about 22 and 56 bytes per packet, so the
+    /// sizes are not compared with each other.
     #[test]
-    fn a_steady_tone_costs_the_same_with_pauses_detected() {
-        let (without, with) = (sound_sent("sine", false).1, sound_sent("sine", true).1);
-        assert!(without.abs_diff(with) * 100 <= without * 5, "{without} {with}");
+    fn a_steady_tone_is_not_taken_for_a_pause() {
+        let sizes = sound_sent("sine", true, Some(150));
+        assert!(sizes.iter().skip(5).all(|&n| n > 10), "{sizes:?}");
+        let kbit = sizes.iter().sum::<usize>() * 8 / 3 / 1000;
+        assert!(kbit <= 34, "{kbit} kbit/s of a tone");
     }
 
     #[test]
