@@ -380,8 +380,14 @@ def call_view(browser, url):
     check(page.get_attribute("#pip", "data-corner") == "br", "dragging moves the own picture into a corner")
 
     check(page.is_visible("#backdrop"), "bars around the other picture are filled with it")
+    check(page.evaluate("getComputedStyle(document.getElementById('remote')).objectFit") == "contain",
+          "a picture of another shape stays whole")
     page.set_viewport_size({"width": 640, "height": 360})
     check(comes(page, "document.getElementById('backdrop').hidden"), "without bars nothing is filled in")
+    page.set_viewport_size({"width": 640, "height": 400})
+    check(comes(page, "document.getElementById('backdrop').hidden"
+                      " && getComputedStyle(document.getElementById('remote')).objectFit === 'cover'"),
+          "a picture that nearly fits fills the window")
     page.set_viewport_size({"width": 390, "height": 844})
 
     page.mouse.move(10, 300)

@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-O9R3maxqN5NGEeJncOmXlwre+c+CahPmsSGQWpegpG8=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-ta0a385YkIzpXq6TQNFkRSoOcSoVD6dUQF7sB6CDydk='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-If1rs7MxbI6tfPmkrz/g31Xrcvb7EsTUsFA2nDiot2c=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-ta0a385YkIzpXq6TQNFkRSoOcSoVD6dUQF7sB6CDydk='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -477,8 +477,10 @@ function soften({ data, width, height }) {
 function drawBackdrop() {
   const remote = $('remote'), canvas = $('backdrop');
   const { videoWidth: width, videoHeight: height } = remote;
-  canvas.hidden = document.body.dataset.view !== 'call' || !width || !height
-    || Math.abs(width * innerHeight / (height * innerWidth) - 1) < .01;
+  // A picture that nearly fits fills the window: at most a twelfth is cut off at each of two sides.
+  const shape = width * innerHeight / (height * innerWidth), fills = shape > 1 / 1.2 && shape < 1.2;
+  remote.style.objectFit = fills ? 'cover' : '';
+  canvas.hidden = document.body.dataset.view !== 'call' || !width || !height || fills;
   if (canvas.hidden || document.hidden) return;
   canvas.width = 48;
   canvas.height = Math.max(1, Math.round(48 * height / width));
