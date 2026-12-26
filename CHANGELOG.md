@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (2026-12-26)
+
+- Fixed: where the system sets the hard limit of core files to 0, a crash handler could still get the memory of a call.
+
 ## 0.4.1 (2026-12-26)
 
 - Amsel is also available as a package for Arch Linux.

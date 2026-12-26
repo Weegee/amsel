@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use gettextrs::{LocaleCategory, gettext, pgettext};
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
 
 use crate::measure::{Report, Snapshot};
 use crate::media::{Kind, Receiver, Sender, Source};
@@ -102,7 +102,12 @@ fn no_core_dump() {
     // One byte, not zero: a limit of 0 does not stop a crash handler named in core_pattern, a
     // limit of exactly 1 does (fs/coredump.c), and no file fits into one byte either.
     let one = Rlimit { current: Some(1), maximum: Some(1) };
-    let _ = setrlimit(Resource::Core, one);
+    // With a hard limit of 0, as some build machines and services set it, the limit cannot be
+    // raised to 1. Then the process is marked as not to be dumped at all. Only then: the desktop
+    // cannot look into such a process, which some of its services need.
+    if setrlimit(Resource::Core, one).is_err() {
+        let _ = set_dumpable_behavior(DumpableBehavior::NotDumpable);
+    }
 }
 
 /// Says in the user's language what `lexopt` refused.
@@ -947,11 +952,35 @@ mod tests {
         assert!(!camera_failed(LINK).to_string().contains("SECRETSECRET"));
     }
 
+    /// Limits hold for the whole process and cannot be raised again, so each case gets its own.
     #[test]
     fn no_core_dump_is_written() {
+        const HARD: &str = "AMSEL_CORE_TEST";
+        let Ok(hard) = std::env::var(HARD) else {
+            for hard in ["inherited", "0"] {
+                let run = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", "tests::no_core_dump_is_written", "--nocapture"])
+                    .env(HARD, hard)
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&run.stdout);
+                eprint!("{}", String::from_utf8_lossy(&run.stderr));
+                assert!(run.status.success() && said.contains("1 passed"), "hard limit {hard}: {said}");
+            }
+            return;
+        };
+        if hard == "0" {
+            setrlimit(Resource::Core, Rlimit { current: Some(0), maximum: Some(0) }).unwrap();
+        }
         no_core_dump();
         let limit = rustix::process::getrlimit(Resource::Core);
-        assert_eq!((limit.current, limit.maximum), (Some(1), Some(1)));
+        let dumpable = rustix::process::dumpable_behavior().unwrap();
+        if limit.maximum == Some(0) {
+            assert_eq!(dumpable, DumpableBehavior::NotDumpable);
+        } else {
+            assert_eq!((limit.current, limit.maximum), (Some(1), Some(1)));
+            assert_eq!(dumpable, DumpableBehavior::Dumpable);
+        }
     }
 
     #[test]
