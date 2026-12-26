@@ -248,5 +248,8 @@ msgstr "Das Netz ist langsam, deshalb ist das Bild weniger scharf. Näher am WLA
 msgid "This computer is too busy for a smooth picture. Close other programs or use --size=540."
 msgstr "Dieser Rechner ist für ein flüssiges Bild zu beschäftigt. Schließe andere Programme oder nutze --size=540."
 
+msgid "This computer is too busy for a smooth picture. Close other programs."
+msgstr "Dieser Rechner ist für ein flüssiges Bild zu beschäftigt. Schließe andere Programme."
+
 msgid "{}p {} pictures/s out, {}p {} in, {}/{} kbit/s, delay {} ms, loss {}/{} %, {}"
 msgstr "{}p {} Bilder/s hin, {}p {} her, {}/{} kbit/s, Verzögerung {} ms, Verlust {}/{} %, {}"

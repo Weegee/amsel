@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-N3Rj9fnkUZPwDOecMllxXArgFb+N5foOIOxHYARzolQ='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-W3U1t843i4MUu28DrAp4rEskMOphhB83gleZvckwgVk='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -193,7 +193,6 @@ function end(text, again) {
   if (newLink) location.reload();
 }
 
-// A screen which goes dark would make Safari mute camera and microphone.
 // The values of the running call for a later view which shows them; no address is in them.
 // Rates are means since the last call of this function. What a browser does not say is null.
 let counted = {};
@@ -229,6 +228,7 @@ async function technical() {
   };
 }
 
+// A screen which goes dark would make Safari mute camera and microphone.
 async function keepAwake() {
   try {
     wake = await navigator.wakeLock?.request('screen');

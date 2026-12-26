@@ -363,7 +363,7 @@ impl Restarts {
     }
 }
 
-/// Runs one call. None means a signal stopped it before anyone connected.
+/// How the guest is reached, in words.
 fn path_name(path: &str) -> String {
     match path {
         "local" => gettext("in the local network"),
@@ -401,12 +401,16 @@ impl Cause {
         }
     }
 
-    fn text(self) -> String {
+    /// What is told, for pictures of this height.
+    fn text(self, size: i32) -> String {
         match self {
             Cause::None => gettext("The picture is at full quality again."),
             Cause::Network => gettext(
                 "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help.",
             ),
+            Cause::Computer if size == 540 => {
+                gettext("This computer is too busy for a smooth picture. Close other programs.")
+            }
             Cause::Computer => gettext(
                 "This computer is too busy for a smooth picture. Close other programs or use --size=540.",
             ),
@@ -527,7 +531,7 @@ impl Reports {
             ));
         }
         if let Some(told) = self.limit.tell(cause, now) {
-            note(&told.text());
+            note(&told.text(options.size));
         }
     }
 }
@@ -548,6 +552,7 @@ fn sender_failed(error: anyhow::Error, camera: Option<&str>) -> anyhow::Error {
     }
 }
 
+/// Runs one call. None means a signal stopped it before anyone connected.
 fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result<Option<Summary>> {
     let (post, inbox) = mailbox()?;
     let mut host = Host::new(&options.addresses, options.port)?;
