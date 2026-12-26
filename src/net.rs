@@ -10,7 +10,7 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail, ensure};
 use aws_lc_rs::digest;
@@ -278,6 +278,8 @@ pub enum Happening {
         frame: Frame,
         keyframe: bool,
         contiguous: bool,
+        /// When the guest took it, in nanoseconds since 1970, once the guest told its clock.
+        captured: Option<u64>,
     },
     KeyframeWanted,
     /// The guest sent something unreadable; the picture needs a keyframe.
@@ -321,6 +323,16 @@ fn mids() -> (Mid, Mid) {
     ("0".into(), "1".into())
 }
 
+/// The time of the sender's clock at which the frame with the RTP time `ticks` was taken, from
+/// its last report, which holds the time and the RTP time of one moment. Both streams share that
+/// clock, so that the picture can wait for its sound.
+fn capture_time(report: SystemTime, report_ticks: u64, ticks: u64, rate: u32) -> Option<u64> {
+    let since = report.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_nanos() as i64;
+    // RTP times are 32 bits and wrap; the report is never far from the frame.
+    let delta = (ticks as u32).wrapping_sub(report_ticks as u32) as i32;
+    u64::try_from(since + i64::from(delta) * 1_000_000_000 / i64::from(rate)).ok()
+}
+
 /// The settings both ends of a session share: what the guest told decides the numbers.
 fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert) -> RtcConfig {
     let mut extensions = ExtensionMap::empty();
@@ -335,7 +347,9 @@ fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert)
         // at its 600 kbit/s without a step down first.
         .enable_bwe(Some(Bitrate::kbps(700)))
         .set_stats_interval(Some(Duration::from_secs(1)))
-        .set_sctp_max_message_size(MESSAGE);
+        .set_sctp_max_message_size(MESSAGE)
+        // A lost packet of sound is not asked for again. Held sound behind it would only add delay.
+        .set_reordering_timeout_audio(Some(Duration::from_millis(60)));
     config.codec_config().add_config(
         guest.opus.into(),
         None,
@@ -801,11 +815,15 @@ impl Host {
                         };
                         let ticks = u128::from(m.time.rebase(rate).numer());
                         let pts = (ticks * 1_000_000_000 / u128::from(rate.get())) as u64;
+                        let captured = m.last_sender_info.and_then(|info| {
+                            capture_time(info.ntp_time, info.rtp_time.numer(), ticks as u64, rate.get())
+                        });
                         out.push(Happening::Media {
                             kind,
                             keyframe: m.is_keyframe(),
                             contiguous: m.contiguous,
                             frame: Frame { data: data.into(), pts },
+                            captured,
                         });
                     }
                     Event::KeyframeRequest(_) => out.push(Happening::KeyframeWanted),

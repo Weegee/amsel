@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amsel: one-to-one voice and video calls by link.
 
+mod call;
+mod icons;
 mod keys;
 mod link;
 mod measure;
 mod media;
 mod net;
+mod playout;
 mod sandbox;
 mod sframe;
+mod sound;
+mod speech;
+mod window;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -17,15 +23,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use gettextrs::{LocaleCategory, gettext, pgettext};
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
 
-use crate::measure::{Report, Snapshot};
-use crate::media::{Kind, Receiver, Sender, Source};
-use crate::net::{End, Gate, Happening, Host, Reason, mailbox};
+use crate::call::{Cause, Event, Front, Outcome, Summary};
+use crate::media::Source;
+use crate::net::{Reason, mailbox};
 
 const PROG: &str = "amsel";
 
@@ -78,7 +83,11 @@ struct Options {
     software: bool,
     json: bool,
     stats: bool,
+    window: bool,
 }
+
+/// The name of `--camera` which means the moving test picture.
+const TEST: &str = "test";
 
 #[derive(Debug)]
 enum Task {
@@ -138,6 +147,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         software: false,
         json: false,
         stats: false,
+        window: true,
     };
     let mut call = false;
     let mut parser = lexopt::Parser::from_args(args);
@@ -190,6 +200,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Long("software") => o.software = true,
             Long("json") => o.json = true,
             Long("stats") => o.stats = true,
+            Long("no-window") => o.window = false,
             Short('h') | Long("help") => return Ok(Task::Help),
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
@@ -235,139 +246,21 @@ fn help() {
     option("-a, --address=ADDR", gettext("Put this IP address into the link; repeatable"));
     option("-P, --port=PORT", gettext("Listen on this UDP port, 1024 to 65535"));
     option("-s, --size=HEIGHT", gettext("Send pictures 540 or 720 high (default: 720)"));
-    option("-c, --camera=DEVICE", gettext("Send the camera instead of the test picture"));
+    option("-c, --camera=DEVICE", gettext("Use this camera; “test” sends a test picture"));
+    option("    --no-window", gettext("Run without a window, for tests and scripts"));
     option("    --software", gettext("Encode and decode without the GPU"));
     option("    --stats", gettext("Show delay, loss and rates every 5 seconds"));
     option("    --json", gettext("Print one JSON object per event"));
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
     out(&format!("\n{}", gettext("Without --address the link names the addresses of this computer.")));
-    out(&gettext("Without --camera a moving test picture and a test tone are sent."));
-    out(&gettext("Incoming pictures and sound are decoded and counted, not shown or played."));
+    out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
+    out(&gettext("are sent, and what comes in is counted, not shown or played."));
 }
 
 fn number(value: f64, digits: usize) -> String {
     // Translators: the decimal separator of numbers.
     format!("{value:.digits$}").replace('.', &pgettext("decimal separator", "."))
-}
-
-/// What a finished call came to.
-struct Summary {
-    reason: &'static str,
-    seconds: f64,
-    sent: u64,
-    decoded: u64,
-    width: i32,
-    height: i32,
-    audio_ms: u64,
-    audio_peak: u16,
-    kbit_out: f64,
-    kbit_in: f64,
-    report: Option<Report>,
-    encoder: &'static str,
-    decoder: &'static str,
-    /// Means over the call, and how the guest was reached.
-    rtt_ms: Option<f64>,
-    loss_out: Option<f64>,
-    loss_in: Option<f64>,
-    path: Option<&'static str>,
-}
-
-impl Summary {
-    /// Whether both encoding and decoding ran on the GPU.
-    fn hardware(&self) -> bool {
-        self.encoder.starts_with("va") && self.decoder.starts_with("va")
-    }
-
-    fn json(&self) -> String {
-        let round = |v: f64| (v * 1000.0).round() / 1000.0;
-        let mut line = serde_json::json!({
-            "event": "ended",
-            "reason": self.reason,
-            "seconds": round(self.seconds),
-            "sent": self.sent,
-            "decoded": self.decoded,
-            "width": self.width,
-            "height": self.height,
-            "audio_ms": self.audio_ms,
-            "audio_peak": self.audio_peak,
-            "kbit_out": round(self.kbit_out),
-            "kbit_in": round(self.kbit_in),
-            "encoder": self.encoder,
-            "decoder": self.decoder,
-            "hardware": self.hardware(),
-            "rtt_ms": self.rtt_ms.map(round),
-            "loss_out": self.loss_out.map(round),
-            "loss_in": self.loss_in.map(round),
-            "path": self.path,
-        });
-        if let Some(r) = &self.report {
-            let parts: BTreeMap<_, _> = r.parts.iter().map(|(p, v)| (*p, round(*v))).collect();
-            let gpu: BTreeMap<_, _> = r.gpu_percent.iter().map(|(p, v)| (p, round(*v))).collect();
-            line["cpu_ms_per_picture"] = round(r.cpu_ms).into();
-            line["cpu_percent"] = round(r.cpu_percent).into();
-            line["cpu_ms_by_part"] = serde_json::json!(parts);
-            line["gpu_percent"] = serde_json::json!(gpu);
-        }
-        line.to_string()
-    }
-
-    fn print(&self) {
-        let s = style(std::io::stdout().is_terminal());
-        let title = match self.reason {
-            "guest" => gettext("Call ended: the guest hung up."),
-            "lost" => gettext("Call ended: the connection was lost."),
-            _ => gettext("Call ended: stopped here."),
-        };
-        out(&format!("{}{title}{}", s.bold, s.off));
-        // Pad by characters; format! counts them the same way.
-        let row = |name: String, value: String| out(&format!("  {name:<22} {value}"));
-        row(gettext("Duration"), format!("{} s", number(self.seconds, 1)));
-        row(gettext("Pictures sent"), self.sent.to_string());
-        let size = format!("{} ({}x{})", self.decoded, self.width, self.height);
-        row(gettext("Pictures decoded"), size);
-        let loudness = number(f64::from(self.audio_peak) / 327.68, 0);
-        let audio = number(self.audio_ms as f64 / 1000.0, 1);
-        row(gettext("Audio received"), fill(gettext("{} s, peak {} %"), &[&audio, &loudness]));
-        row(gettext("Sent"), format!("{} kbit/s", number(self.kbit_out, 0)));
-        row(gettext("Received"), format!("{} kbit/s", number(self.kbit_in, 0)));
-        if let Some(r) = &self.report {
-            let value =
-                fill(gettext("{} ms ({} % of one core)"), &[&number(r.cpu_ms, 2), &number(r.cpu_percent, 1)]);
-            row(gettext("CPU time per picture"), value);
-        }
-        if let Some(rtt) = self.rtt_ms {
-            row(gettext("Delay there and back"), format!("{} ms", number(rtt, 0)));
-        }
-        if let (Some(out), Some(in_)) = (self.loss_out, self.loss_in) {
-            let value = fill(
-                gettext("{} % sent, {} % received"),
-                &[&number(out * 100.0, 1), &number(in_ * 100.0, 1)],
-            );
-            row(gettext("Lost packets"), value);
-        }
-        if let Some(path) = self.path {
-            row(gettext("Connection"), path_name(path));
-        }
-        row(gettext("Encoder"), self.encoder.to_string());
-        row(gettext("Decoder"), self.decoder.to_string());
-    }
-}
-
-/// Times the decoder was started anew, so that a broken one does not go on forever.
-#[derive(Default)]
-struct Restarts(Vec<Instant>);
-
-impl Restarts {
-    /// At most five in any minute.
-    fn allow(&mut self, now: Instant) -> bool {
-        self.0.retain(|&t| now < t + Duration::from_secs(60));
-        let free = self.0.len() < 5;
-        if free {
-            self.0.push(now);
-        }
-        free
-    }
 }
 
 /// How the guest is reached, in words.
@@ -379,158 +272,178 @@ fn path_name(path: &str) -> String {
     }
 }
 
-/// Why less is sent than was chosen.
-#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
-enum Cause {
-    #[default]
-    None,
-    Network,
-    Computer,
-}
-
-impl Cause {
-    fn word(self) -> &'static str {
-        match self {
-            Cause::None => "none",
-            Cause::Network => "network",
-            Cause::Computer => "computer",
+/// Why less is sent than was chosen, for pictures of this height.
+pub fn advice(cause: Cause, size: i32) -> String {
+    match cause {
+        Cause::None => gettext("The picture is at full quality again."),
+        Cause::Network => gettext(
+            "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help.",
+        ),
+        Cause::Computer if size == 540 => {
+            gettext("This computer is too busy for a smooth picture. Close other programs.")
         }
-    }
-
-    /// `narrowed` by the network, or else fewer than 80 % of the pictures came out of the encoder.
-    fn of(narrowed: bool, encoded: u64, delivered: u64) -> Self {
-        if narrowed {
-            Cause::Network
-        } else if encoded * 5 < delivered * 4 {
-            Cause::Computer
-        } else {
-            Cause::None
-        }
-    }
-
-    /// What is told, for pictures of this height.
-    fn text(self, size: i32) -> String {
-        match self {
-            Cause::None => gettext("The picture is at full quality again."),
-            Cause::Network => gettext(
-                "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help.",
-            ),
-            Cause::Computer if size == 540 => {
-                gettext("This computer is too busy for a smooth picture. Close other programs.")
-            }
-            Cause::Computer => gettext(
-                "This computer is too busy for a smooth picture. Close other programs or use --size=540.",
-            ),
+        Cause::Computer => {
+            gettext("This computer is too busy for a smooth picture. Close other programs or use --size=540.")
         }
     }
 }
 
-/// Says when a cause has held long enough to be told: not before HOLD, and not twice in QUIET.
-#[derive(Default)]
-struct Limit {
-    told: Cause,
-    since: Option<(Cause, Instant)>,
-    spoke: Option<Instant>,
+fn round(value: f64) -> f64 {
+    (value * 1000.0).round() / 1000.0
 }
 
-impl Limit {
-    const HOLD: Duration = Duration::from_secs(5);
-    const QUIET: Duration = Duration::from_secs(60);
-
-    fn tell(&mut self, cause: Cause, now: Instant) -> Option<Cause> {
-        if self.since.is_none_or(|(c, _)| c != cause) {
-            self.since = Some((cause, now));
-        }
-        let held = self.since.is_some_and(|(_, t)| now >= t + Self::HOLD);
-        let quiet = self.spoke.is_none_or(|t| now >= t + Self::QUIET);
-        if cause == self.told || !held || !quiet {
-            return None;
-        }
-        self.told = cause;
-        self.spoke = Some(now);
-        Some(cause)
+fn summary_json(summary: &Summary) -> String {
+    let mut line = serde_json::json!({
+        "event": "ended",
+        "reason": summary.reason,
+        "seconds": round(summary.seconds),
+        "sent": summary.sent,
+        "decoded": summary.decoded,
+        "width": summary.width,
+        "height": summary.height,
+        "audio_ms": summary.audio_ms,
+        "audio_peak": summary.audio_peak,
+        "kbit_out": round(summary.kbit_out),
+        "kbit_in": round(summary.kbit_in),
+        "encoder": summary.encoder,
+        "decoder": summary.decoder,
+        "hardware": summary.hardware(),
+        "rtt_ms": summary.rtt_ms.map(round),
+        "loss_out": summary.loss_out.map(round),
+        "loss_in": summary.loss_in.map(round),
+        "path": summary.path,
+        "audio_delay_ms": summary.audio_delay_ms.map(round),
+    });
+    if let Some(r) = &summary.report {
+        let parts: BTreeMap<_, _> = r.parts.iter().map(|(p, v)| (*p, round(*v))).collect();
+        let gpu: BTreeMap<_, _> = r.gpu_percent.iter().map(|(p, v)| (p, round(*v))).collect();
+        line["cpu_ms_per_picture"] = round(r.cpu_ms).into();
+        line["cpu_percent"] = round(r.cpu_percent).into();
+        line["cpu_ms_by_part"] = serde_json::json!(parts);
+        line["gpu_percent"] = serde_json::json!(gpu);
     }
+    line.to_string()
 }
 
-/// What was counted at the last report, and the sums for the summary.
-struct Reports {
-    at: Instant,
-    sent: u64,
-    decoded: u64,
-    delivered: u64,
-    traffic: (u64, u64),
-    limit: Limit,
-    /// Sum and number of delay and of loss in each direction.
-    means: [(f64, u32); 3],
+fn print_summary(summary: &Summary) {
+    let s = style(std::io::stdout().is_terminal());
+    let title = match summary.reason {
+        "guest" => gettext("Call ended: the guest hung up."),
+        "lost" => gettext("Call ended: the connection was lost."),
+        "hangup" => gettext("Call ended: you hung up."),
+        _ => gettext("Call ended: stopped here."),
+    };
+    out(&format!("{}{title}{}", s.bold, s.off));
+    // Pad by characters; format! counts them the same way.
+    let row = |name: String, value: String| out(&format!("  {name:<22} {value}"));
+    row(gettext("Duration"), format!("{} s", number(summary.seconds, 1)));
+    row(gettext("Pictures sent"), summary.sent.to_string());
+    let size = format!("{} ({}x{})", summary.decoded, summary.width, summary.height);
+    row(gettext("Pictures decoded"), size);
+    let loudness = number(f64::from(summary.audio_peak) / 327.68, 0);
+    let audio = number(summary.audio_ms as f64 / 1000.0, 1);
+    row(gettext("Audio received"), fill(gettext("{} s, peak {} %"), &[&audio, &loudness]));
+    row(gettext("Sent"), format!("{} kbit/s", number(summary.kbit_out, 0)));
+    row(gettext("Received"), format!("{} kbit/s", number(summary.kbit_in, 0)));
+    if let Some(r) = &summary.report {
+        let value =
+            fill(gettext("{} ms ({} % of one core)"), &[&number(r.cpu_ms, 2), &number(r.cpu_percent, 1)]);
+        row(gettext("CPU time per picture"), value);
+    }
+    if let Some(rtt) = summary.rtt_ms {
+        row(gettext("Delay there and back"), format!("{} ms", number(rtt, 0)));
+    }
+    if let (Some(sent), Some(received)) = (summary.loss_out, summary.loss_in) {
+        let value = fill(
+            gettext("{} % sent, {} % received"),
+            &[&number(sent * 100.0, 1), &number(received * 100.0, 1)],
+        );
+        row(gettext("Lost packets"), value);
+    }
+    if let Some(delay) = summary.audio_delay_ms {
+        row(gettext("Sound held back"), format!("{} ms", number(delay, 0)));
+    }
+    if let Some(path) = summary.path {
+        row(gettext("Connection"), path_name(path));
+    }
+    row(gettext("Encoder"), summary.encoder.to_string());
+    row(gettext("Decoder"), summary.decoder.to_string());
 }
 
-impl Reports {
-    const EVERY: Duration = Duration::from_secs(5);
+/// Writes what happens in a call to the terminal, also while the window shows it.
+pub struct Printer {
+    json: bool,
+    stats: bool,
+    size: i32,
+}
 
-    fn new(traffic: (u64, u64), delivered: u64) -> Self {
-        let (at, limit, means) = (Instant::now(), Limit::default(), Default::default());
-        Reports { at, sent: 0, decoded: 0, delivered, traffic, limit, means }
-    }
+/// One JSON object with the name of an event alone.
+fn event_line(name: &str) -> String {
+    serde_json::json!({ "event": name }).to_string()
+}
 
-    fn mean(&self, which: usize) -> Option<f64> {
-        let (sum, count) = self.means[which];
-        (count > 0).then(|| sum / f64::from(count))
-    }
-
-    fn report(
-        &mut self,
-        options: &Options,
-        (host, sender, receiver): (&Host, &Sender, &Receiver),
-        (sent, delivered): (u64, u64),
-    ) {
-        let now = Instant::now();
-        let seconds = (now - self.at).as_secs_f64();
-        let (received, traffic, quality) = (receiver.received(), host.traffic(), host.quality());
-        let per_second = |count: u64| (count as f64 / seconds).round() as u64;
-        let kbit = |bytes: u64| (bytes as f64 * 8.0 / 1000.0 / seconds).round() as u64;
-        let (out_fps, in_fps) = (per_second(sent - self.sent), per_second(received.pictures - self.decoded));
-        let (out_kbit, in_kbit) = (kbit(traffic.0 - self.traffic.0), kbit(traffic.1 - self.traffic.1));
-        let cause = Cause::of(sender.narrowed(), sent - self.sent, delivered - self.delivered);
-        (self.at, self.sent, self.decoded) = (now, sent, received.pictures);
-        (self.delivered, self.traffic) = (delivered, traffic);
-        let values = [
-            quality.rtt_ms.map(|v| v as f64),
-            quality.loss_out.map(f64::from),
-            quality.loss_in.map(f64::from),
-        ];
-        for (mean, value) in self.means.iter_mut().zip(values) {
-            if let Some(value) = value {
-                *mean = (mean.0 + value, mean.1 + 1);
-            }
+impl Printer {
+    fn event_json(&self, line: String) {
+        if self.json {
+            out(&line);
         }
-        if options.json {
-            let line = serde_json::json!({
+    }
+
+    /// Both sides can compare these digits. Every new connection has its own.
+    fn code(&self, code: &str) {
+        self.event_json(serde_json::json!({"event": "code", "code": code}).to_string());
+        // Translators: {} is six digits. “More” is the button of the guest page.
+        let text = gettext(
+            "Check code {}. Your guest finds it under “More”. If both are the same, nobody sits in between.",
+        );
+        note(&fill(text, &[code]));
+    }
+
+    /// Writes the summary of a finished call.
+    pub fn ended(&self, outcome: &Outcome) {
+        match &outcome.summary {
+            Some(summary) if self.json => out(&summary_json(summary)),
+            Some(summary) => print_summary(summary),
+            None => {}
+        }
+    }
+
+    pub fn failed(&self, error: &anyhow::Error) {
+        complain(&format!("{error:#}"), "");
+    }
+
+    fn stats(&self, stats: &call::Stats) {
+        let quality = stats.quality;
+        self.event_json(
+            serde_json::json!({
                 "event": "stats",
-                "height_out": sender.height(), "fps_out": out_fps,
-                "height_in": received.height, "fps_in": in_fps,
-                "kbit_out": out_kbit, "kbit_in": in_kbit,
+                "height_out": stats.height_out, "fps_out": stats.fps_out,
+                "height_in": stats.height_in, "fps_in": stats.fps_in,
+                "kbit_out": stats.kbit_out, "kbit_in": stats.kbit_in,
                 "rtt_ms": quality.rtt_ms,
                 "loss_out": quality.loss_out, "loss_in": quality.loss_in,
                 "estimate_kbit": quality.estimate_kbit,
                 "sealed": quality.sealed, "opened": quality.opened, "refused": quality.refused,
                 "nacks": quality.nacks, "keyframes_asked": quality.keyframes_asked,
                 "path": quality.path,
-                "limited_by": cause.word(),
-            });
-            out(&line.to_string());
-        }
-        if options.stats {
+                "limited_by": stats.cause.word(),
+                "audio_delay_ms": stats.audio_delay_ms,
+                "picture_memory": stats.picture_memory,
+            })
+            .to_string(),
+        );
+        if self.stats {
             let known = |v: Option<u64>| v.map_or("?".into(), |v| v.to_string());
             let percent = |v: Option<f32>| known(v.map(|v| (v * 100.0).round() as u64));
             note(&fill(
                 gettext("{}p {} pictures/s out, {}p {} in, {}/{} kbit/s, delay {} ms, loss {}/{} %, {}"),
                 &[
-                    &sender.height().to_string(),
-                    &out_fps.to_string(),
-                    &received.height.to_string(),
-                    &in_fps.to_string(),
-                    &out_kbit.to_string(),
-                    &in_kbit.to_string(),
+                    &stats.height_out.to_string(),
+                    &stats.fps_out.to_string(),
+                    &stats.height_in.to_string(),
+                    &stats.fps_in.to_string(),
+                    &stats.kbit_out.to_string(),
+                    &stats.kbit_in.to_string(),
                     &known(quality.rtt_ms),
                     &percent(quality.loss_out),
                     &percent(quality.loss_in),
@@ -538,252 +451,72 @@ impl Reports {
                 ],
             ));
         }
-        if let Some(told) = self.limit.tell(cause, now) {
-            note(&told.text(options.size));
-        }
     }
 }
 
-fn camera_failed(device: &str) -> anyhow::Error {
-    anyhow::anyhow!(
-        "{}\n{}",
-        fill(gettext("The camera {} cannot be opened."), &[&without_secret(device)]),
-        gettext("Check that no other program uses it, or name another one with --camera.")
-    )
-}
-
-/// Says it in the user's words where the camera is the cause.
-fn sender_failed(error: anyhow::Error, camera: Option<&str>) -> anyhow::Error {
-    match camera {
-        Some(device) if error.is::<media::NoCamera>() => camera_failed(device),
-        _ => error,
-    }
-}
-
-/// Both sides can compare these digits. Every new connection has its own.
-fn tell_code(options: &Options, code: &str) {
-    if options.json {
-        out(&serde_json::json!({"event": "code", "code": code}).to_string());
-    }
-    // Translators: {} is six digits. “More” is the button of the guest page.
-    let text = gettext(
-        "Check code {}. Your guest finds it under “More”. If both are the same, nobody sits in between.",
-    );
-    note(&fill(text, &[code]));
-}
-
-/// Runs one call. None means a signal stopped it before anyone connected.
-fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result<Option<Summary>> {
-    let (post, inbox) = mailbox()?;
-    let mut host = Host::new(&options.addresses, options.port)?;
-    let mut receiver = Receiver::new(options.software)?;
-    let source = options.camera.clone().map_or(Source::Test, Source::Camera);
-    let mut sender = Sender::new(&source, options.size, options.software, move |kind, frame| {
-        post.send((kind, frame));
-    })
-    .map_err(|e| {
-        if let Some(media::MissingElement(name, package)) = e.downcast_ref() {
-            anyhow::anyhow!(
-                "{}\n{}",
-                fill(gettext("GStreamer cannot find “{}”."), &[name]),
-                fill(gettext("Check that the package {} is installed."), &[package])
-            )
-        } else {
-            sender_failed(e, options.camera.as_deref())
-        }
-    })?;
-    // Everything that needs a program or a new file is open by now.
-    // Without the second part there is a way around the first one.
-    if sandbox::calls().is_err() {
-        restricted = "none";
-    }
-    if restricted == "none" {
-        note(&gettext("This kernel cannot restrict what the program may access."));
-    }
-    let url = format!("{}#{}", options.page, host.fragment());
-    if options.json {
-        out(&serde_json::json!({"event": "link", "url": url, "sandbox": restricted}).to_string());
-    } else {
-        out(&url);
-    }
-    note(&gettext("Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops."));
-
-    let mut gate = Gate::default();
-    let mut restarts = Restarts::default();
-    let mut connected: Option<(Snapshot, Instant)> = None;
-    let mut first_frame = false;
-    let mut sent = 0u64;
-    let mut end = None;
-    let mut estimate = None;
-    let mut reports = Reports::new((0, 0), 0);
-    while end.is_none() && signal.load(Relaxed) == 0 {
-        // Whatever this round queues has to go out before the loop may sleep.
-        let mut moved = false;
-        for happening in host.drive()? {
-            moved = true;
-            match happening {
-                Happening::Refused(reason) => {
-                    let (word, text) = match reason {
-                        Reason::WrongSecret => {
-                            ("wrong-secret", gettext("Refused a guest without the secret of this link."))
-                        }
-                        Reason::Busy => ("busy", gettext("Refused a second guest.")),
-                        Reason::Unconfirmed => (
-                            "unconfirmed",
-                            gettext("Refused a guest whose encryption could not be confirmed."),
-                        ),
-                    };
-                    if options.json {
-                        out(&serde_json::json!({"event": "refused", "reason": word}).to_string());
-                    }
-                    note(&text);
+impl Front for Printer {
+    fn event(&mut self, event: Event<'_>) {
+        match event {
+            Event::Link { url, sandbox } => {
+                if sandbox == "none" {
+                    note(&gettext("This kernel cannot restrict what the program may access."));
                 }
-                // The guest opened a new connection; the call goes on where it was.
-                Happening::Connected if connected.is_some() => {
-                    tell_code(options, host.code());
-                    gate.lost();
-                    host.want_keyframe();
-                    sender.keyframe();
+                if self.json {
+                    out(&serde_json::json!({"event": "link", "url": url, "sandbox": sandbox}).to_string());
+                } else {
+                    out(url);
                 }
-                Happening::Connected => {
-                    sender.start().map_err(|e| sender_failed(e, options.camera.as_deref()))?;
-                    connected = Some((Snapshot::now(0, 0), Instant::now()));
-                    reports = Reports::new(host.traffic(), sender.delivered(0.0));
-                    if options.json {
-                        let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
-                        out(&serde_json::json!({"event": "connected", "ms": ms}).to_string());
+                note(&gettext(
+                    "Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops.",
+                ));
+            }
+            Event::Refused(reason) => {
+                let (word, text) = match reason {
+                    Reason::WrongSecret => {
+                        ("wrong-secret", gettext("Refused a guest without the secret of this link."))
                     }
+                    Reason::Busy => ("busy", gettext("Refused a second guest.")),
+                    Reason::Unconfirmed => {
+                        ("unconfirmed", gettext("Refused a guest whose encryption could not be confirmed."))
+                    }
+                };
+                self.event_json(serde_json::json!({"event": "refused", "reason": word}).to_string());
+                note(&text);
+            }
+            Event::Connected { milliseconds, code, first } => {
+                if first {
+                    self.event_json(
+                        serde_json::json!({"event": "connected", "ms": milliseconds}).to_string(),
+                    );
                     note(&gettext("Connected."));
-                    tell_code(options, host.code());
                 }
-                Happening::Media { kind: Kind::Audio, frame, contiguous, .. } => {
-                    receiver.push(Kind::Audio, frame, contiguous)
-                }
-                Happening::Media { kind: Kind::Video, frame, keyframe, contiguous } => {
-                    gate.round_trip = host.round_trip();
-                    let (show, ask) = gate.check(keyframe, contiguous, Instant::now());
-                    if ask {
-                        host.want_keyframe();
-                    }
-                    if show {
-                        receiver.push(Kind::Video, frame, contiguous);
-                    }
-                }
-                Happening::Interrupted => {
-                    if options.json {
-                        out(&serde_json::json!({"event": "interrupted"}).to_string());
-                    }
-                    note(&gettext("The connection is interrupted. Waiting up to 30 seconds for the guest."));
-                }
-                Happening::Resumed => {
-                    if options.json {
-                        out(&serde_json::json!({"event": "resumed"}).to_string());
-                    }
-                    note(&gettext("The connection is back."));
-                }
-                Happening::KeyframeWanted => sender.ask_keyframe(),
-                Happening::Damaged => {
-                    gate.lost();
-                    host.want_keyframe();
-                }
-                Happening::Estimate(kbit) => estimate = Some(kbit),
-                Happening::Closed(how) => end = Some(how),
-                Happening::Expired => {
-                    if options.json {
-                        out(&serde_json::json!({"event": "expired"}).to_string());
-                    }
-                    let what = gettext("Nobody joined within 60 minutes, so the link has expired.");
-                    bail!("{what}\n{}", gettext("Start the call again to get a new link."));
-                }
+                self.code(code);
             }
-        }
-        if let Some((_, at)) = connected.as_ref() {
-            sender.adapt(estimate.take(), host.backlog());
-            if reports.at.elapsed() >= Reports::EVERY {
-                let delivered = sender.delivered(at.elapsed().as_secs_f64());
-                reports.report(options, (&host, &sender, &receiver), (sent, delivered));
+            Event::Ringing => {
+                self.event_json(event_line("ringing"));
+                note(&gettext("Your guest is here. Accept in the window."));
             }
-        }
-        while let Some((kind, frame)) = inbox.take() {
-            moved = true;
-            host.send(kind, &frame)?;
-            if kind == Kind::Video && connected.is_some() {
-                sent += 1;
+            Event::Accepted => {
+                self.event_json(event_line("accepted"));
+                note(&gettext("Accepted."));
             }
-        }
-        if let Some(e) = sender.error() {
-            return Err(sender_failed(e, options.camera.as_deref()));
-        }
-        // What the guest sends can upset the decoder; a fresh one carries on.
-        if let Some(e) = receiver.error() {
-            if !restarts.allow(Instant::now()) {
-                let text = gettext("The picture of the guest cannot be decoded.");
-                bail!("{text} {}\n{e}", gettext("Try again with --software."));
+            Event::FirstFrame { milliseconds } => {
+                self.event_json(serde_json::json!({"event": "first-frame", "ms": milliseconds}).to_string());
             }
-            receiver.restart()?;
-            gate.lost();
-            host.want_keyframe();
-        }
-        if !first_frame && receiver.received().pictures > 0 {
-            first_frame = true;
-            if options.json {
-                let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
-                out(&serde_json::json!({"event": "first-frame", "ms": ms}).to_string());
+            Event::Interrupted => {
+                self.event_json(event_line("interrupted"));
+                note(&gettext("The connection is interrupted. Waiting up to 30 seconds for the guest."));
             }
-        }
-        if !moved {
-            // Until the first picture is out of the decoder, look more often.
-            // A guest without a camera never sends a picture.
-            let starting = connected.as_ref().is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(10));
-            let limit = if starting && !first_frame { 10 } else { 500 };
-            let mut limit = Duration::from_millis(limit);
-            if let Some(wait) = sender.answer_keyframes() {
-                limit = limit.min(wait);
+            Event::Resumed => {
+                self.event_json(event_line("resumed"));
+                note(&gettext("The connection is back."));
             }
-            host.wait(&inbox, limit)?;
+            Event::Stats(stats) => self.stats(stats),
+            Event::Advice(cause) => note(&advice(cause, self.size)),
+            Event::CameraFailed(text) => complain(text, ""),
+            Event::Expired => self.event_json(event_line("expired")),
         }
     }
-
-    let Some((from, at)) = connected else {
-        host.hang_up();
-        if end.is_some() {
-            bail!(gettext("The guest left before the connection was complete."));
-        }
-        return Ok(None);
-    };
-    // Counted while the threads of the pipelines still exist.
-    let received = receiver.received();
-    let report = Report::new(&from, &Snapshot::now(sent, received.pictures));
-    let elapsed = at.elapsed().as_secs_f64();
-    // Without pictures there is no report; the counters are the same either way.
-    let (seconds, sent, decoded) =
-        report.as_ref().map_or((elapsed, sent, received.pictures), |r| (r.seconds, r.sent, r.shown));
-    let (out_bytes, in_bytes) = host.traffic();
-    let kbit = |bytes: u64| bytes as f64 * 8.0 / 1000.0 / seconds.max(0.001);
-    host.hang_up();
-    Ok(Some(Summary {
-        reason: match end {
-            Some(End::Guest) => "guest",
-            Some(End::Lost) => "lost",
-            None => "signal",
-        },
-        seconds,
-        sent,
-        decoded,
-        width: received.width,
-        height: received.height,
-        audio_ms: received.samples / 48,
-        audio_peak: received.peak,
-        kbit_out: kbit(out_bytes),
-        kbit_in: kbit(in_bytes),
-        report,
-        encoder: sender.encoder(),
-        decoder: receiver.decoder(),
-        rtt_ms: reports.mean(0),
-        loss_out: reports.mean(1),
-        loss_in: reports.mean(2),
-        path: host.quality().path,
-    }))
 }
 
 /// Where the translations are looked for.
@@ -804,6 +537,83 @@ fn translations() {
     }
     let _ = gettextrs::bind_textdomain_codeset(PROG, "UTF-8");
     let _ = gettextrs::textdomain(PROG);
+}
+
+/// The exit status of a call which ran until its end.
+fn status(signal: &AtomicUsize) -> ExitCode {
+    match signal.load(Relaxed) {
+        0 => ExitCode::SUCCESS,
+        n => ExitCode::from(128 + n as u8),
+    }
+}
+
+/// Starts GStreamer and says what is missing.
+fn gstreamer_ready() -> Result<(), ExitCode> {
+    if let Err(e) = gstreamer::init() {
+        complain(&e.to_string(), "");
+        return Err(ExitCode::FAILURE);
+    }
+    if let Some((name, package)) = media::missing() {
+        complain(
+            &fill(gettext("GStreamer cannot find “{}”."), &[name]),
+            &fill(gettext("Check that the package {} is installed."), &[package]),
+        );
+        return Err(ExitCode::FAILURE);
+    }
+    Ok(())
+}
+
+fn source(camera: Option<&str>) -> Source {
+    match camera {
+        None | Some(TEST) => Source::Test,
+        Some(device) => Source::Camera(device.into()),
+    }
+}
+
+/// A call for tests and scripts: the guest is taken at once, nothing is shown or played.
+fn without_window(options: &Options, signal: &AtomicUsize) -> ExitCode {
+    let camera = options.camera.as_deref().filter(|c| *c != TEST);
+    // Before GStreamer starts a thread, which would keep the rights it was born with.
+    let restricted = sandbox::files(&sandbox::Needs {
+        cameras: camera.map(PathBuf::from).into_iter().collect(),
+        translations: locale_dir(),
+        window: false,
+    });
+    if let Err(status) = gstreamer_ready() {
+        return status;
+    }
+    let settings = options.settings(source(options.camera.as_deref()), false);
+    let mut printer = options.printer();
+    let outcome = mailbox()
+        .and_then(|mail| call::run(&settings, Default::default(), mail, signal, restricted, &mut printer));
+    match outcome {
+        Ok(outcome) => {
+            printer.ended(&outcome);
+            status(signal)
+        }
+        Err(e) => {
+            printer.failed(&e);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+impl Options {
+    fn settings(&self, source: Source, ask: bool) -> call::Settings {
+        call::Settings {
+            page: self.page.clone(),
+            addresses: self.addresses.clone(),
+            port: self.port,
+            size: self.size,
+            software: self.software,
+            source,
+            ask,
+        }
+    }
+
+    fn printer(&self) -> Printer {
+        Printer { json: self.json, stats: self.stats, size: self.size }
+    }
 }
 
 fn main() -> ExitCode {
@@ -834,32 +644,7 @@ fn main() -> ExitCode {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
     }
-    // Before GStreamer starts a thread, which would keep the rights it was born with.
-    let restricted = sandbox::files(options.camera.as_deref(), locale_dir());
-    if let Err(e) = gstreamer::init() {
-        complain(&e.to_string(), "");
-        return ExitCode::FAILURE;
-    }
-    if let Some((name, package)) = media::missing() {
-        complain(
-            &fill(gettext("GStreamer cannot find “{}”."), &[name]),
-            &fill(gettext("Check that the package {} is installed."), &[package]),
-        );
-        return ExitCode::FAILURE;
-    }
-    match call(&options, &signal, restricted) {
-        Ok(Some(summary)) if options.json => out(&summary.json()),
-        Ok(Some(summary)) => summary.print(),
-        Ok(None) => {}
-        Err(e) => {
-            complain(&format!("{e:#}"), "");
-            return ExitCode::FAILURE;
-        }
-    }
-    match signal.load(Relaxed) {
-        0 => ExitCode::SUCCESS,
-        n => ExitCode::from(128 + n as u8),
-    }
+    if options.window { window::run(options, signal) } else { without_window(&options, &signal) }
 }
 
 #[cfg(test)]
@@ -891,6 +676,8 @@ mod tests {
         assert_eq!(o.addresses.len(), 2);
         assert!(o.port == 40000 && o.size == 540 && o.software && o.json);
         assert_eq!(o.camera.as_deref(), Some("/dev/video0"));
+        assert!(o.window);
+        assert!(matches!(source(Some("test")), Source::Test));
         assert!(matches!(parse(&[]), Ok(Task::Nothing)));
         assert!(matches!(parse(&["call", "-h"]), Ok(Task::Help)));
     }
@@ -927,14 +714,6 @@ mod tests {
     }
 
     #[test]
-    fn the_decoder_is_not_restarted_forever() {
-        let (mut restarts, t) = (Restarts::default(), Instant::now());
-        assert!((0..5).all(|_| restarts.allow(t)));
-        assert!(!restarts.allow(t + Duration::from_secs(59)));
-        assert!(restarts.allow(t + Duration::from_secs(60)));
-    }
-
-    #[test]
     fn messages_never_repeat_a_secret() {
         const LINK: &str = "https://example.org/#SECRETSECRET";
         let page = format!("--page={LINK}");
@@ -949,7 +728,7 @@ mod tests {
             let message = parse(args).unwrap_err();
             assert!(!message.contains("SECRETSECRET"), "{args:?}: {message}");
         }
-        assert!(!camera_failed(LINK).to_string().contains("SECRETSECRET"));
+        assert!(!call::camera_failed(LINK).to_string().contains("SECRETSECRET"));
     }
 
     /// Limits hold for the whole process and cannot be raised again, so each case gets its own.
@@ -986,23 +765,5 @@ mod tests {
     #[test]
     fn placeholders_are_filled_in_order() {
         assert_eq!(fill("{} of {}".into(), &["1", "2"]), "1 of 2");
-    }
-
-    #[test]
-    fn quality_names_a_cause_only_when_it_holds() {
-        assert_eq!(Cause::of(true, 0, 150), Cause::Network);
-        assert_eq!(Cause::of(false, 119, 150), Cause::Computer);
-        assert_eq!(Cause::of(false, 120, 150), Cause::None);
-        let (mut limit, t) = (Limit::default(), Instant::now());
-        let at = |s| t + Duration::from_secs(s);
-        assert_eq!(limit.tell(Cause::None, at(0)), None);
-        assert_eq!(limit.tell(Cause::Network, at(5)), None);
-        assert_eq!(limit.tell(Cause::Computer, at(9)), None);
-        assert_eq!(limit.tell(Cause::Network, at(10)), None);
-        assert_eq!(limit.tell(Cause::Network, at(15)), Some(Cause::Network));
-        assert_eq!(limit.tell(Cause::Network, at(30)), None);
-        assert_eq!(limit.tell(Cause::None, at(35)), None);
-        assert_eq!(limit.tell(Cause::None, at(50)), None, "not twice in a minute");
-        assert_eq!(limit.tell(Cause::None, at(75)), Some(Cause::None));
     }
 }

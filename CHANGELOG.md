@@ -2,6 +2,11 @@
 
 ## 0.5.0 (2026-12-26)
 
+- `amsel call` opens a window: you see and hear your guest, and your microphone goes out. You accept the call before anything is sent.
+- In the window: buttons for microphone, camera, more and hang up, the check code, a choice of devices and a short introduction. English and German.
+- Scripts which used `amsel call` add `--no-window`; it behaves as before. `--camera=test` sends a test picture.
+- Needs GTK 4, the GStreamer plugin `gtk4` and PipeWire.
+- `--json`: new events `ringing` and `accepted`, new values `audio_delay_ms` and `picture_memory`.
 - Fixed: where the system sets the hard limit of core files to 0, a crash handler could still get the memory of a call.
 
 ## 0.4.1 (2026-12-26)
