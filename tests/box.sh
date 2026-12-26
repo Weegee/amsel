@@ -35,7 +35,7 @@ fi
 gpu=()
 [[ -e /dev/dri/renderD128 ]] && gpu=(--device /dev/dri)
 mkdir -p "$root/target/box"
-exec podman run --rm --init "${net[@]}" "${gpu[@]}" --shm-size 1g --memory 6g \
+exec podman run --rm --init "${net[@]}" "${gpu[@]}" --shm-size 1g --memory "${AMSEL_BOX_MEMORY:-6g}" \
     -v "$root:/amsel" -w /amsel \
     -e HOME=/tmp -e CARGO_HOME=/amsel/target/box/cargo -e CARGO_TARGET_DIR=/amsel/target/box/target \
     "$image" "$@"

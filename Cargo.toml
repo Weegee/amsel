@@ -15,9 +15,11 @@ gettext-rs = { version = "0.9", features = ["gettext-system"] }
 gstreamer = "0.25"
 gstreamer-app = "0.25"
 gstreamer-video = "0.25"
+gtk = { package = "gtk4", version = "0.11", features = ["v4_16"] }
 landlock = "0.4.8"
 lexopt = "0.3"
 libc = "0.2"
+pipewire = { version = "0.10", features = ["v0_3_49"] }
 rustix = { version = "1", features = ["event", "time", "process"] }
 seccompiler = "0.5"
 serde_json = "1"
