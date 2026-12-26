@@ -311,7 +311,7 @@ def link_is_dead(guests, url, size):
     # The same port again, as a next call with a forwarded port would use it.
     page_url, fragment = url.split("#")
     data = base64.urlsafe_b64decode(fragment + "=" * (-len(fragment) % 4))
-    later = Lalia(page_url, size, port=int.from_bytes(data[49:51]))
+    later = Lalia(page_url, size, port=int.from_bytes(data[65:67]))
     try:
         later.link()
         page = guests.open(url)

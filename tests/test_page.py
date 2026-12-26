@@ -16,11 +16,14 @@ from playwright.sync_api import Error, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The same three values are in the tests of src/link.rs.
-FRAGMENT = "AQABAgMEBQYHCAkKCwwNDg8REREREREREREREREREREREREREREREREREREREREREZxABMAAAgEGIAENuAAAAAAAAAAAAAAAAQ"
-PASSWORD = "wrzJdyechtgeLeu+823SitFo"
-UFRAG = "lalia1IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrpi+Qk2hyb4Ars6Weabcdefghijklmnopqrstuvwx"
+FRAGMENT = "AgABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
+PASSWORD = "zLbhkkLjCaiOCKm3M3xH38di"
+UFRAG = "lalia2IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrUPelnmyzvez1tn1Nabcdefghijklmnopqrstuvwx"
 INCOMPLETE = "This link is incomplete. Copy it again in full."
 FRAMED = "Open this link in its own tab to join."
+# From before the secret had 256 bits.
+OLD_FRAGMENT = "AQ" + 73 * "A"
+OLD = "This link comes from an older version of Lalia. Ask for a new link."
 
 PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));
@@ -145,11 +148,12 @@ def main():
         check(password == PASSWORD, "page and program derive the same ICE password")
         check(page.evaluate(PACK, [FRAGMENT]) == UFRAG, "page and program pack the same ICE username")
         check(page.is_enabled("#join"), "a complete link enables the button")
-        for name, part in (("no fragment", ""), ("a cut fragment", "#" + FRAGMENT[:40])):
+        for name, part, says_so in (("no fragment", "", INCOMPLETE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
+                                    ("a link of version 1", "#" + OLD_FRAGMENT, OLD)):
             other = context.new_page()
             other.goto(url + part)
-            ok = other.is_disabled("#join") and other.text_content("#state") == INCOMPLETE
-            check(ok, f"{name}: the button stays disabled and the page says the link is incomplete")
+            ok = other.is_disabled("#join") and other.text_content("#state") == says_so
+            check(ok, f"{name}: the button stays disabled and the page says why")
         check(not violations, "loading the page breaks no rule of its policy")
         check(set(requests) <= {url, "data:,"}, "the page loads nothing but itself")
         ran = page.evaluate("""() => {

@@ -13,9 +13,9 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD as ICE, URL_SAFE_NO_PAD as URL};
 use str0m::ice::StunMessage;
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 /// Every username fragment of a guest starts with this.
-const PREFIX: &str = "lalia1";
+const PREFIX: &str = "lalia2";
 /// Length of the signed part in Base64: 48 bytes of data, 12 bytes of signature.
 const SIGNED: usize = 80;
 /// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
@@ -23,7 +23,7 @@ const USERNAME_MAX: usize = 128;
 
 /// One call: a fresh secret and the fingerprint of a fresh certificate.
 pub struct Invite {
-    secret: [u8; 16],
+    secret: [u8; 32],
     fingerprint: [u8; 32],
     password: String,
     key: hmac::Key,
@@ -59,12 +59,12 @@ pub enum Refusal {
 
 impl Invite {
     pub fn new(fingerprint: [u8; 32]) -> Result<Self> {
-        let mut secret = [0; 16];
+        let mut secret = [0; 32];
         rand::fill(&mut secret).context("random numbers")?;
         Ok(Self::with_secret(secret, fingerprint))
     }
 
-    fn with_secret(secret: [u8; 16], fingerprint: [u8; 32]) -> Self {
+    fn with_secret(secret: [u8; 32], fingerprint: [u8; 32]) -> Self {
         let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, &fingerprint).extract(&secret);
         let derive = |info: &[u8]| {
             let mut out = [0u8; 32];
@@ -72,8 +72,8 @@ impl Invite {
             prk.expand(&[info], hkdf::HKDF_SHA256).and_then(|okm| okm.fill(&mut out)).expect("HKDF length");
             out
         };
-        let password = ICE.encode(&derive(b"lalia 1 ice")[..18]);
-        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"lalia 1 guest"));
+        let password = ICE.encode(&derive(b"lalia 2 ice")[..18]);
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"lalia 2 guest"));
         Invite { secret, fingerprint, password, key }
     }
 
@@ -193,10 +193,9 @@ pub mod tests {
     use super::*;
 
     // The same values are in tests/test_page.py: both sides have to agree byte for byte.
-    const FRAGMENT: &str =
-        "AQABAgMEBQYHCAkKCwwNDg8REREREREREREREREREREREREREREREREREREREREREZxABMAAAgEGIAENuAAAAAAAAAAAAAAAAQ";
-    const PASSWORD: &str = "wrzJdyechtgeLeu+823SitFo";
-    const UFRAG: &str = "lalia1IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrpi+Qk2hyb4Ars6Weabcdefghijklmnopqrstuvwx";
+    const FRAGMENT: &str = "AgABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE";
+    const PASSWORD: &str = "zLbhkkLjCaiOCKm3M3xH38di";
+    const UFRAG: &str = "lalia2IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrUPelnmyzvez1tn1Nabcdefghijklmnopqrstuvwx";
 
     fn invite() -> Invite {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
@@ -231,7 +230,7 @@ pub mod tests {
         assert_eq!(i.check(&request(&changed, PASSWORD)), Err(Refusal::WrongSecret));
         assert_eq!(i.check(&request(&format!("{UFRAG}:abce"), PASSWORD)), Err(Refusal::WrongSecret));
         assert_eq!(i.check(&request(&format!("{UFRAG}y:abcd"), PASSWORD)), Err(Refusal::WrongSecret));
-        assert_eq!(i.check(&request("lalia1:abcd", PASSWORD)), Err(Refusal::WrongSecret));
+        assert_eq!(i.check(&request("lalia2:abcd", PASSWORD)), Err(Refusal::WrongSecret));
         // Chromium and WebKit use 24 characters for the password and 4 for the name, Firefox 32 and 8.
         assert!(fits(&"x".repeat(6 + SIGNED + 32), "12345678"));
         assert!(!fits(&"x".repeat(6 + SIGNED + 34), "12345678"));

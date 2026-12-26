@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-W3U1t843i4MUu28DrAp4rEskMOphhB83gleZvckwgVk='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-rxDo4TMYeKxNTuk0c5GKev2Cj1ZplHWND+OnpNTgsAA='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -33,6 +33,7 @@ const TEXTS = {
     ended: 'The call has ended. For another call, ask for a new link.',
     failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
     link: 'This link is incomplete. Copy it again in full.',
+    old: 'This link comes from an older version of Lalia. Ask for a new link.',
     secure: 'The browser allows camera and microphone only on a secure page (https).',
     codec: 'This browser does not offer H.264 video.',
     framed: 'Open this link in its own tab to join.',
@@ -53,6 +54,7 @@ const TEXTS = {
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
     link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
+    old: 'Der Link stammt von einer älteren Fassung von Lalia. Bitte um einen neuen Link.',
     secure: 'Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https).',
     codec: 'Dieser Browser bietet kein H.264-Video an.',
     framed: 'Öffne den Link in einem eigenen Tab, um beizutreten.',
@@ -83,9 +85,10 @@ function readLink(fragment) {
   const whole = fragment.replace(/(?:%[0-9A-Fa-f]{2}|[^A-Za-z0-9_-])+$/, '');
   const text = atob(whole.replace(/-/g, '+').replace(/_/g, '/'));
   const b = Uint8Array.from(text, c => c.charCodeAt(0));
-  if (b.length < 56 || b[0] !== 1) throw new Error('link');
-  const link = { secret: b.slice(1, 17), fingerprint: b.slice(17, 49), port: b[49] << 8 | b[50], addresses: [] };
-  for (let i = 51; i < b.length;) {
+  if (b[0] === 1) throw new Error('old');
+  if (b.length < 72 || b[0] !== 2) throw new Error('link');
+  const link = { secret: b.slice(1, 33), fingerprint: b.slice(33, 65), port: b[65] << 8 | b[66], addresses: [] };
+  for (let i = 67; i < b.length;) {
     const size = { 4: 4, 6: 16 }[b[i]];
     const a = b.slice(i + 1, i + 1 + size);
     if (!size || a.length !== size) throw new Error('link');
@@ -101,8 +104,8 @@ async function deriveKeys(link) {
   const derive = async info => new Uint8Array(await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: link.fingerprint, info: utf8(info) }, secret, 256));
   return {
-    password: base64((await derive('lalia 1 ice')).slice(0, 18)),
-    guest: await crypto.subtle.importKey('raw', await derive('lalia 1 guest'),
+    password: base64((await derive('lalia 2 ice')).slice(0, 18)),
+    guest: await crypto.subtle.importKey('raw', await derive('lalia 2 guest'),
       { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
   };
 }
@@ -140,7 +143,7 @@ async function packOffer(offer, key) {
   const bytes = new Uint8Array(data.buffer);
   const signed = new Uint8Array([...bytes, ...utf8(`${offer.ufrag}:${offer.password}`)]);
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, signed));
-  return 'lalia1' + base64(new Uint8Array([...bytes, ...signature.slice(0, 12)])) + offer.password;
+  return 'lalia2' + base64(new Uint8Array([...bytes, ...signature.slice(0, 12)])) + offer.password;
 }
 
 function buildAnswer(offer, link, ufrag, password) {
@@ -387,8 +390,8 @@ try {
     : !navigator.mediaDevices ? T.unsupported : '';
   say(problem || T.ready);
   $('join').disabled = !!problem;
-} catch {
-  say(T.link);
+} catch (error) {
+  say(error.message === 'old' ? T.old : T.link);
 }
 </script>
 </html>

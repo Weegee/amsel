@@ -10,7 +10,7 @@ Stand 2026-12-26.
 |---|---|---|
 | DTLS | 1.2, klassische Kurven | str0m 0.26, `config.rs`: Voreinstellung `Dtls12` |
 | Hybrider Schlüsseltausch | fehlt | dimpl 0.9.0 kennt kein ML-KEM |
-| Geheimnis im Link | 128 Bit, nicht 256 | `src/link.rs`, `Invite` |
+| Geheimnis im Link | 256 Bit | `src/link.rs`, `Invite` |
 
 ## Recherchiert, nicht selbst geprüft
 
@@ -24,7 +24,7 @@ Vor dem Bau jede Angabe an der Quelle prüfen.
 
 | Nr. | Schritt | Aufwand |
 |---|---|---|
-| 1 | Geheimnis im Link auf 256 Bit; Länge des ersten Pakets prüfen (128 Zeichen sind voll) | S |
+| 1 | erledigt: Geheimnis im Link auf 256 Bit; das erste Paket ist nicht länger geworden | S |
 | 2 | Je Anruf X25519 und ML-KEM-768, mit dem Geheimnis über HKDF, gebunden an Schlüssel, Chiffrat, Fingerabdrücke, Rollen, Version; beidseitig bestätigt. Die Übertragung ist offen, siehe unten | M |
 | 3 | Rahmen mit AES-256-GCM: im Browser RTCRtpScriptTransform, in Rust das Gegenstück; Zähler nie doppelt, Schlüssel je Richtung und Spur | L |
 | 4 | ML-KEM: im Browser WebCrypto, sonst eine festgeschriebene Bibliothek mit Prüfsumme und Testvektoren; in Rust AWS-LC | M |
