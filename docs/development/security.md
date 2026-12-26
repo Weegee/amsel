@@ -19,7 +19,7 @@ Stand 2026-12-26.
 | Fremder schickt Pakete an den Port | Keine Antwort ohne gültiges Geheimnis, also keine Verstärkung | `src/net.rs`, `packet`; Tests `nothing_is_answered_without_the_secret`, `a_wrong_secret_is_refused_once` | Der Port lässt sich als offen vermuten (abgeleitet) |
 | Flut von Paketen | 50 Prüfungen je Quelle und 20000 insgesamt je Sekunde | `src/net.rs`, `Limiter`; Tests `one_source_is_limited`, `the_limits_hold_over_all_sources` | Gegen eine volle Leitung hilft kein Programm; bei sehr vielen Absendern kann der Gast leer ausgehen |
 | Raten des Geheimnisses | 128 Bit, neu je Anruf, Prüfung mit HMAC | `src/link.rs`, `check`; Tests `everything_else_is_refused`, `random_packets_are_refused` | keines bekannt |
-| Link abgefangen und vor dem Gast geöffnet | Ein Gast, ein Anruf; ein zweiter wird gemeldet | `src/net.rs`, `packet`; Test `a_second_guest_is_refused` | Der Erste gewinnt: Der richtige Gast kommt nicht hinein, du siehst einen Fremden |
+| Link abgefangen und vor dem Gast geöffnet | Ein Gast, ein Anruf; ein zweiter wird gemeldet, nur derselbe Gast darf nach einem Abbruch wiederkommen | `src/net.rs`, `packet`; Tests `a_second_guest_is_refused`, `the_same_guest_may_come_back`, `a_replayed_first_packet_changes_nothing` | Der Erste gewinnt: Der richtige Gast kommt nicht hinein, du siehst einen Fremden |
 | Alter Link wird benutzt | Gilt 60 Minuten und nur, solange das Programm läuft | `src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` | Innerhalb der Stunde wie beim abgefangenen Link |
 | Erstes Paket mitgelesen und wiederholt | Ohne den privaten Schlüssel des Gastes scheitert DTLS, die Sitzung fällt nach 15 s | `src/net.rs`, `HANDSHAKE`; Test `another_certificate_fails` | Wer mitliest, kann den Gast so lange aussperren (abgeleitet) |
 | Mitlesen von Bild und Ton | DTLS-SRTP, Fingerabdrücke aus Link und signiertem ersten Paket | `src/link.rs`, `read`; `web/index.html`, `packOffer`, `buildAnswer` | Verbindungsdaten wie Adressen und Zeiten sind sichtbar |
@@ -31,6 +31,19 @@ Stand 2026-12-26.
 | Seite verrät den Link weiter | Der Teil nach `#` geht nie an den Server, kein Referrer, nichts wird nachgeladen | `web/index.html`, `referrer`; `tests/test_page.py` | Erweiterungen im Browser sehen den Link |
 | IP-Adresse ablesen | keiner, so gewollt | `src/link.rs`, `fragment` | Beide Seiten und jeder mit dem Link sehen die Adresse |
 | Lücke in einer Abhängigkeit | `make check` prüft bekannte Lücken, Lizenzen und Quellen; `make fuzz` testet fremde Eingaben | `tests/deps.sh`, `deny.toml`, `fuzz/first_packet.rs` | Unbekannte Lücken; GStreamer und Systembibliotheken prüft das nicht |
+
+## Quantensicherheit
+
+Heute ist kein Weg quantensicher. Plan: [post-quantum.md](post-quantum.md).
+
+| Weg | Verfahren | Quantensicher | Beleg | Restlücke |
+|---|---|---|---|---|
+| Bild und Ton | SRTP, Schlüssel aus DTLS 1.2 | nein | str0m 0.26, Voreinstellung `Dtls12` | Wer heute aufzeichnet, kann später entschlüsseln, sobald ein Quantenrechner das kann |
+| Datenkanal | gibt es nicht | entfällt | `src/net.rs` | |
+| Erstes Paket | signiert mit HMAC-SHA256, Inhalt lesbar | Signatur ja (abgeleitet), Inhalt nicht geheim | `src/link.rs` | Fingerabdruck und Kennungen sind sichtbar |
+| Link | 128 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `src/link.rs` | 128 Bit reichen gegen Quantenrechner nur knapp (abgeleitet) |
+| Gastseite | HTTPS des Webspeichers | nicht geprüft | | Signaturen der Zertifikate sind klassisch |
+| Vermittler, Aktualisierungen | gibt es nicht | entfällt | | |
 
 ## Vergleichscode (Vorschlag, nicht gebaut)
 
