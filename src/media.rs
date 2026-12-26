@@ -113,6 +113,46 @@ impl Rate {
     }
 }
 
+/// Requests for a full picture: the first is answered at once, further ones within GAP are kept
+/// and answered together. A full picture is several times the size of another one, so a guest
+/// must not get one for each request.
+#[derive(Default)]
+struct Keyframes {
+    forced: Option<Instant>,
+    pending: bool,
+}
+
+impl Keyframes {
+    const GAP: Duration = Duration::from_millis(300);
+
+    /// Takes a request. True if a full picture is to be made now.
+    fn ask(&mut self, now: Instant) -> bool {
+        self.pending = true;
+        self.due(now)
+    }
+
+    /// True if a kept request has waited long enough.
+    fn due(&mut self, now: Instant) -> bool {
+        let due = self.pending && self.forced.is_none_or(|t| now >= t + Self::GAP);
+        if due {
+            self.forced = Some(now);
+            self.pending = false;
+        }
+        due
+    }
+
+    /// The encoder made a full picture by itself, which answers a kept request.
+    fn delivered(&mut self) {
+        self.pending = false;
+    }
+
+    /// Time until the kept request is due.
+    fn wait(&self, now: Instant) -> Option<Duration> {
+        let forced = self.forced.filter(|_| self.pending)?;
+        Some((forced + Self::GAP).saturating_duration_since(now))
+    }
+}
+
 /// One encoded picture (H.264 access unit, Annex B) or one Opus packet.
 #[derive(Clone)]
 pub struct Frame {
@@ -262,6 +302,9 @@ pub struct Sender {
     bytes: Arc<AtomicU64>,
     /// Set while the network is so far behind that further pictures would only wait.
     full: Arc<AtomicBool>,
+    keyframes: Keyframes,
+    /// Set when the encoder puts out a full picture.
+    keyframed: Arc<AtomicBool>,
 }
 
 impl Sender {
@@ -298,6 +341,15 @@ impl Sender {
             count.fetch_add(frame.data.len() as u64, Relaxed);
             pictures(kind, frame);
         });
+        let keyframed = Arc::new(AtomicBool::new(false));
+        let made = keyframed.clone();
+        let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("src").context("pad")?;
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if info.buffer().is_some_and(|b| !b.flags().contains(gst::BufferFlags::DELTA_UNIT)) {
+                made.store(true, Relaxed);
+            }
+            gst::PadProbeReturn::Ok
+        });
         let full = Arc::new(AtomicBool::new(false));
         let hold = full.clone();
         let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("sink").context("pad")?;
@@ -319,6 +371,8 @@ impl Sender {
             hardware,
             bytes,
             full,
+            keyframes: Keyframes::default(),
+            keyframed,
         };
         set_state(&sender.pipeline, gst::State::Paused)?;
         Ok(sender)
@@ -350,6 +404,28 @@ impl Sender {
         if let Some(enc) = self.pipeline.by_name("send-enc") {
             enc.send_event(gst_video::UpstreamForceKeyUnitEvent::builder().all_headers(true).build());
         }
+    }
+
+    /// Answers a request for a full picture, at once or a little later.
+    pub fn ask_keyframe(&mut self) {
+        // Only a full picture made from now on answers this request.
+        self.keyframed.store(false, Relaxed);
+        if self.keyframes.ask(Instant::now()) {
+            self.keyframe();
+        }
+    }
+
+    /// Makes the full picture which is due, and says how long the next one still has to wait.
+    /// Call it often.
+    pub fn answer_keyframes(&mut self) -> Option<Duration> {
+        if self.keyframed.swap(false, Relaxed) {
+            self.keyframes.delivered();
+        }
+        let now = Instant::now();
+        if self.keyframes.due(now) {
+            self.keyframe();
+        }
+        self.keyframes.wait(now)
     }
 
     /// Fits bitrate and picture size to the network: `estimate` in kbit/s, when there is a new one,
@@ -775,6 +851,56 @@ mod tests {
                 rate.next(Some(100_000), 0, t + Duration::from_secs(n * 6));
             }
             assert_eq!((rate.kbit(), STEPS[rate.step].1), most);
+        }
+    }
+
+    #[test]
+    fn keyframes_are_answered_at_once_but_not_in_a_row() {
+        let (mut keyframes, t) = (Keyframes::default(), Instant::now());
+        let ms = |n| t + Duration::from_millis(n);
+        assert!(keyframes.ask(ms(0)));
+        assert!(!keyframes.ask(ms(10)));
+        assert!(!keyframes.ask(ms(20)));
+        assert_eq!(keyframes.wait(ms(20)), Some(Duration::from_millis(280)));
+        assert!(!keyframes.due(ms(299)));
+        assert!(keyframes.due(ms(300)));
+        assert!(!keyframes.due(ms(700)));
+        assert!(keyframes.ask(ms(700)));
+        assert!(!keyframes.ask(ms(750)));
+        keyframes.delivered();
+        assert!(!keyframes.due(ms(2000)));
+    }
+
+    #[test]
+    fn a_requested_keyframe_arrives() {
+        gst::init().unwrap();
+        for software in [false, true] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let sender = Sender::new(&Source::Test, 540, software, move |kind, frame| {
+                if kind == Kind::Video {
+                    let _ = tx.send(frame.data.windows(4).any(|w| w[..3] == [0, 0, 1] && w[3] & 31 == 5));
+                }
+            });
+            // Without a GPU there is only the software encoder to test.
+            let Ok(mut sender) = sender else {
+                assert!(!software);
+                continue;
+            };
+            sender.start().unwrap();
+            // The first picture is a full one anyway; wait for the stream to be under way.
+            for _ in 0..5 {
+                rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+            sender.ask_keyframe();
+            let asked = Instant::now();
+            while !rx.recv_timeout(Duration::from_millis(300)).unwrap() {
+                assert!(
+                    asked.elapsed() < Duration::from_millis(300),
+                    "no full picture, software: {software}"
+                );
+            }
+            sender.answer_keyframes();
+            assert!(sender.keyframes.wait(Instant::now()).is_none());
         }
     }
 }

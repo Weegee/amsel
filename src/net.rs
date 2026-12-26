@@ -95,10 +95,17 @@ pub fn mailbox<T>() -> Result<(Post<T>, Inbox<T>)> {
 pub struct Gate {
     open: bool,
     asked: Option<Instant>,
+    /// Round trip to the guest, once known.
+    pub round_trip: Option<Duration>,
 }
 
 impl Gate {
-    const REPEAT: Duration = Duration::from_millis(500);
+    /// Time until the request is repeated: long enough for the answer to have arrived.
+    fn repeat(&self) -> Duration {
+        let slowest = Duration::from_millis(500);
+        self.round_trip
+            .map_or(slowest, |t| (t * 2 + Duration::from_millis(100)).clamp(slowest * 2 / 5, slowest))
+    }
 
     /// Holds everything back again, until the next keyframe.
     pub fn lost(&mut self) {
@@ -112,7 +119,7 @@ impl Gate {
             self.asked = None;
             return (true, false);
         }
-        let ask = self.asked.is_none_or(|t| now >= t + Self::REPEAT);
+        let ask = self.asked.is_none_or(|t| now >= t + self.repeat());
         if ask {
             self.asked = Some(now);
         }
@@ -332,6 +339,7 @@ pub struct Host {
     lost: Duration,
     refused: HashSet<(Reason, SocketAddr)>,
     traffic: (u64, u64),
+    round_trip: Option<Duration>,
     next: Instant,
     /// Rounds in a row in which a socket could not be read.
     failed: u32,
@@ -366,6 +374,7 @@ impl Host {
             lost: LOST,
             refused: HashSet::new(),
             traffic: (0, 0),
+            round_trip: None,
             next: Instant::now(),
             failed: 0,
             opened: Instant::now(),
@@ -455,6 +464,11 @@ impl Host {
         let mut api = session.rtc.direct_api();
         let queued = api.stream_tx(&VIDEO.into()).and_then(|s| s.queue_info()?.first_unsent());
         queued.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    /// Round trip to the guest, once known.
+    pub fn round_trip(&self) -> Option<Duration> {
+        self.round_trip
     }
 
     /// Asks the guest for a new keyframe.
@@ -658,7 +672,11 @@ impl Host {
                     Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
                         out.push(Happening::Estimate((estimate.as_u64() * 9 / 10_000) as u32));
                     }
-                    Event::PeerStats(p) => self.traffic = (p.peer_bytes_tx, p.peer_bytes_rx),
+                    Event::PeerStats(p) => {
+                        self.traffic = (p.peer_bytes_tx, p.peer_bytes_rx);
+                        let pair = p.selected_candidate_pair.and_then(|c| c.current_round_trip_time);
+                        self.round_trip = p.rtt.or(pair).or(self.round_trip);
+                    }
                     Event::Closed => {
                         if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
                             call.closed = true;
@@ -1197,8 +1215,21 @@ mod tests {
         assert_eq!(gate.check(false, true, t), (true, false));
         assert_eq!(gate.check(false, false, t), (false, true));
         assert_eq!(gate.check(false, true, t), (false, false));
-        assert_eq!(gate.check(false, true, t + Gate::REPEAT), (false, true));
-        assert_eq!(gate.check(true, true, t + Gate::REPEAT), (true, false));
+        let later = t + Duration::from_millis(500);
+        assert_eq!(gate.check(false, true, later), (false, true));
+        assert_eq!(gate.check(true, true, later), (true, false));
+    }
+
+    #[test]
+    fn the_gate_asks_again_after_the_round_trip() {
+        let (mut gate, t) = (Gate::default(), Instant::now());
+        for (round_trip, after) in [(None, 500), (Some(5), 200), (Some(100), 300), (Some(900), 500)] {
+            gate.round_trip = round_trip.map(Duration::from_millis);
+            gate.check(true, true, t);
+            assert_eq!(gate.check(false, false, t), (false, true));
+            assert_eq!(gate.check(false, true, t + Duration::from_millis(after - 1)), (false, false));
+            assert_eq!(gate.check(false, true, t + Duration::from_millis(after)), (false, true));
+        }
     }
 
     #[test]

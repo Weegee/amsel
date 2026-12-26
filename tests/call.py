@@ -489,6 +489,10 @@ def conversation(guests, case, url, lalia):
     wait_until(0)
     entries = stats(page)
     seconds = page.evaluate(elapsed) / 1000
+    picture = rtp(entries, "inbound-rtp", "video")
+    requests = {"pli": picture.get("pliCount", 0), "keyframes": picture.get("keyFramesDecoded", 0)}
+    if case["extra"]:
+        report("PASS", f"seen: {requests['pli']} requests for a full picture, {requests['keyframes']} full pictures")
     servers = page.evaluate("pc.getConfiguration().iceServers.length")
     page.click("#leave")
     ended = lalia.event("ended", 20)
@@ -542,6 +546,7 @@ def conversation(guests, case, url, lalia):
         "native_first_frame_ms": native_first[0]["ms"] if native_first else None,
         "wakeups_per_s": rate,
         "memory_mib": memory,
+        "requests": requests,
         "native": ended,
         "page": {
             "kbit_in": kbit("inbound-rtp", "bytesReceived"),

@@ -401,6 +401,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                 }
                 Happening::Media { kind: Kind::Audio, frame, .. } => receiver.push(Kind::Audio, frame),
                 Happening::Media { kind: Kind::Video, frame, keyframe, contiguous } => {
+                    gate.round_trip = host.round_trip();
                     let (show, ask) = gate.check(keyframe, contiguous, Instant::now());
                     if ask {
                         host.want_keyframe();
@@ -421,7 +422,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     }
                     note(&gettext("The connection is back."));
                 }
-                Happening::KeyframeWanted => sender.keyframe(),
+                Happening::KeyframeWanted => sender.ask_keyframe(),
                 Happening::Damaged => {
                     gate.lost();
                     host.want_keyframe();
@@ -472,7 +473,11 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
             // A guest without a camera never sends a picture.
             let starting = connected.as_ref().is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(10));
             let limit = if starting && !first_frame { 10 } else { 500 };
-            host.wait(&inbox, Duration::from_millis(limit))?;
+            let mut limit = Duration::from_millis(limit);
+            if let Some(wait) = sender.answer_keyframes() {
+                limit = limit.min(wait);
+            }
+            host.wait(&inbox, limit)?;
         }
     }
 
