@@ -2,17 +2,24 @@
 
 Stand 2026-12-26.
 
-**Ergebnis:** Zuerst Klingeln und Annehmen, weil es ohne Server geht. Alles mit Vermittler, Kontakten und Verschieben braucht einen Dienst, der Nachrichten weitergibt.
+**Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Alles mit Vermittler, Kontakten und Verschieben braucht einen Dienst, der Nachrichten weitergibt.
 
 Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nicht gemessen.
 
-## Klingeln und Annehmen
+## Klingelton und „Es klingelt“
 
-- Nutzen: Niemand sieht oder hört dich, bevor du annimmst.
-- Weg: Der Gast verbindet sich wie heute. Das Programm fragt „Annehmen?“ und startet Bild und Ton erst danach. Die Gastseite zeigt „Es klingelt“.
-- Aufwand: M. Verbindung und Medienstart sind zu trennen, dazu Klingelton und Ablehnen.
-- Offen: Wie nimmst du ohne Fenster an (Terminal, Benachrichtigung)? Wie lange klingelt es?
-- Sicherheit: besser. Ein Fremder mit dem Link sieht nichts ohne deine Zustimmung.
+Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
+
+- Nutzen: Du hörst, dass jemand wartet, und dein Gast sieht, dass noch niemand angenommen hat.
+- Weg: Das Programm spielt einen Klingelton. Die Gastseite zeigt „Es klingelt“, bis das erste Bild kommt.
+- Aufwand: S.
+- Offen: Wie lange klingelt es?
+
+## Sprachkette
+
+- Nutzen: Anrufe ohne Kopfhörer, weniger Störgeräusche.
+- Weg: Echounterdrückung und Entrauschen an der Naht `src/speech.rs`.
+- Aufwand: M.
 
 ## Klingeln auf den eigenen Geräten
 
@@ -48,7 +55,7 @@ Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nich
 
 ## Einstellungen im Gespräch, Gruppen
 
-- Einstellungen zu Bild und Ton im Gespräch: M. Braucht ein Fenster im Programm.
+- Weitere Einstellungen zu Bild und Ton im Gespräch (heute: Geräte): M.
 - Gruppenanrufe: irgendwann, ausdrücklich nicht jetzt.
 
 ## Widerspruch
@@ -59,7 +66,7 @@ Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 
 ## Vorschlag zur Reihenfolge
 
-1. Bild anzeigen und Ton abspielen im Programm, mit Mikrofon (ohne das ist kein echtes Gespräch möglich).
-2. Klingeln und Annehmen.
+1. Sprachkette.
+2. Klingelton und „Es klingelt“.
 3. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
 4. Vermittler, dann Kontakte, dann Verschieben.

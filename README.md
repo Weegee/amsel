@@ -2,13 +2,13 @@ English | [Deutsch](README.de.md)
 
 # Amsel
 
-Amsel makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: your side does not show the picture or play the sound, and sends no microphone.
+Amsel makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: nothing rings, and you start every call yourself.
 
 For Linux. Your guest needs Safari or Chrome, no account and no app. The name is German for the common blackbird, a songbird.
 
 ## Install
 
-Needs Rust 1.93, GStreamer 1.28.10 or newer (older H.264 parsers have a known flaw, CVE-2026-145196) with the base, good, bad, ugly and libav plugins, the GStreamer development files, gettext and a C compiler.
+Needs Rust 1.93, GStreamer 1.28.10 or newer (older H.264 parsers have a known flaw, CVE-2026-145196) with the base, good, bad, ugly, libav and gtk4 plugins, GTK 4.16, PipeWire, the development files of these, gettext, clang and a C compiler.
 
 ```sh
 make install
@@ -22,11 +22,12 @@ Put `web/index.html` on any web space with https, then create a link:
 amsel call --page=https://example.org/amsel/
 ```
 
-Amsel prints the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins.
+A window opens with the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins. You accept, then you see and hear each other.
 
+- **Wear headphones.** Your side has no echo cancellation yet, so your guest would hear themselves.
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
-- Without `--camera=/dev/video0` Amsel sends a moving test picture. The sound is always a test tone.
-- Amsel counts what arrives from your guest and prints a summary at the end. Press Ctrl+C to hang up.
+- In the call: M microphone, C camera, F full screen, Ctrl+W hang up. “More” chooses camera, microphone and speaker.
+- `amsel call --page=URL --no-window` runs without a window, sends test sound and picture and counts what arrives.
 - `amsel --help` lists all options.
 
 ## No connection

@@ -2,13 +2,13 @@
 
 # Amsel
 
-Amsel führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Deine Seite zeigt das Bild nicht, spielt den Ton nicht ab und sendet kein Mikrofon.
+Amsel führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Nichts klingelt, und jeden Anruf startest du selbst.
 
 Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App. Benannt ist das Programm nach dem Singvogel Amsel.
 
 ## Installieren
 
-Braucht Rust 1.93, GStreamer 1.28.10 oder neuer (ältere H.264-Parser haben eine bekannte Lücke, CVE-2026-145196) mit den Erweiterungen base, good, bad, ugly und libav, die Entwicklungsdateien von GStreamer, gettext und einen C-Compiler.
+Braucht Rust 1.93, GStreamer 1.28.10 oder neuer (ältere H.264-Parser haben eine bekannte Lücke, CVE-2026-145196) mit den Erweiterungen base, good, bad, ugly, libav und gtk4, GTK 4.16, PipeWire, die Entwicklungsdateien dazu, gettext, clang und einen C-Compiler.
 
 ```sh
 make install
@@ -22,11 +22,12 @@ Lege `web/index.html` auf einen beliebigen Webspeicher mit https und erzeuge dan
 amsel call --page=https://example.org/amsel/
 ```
 
-Amsel gibt den Link aus. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei.
+Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei. Du nimmst an, dann seht und hört ihr euch.
 
+- **Trag Kopfhörer.** Deine Seite hat noch keine Echounterdrückung, sonst hört dein Gast sich selbst.
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
-- Ohne `--camera=/dev/video0` sendet Amsel ein bewegtes Testbild. Der Ton ist immer ein Testton.
-- Amsel zählt, was vom Gast ankommt, und gibt am Ende eine Übersicht aus. Mit Strg+C legst du auf.
+- Im Anruf: M Mikrofon, C Kamera, F Vollbild, Strg+W auflegen. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher.
+- `amsel call --page=URL --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.
 - `amsel --help` nennt alle Optionen.
 
 ## Keine Verbindung

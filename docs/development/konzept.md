@@ -32,6 +32,10 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 - **Ton:** Opus mit 16 bis 20 kbit/s.
 - **Wechsel zwischen Handy und PC:** Das zweite Gerät tritt kurz dazu, dann legt das erste auf.
 
+## Fenster
+
+Stand 2026-12-26. Das Fenster ist GTK 4 (gtk4-rs) und zeigt das Bild des Gastes mit `gtk4paintablesink` in `GtkGraphicsOffload`: Ein dmabuf aus der VA-API-Dekodierung kann so ohne Umkopieren an den Compositor gehen. Das GStreamer-Element und die Bindungen werden gepflegt, das Programm bleibt klein, und unter Plasma übernimmt GTK Breeze und Hell/Dunkel. Verworfen: Qt 6 mit `qml6glsink` (ein zusätzlicher GL-Durchgang, geteilter GL-Kontext, schwächere Rust-Bindungen) und reines Wayland mit GL (Knöpfe, Menüs und Tastatur alles von Hand). Der Kern des Anrufs (`src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse, die spätere Android-App nutzt ihn ebenso. Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `src/speech.rs` ist die Naht für Echounterdrückung und Entrauschen.
+
 ## Was noch niemand gezeigt hat
 
 - Weg 2 ist mit Bild und Ton am Rechner belegt, siehe `report.md`; ein echtes iPhone fehlt noch.
@@ -40,6 +44,6 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 
 ## Nächster Schritt
 
-Der Prototyp steht. Als Nächstes prüfst du ihn mit Laptop und iPhone nach `report.md`. Erst danach lohnen sich Oberfläche, Android und Klingeln.
+Das Fenster steht. Als Nächstes prüfst du es mit Laptop und iPhone. Danach lohnen sich Sprachkette, Android und Klingeln.
 
 Belege: Ordner `evidence/`

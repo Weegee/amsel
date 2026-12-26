@@ -2,18 +2,18 @@
 
 Stand 2026-12-26.
 
-**Ergebnis:** Der direkte Anruf per Link steht. Klingeln, Vermittler und Kontakte fehlen, und das Programm zeigt und spielt noch nichts ab.
+**Ergebnis:** Der direkte Anruf per Link steht, mit Fenster, Bild und Ton. Klingeln, Vermittler, Kontakte und Echounterdrückung fehlen.
 
 | Anforderung | Stand | Beleg oder Lücke |
 |---|---|---|
-| Alle kommen zurecht, auch ohne Technikwissen | teilweise | Gastseite hat je Schritt einen Hauptknopf; das Programm ist ein Befehl im Terminal |
+| Alle kommen zurecht, auch ohne Technikwissen | teilweise | Gastseite hat je Schritt einen Hauptknopf; das Programm startet als Befehl im Terminal, dann Fenster mit Einführung |
 | Meist zu Hause, manchmal unterwegs | teilweise | Nur direkter Weg; Mobilfunk ungeprüft |
 | Zuerst direkt ohne Server | erfüllt | `tests/call.py`, „the browser only knows the addresses of the link and no ICE server“ |
 | Danach eigener Heimserver, dann öffentliche Vermittler | geplant | [planned.md](planned.md) |
 | Bild und Ton laufen direkt | erfüllt | keine ICE-Server; `tests/call.py` |
 | Link für einen Anruf, höchstens 1 Stunde | erfüllt | `src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` |
-| Klingeln und Annehmen, vorher sieht der Gast nichts | geplant | Heute läuft Bild und Ton sofort |
-| Vergleichscode hinter einem Schloss | erfüllt | Gastseite unter „Mehr“, Programm nach „Verbunden.“; `tests/call.py`, „page and program show the same check code“ |
+| Klingeln und Annehmen, vorher sieht der Gast nichts | teilweise | Fenster fragt „Annehmen?“, `tests/window.py`; es klingelt nicht, und die Gastseite zeigt schon „verbunden“ |
+| Vergleichscode hinter einem Schloss | erfüllt | Gastseite unter „Mehr“, Programm beim Annehmen und unter „Mehr“; `tests/call.py`, „page and program show the same check code“ |
 | Die Gegenseite darf die Internetadresse sehen | erfüllt | Adresse steht im Link |
 | Vorschau, dann Wahl mit oder ohne Bild | erfüllt | [Gastseite](views/guest-page/README.md); `tests/test_page.py` |
 | Schlechtes Netz: erst Schärfe senken, Ton geht vor | erfüllt | `tests/call.py`, `narrow-1000`, `narrow-600`, `narrow-300` |
@@ -27,7 +27,7 @@ Stand 2026-12-26.
 | Freie Software ohne Anbieterbindung | erfüllt | `LICENSE` (GPL-3.0-or-later) |
 | Freie Formate | teilweise | Opus ist frei, H.264 ist patentbelastet |
 | Hardware wird genutzt | erfüllt | `vah264enc`, `vah264dec`; Test `pictures_survive_encoding_and_decoding_in_hardware` |
-| Einstellungen | teilweise | `--size`, `--camera`, `--software`; im Gespräch kann der Gast Mikrofon und Kamera schalten |
+| Einstellungen | teilweise | `--size`, `--camera`, `--software`; im Gespräch Mikrofon, Kamera und Wahl der Geräte auf beiden Seiten |
 | Grund für schlechte Qualität und Rat | teilweise | Programm: Test `quality_names_a_cause_only_when_it_holds`; Gastseite zeigt Werte ohne Rat |
 | Technische Werte während des Anrufs | erfüllt | `--stats`, `--json`; Gastseite unter „Mehr“ |
 | Hilfreiche Hinweise bei Fehlern | erfüllt | `tests/test_page.py`, Fehlertexte |
