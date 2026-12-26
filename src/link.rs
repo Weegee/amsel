@@ -13,7 +13,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD as ICE, URL_SAFE_NO_PAD as URL};
 use str0m::ice::StunMessage;
 
-const VERSION: u8 = 2;
+pub const VERSION: u8 = 2;
 /// Every username fragment of a guest starts with this.
 const PREFIX: &str = "lalia2";
 /// Length of the signed part in Base64: 48 bytes of data, 12 bytes of signature.

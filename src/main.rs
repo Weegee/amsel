@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Lalia: one-to-one voice and video calls by link.
 
+// The connection does not use these two yet.
+#[allow(dead_code)]
+mod keys;
 mod link;
 mod measure;
 mod media;
 mod net;
 mod sandbox;
+#[allow(dead_code)]
+mod sframe;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
