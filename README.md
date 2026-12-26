@@ -4,11 +4,11 @@ English | [Deutsch](README.de.md)
 
 Lalia makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: your side does not show the picture or play the sound, and sends no microphone.
 
-For Linux with PipeWire. Your guest needs Safari or Chrome, no account and no app.
+For Linux. Your guest needs Safari or Chrome, no account and no app.
 
 ## Install
 
-Needs Rust 1.93, GStreamer 1.28.10 or newer (older H.264 parsers have a known flaw, CVE-2026-145196) with the base, good, bad, ugly and libav plugins, gettext and a C compiler.
+Needs Rust 1.93, GStreamer 1.28.10 or newer (older H.264 parsers have a known flaw, CVE-2026-145196) with the base, good, bad, ugly and libav plugins, the GStreamer development files, gettext and a C compiler.
 
 ```sh
 make install

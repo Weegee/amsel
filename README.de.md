@@ -4,11 +4,11 @@
 
 Lalia führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Deine Seite zeigt das Bild nicht, spielt den Ton nicht ab und sendet kein Mikrofon.
 
-Für Linux mit PipeWire. Dein Gast braucht Safari oder Chrome, kein Konto und keine App.
+Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App.
 
 ## Installieren
 
-Braucht Rust 1.93, GStreamer 1.28.10 oder neuer (ältere H.264-Parser haben eine bekannte Lücke, CVE-2026-145196) mit den Erweiterungen base, good, bad, ugly und libav, gettext und einen C-Compiler.
+Braucht Rust 1.93, GStreamer 1.28.10 oder neuer (ältere H.264-Parser haben eine bekannte Lücke, CVE-2026-145196) mit den Erweiterungen base, good, bad, ugly und libav, die Entwicklungsdateien von GStreamer, gettext und einen C-Compiler.
 
 ```sh
 make install
