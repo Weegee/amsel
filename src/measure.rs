@@ -193,7 +193,7 @@ mod tests {
     fn threads_map_to_parts() {
         assert_eq!(part_of("send-src:src", false), "send");
         assert_eq!(part_of("recv-src:src", false), "receive");
-        assert_eq!(part_of("lalia", true), "network");
+        assert_eq!(part_of("amsel", true), "network");
         assert_eq!(part_of("GstWlDisplay", false), "other");
     }
 }

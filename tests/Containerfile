@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Everything that builds and tests Lalia: Rust, GStreamer and three browsers without a window.
+# Everything that builds and tests Amsel: Rust, GStreamer and three browsers without a window.
 FROM mcr.microsoft.com/playwright/python:v1.66.1-resolute
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cargo rustc rustfmt rust-clippy pkg-config gettext clang lld cmake make shellcheck iproute2 tcpdump \

@@ -136,7 +136,7 @@ mod tests {
 
     use super::*;
 
-    const INSIDE: &str = "LALIA_SANDBOX_TEST";
+    const INSIDE: &str = "AMSEL_SANDBOX_TEST";
 
     /// The restrictions cannot be lifted again, so they are tried in a process of their own.
     #[test]
@@ -155,7 +155,7 @@ mod tests {
         }
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
         assert!(std::fs::read(own).is_ok());
-        let path = std::env::temp_dir().join(format!("lalia-test-{}.sock", std::process::id()));
+        let path = std::env::temp_dir().join(format!("amsel-test-{}.sock", std::process::id()));
         let _listener = UnixListener::bind(&path).unwrap();
         UnixStream::connect(&path).unwrap();
         let level = files(None, None);

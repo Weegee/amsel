@@ -18,7 +18,7 @@ PHONE, DESKTOP = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
 SMALL = {"width": 320, "height": 568}
 PAGE = VIEWS.parents[3] / "web/index.html"
 # A made-up link with documentation addresses, as in tests/test_page.py.
-LINK = "AgABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
+LINK = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
 # How each state of the real page comes about, with the test picture of Chromium and no other side.
 CALL = """media = await capture(); pc = { code: '123 456', stream: media.clone(), close() {}, worker: { terminate() {} } };
   technical = async () => ({ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4' });

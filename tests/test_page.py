@@ -17,14 +17,15 @@ from playwright.sync_api import Error, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The same three values are in the tests of src/link.rs.
-FRAGMENT = "AgABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
-PASSWORD = "zLbhkkLjCaiOCKm3M3xH38di"
-UFRAG = "lalia2IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrUPelnmyzvez1tn1Nabcdefghijklmnopqrstuvwx"
+FRAGMENT = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
+PASSWORD = "aZ7JVHXZLAvDH6Q1M2vcZf3D"
+UFRAG = "amsel3IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrMullPXM+EHeIosDkabcdefghijklmnopqrstuvwx"
 INCOMPLETE = "This link is incomplete. Copy it again in full."
 FRAMED = "Open this link in its own tab to join."
-# From before the secret had 256 bits.
+# From before the secret had 256 bits, and from before the labels of the keys changed.
 OLD_FRAGMENT = "AQ" + 73 * "A"
-OLD = "This link comes from an older version of Lalia. Ask for a new link."
+SECOND_FRAGMENT = "Ag" + 73 * "A"
+OLD = "This link comes from an older version of Amsel. Ask for a new link."
 OUTDATED = "This browser cannot encrypt the call from end to end."
 
 PACK = """async ([fragment]) => {
@@ -299,7 +300,8 @@ def main():
         check(page.is_visible("#preview") and page.is_hidden("#join"), "a complete link offers the preview first")
         encryption(page)
         for name, part, says_so in (("no fragment", "", INCOMPLETE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
-                                    ("a link of version 1", "#" + OLD_FRAGMENT, OLD)):
+                                    ("a link of version 1", "#" + OLD_FRAGMENT, OLD),
+                                    ("a link of version 2", "#" + SECOND_FRAGMENT, OLD)):
             other = context.new_page()
             other.goto(url + part)
             ok = other.is_hidden("#preview") and other.text_content("#state") == says_so

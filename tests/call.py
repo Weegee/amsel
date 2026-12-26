@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Real calls between `lalia call` and a browser without a window.
+"""Real calls between `amsel call` and a browser without a window.
 
 Usage: tests/call.py [--runs N] [--plain] [--software] CASE...
 CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away) or one of
@@ -35,7 +35,7 @@ from playwright.sync_api import Error, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-PROGRAM = os.environ.get("LALIA_BIN") or str(TARGET / "release/lalia")
+PROGRAM = os.environ.get("AMSEL_BIN") or str(TARGET / "release/amsel")
 OUT = ROOT / "target/e2e"
 # The addresses of tests/net.sh.
 ADDRESSES = ["192.0.2.1", "2001:db8::1"]
@@ -129,8 +129,8 @@ def cpu_seconds(pid):
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
 
-class Lalia:
-    """One run of `lalia call`, with --json unless `plain`."""
+class Amsel:
+    """One run of `amsel call`, with --json unless `plain`."""
 
     def __init__(self, page, size, port=None, plain=False):
         self.plain = plain
@@ -289,29 +289,29 @@ class Guests:
         return page
 
 
-def wrong_secret(guests, url, lalia):
+def wrong_secret(guests, url, amsel):
     page_url, fragment = url.split("#")
     changed = fragment[:5] + ("B" if fragment[5] == "A" else "A") + fragment[6:]
     page = guests.open(f"{page_url}#{changed}")
-    refused = lalia.event("refused", 10)
+    refused = amsel.event("refused", 10)
     check(refused is not None and refused["reason"] == "wrong-secret", "a wrong secret is refused")
-    check(lalia.event("connected", 3) is None and page.evaluate(mark(page, "connected")) is None,
+    check(amsel.event("connected", 3) is None and page.evaluate(mark(page, "connected")) is None,
           "a wrong secret never connects")
     page.context.close()
 
 
-def second_guest(guests, url, lalia, first):
+def second_guest(guests, url, amsel, first):
     before = rtp(stats(first), "inbound-rtp", "video").get("framesDecoded", 0)
     page = guests.open(url)
     end = time.monotonic() + 10
-    while time.monotonic() < end and not any(e["reason"] == "busy" for e in lalia.seen("refused")):
+    while time.monotonic() < end and not any(e["reason"] == "busy" for e in amsel.seen("refused")):
         page.wait_for_timeout(100)
-    check(any(e["reason"] == "busy" for e in lalia.seen("refused")), "a second guest is refused")
+    check(any(e["reason"] == "busy" for e in amsel.seen("refused")), "a second guest is refused")
     page.wait_for_timeout(3000)
     check(page.evaluate(mark(page, "connected")) is None, "the second guest never connects")
     page.context.close()
     after = rtp(stats(first), "inbound-rtp", "video").get("framesDecoded", 0)
-    check(after > before and not lalia.seen("ended"), "the first call goes on meanwhile")
+    check(after > before and not amsel.seen("ended"), "the first call goes on meanwhile")
 
 
 def link_is_dead(guests, url, size):
@@ -322,7 +322,7 @@ def link_is_dead(guests, url, size):
     # The same port again, as a next call with a forwarded port would use it.
     page_url, fragment = url.split("#")
     data = base64.urlsafe_b64decode(fragment + "=" * (-len(fragment) % 4))
-    later = Lalia(page_url, size, port=int.from_bytes(data[65:67]))
+    later = Amsel(page_url, size, port=int.from_bytes(data[65:67]))
     try:
         later.link()
         page = guests.open(url)
@@ -339,33 +339,33 @@ def link_is_dead(guests, url, size):
 def without_encryption(playwright, page_url):
     """A real browser which cannot encrypt frames: WebKit for Linux as it comes."""
     browser = playwright.webkit.launch()
-    lalia = Lalia(page_url, 540)
+    amsel = Amsel(page_url, 540)
     try:
         page = browser.new_page(locale="en-US")
-        page.goto(lalia.link())
+        page.goto(amsel.link())
         said = state_says(page, "This browser cannot encrypt the call from end to end.", 5)
-        check(bool(said) and page.is_hidden("#preview") and not lalia.seen("connected"),
+        check(bool(said) and page.is_hidden("#preview") and not amsel.seen("connected"),
               "a browser which cannot encrypt frames gets no call")
     finally:
-        lalia.stop()
+        amsel.stop()
         browser.close()
 
 
 def caller_hangs_up(guests, url_page, size):
     """The program ends the call; the guest page has to notice at once and free camera and microphone."""
-    lalia = Lalia(url_page, size)
+    amsel = Amsel(url_page, size)
     try:
-        page = guests.open(lalia.link())
-        if not until(page, mark(page, "connected"), 15) or not lalia.event("connected", 5):
+        page = guests.open(amsel.link())
+        if not until(page, mark(page, "connected"), 15) or not amsel.event("connected", 5):
             check(False, "connected for the hang-up of the program")
             raise Stop
-        lalia.process.send_signal(signal.SIGINT)
+        amsel.process.send_signal(signal.SIGINT)
         over = until(page, "document.querySelector('#leave').hidden"
                      " && [...media.getTracks()].every(t => t.readyState === 'ended')", 5)
         check(bool(over), "the page ends the call within 5 s after the program hangs up")
         page.context.close()
     finally:
-        lalia.stop()
+        amsel.stop()
 
 
 def network(command):
@@ -399,21 +399,21 @@ window.RTCPeerConnection = class extends RTCPeerConnection {
 
 def interrupted(guests, page_url):
     """The network goes away for a while, for longer, and for too long."""
-    lalia = Lalia(page_url, 540, port=PORT)
+    amsel = Amsel(page_url, 540, port=PORT)
     try:
-        page = guests.open(lalia.link(), PEERS)
-        if not check(bool(until(page, mark(page, "connected"), 15) and lalia.event("connected", 5)), "connected"):
+        page = guests.open(amsel.link(), PEERS)
+        if not check(bool(until(page, mark(page, "connected"), 15) and amsel.event("connected", 5)), "connected"):
             raise Stop
         page.wait_for_timeout(3000)
 
         network(f"net_out {PORT}")
         page.wait_for_timeout(12000)
         network("net_back")
-        check(bool(state_says(page, "Connected.", 15)) and pictures_go_on(page) and not lalia.seen("ended"),
+        check(bool(state_says(page, "Connected.", 15)) and pictures_go_on(page) and not amsel.seen("ended"),
               "after 12 s without network the call goes on")
 
         page.wait_for_timeout(3000)
-        before = len(lalia.seen("interrupted")), len(lalia.seen("resumed"))
+        before = len(amsel.seen("interrupted")), len(amsel.seen("resumed"))
         page.evaluate("() => { window.first = pc; }")
         start = time.monotonic()
         network(f"net_out {PORT}")
@@ -429,31 +429,31 @@ def interrupted(guests, page_url):
         check(page.evaluate("() => peers.filter(p => p.connectionState !== 'closed').length") == 1,
               "no other connection stays open")
         end = time.monotonic() + 10
-        while time.monotonic() < end and len(lalia.seen("resumed")) <= before[1]:
+        while time.monotonic() < end and len(amsel.seen("resumed")) <= before[1]:
             page.wait_for_timeout(100)
-        check(len(lalia.seen("interrupted")) > before[0] and len(lalia.seen("resumed")) > before[1],
+        check(len(amsel.seen("interrupted")) > before[0] and len(amsel.seen("resumed")) > before[1],
               "the program reports the break and the return")
 
         network(f"net_out {PORT}")
         lost = state_says(page, "The connection was lost.", 50)
-        ended = lalia.event("ended", 20)
+        ended = amsel.event("ended", 20)
         network("net_back")
         check(bool(lost), "after 30 s without network the page gives up")
         check(page.is_hidden("#retry"), "the page offers no new attempt for a used link")
-        check(ended is not None and ended["reason"] == "lost" and lalia.exit() == 0,
+        check(ended is not None and ended["reason"] == "lost" and amsel.exit() == 0,
               "after 30 s without network the program ends the call as lost")
         page.context.close()
     finally:
-        lalia.stop()
+        amsel.stop()
 
 
 def bad_network(guests, name, page_url):
     """25 seconds over a bad network. Returns what the guest saw of it."""
     netem, gates = BAD_NETWORKS[name]
-    lalia = Lalia(page_url, 720, port=PORT)
+    amsel = Amsel(page_url, 720, port=PORT)
     try:
-        page = guests.open(lalia.link())
-        if not until(page, mark(page, "connected"), 15) or not lalia.event("connected", 5):
+        page = guests.open(amsel.link())
+        if not until(page, mark(page, "connected"), 15) or not amsel.event("connected", 5):
             check(False, "connected")
             raise Stop
         page.wait_for_timeout(3000)
@@ -472,8 +472,8 @@ def bad_network(guests, name, page_url):
             samples.append(sample())
         network("net_back")
         page.click("#leave")
-        ended = lalia.event("ended", 20)
-        check(lalia.exit() == 0, "the program exits with status 0")
+        ended = amsel.event("ended", 20)
+        check(amsel.exit() == 0, "the program exits with status 0")
         page.context.close()
 
         # A stretch of more than half a second without a new picture counts as standing still.
@@ -502,10 +502,10 @@ def bad_network(guests, name, page_url):
         return found
     finally:
         network("tc qdisc del dev lo root 2>/dev/null || true")
-        lalia.stop()
+        amsel.stop()
 
 
-def controls(page, lalia):
+def controls(page, amsel):
     """Microphone off, camera off and on again, and the panel “More”, in a running call."""
     loud = "async () => [...(await pc.getStats()).values()].find(x => x.type === 'media-source' && x.kind === 'audio')"
     sent = lambda: rtp(stats(page), "outbound-rtp", "video").get("framesEncoded", 0)
@@ -532,7 +532,7 @@ def controls(page, lalia):
     page.click("#more")
     page.wait_for_timeout(2500)
     values = page.eval_on_selector_all("#panel dd", "all => all.map(x => x.textContent)")
-    check(page.text_content("#code") == lalia.seen("code")[-1]["code"] and page.is_hidden("#mute"),
+    check(page.text_content("#code") == amsel.seen("code")[-1]["code"] and page.is_hidden("#mute"),
           "“More” shows the check code of the program")
     check(len(values) == 6 and all(v and v != "unknown" for v in values), f"“More” shows all values: {', '.join(values)}")
     page.click("#close")
@@ -543,7 +543,7 @@ def controls(page, lalia):
     check(page.is_visible("#mute"), "Back closes “More” and the call goes on")
 
 
-def conversation(guests, case, url, lalia):
+def conversation(guests, case, url, amsel):
     """One whole call. Returns the measured values."""
     started = time.monotonic()
     page = guests.open(url)
@@ -554,14 +554,14 @@ def conversation(guests, case, url, lalia):
             raise Stop
         check(False, f"connected: the page says “{private(state)}”")
         raise Stop
-    check(lalia.event("connected", 5) is not None, "connected")
+    check(amsel.event("connected", 5) is not None, "connected")
     shown = page.evaluate("pc.code")
     first_frame = until(page, mark(page, "first-frame"), 10)
     check(first_frame is not None, "the page shows a first picture")
     if case["extra"]:
         page.wait_for_timeout(5000)
-        second_guest(guests, url, lalia, page)
-        controls(page, lalia)
+        second_guest(guests, url, amsel, page)
+        controls(page, amsel)
     # The call lasts as long as the case says, counted from the page's side.
     elapsed = "performance.now() - performance.getEntriesByName('connected')[0].startTime"
 
@@ -569,12 +569,12 @@ def conversation(guests, case, url, lalia):
         page.wait_for_timeout(max(0, case["seconds"] * 1000 - ms_before_the_end - page.evaluate(elapsed)))
 
     wait_until(11000)
-    first, first_at = wakeups(lalia.process.pid), time.monotonic()
+    first, first_at = wakeups(amsel.process.pid), time.monotonic()
     wait_until(3000)
     earlier = rtp(stats(page), "outbound-rtp", "video").get("framesEncoded", 0)
     wait_until(1000)
-    rate = per_second(first, wakeups(lalia.process.pid), time.monotonic() - first_at)
-    memory = peak_mib(lalia.process.pid)
+    rate = per_second(first, wakeups(amsel.process.pid), time.monotonic() - first_at)
+    memory = peak_mib(amsel.process.pid)
     wait_until(0)
     entries = stats(page)
     frames = frame_counts(page)
@@ -591,7 +591,7 @@ def conversation(guests, case, url, lalia):
         report("PASS", f"seen: {requests['pli']} requests for a full picture, {requests['keyframes']} full pictures")
     servers = page.evaluate("pc.getConfiguration().iceServers.length")
     page.click("#leave")
-    ended = lalia.event("ended", 20)
+    ended = amsel.event("ended", 20)
     check(ended is not None and ended["reason"] == "guest", "hanging up ends the call")
     # Each picture and each packet of sound was one encrypted frame. The counts are read a moment
     # after the values, so there may be more of them, never fewer.
@@ -601,10 +601,10 @@ def conversation(guests, case, url, lalia):
           f"the browser sends nothing unencrypted: {sent} sent, {frames['sealed']} encrypted, "
           f"{frames['refused']} refused {frames.get('why', '')}")
     check(frames["opened"] > 0, f"the browser decrypts what arrives: {frames['opened']} frames, none refused")
-    told = lalia.seen("stats")
+    told = amsel.seen("stats")
     check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
           f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, none refused")
-    code = lalia.seen("code")
+    code = amsel.seen("code")
     check(len(code) == 1 and re.fullmatch(r"\d{3} \d{3}", code[0]["code"]) and code[0]["code"] == shown,
           "page and program show the same check code")
     secured = next((e for e in entries if e["type"] == "transport"), {})
@@ -617,9 +617,9 @@ def conversation(guests, case, url, lalia):
               f"{len(told)} reports of values, each with all fields")
         # Guest and program share one machine here, so the way between them is a local one.
         check(bool(told) and told[-1].get("path") == "local", "the report names the way to the guest")
-        spoken = json.dumps([line for line in lalia.lines if line["event"] != "link"]) + "".join(lalia.errors)
+        spoken = json.dumps([line for line in amsel.lines if line["event"] != "link"]) + "".join(amsel.errors)
         check(not any(a in spoken for a in ADDRESSES), "nothing but the link names an address")
-    check(lalia.exit() == 0, "the program exits with status 0")
+    check(amsel.exit() == 0, "the program exits with status 0")
     if not ended:
         raise Stop
     page.context.close()
@@ -661,12 +661,12 @@ def conversation(guests, case, url, lalia):
         total = sum(e.get(field, 0) for e in entries if e["type"] == direction)
         return round(total * 8 / 1000 / seconds, 1)
 
-    native_first = lalia.seen("first-frame")
+    native_first = amsel.seen("first-frame")
     return {
         "first_frame_ms": round(first_frame) if first_frame else None,
         "page_open_to_end_s": round(time.monotonic() - started, 1),
         "native_first_frame_ms": native_first[0]["ms"] if native_first else None,
-        "connected_ms": lalia.seen("connected")[0]["ms"],
+        "connected_ms": amsel.seen("connected")[0]["ms"],
         "wakeups_per_s": rate,
         "memory_mib": memory,
         "requests": requests,
@@ -714,24 +714,24 @@ def summarize(file, runs):
 
 def plain_call(guests, case, page_url):
     """A call without --json, measured from outside."""
-    lalia = Lalia(page_url, case["size"], plain=True)
+    amsel = Amsel(page_url, case["size"], plain=True)
     try:
-        page = guests.open(lalia.link())
+        page = guests.open(amsel.link())
         if not check(bool(until(page, mark(page, "connected"), 15)), "connected without --json"):
             raise Stop
         page.wait_for_timeout(8000)
-        pid = lalia.process.pid
+        pid = amsel.process.pid
         first, busy, at = wakeups(pid), cpu_seconds(pid), time.monotonic()
         page.wait_for_timeout(10000)
         seconds = time.monotonic() - at
         found = {"wakeups_per_s": per_second(first, wakeups(pid), seconds),
                  "cpu_percent": round((cpu_seconds(pid) - busy) / seconds * 100, 2)}
         page.click("#leave")
-        check(lalia.exit() == 0, "the program exits with status 0")
+        check(amsel.exit() == 0, "the program exits with status 0")
         page.context.close()
         return found
     finally:
-        lalia.stop()
+        amsel.stop()
 
 
 def run(playwright, name, page_url, runs=1, plain=False):
@@ -743,7 +743,7 @@ def run(playwright, name, page_url, runs=1, plain=False):
     except Error as error:
         return report("BLOCKED", f"{kind} does not start: {str(error).splitlines()[0]}")
     capture = Capture()
-    lalia = None
+    amsel = None
     try:
         guests = Guests(browser, case)
         if name == "interrupted":
@@ -756,24 +756,24 @@ def run(playwright, name, page_url, runs=1, plain=False):
             found = [plain_call(guests, case, page_url) for _ in range(runs)]
             summarize(OUT / f"{name}.plain.json", found)
             return
-        lalia = Lalia(page_url, case["size"])
-        url = lalia.link()
+        amsel = Amsel(page_url, case["size"])
+        url = amsel.link()
         if case["extra"]:
-            level = lalia.seen("link")[0].get("sandbox")
+            level = amsel.seen("link")[0].get("sandbox")
             if level == "full":
                 check(True, "the program runs with restricted rights")
             else:
                 report("BLOCKED", f"restricted rights: this kernel enforces them only as “{level}”")
-            wrong_secret(guests, url, lalia)
-        values = conversation(guests, case, url, lalia)
+            wrong_secret(guests, url, amsel)
+        values = conversation(guests, case, url, amsel)
         values["browser"] = {"name": kind, "version": browser.version}
         found = [metrics(values)]
         if case["extra"] and runs == 1:
             link_is_dead(guests, url, case["size"])
         for _ in range(runs - 1):
-            lalia.stop()
-            lalia = Lalia(page_url, case["size"])
-            values = conversation(guests, {**case, "extra": False}, lalia.link(), lalia)
+            amsel.stop()
+            amsel = Amsel(page_url, case["size"])
+            values = conversation(guests, {**case, "extra": False}, amsel.link(), amsel)
             values["browser"] = {"name": kind, "version": browser.version}
             found.append(metrics(values))
         (OUT / f"{name}.json").write_text(json.dumps(values, indent=2) + "\n")
@@ -788,8 +788,8 @@ def run(playwright, name, page_url, runs=1, plain=False):
     except Error as error:
         check(False, private(error).splitlines()[0])
     finally:
-        if lalia:
-            lalia.stop()
+        if amsel:
+            amsel.stop()
         browser.close()
         capture.judge()
 

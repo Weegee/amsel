@@ -13,9 +13,9 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD as ICE, URL_SAFE_NO_PAD as URL};
 use str0m::ice::StunMessage;
 
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 /// Every username fragment of a guest starts with this.
-const PREFIX: &str = "lalia2";
+const PREFIX: &str = "amsel3";
 /// Length of the signed part in Base64: 48 bytes of data, 12 bytes of signature.
 const SIGNED: usize = 80;
 /// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
@@ -52,9 +52,9 @@ pub struct Guest {
 /// Why a packet did not come from an invited guest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Refusal {
-    /// Not a STUN request for Lalia at all; stay silent about it.
+    /// Not a STUN request for Amsel at all; stay silent about it.
     Noise,
-    /// Made for Lalia, but without the secret of this link.
+    /// Made for Amsel, but without the secret of this link.
     WrongSecret,
 }
 
@@ -73,9 +73,9 @@ impl Invite {
             prk.expand(&[info], hkdf::HKDF_SHA256).and_then(|okm| okm.fill(&mut out)).expect("HKDF length");
             out
         };
-        let password = ICE.encode(&derive(b"lalia 2 ice")[..18]);
-        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"lalia 2 guest"));
-        Invite { secret, fingerprint, password, key, psk: derive(b"lalia 2 keys") }
+        let password = ICE.encode(&derive(b"amsel 3 ice")[..18]);
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"amsel 3 guest"));
+        Invite { secret, fingerprint, password, key, psk: derive(b"amsel 3 keys") }
     }
 
     /// The ICE password of the native side.
@@ -199,9 +199,9 @@ pub mod tests {
     use super::*;
 
     // The same values are in tests/test_page.py: both sides have to agree byte for byte.
-    const FRAGMENT: &str = "AgABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE";
-    const PASSWORD: &str = "zLbhkkLjCaiOCKm3M3xH38di";
-    const UFRAG: &str = "lalia2IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrUPelnmyzvez1tn1Nabcdefghijklmnopqrstuvwx";
+    const FRAGMENT: &str = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE";
+    const PASSWORD: &str = "aZ7JVHXZLAvDH6Q1M2vcZf3D";
+    const UFRAG: &str = "amsel3IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrMullPXM+EHeIosDkabcdefghijklmnopqrstuvwx";
 
     fn invite() -> Invite {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
@@ -236,7 +236,7 @@ pub mod tests {
         assert_eq!(i.check(&request(&changed, PASSWORD)), Err(Refusal::WrongSecret));
         assert_eq!(i.check(&request(&format!("{UFRAG}:abce"), PASSWORD)), Err(Refusal::WrongSecret));
         assert_eq!(i.check(&request(&format!("{UFRAG}y:abcd"), PASSWORD)), Err(Refusal::WrongSecret));
-        assert_eq!(i.check(&request("lalia2:abcd", PASSWORD)), Err(Refusal::WrongSecret));
+        assert_eq!(i.check(&request("amsel3:abcd", PASSWORD)), Err(Refusal::WrongSecret));
         // Chromium and WebKit use 24 characters for the password and 4 for the name, Firefox 32 and 8.
         assert!(fits(&"x".repeat(6 + SIGNED + 32), "12345678"));
         assert!(!fits(&"x".repeat(6 + SIGNED + 34), "12345678"));

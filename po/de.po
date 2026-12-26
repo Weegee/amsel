@@ -1,8 +1,8 @@
-# German translation of lalia.
+# German translation of amsel.
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: lalia 0.2.0\n"
+"Project-Id-Version: amsel 0.2.0\n"
 "PO-Revision-Date: 2026-12-25 20:30+0100\n"
 "Last-Translator: Weegee\n"
 "Language-Team: German\n"
@@ -30,8 +30,8 @@ msgstr "--size braucht 540 oder 720, nicht „{}“."
 msgid "There is no command “{}”."
 msgstr "Den Befehl „{}“ gibt es nicht."
 
-msgid "“lalia call” needs --page=URL, the address of the guest page."
-msgstr "„lalia call“ braucht --page=URL, die Adresse der Gastseite."
+msgid "“amsel call” needs --page=URL, the address of the guest page."
+msgstr "„amsel call“ braucht --page=URL, die Adresse der Gastseite."
 
 msgid "Usage:"
 msgstr "Aufruf:"

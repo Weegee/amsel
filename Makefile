@@ -14,7 +14,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=lalia src/main.rs src/net.rs
+	--add-comments=Translators --package-name=amsel src/main.rs src/net.rs
 
 .PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page mlkem measure pot
 
@@ -22,12 +22,12 @@ build:
 	$(CARGO) build --release --locked -j$(JOBS)
 
 install: build
-	install -Dm755 target/release/lalia $(BINDIR)/lalia
+	install -Dm755 target/release/amsel $(BINDIR)/amsel
 	install -d $(MODIR)
-	msgfmt --check -o $(MODIR)/lalia.mo po/de.po
+	msgfmt --check -o $(MODIR)/amsel.mo po/de.po
 
 uninstall:
-	rm -f $(BINDIR)/lalia $(MODIR)/lalia.mo
+	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
 check: check-deps check-unit check-text check-call check-browsers
@@ -57,7 +57,7 @@ check-text: check-unit
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
 	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
-	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/lalia.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/lalia.pot'
+	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 
 # The calls are measured, so nothing else may run beside them.
 check-call: check-text
@@ -88,4 +88,4 @@ page:
 	python3 tools/page-policy.py
 
 pot:
-	$(XGETTEXT) -o po/lalia.pot
+	$(XGETTEXT) -o po/amsel.pot

@@ -12,7 +12,7 @@ ICE-Name der Gegenseite im ersten Paket (belegt, `src/link.rs` und `web/index.ht
 
 | Teil | Länge | Inhalt |
 | --- | --- | --- |
-| Kennung | 6 Zeichen | `lalia1` |
+| Kennung | 6 Zeichen | `amsel1` |
 | Daten in Base64 | 80 Zeichen | die 60 Bytes darunter |
 | Passwort des Gasts | 24 Zeichen (Firefox 32) | aus seinem eigenen Angebot |
 

@@ -54,7 +54,7 @@ Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nich
 ## Widerspruch
 
 „Kontakt antippen, es klingelt“ und „ohne App, ohne Konto, nur ein Link“ gehen nicht zusammen.
-Ein bloßer Link klingelt nirgends. Wer angerufen werden soll, braucht Lalia oder eine Seite auf dem Startbildschirm mit Web-Push, also einen Mitteilungsdienst. Am iPhone geht Web-Push ab iOS 16.4 nur für Seiten auf dem Startbildschirm ([WebKit, 2023](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/); nicht auf einem Gerät geprüft).
+Ein bloßer Link klingelt nirgends. Wer angerufen werden soll, braucht Amsel oder eine Seite auf dem Startbildschirm mit Web-Push, also einen Mitteilungsdienst. Am iPhone geht Web-Push ab iOS 16.4 nur für Seiten auf dem Startbildschirm ([WebKit, 2023](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/); nicht auf einem Gerät geprüft).
 Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 
 ## Vorschlag zur Reihenfolge

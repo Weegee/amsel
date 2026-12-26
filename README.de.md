@@ -1,8 +1,8 @@
 [English](README.md) | Deutsch
 
-# Lalia
+# Amsel
 
-Lalia führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Deine Seite zeigt das Bild nicht, spielt den Ton nicht ab und sendet kein Mikrofon.
+Amsel führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Deine Seite zeigt das Bild nicht, spielt den Ton nicht ab und sendet kein Mikrofon.
 
 Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App.
 
@@ -19,22 +19,22 @@ make install
 Lege `web/index.html` auf einen beliebigen Webspeicher mit https und erzeuge dann einen Link:
 
 ```sh
-lalia call --page=https://example.org/lalia/
+amsel call --page=https://example.org/amsel/
 ```
 
-Lalia gibt den Link aus. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei.
+Amsel gibt den Link aus. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei.
 
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
-- Ohne `--camera=/dev/video0` sendet Lalia ein bewegtes Testbild. Der Ton ist immer ein Testton.
-- Lalia zählt, was vom Gast ankommt, und gibt am Ende eine Übersicht aus. Mit Strg+C legst du auf.
-- `lalia --help` nennt alle Optionen.
+- Ohne `--camera=/dev/video0` sendet Amsel ein bewegtes Testbild. Der Ton ist immer ein Testton.
+- Amsel zählt, was vom Gast ankommt, und gibt am Ende eine Übersicht aus. Mit Strg+C legst du auf.
+- `amsel --help` nennt alle Optionen.
 
 ## Keine Verbindung
 
 Der Link enthält die Adressen deines Rechners. Außerhalb deines Netzes erreicht dein Gast sie nicht. Leite im Router einen UDP-Port weiter und gib beides an:
 
 ```sh
-lalia call --page=URL --address=203.0.113.7 --port=40000
+amsel call --page=URL --address=203.0.113.7 --port=40000
 ```
 
 Manche Mobilfunk- und Firmennetze sperren den Anruf trotzdem. Es gibt keinen Vermittler.

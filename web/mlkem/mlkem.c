@@ -18,7 +18,7 @@ EXPORT("shared") uint8_t *at_shared(void) { return shared; }
 /* Makes a key pair from the 64 random bytes in `seed` and forgets them. */
 EXPORT("generate") int generate(void)
 {
-  int failed = lalia_keypair_derand(public_key, secret_key, seed);
+  int failed = amsel_keypair_derand(public_key, secret_key, seed);
   mlk_zeroize(seed, sizeof seed);
   return failed;
 }
@@ -26,7 +26,7 @@ EXPORT("generate") int generate(void)
 /* Opens `ciphertext` with `secret_key`. */
 EXPORT("decapsulate") int decapsulate(void)
 {
-  return lalia_dec(shared, ciphertext, secret_key);
+  return amsel_dec(shared, ciphertext, secret_key);
 }
 
 /* Forgets the keys. */

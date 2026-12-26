@@ -22,7 +22,7 @@ command -v podman >/dev/null || {
     exit 3
 }
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-image=localhost/lalia-box:$(sha256sum "$root/tests/Containerfile" | cut -c1-12)
+image=localhost/amsel-box:$(sha256sum "$root/tests/Containerfile" | cut -c1-12)
 if ! podman image exists "$image"; then
     echo "Building the container image, this takes a few minutes the first time." >&2
     mkdir -p "$root/target"
@@ -36,6 +36,6 @@ gpu=()
 [[ -e /dev/dri/renderD128 ]] && gpu=(--device /dev/dri)
 mkdir -p "$root/target/box"
 exec podman run --rm --init "${net[@]}" "${gpu[@]}" --shm-size 1g --memory 6g \
-    -v "$root:/lalia" -w /lalia \
-    -e HOME=/tmp -e CARGO_HOME=/lalia/target/box/cargo -e CARGO_TARGET_DIR=/lalia/target/box/target \
+    -v "$root:/amsel" -w /amsel \
+    -e HOME=/tmp -e CARGO_HOME=/amsel/target/box/cargo -e CARGO_TARGET_DIR=/amsel/target/box/target \
     "$image" "$@"

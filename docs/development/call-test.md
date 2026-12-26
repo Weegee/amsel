@@ -4,7 +4,7 @@ Stand 2026-12-26.
 
 **Ergebnis:** Zehn Schritte, zusammen 30 Minuten. Alles hier ist bisher ungeprüft.
 
-Vorbereitung: Gastseite unter https bereitstellen, dann `lalia call --page=URL --stats`. Außerhalb deines WLANs zusätzlich `--address` und `--port` mit Weiterleitung im Router.
+Vorbereitung: Gastseite unter https bereitstellen, dann `amsel call --page=URL --stats`. Außerhalb deines WLANs zusätzlich `--address` und `--port` mit Weiterleitung im Router.
 
 | Nr. | Min | Tun | Erwarten | Notieren |
 |---|---|---|---|---|
@@ -22,10 +22,10 @@ Vorbereitung: Gastseite unter https bereitstellen, dann `lalia call --page=URL -
 **Programm auf dem Steam Deck:** `make install` geht dort nicht, weil die Entwicklungsdateien von GStreamer fehlen. Vorab im Container bauen und das fertige Programm starten, `--page` mit deiner Adresse (nicht in den 30 Minuten):
 
 ```sh
-cd ~/Projects/Linux/lalia
+cd ~/Projects/Linux/amsel
 tests/box.sh online cargo fetch --locked
 tests/box.sh offline cargo build --release --locked --offline
-target/box/target/release/lalia call --page=URL --json
+target/box/target/release/amsel call --page=URL --json
 ```
 
 Ob das im Container gebaute Programm außerhalb läuft, ist ungeprüft.

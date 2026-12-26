@@ -1249,7 +1249,7 @@ mod tests {
         let mut host = host();
         let other = Invite::new([0; 32]).unwrap();
         let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
-        let name = format!("lalia2{}:abcd", "A".repeat(104));
+        let name = format!("amsel3{}:abcd", "A".repeat(104));
         for _ in 0..10 {
             socket.send_to(&request(&name, other.password()), host.sockets[0].1).unwrap();
         }
@@ -1263,7 +1263,7 @@ mod tests {
     /// A request with a well formed name, signed with another secret.
     fn forged() -> Vec<u8> {
         let other = Invite::new([0; 32]).unwrap();
-        request(&format!("lalia2{}:abcd", "A".repeat(104)), other.password())
+        request(&format!("amsel3{}:abcd", "A".repeat(104)), other.password())
     }
 
     fn silent(socket: &UdpSocket) -> bool {

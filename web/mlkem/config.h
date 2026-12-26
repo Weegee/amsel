@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* How mlkem-native is built for the guest page: ML-KEM-768, no assembly, no C library, and only what
  * the guest needs, which is making a key and opening the answer. */
-#ifndef LALIA_MLKEM_CONFIG_H
-#define LALIA_MLKEM_CONFIG_H
+#ifndef AMSEL_MLKEM_CONFIG_H
+#define AMSEL_MLKEM_CONFIG_H
 #define MLK_CONFIG_PARAMETER_SET 768
-#define MLK_CONFIG_NAMESPACE_PREFIX lalia
+#define MLK_CONFIG_NAMESPACE_PREFIX amsel
 #define MLK_CONFIG_NO_ASM
 #define MLK_CONFIG_NO_RANDOMIZED_API
 #define MLK_CONFIG_NO_ENCAPS_API

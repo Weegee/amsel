@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Inputs from strangers, tried with random data: make fuzz
 [package]
-name = "lalia-fuzz"
+name = "amsel-fuzz"
 version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"

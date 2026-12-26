@@ -163,7 +163,7 @@ impl Exchange {
         let public = fresh.x25519.compute_public_key()?;
 
         let s = SCHEDULE;
-        let mut transcript = [b"lalia key agreement", prints[0], prints[1], hello].concat();
+        let mut transcript = [b"amsel key agreement", prints[0], prints[1], hello].concat();
         let mut answer = [&[2, VERSION], &fresh.ciphertext[..], public.as_ref(), &fresh.nonce].concat();
         transcript.extend(&answer);
         let (handshake, master) = s.secrets(psk, &shared);
@@ -174,10 +174,10 @@ impl Exchange {
         let exporter = s.derive(&master, "exp master", &transcript);
         let key = |label: &str| s.export(&exporter, label, b"");
         let keys = Keys {
-            guest_audio: key("EXPORTER-lalia guest audio"),
-            guest_video: key("EXPORTER-lalia guest video"),
-            host_audio: key("EXPORTER-lalia host audio"),
-            host_video: key("EXPORTER-lalia host video"),
+            guest_audio: key("EXPORTER-amsel guest audio"),
+            guest_video: key("EXPORTER-amsel guest video"),
+            host_audio: key("EXPORTER-amsel host audio"),
+            host_video: key("EXPORTER-amsel host video"),
             code: String::new(),
         };
         let commitment = commitment.into();
@@ -201,11 +201,11 @@ impl Exchange {
 /// The guest is bound to its nonce before it sees the one of the program. So whoever sits between
 /// both cannot search for keys which give the same digits on both sides.
 fn commit(nonce: &[u8]) -> Bytes {
-    SCHEDULE.hash(&[b"lalia commitment", nonce].concat())
+    SCHEDULE.hash(&[b"amsel commitment", nonce].concat())
 }
 
 fn code(exporter: &[u8], guest: &[u8], host: &[u8]) -> String {
-    let b = SCHEDULE.export(exporter, "EXPORTER-lalia code", &[guest, host].concat());
+    let b = SCHEDULE.export(exporter, "EXPORTER-amsel code", &[guest, host].concat());
     let n = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) % 1_000_000;
     format!("{:03} {:03}", n / 1000, n % 1000)
 }
@@ -251,7 +251,7 @@ pub mod guest {
                 Ok([kem.as_ref(), x].concat())
             })?;
         let s = SCHEDULE;
-        let mut transcript = [b"lalia key agreement", prints[0], prints[1], &hello.message, told].concat();
+        let mut transcript = [b"amsel key agreement", prints[0], prints[1], &hello.message, told].concat();
         let (handshake, master) = s.secrets(psk, &shared);
         let traffic = s.derive(&handshake, "c hs traffic", &transcript);
         let expected = s.finished(&s.derive(&handshake, "s hs traffic", &transcript), &transcript);
@@ -263,10 +263,10 @@ pub mod guest {
         done.extend(s.finished(&traffic, &transcript));
         let key = |label: &str| s.export(&exporter, label, b"");
         let keys = Keys {
-            guest_audio: key("EXPORTER-lalia guest audio"),
-            guest_video: key("EXPORTER-lalia guest video"),
-            host_audio: key("EXPORTER-lalia host audio"),
-            host_video: key("EXPORTER-lalia host video"),
+            guest_audio: key("EXPORTER-amsel guest audio"),
+            guest_video: key("EXPORTER-amsel guest video"),
+            host_audio: key("EXPORTER-amsel host audio"),
+            host_video: key("EXPORTER-amsel host video"),
             code: code(&exporter, &hello.nonce, nonce),
         };
         Ok((keys, done))

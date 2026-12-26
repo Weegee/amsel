@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Lalia: one-to-one voice and video calls by link.
+//! Amsel: one-to-one voice and video calls by link.
 
 mod keys;
 mod link;
@@ -27,7 +27,7 @@ use crate::measure::{Report, Snapshot};
 use crate::media::{Kind, Receiver, Sender, Source};
 use crate::net::{End, Gate, Happening, Host, Reason, mailbox};
 
-const PROG: &str = "lalia";
+const PROG: &str = "amsel";
 
 /// Replaces `{}` in a translated text, one argument after the other.
 fn fill(text: String, args: &[&str]) -> String {
@@ -199,7 +199,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         return Ok(Task::Nothing);
     }
     if o.page.is_empty() {
-        return Err(gettext("“lalia call” needs --page=URL, the address of the guest page."));
+        return Err(gettext("“amsel call” needs --page=URL, the address of the guest page."));
     }
     Ok(Task::Call(o))
 }
@@ -220,10 +220,10 @@ fn help() {
     out(&gettext("Call someone who opens a link in a browser. Audio and video go directly"));
     out(&format!("{}\n", gettext("to this computer; no server takes part.")));
     out(&format!("{}{}{}", s.bold, gettext("Examples"), s.off));
-    example(gettext("Print a link and wait for one guest:"), "lalia call --page=https://example.org/lalia/");
+    example(gettext("Print a link and wait for one guest:"), "amsel call --page=https://example.org/amsel/");
     example(
         gettext("Offer the public address of the router and a forwarded port:"),
-        "lalia call --page=URL --address=203.0.113.7 --port=40000",
+        "amsel call --page=URL --address=203.0.113.7 --port=40000",
     );
     out(&format!("\n{}{}{}", s.bold, gettext("Options"), s.off));
     option("-p, --page=URL", gettext("Put this address of the guest page into the link"));

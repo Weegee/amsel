@@ -51,7 +51,7 @@ Laptop mit Arch oder CachyOS. Diese Schritte hat niemand ausgeführt (nicht gepr
 4. **Stufe 1, iPhone im selben WLAN, im Router nichts öffnen.** Nur wenn ufw läuft: `sudo ufw allow 40000/udp`.
 5. Starte den Anruf:
    ```bash
-   target/release/lalia call --page=SEITE --port=40000
+   target/release/amsel call --page=SEITE --port=40000
    ```
 6. Schicke den Link an das iPhone und öffne ihn in Safari.
 7. Tippe auf **Beitreten** und erlaube Kamera und Mikrofon.

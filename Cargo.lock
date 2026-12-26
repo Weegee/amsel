@@ -33,6 +33,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "amsel"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "base64",
+ "gettext-rs",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+ "landlock",
+ "lexopt",
+ "libc",
+ "rustix",
+ "seccompiler",
+ "serde_json",
+ "signal-hook",
+ "str0m",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -856,27 +877,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "558bf9508a558512042d3095138b1f7b8fe90c5467d94f9f1da28b3731c5dbd1"
 dependencies = [
  "static_assertions",
-]
-
-[[package]]
-name = "lalia"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "aws-lc-rs",
- "base64",
- "gettext-rs",
- "gstreamer",
- "gstreamer-app",
- "gstreamer-video",
- "landlock",
- "lexopt",
- "libc",
- "rustix",
- "seccompiler",
- "serde_json",
- "signal-hook",
- "str0m",
 ]
 
 [[package]]

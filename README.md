@@ -1,8 +1,8 @@
 English | [Deutsch](README.de.md)
 
-# Lalia
+# Amsel
 
-Lalia makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: your side does not show the picture or play the sound, and sends no microphone.
+Amsel makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: your side does not show the picture or play the sound, and sends no microphone.
 
 For Linux. Your guest needs Safari or Chrome, no account and no app.
 
@@ -19,22 +19,22 @@ make install
 Put `web/index.html` on any web space with https, then create a link:
 
 ```sh
-lalia call --page=https://example.org/lalia/
+amsel call --page=https://example.org/amsel/
 ```
 
-Lalia prints the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins.
+Amsel prints the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins.
 
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
-- Without `--camera=/dev/video0` Lalia sends a moving test picture. The sound is always a test tone.
-- Lalia counts what arrives from your guest and prints a summary at the end. Press Ctrl+C to hang up.
-- `lalia --help` lists all options.
+- Without `--camera=/dev/video0` Amsel sends a moving test picture. The sound is always a test tone.
+- Amsel counts what arrives from your guest and prints a summary at the end. Press Ctrl+C to hang up.
+- `amsel --help` lists all options.
 
 ## No connection
 
 The link carries the addresses of your computer. Outside your own network your guest cannot reach them. Forward a UDP port in your router and give both:
 
 ```sh
-lalia call --page=URL --address=203.0.113.7 --port=40000
+amsel call --page=URL --address=203.0.113.7 --port=40000
 ```
 
 Some mobile and company networks still block the call. There is no relay.
