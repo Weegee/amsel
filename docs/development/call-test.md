@@ -10,11 +10,24 @@ Vorbereitung: Gastseite unter https bereitstellen, dann `lalia call --page=URL -
 |---|---|---|---|---|
 | 1 | 4 | Link im selben WLAN in Safari auf dem iPhone öffnen, beitreten, sprechen | Verbunden in unter 5 s, Ton und Bild kommen an (Zahlen am Ende) | Zeit, Meldungen |
 | 2 | 3 | Kamera verweigern, dann „Noch einmal versuchen“ und erlauben | Meldung nennt den Weg; danach klappt es | Kam die Frage erneut? |
-| 3 | 3 | Während des Anrufs WLAN ausschalten und wieder ein | „Verbindung unterbrochen“, dann weiter | Sekunden bis zum Bild |
+| 3 | 3 | Während des Anrufs WLAN ausschalten und innerhalb von 30 s wieder ein | „Verbindung unterbrochen“, dann weiter | Sekunden bis zum Bild |
 | 4 | 2 | Bildschirm sperren, nach 10 s entsperren | Anruf läuft weiter oder verbindet neu | Was passiert |
 | 5 | 4 | Link aus WhatsApp und aus Signal öffnen | Seite öffnet in Safari oder sagt, was zu tun ist | App und Verhalten |
-| 6 | 4 | iPhone über Mobilfunk, mit `--address` und Weiterleitung | Verbunden, Sprache klar, auch nach Pausen | Zeile von `--stats` |
+| 6 | 4 | iPhone über Mobilfunk, mit `--address` und Weiterleitung | Verbunden, Bild und Ton kommen an (Zahlen am Ende) | Zeile von `--stats` |
 | 7 | 3 | Lüfterloser Rechner: `--camera=/dev/video0`, 2 Minuten | Volles Bild, keine Meldung „zu beschäftigt“ | CPU, Datenrate zum Browser |
 | 8 | 2 | Dort das Licht dimmen | Weniger Bilder, kaum Rauschen | Bilder/s aus `--stats` |
 | 9 | 3 | Dort im Akkubetrieb 3 Minuten | Kein auffälliger Verbrauch | Prozent vorher und nachher |
-| 10 | 2 | Steam Deck außerhalb des Containers: Anruf mit `--json` | `"sandbox": "full"`, `"hardware": true` | Abweichungen |
+| 10 | 2 | Steam Deck außerhalb des Containers (Programm siehe unten): Anruf mit `--json` | `"sandbox": "full"`, `"hardware": true` | Abweichungen |
+
+**Programm auf dem Steam Deck:** `make install` geht dort nicht, weil die Entwicklungsdateien von GStreamer fehlen. Vorab im Container bauen und das fertige Programm starten, `--page` mit deiner Adresse (nicht in den 30 Minuten):
+
+```sh
+cd ~/Projects/Linux/lalia
+tests/box.sh online cargo fetch --locked
+tests/box.sh offline cargo build --release --locked --offline
+target/box/target/release/lalia call --page=URL --json
+```
+
+Ob das im Container gebaute Programm außerhalb läuft, ist ungeprüft.
+
+**Erst später prüfbar:** ob Sprache klar klingt, auch nach Pausen. Das Programm spielt noch keinen Ton ab und sendet nur einen Testton.
