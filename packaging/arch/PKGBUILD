@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: Weegee <748975+Weegee@users.noreply.github.com>
+#
+# Builds from the tarball that `make dist` writes to dist/ (contract of p94-repo ci/build.sh); its hash is
+# pinned below. prepare() fetches the crates (network), build() and check() run offline.
+
+pkgname=amsel
+pkgver=0.4.1
+pkgrel=1
+pkgdesc='One-to-one voice and video calls by link'
+arch=('x86_64')
+url='https://github.com/Weegee/amsel'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glibc' 'glib2' 'gstreamer>=1.28.10' 'gst-plugins-base' 'gst-plugins-base-libs' 'gst-plugins-good'
+         'gst-plugins-bad' 'gst-plugins-ugly' 'gst-libav' 'hicolor-icon-theme')
+optdepends=('gst-plugin-va: H.264 on the graphics chip')
+makedepends=('cargo' 'gettext' 'make' 'pkgconf')
+source=("$pkgname-$pkgver.tar")
+sha256sums=('fc8632e10c765ab998ab4116dce2a9b913a25d6372b417418a5ecbb1c7db90d0')
+
+prepare() {
+	cd "$pkgname-$pkgver" || exit 1
+	export RUSTUP_TOOLCHAIN=stable
+	cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+	cd "$pkgname-$pkgver" || exit 1
+	export RUSTUP_TOOLCHAIN=stable
+	export CARGO_TARGET_DIR=target
+	cargo build --frozen --release
+}
+
+check() {
+	cd "$pkgname-$pkgver" || exit 1
+	export RUSTUP_TOOLCHAIN=stable
+	export CARGO_TARGET_DIR=target
+	cargo test --frozen --release
+}
+
+package() {
+	cd "$pkgname-$pkgver" || exit 1
+	make DESTDIR="$pkgdir" PREFIX=/usr install-files
+	install -Dm644 web/index.html "$pkgdir/usr/share/amsel/index.html"
+	install -Dm644 README.md README.de.md -t "$pkgdir/usr/share/doc/amsel"
+}
