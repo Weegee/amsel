@@ -7,3 +7,4 @@
 - The program gives up rights it does not need: no personal files, no TCP, no other programs.
 - `make check` checks the dependencies, and `make fuzz` tries what strangers send with random data.
 - The guest page runs only its own script and does not work inside another page.
+- The program no longer wakes up 100 times a second during the whole call without --json.

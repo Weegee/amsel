@@ -438,10 +438,12 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
             gate.lost();
             host.want_keyframe();
         }
-        if options.json && !first_frame && receiver.received().pictures > 0 {
+        if !first_frame && receiver.received().pictures > 0 {
             first_frame = true;
-            let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
-            out(&serde_json::json!({"event": "first-frame", "ms": ms}).to_string());
+            if options.json {
+                let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
+                out(&serde_json::json!({"event": "first-frame", "ms": ms}).to_string());
+            }
         }
         if !moved {
             // Until the first picture is out of the decoder, look more often.

@@ -16,7 +16,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=lalia src/main.rs src/net.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page pot
+.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page measure pot
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -70,6 +70,12 @@ check-browsers: check-call
 
 check-firefox check-webkit: check-%:
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
+
+# Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
+measure:
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py --runs 3 chromium-540 chromium-720 && \
+		python3 tests/call.py --plain --runs 3 chromium-540'
 
 # After every change to web/index.html.
 page:

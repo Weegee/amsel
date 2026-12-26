@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Real calls between `lalia call` and a browser without a window.
 
-Usage: tests/call.py CASE...   CASE is chromium-540, chromium-720, firefox or webkit.
+Usage: tests/call.py [--runs N] [--plain] CASE...
+CASE is chromium-540, chromium-720, firefox or webkit. With --runs the call is repeated and
+target/e2e/CASE.runs.json holds every run with mean and spread. With --plain the program runs
+without --json and only its wake-ups and CPU time are measured (CASE.plain.json).
 
 Run inside the container after `. tests/net.sh`: the network there leads nowhere and every packet
 to the outside is recorded. Exit: 0 all passed, 1 a failure, 2 usage, 3 something was BLOCKED.
@@ -20,6 +23,7 @@ import pathlib
 import re
 import signal
 import socket
+import statistics
 import subprocess
 import sys
 import threading
@@ -76,11 +80,40 @@ class Stop(Exception):
     """The case cannot go on; the reason is already reported."""
 
 
-class Lalia:
-    """One run of `lalia call --json`."""
+def wakeups(pid):
+    """Voluntary context switches so far, by thread."""
+    switches = {}
+    for task in pathlib.Path(f"/proc/{pid}/task").glob("*"):
+        try:
+            text = (task / "status").read_text()
+        except OSError:
+            continue
+        switches[task.name] = int(re.search(r"^voluntary_ctxt_switches:\s+(\d+)", text, re.M)[1])
+    return switches
 
-    def __init__(self, page, size, port=None):
-        args = [PROGRAM, "call", "--json", f"--page={page}", f"--size={size}"]
+
+def per_second(before, after, seconds):
+    return round(sum(after[t] - before[t] for t in before.keys() & after.keys()) / seconds, 1)
+
+
+def peak_mib(pid):
+    """The most memory the program has held, in MiB."""
+    text = pathlib.Path(f"/proc/{pid}/status").read_text()
+    return round(int(re.search(r"^VmHWM:\s+(\d+) kB", text, re.M)[1]) / 1024, 1)
+
+
+def cpu_seconds(pid):
+    fields = pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+class Lalia:
+    """One run of `lalia call`, with --json unless `plain`."""
+
+    def __init__(self, page, size, port=None, plain=False):
+        self.plain = plain
+        args = [PROGRAM, "call", f"--page={page}", f"--size={size}"]
+        args += [] if plain else ["--json"]
         args += [f"--address={a}" for a in ADDRESSES]
         args += [f"--port={port}"] if port else []
         self.lines = []
@@ -95,7 +128,10 @@ class Lalia:
     def read(self):
         for line in self.process.stdout:
             with self.changed:
-                self.lines.append(json.loads(line))
+                if not self.plain:
+                    self.lines.append(json.loads(line))
+                elif not self.lines:
+                    self.lines.append({"event": "link", "url": line.strip()})
                 self.changed.notify_all()
         with self.changed:
             self.over = True
@@ -302,9 +338,18 @@ def conversation(guests, case, url, lalia):
         second_guest(guests, url, lalia, page)
     # The call lasts as long as the case says, counted from the page's side.
     elapsed = "performance.now() - performance.getEntriesByName('connected')[0].startTime"
-    page.wait_for_timeout(max(0, case["seconds"] * 1000 - 3000 - page.evaluate(elapsed)))
+
+    def wait_until(ms_before_the_end):
+        page.wait_for_timeout(max(0, case["seconds"] * 1000 - ms_before_the_end - page.evaluate(elapsed)))
+
+    wait_until(11000)
+    first, first_at = wakeups(lalia.process.pid), time.monotonic()
+    wait_until(3000)
     earlier = rtp(stats(page), "outbound-rtp", "video").get("framesEncoded", 0)
-    page.wait_for_timeout(max(0, case["seconds"] * 1000 - page.evaluate(elapsed)))
+    wait_until(1000)
+    rate = per_second(first, wakeups(lalia.process.pid), time.monotonic() - first_at)
+    memory = peak_mib(lalia.process.pid)
+    wait_until(0)
     entries = stats(page)
     seconds = page.evaluate(elapsed) / 1000
     servers = page.evaluate("pc.getConfiguration().iceServers.length")
@@ -353,6 +398,8 @@ def conversation(guests, case, url, lalia):
         "first_frame_ms": round(first_frame) if first_frame else None,
         "page_open_to_end_s": round(time.monotonic() - started, 1),
         "native_first_frame_ms": native_first[0]["ms"] if native_first else None,
+        "wakeups_per_s": rate,
+        "memory_mib": memory,
         "native": ended,
         "page": {
             "kbit_in": kbit("inbound-rtp", "bytesReceived"),
@@ -367,7 +414,56 @@ def conversation(guests, case, url, lalia):
     }
 
 
-def run(playwright, name, page_url):
+def metrics(values):
+    """The numbers of one run which are compared between versions."""
+    native, page = values["native"], values["page"]
+    found = {
+        "first_frame_page_ms": values["first_frame_ms"],
+        "first_frame_program_ms": values["native_first_frame_ms"],
+        "kbit_to_browser": page["kbit_in"],
+        "kbit_from_browser": page["kbit_out"],
+        "cpu_percent": native.get("cpu_percent"),
+        "cpu_ms_per_picture": native.get("cpu_ms_per_picture"),
+        "memory_mib": values["memory_mib"],
+        "wakeups_per_s": values["wakeups_per_s"],
+    }
+    found.update({f"gpu_{engine}_percent": value for engine, value in native.get("gpu_percent", {}).items()})
+    return {name: value for name, value in found.items() if value is not None}
+
+
+def summarize(file, runs):
+    """Writes every run and per number its mean, range and standard deviation."""
+    summary = {}
+    for name in runs[0]:
+        values = [run[name] for run in runs if name in run]
+        summary[name] = {"mean": round(statistics.mean(values), 3), "min": min(values), "max": max(values),
+                         "sd": round(statistics.stdev(values), 3) if len(values) > 1 else 0}
+    file.write_text(json.dumps({"runs": runs, "summary": summary}, indent=2) + "\n")
+
+
+def plain_call(guests, case, page_url):
+    """A call without --json, measured from outside."""
+    lalia = Lalia(page_url, case["size"], plain=True)
+    try:
+        page = guests.open(lalia.link())
+        if not check(bool(until(page, mark(page, "connected"), 15)), "connected without --json"):
+            raise Stop
+        page.wait_for_timeout(8000)
+        pid = lalia.process.pid
+        first, busy, at = wakeups(pid), cpu_seconds(pid), time.monotonic()
+        page.wait_for_timeout(10000)
+        seconds = time.monotonic() - at
+        found = {"wakeups_per_s": per_second(first, wakeups(pid), seconds),
+                 "cpu_percent": round((cpu_seconds(pid) - busy) / seconds * 100, 2)}
+        page.click("#leave")
+        check(lalia.exit() == 0, "the program exits with status 0")
+        page.context.close()
+        return found
+    finally:
+        lalia.stop()
+
+
+def run(playwright, name, page_url, runs=1, plain=False):
     case = CASES[name]
     kind = case["browser"]
     options = {"chromium": {"args": CHROMIUM}, "firefox": {"firefox_user_prefs": FIREFOX}, "webkit": {}}
@@ -379,6 +475,10 @@ def run(playwright, name, page_url):
     lalia = None
     try:
         guests = Guests(browser, case)
+        if plain:
+            found = [plain_call(guests, case, page_url) for _ in range(runs)]
+            summarize(OUT / f"{name}.plain.json", found)
+            return
         lalia = Lalia(page_url, case["size"])
         url = lalia.link()
         if case["extra"]:
@@ -390,10 +490,20 @@ def run(playwright, name, page_url):
             wrong_secret(guests, url, lalia)
         values = conversation(guests, case, url, lalia)
         values["browser"] = {"name": kind, "version": browser.version}
-        (OUT / f"{name}.json").write_text(json.dumps(values, indent=2) + "\n")
-        if case["extra"]:
+        found = [metrics(values)]
+        if case["extra"] and runs == 1:
             link_is_dead(guests, url, case["size"])
-        caller_hangs_up(guests, page_url, case["size"])
+        for _ in range(runs - 1):
+            lalia.stop()
+            lalia = Lalia(page_url, case["size"])
+            values = conversation(guests, {**case, "extra": False}, lalia.link(), lalia)
+            values["browser"] = {"name": kind, "version": browser.version}
+            found.append(metrics(values))
+        (OUT / f"{name}.json").write_text(json.dumps(values, indent=2) + "\n")
+        if runs > 1:
+            summarize(OUT / f"{name}.runs.json", found)
+        else:
+            caller_hangs_up(guests, page_url, case["size"])
     except Stop:
         pass
     except Error as error:
@@ -405,10 +515,18 @@ def run(playwright, name, page_url):
         capture.judge()
 
 
-def main(names):
+def main(arguments):
     global case_name
-    if not names or any(n not in CASES for n in names):
-        print(f"Usage: tests/call.py CASE...\nCASE is one of: {', '.join(CASES)}", file=sys.stderr)
+    names, runs, plain = list(arguments), 1, False
+    if "--plain" in names:
+        names.remove("--plain")
+        plain = True
+    if "--runs" in names[:-1]:
+        at = names.index("--runs")
+        runs = int(names[at + 1]) if names[at + 1].isdigit() else 0
+        del names[at:at + 2]
+    if not names or runs < 1 or any(n not in CASES for n in names):
+        print(f"Usage: tests/call.py [--runs N] [--plain] CASE...\nCASE is one of: {', '.join(CASES)}", file=sys.stderr)
         return 2
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -422,8 +540,9 @@ def main(names):
     page_url = f"http://localhost:{server.server_address[1]}/index.html"
     with sync_playwright() as playwright:
         for case_name in names:
-            (OUT / f"{case_name}.json").unlink(missing_ok=True)
-            run(playwright, case_name, page_url)
+            for kind in (["plain.json"] if plain else ["json", "runs.json"]):
+                (OUT / f"{case_name}.{kind}").unlink(missing_ok=True)
+            run(playwright, case_name, page_url, runs, plain)
     server.shutdown()
     print(", ".join(f"{verdicts[v]} {v}" for v in ("PASS", "FAIL", "WARN", "SKIP", "BLOCKED")))
     return 1 if verdicts["FAIL"] else 3 if verdicts["BLOCKED"] else 0
