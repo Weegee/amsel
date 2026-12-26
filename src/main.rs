@@ -336,6 +336,14 @@ impl Restarts {
 }
 
 /// Runs one call. None means a signal stopped it before anyone connected.
+fn camera_failed(device: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}\n{}",
+        fill(gettext("The camera {} cannot be opened."), &[device]),
+        gettext("Check that no other program uses it, or name another one with --camera.")
+    )
+}
+
 fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result<Option<Summary>> {
     let (post, inbox) = mailbox()?;
     let mut host = Host::new(&options.addresses, options.port)?;
@@ -343,6 +351,19 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
     let source = options.camera.clone().map_or(Source::Test, Source::Camera);
     let mut sender = Sender::new(&source, options.size, options.software, move |kind, frame| {
         post.send((kind, frame));
+    })
+    .map_err(|e| {
+        if let (true, Some(device)) = (e.is::<media::NoCamera>(), &options.camera) {
+            camera_failed(device)
+        } else if let Some(media::MissingElement(name, package)) = e.downcast_ref() {
+            anyhow::anyhow!(
+                "{}\n{}",
+                fill(gettext("GStreamer cannot find “{}”."), &[name]),
+                fill(gettext("Check that the package {} is installed."), &[package])
+            )
+        } else {
+            e
+        }
     })?;
     // Everything that needs a program or a new file is open by now.
     if sandbox::calls().is_err() && restricted == "full" {
@@ -391,7 +412,10 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     sender.keyframe();
                 }
                 Happening::Connected => {
-                    sender.start()?;
+                    sender.start().map_err(|e| match &options.camera {
+                        Some(device) => camera_failed(device),
+                        None => e,
+                    })?;
                     connected = Some((Snapshot::now(0, 0), Instant::now()));
                     if options.json {
                         let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);

@@ -205,6 +205,92 @@ pub fn missing() -> Option<(&'static str, &'static str)> {
     needed.into_iter().find(|(name, _)| !exists(name))
 }
 
+/// A part of GStreamer which is only needed for some cameras is not there: name and package.
+#[derive(Debug)]
+pub struct MissingElement(pub &'static str, pub &'static str);
+
+impl std::fmt::Display for MissingElement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} is missing", self.0)
+    }
+}
+
+impl std::error::Error for MissingElement {}
+
+/// The camera could not be opened.
+#[derive(Debug)]
+pub struct NoCamera;
+
+impl std::fmt::Display for NoCamera {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the camera cannot be opened")
+    }
+}
+
+impl std::error::Error for NoCamera {}
+
+/// What the camera can deliver, without taking a picture.
+fn camera_caps(device: &str) -> Result<gst::Caps> {
+    let source = gst::ElementFactory::make("v4l2src").property("device", device).build()?;
+    let opened = source.set_state(gst::State::Ready).is_ok();
+    let caps = opened.then(|| source.static_pad("src").map(|pad| pad.query_caps(None))).flatten();
+    let _ = source.set_state(gst::State::Null);
+    caps.ok_or_else(|| NoCamera.into())
+}
+
+/// The mode of one entry of the camera's caps which fits `filter` and comes nearest to `size` and
+/// to FPS pictures per second: width, height and pictures per second.
+fn mode(entry: &gst::Caps, filter: &str, (w, h): (i32, i32)) -> Option<(i32, i32, gst::Fraction)> {
+    let filter: gst::Caps = filter.parse().ok()?;
+    let mut both = entry.intersect(&filter);
+    if both.is_empty() {
+        return None;
+    }
+    let first = both.make_mut().structure_mut(0)?;
+    first.fixate_field_nearest_int("width", w);
+    first.fixate_field_nearest_int("height", h);
+    first.fixate_field_nearest_fraction("framerate", gst::Fraction::new(FPS as i32, 1));
+    Some((first.get("width").ok()?, first.get("height").ok()?, first.get("framerate").ok()?))
+}
+
+/// The way from the camera to the pictures the program takes, in size `w` x `h`: raw if the camera
+/// is fast enough in that size, else its JPEG pictures, else the largest raw ones.
+fn camera_front(caps: &gst::Caps, (w, h): (i32, i32)) -> String {
+    // A camera which lowers its rate in dim light gives brighter pictures instead of noise. One
+    // without this control only makes GStreamer warn.
+    let source = "v4l2src name=send-src extra-controls=\"c,exposure_dynamic_framerate=1\"";
+    let target = format!("video/x-raw,format=YUY2,width={w},height={h}");
+    let entries: Vec<gst::Caps> = caps
+        .iter()
+        .map(|s| {
+            let mut one = gst::Caps::new_empty();
+            one.make_mut().append_structure(s.to_owned());
+            one
+        })
+        .collect();
+    let find = |filter: String, size| entries.iter().filter_map(move |e| mode(e, &filter, size));
+    let area = |m: &(i32, i32, gst::Fraction)| i64::from(m.0) * i64::from(m.1);
+    let fast = "framerate=[25/1,1000/1]";
+    let large = format!("video/x-raw,width=[{w},32767],height=[{h},32767],{fast}");
+    let jpeg = format!("image/jpeg,width={w},height={h},{fast}");
+    let (kind, decode, found) = if let Some(m) = find(large, (w, h)).min_by_key(area) {
+        ("video/x-raw", "", m)
+    } else if let Some(m) = find(jpeg, (w, h)).next() {
+        ("image/jpeg", "! jpegdec ", m)
+    } else if let Some(m) = find(format!("video/x-raw,{fast}"), (i32::MAX, i32::MAX)).max_by_key(area) {
+        ("video/x-raw", "", m)
+    } else {
+        return format!("{source} ! videoconvert ! videoscale ! {target},framerate={FPS}/1");
+    };
+    let (width, height, rate) = found;
+    format!(
+        "{source} ! {kind},width={width},height={height},framerate={}/{} {decode}! videoconvert ! videoscale \
+         ! {target}",
+        rate.numer(),
+        rate.denom()
+    )
+}
+
 /// The raw pictures the encoder takes.
 fn raw(hardware: bool, (w, h): (i32, i32)) -> String {
     if hardware {
@@ -321,11 +407,11 @@ impl Sender {
                 "appsrc name=send-src is-live=true format=time do-timestamp=true max-buffers=2 leaky-type=downstream \
                  caps=video/x-raw,format=YUY2,width={w},height={h},framerate={FPS}/1"
             ),
-            Source::Camera(_) => format!(
-                "v4l2src name=send-src ! videoconvert ! videoscale \
-                 ! video/x-raw,format=YUY2,width={w},height={h},framerate={FPS}/1"
-            ),
+            Source::Camera(device) => camera_front(&camera_caps(device)?, (w, h)),
         };
+        if front.contains("jpegdec") && !exists("jpegdec") {
+            bail!(MissingElement("jpegdec", "gst-plugins-good"));
+        }
         let hardware = !software && va_encoder();
         let rate = Rate::new(height);
         let audio = "audiotestsrc name=send-tone is-live=true wave=ticks ! audio/x-raw,rate=48000,channels=1 \
@@ -1018,5 +1104,56 @@ mod tests {
         for n in (19..180).step_by(10) {
             assert!(loudness(&bridged[n * 960..(n + 1) * 960]) > 0, "silence in the gap {n}");
         }
+    }
+
+    fn front(caps: &str) -> String {
+        gst::init().unwrap();
+        let caps: gst::Caps = caps.parse().unwrap_or_else(|_| gst::Caps::new_empty());
+        camera_front(&caps, (1280, 720))
+    }
+
+    const SMALL_RAW: &str = "video/x-raw,format=YUY2,width=640,height=480,framerate={30/1,15/1}";
+    const JPEG: &str = "image/jpeg,width={640,1280},height={480,720},framerate=30/1";
+
+    #[test]
+    fn camera_with_full_size_only_as_jpeg() {
+        let way = front(&format!("{SMALL_RAW};image/jpeg,width=1280,height=720,framerate=30/1"));
+        assert!(way.contains("image/jpeg,width=1280,height=720,framerate=30/1 ! jpegdec"), "{way}");
+    }
+
+    #[test]
+    fn camera_with_fast_raw_pictures() {
+        let way = front(&format!(
+            "video/x-raw,width=1920,height=1080,framerate=30/1;\
+             video/x-raw,width=1280,height=720,framerate={{60/1,30/1}};{JPEG}"
+        ));
+        assert!(way.contains("video/x-raw,width=1280,height=720,framerate=30/1 !"), "{way}");
+        assert!(!way.contains("jpegdec"));
+    }
+
+    #[test]
+    fn camera_with_slow_raw_pictures() {
+        let way = front(&format!("video/x-raw,width=1280,height=720,framerate=10/1;{JPEG}"));
+        assert!(way.contains("image/jpeg,width=1280,height=720"), "{way}");
+    }
+
+    #[test]
+    fn camera_with_small_pictures_only() {
+        let way = front(SMALL_RAW);
+        assert!(way.contains("video/x-raw,width=640,height=480,framerate=30/1 !"), "{way}");
+    }
+
+    #[test]
+    fn camera_without_any_named_mode() {
+        let way = front("EMPTY");
+        assert!(way.ends_with("width=1280,height=720,framerate=30/1"), "{way}");
+        assert!(way.contains("exposure_dynamic_framerate=1"));
+    }
+
+    #[test]
+    fn camera_which_is_none() {
+        gst::init().unwrap();
+        let error = Sender::new(&Source::Camera("/dev/null".into()), 540, true, |_, _| {}).err().unwrap();
+        assert!(error.is::<NoCamera>(), "{error}");
     }
 }

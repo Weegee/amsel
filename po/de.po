@@ -208,3 +208,9 @@ msgstr "Die Verbindung ist unterbrochen. Ich warte bis zu 30 Sekunden auf den Ga
 
 msgid "The connection is back."
 msgstr "Die Verbindung ist wieder da."
+
+msgid "The camera {} cannot be opened."
+msgstr "Die Kamera {} lässt sich nicht öffnen."
+
+msgid "Check that no other program uses it, or name another one with --camera."
+msgstr "Prüfe, ob ein anderes Programm sie benutzt, oder nenne mit --camera eine andere."

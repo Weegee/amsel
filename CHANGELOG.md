@@ -13,3 +13,4 @@
 - On a narrow network the picture keeps moving and only gets less sharp, sound goes first, and the data rate stays within its limit.
 - After lost packets the picture is back sooner, and a guest cannot force one full picture after the other.
 - Lost sound packets are bridged, and in pauses almost no sound is sent.
+- Cameras which deliver the full size only as JPEG are used at full size, dim light lowers the frame rate, and a camera which cannot be opened is named with a way out.
