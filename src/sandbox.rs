@@ -28,7 +28,10 @@ pub fn files(camera: Option<&str>, translations: Option<PathBuf>) -> &'static st
 }
 
 fn restrict(camera: Option<&str>, translations: Option<PathBuf>) -> Result<RulesetStatus> {
-    let abi = ABI::V6;
+    // V9 adds `ResolveUnix`: without it a socket with a path, such as the session bus, stays open
+    // to `connect`. It is part of `all` only, and no path below XDG_RUNTIME_DIR is writable. UDP
+    // rights (V10) are not handled, a call needs them. Older kernels report "partial".
+    let abi = ABI::V9;
     let (read, all) = (AccessFs::from_read(abi), AccessFs::from_all(abi));
     let mut readable: Vec<PathBuf> =
         ["/usr", "/etc", "/proc", "/sys", "/lib", "/lib64", "/bin", "/dev"].map(PathBuf::from).into();
@@ -109,6 +112,7 @@ pub fn calls() -> Result<()> {
 mod tests {
     use std::io::ErrorKind;
     use std::net::{TcpStream, UdpSocket};
+    use std::os::unix::net::{UnixListener, UnixStream};
     use std::process::Command;
 
     use super::*;
@@ -132,6 +136,9 @@ mod tests {
         }
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
         assert!(std::fs::read(own).is_ok());
+        let path = std::env::temp_dir().join(format!("lalia-test-{}.sock", std::process::id()));
+        let _listener = UnixListener::bind(&path).unwrap();
+        UnixStream::connect(&path).unwrap();
         let level = files(None, None);
         if level == "none" {
             eprintln!("BLOCKED: this kernel has no Landlock");
@@ -146,6 +153,7 @@ mod tests {
         socket.send_to(b"x", socket.local_addr().unwrap()).unwrap();
         if level == "full" {
             denied(TcpStream::connect("127.0.0.1:9").unwrap_err());
+            denied(UnixStream::connect(&path).unwrap_err());
         }
     }
 }
