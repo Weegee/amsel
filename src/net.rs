@@ -613,7 +613,7 @@ impl Host {
             self.traffic = (0, 0);
         }
         // Numbers str0m cannot work with end this attempt, not the program.
-        let session = self.session(&guest, now)?;
+        let Ok(session) = self.session(&guest, now) else { return Ok(()) };
         self.used.insert(guest.local_ufrag);
         self.session = Some(session);
         self.feed(input, out)

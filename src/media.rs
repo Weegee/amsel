@@ -540,7 +540,8 @@ impl Sender {
         let full = backlog > Duration::from_millis(200);
         self.full.store(full, Relaxed);
         let before = STEPS[self.rate.step].1;
-        let Some((kbit, height)) = self.rate.next(estimate, self.bytes.load(Relaxed), full, Instant::now()) else {
+        let Some((kbit, height)) = self.rate.next(estimate, self.bytes.load(Relaxed), full, Instant::now())
+        else {
             return;
         };
         if height != before
