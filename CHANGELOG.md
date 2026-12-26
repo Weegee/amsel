@@ -6,7 +6,7 @@
 - Cameras with JPEG at full size are used at full size, dim light lowers the frame rate, and an unusable camera is named with a way out.
 - Lost sound packets are bridged, and pauses cost almost no data.
 - After lost packets the picture is back sooner.
-- On a narrow network the picture keeps moving and gets less sharp, and the data rate keeps its limit.
+- On a narrow network the picture keeps moving and gets less sharp, and the data rate stays at most 6 % above its limit.
 - A broken connection is shown on both sides and restored by itself. A broken packet no longer ends the call.
 - Guest page: a new link in the open tab works, errors name a way out, and a guest without a camera joins with sound only.
 - A link expires after 60 minutes, messages never repeat its secret, and the guest page runs only its own script.
