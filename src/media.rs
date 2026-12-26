@@ -389,6 +389,8 @@ pub struct Sender {
     /// Set while the network is so far behind that further pictures would only wait.
     full: Arc<AtomicBool>,
     keyframes: Keyframes,
+    /// Pictures a camera has delivered; None for the test picture, which always delivers FPS.
+    taken: Option<Arc<AtomicU64>>,
     /// Set when the encoder puts out a full picture.
     keyframed: Arc<AtomicBool>,
 }
@@ -436,6 +438,19 @@ impl Sender {
             }
             gst::PadProbeReturn::Ok
         });
+        let taken = match source {
+            Source::Test => None,
+            Source::Camera(_) => {
+                let count = Arc::new(AtomicU64::new(0));
+                let counting = count.clone();
+                let pad = element::<gst::Element>(&pipeline, "send-src")?.static_pad("src").context("pad")?;
+                pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                    counting.fetch_add(1, Relaxed);
+                    gst::PadProbeReturn::Ok
+                });
+                Some(count)
+            }
+        };
         let full = Arc::new(AtomicBool::new(false));
         let hold = full.clone();
         let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("sink").context("pad")?;
@@ -458,6 +473,7 @@ impl Sender {
             bytes,
             full,
             keyframes: Keyframes::default(),
+            taken,
             keyframed,
         };
         set_state(&sender.pipeline, gst::State::Paused)?;
@@ -531,6 +547,22 @@ impl Sender {
         if let Some(enc) = self.pipeline.by_name("send-enc") {
             enc.set_property("bitrate", kbit);
         }
+    }
+
+    /// Height of the pictures now sent.
+    pub fn height(&self) -> i32 {
+        STEPS[self.rate.step].1
+    }
+
+    /// Whether the network allows less than the chosen picture size at its full bitrate.
+    pub fn narrowed(&self) -> bool {
+        let full = STEPS[self.rate.steps - 1].0;
+        self.rate.step + 1 < self.rate.steps && self.rate.estimate.is_some_and(|e| e < full)
+    }
+
+    /// Pictures the source has delivered in `seconds`.
+    pub fn delivered(&self, seconds: f64) -> u64 {
+        self.taken.as_ref().map_or((seconds * FPS as f64) as u64, |t| t.load(Relaxed))
     }
 
     pub fn encoder(&self) -> &'static str {

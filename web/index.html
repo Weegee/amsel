@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-4PGl/Y8Yj7YQ1mnV0BCCJBfWnynC/x4ONdIocrSb7e0='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-FshBdqUI8izHVMc0xZNEjTtsN2rgzOAl3g/y6r+A+ZA='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -194,6 +194,41 @@ function end(text, again) {
 }
 
 // A screen which goes dark would make Safari mute camera and microphone.
+// The values of the running call for a later view which shows them; no address is in them.
+// Rates are means since the last call of this function. What a browser does not say is null.
+let counted = {};
+async function technical() {
+  if (!pc) return null;
+  const all = [...(await pc.getStats()).values()];
+  const find = (type, kind) => all.find(x => x.type === type && (!kind || x.kind === kind)) || {};
+  const transport = find('transport');
+  const pair = all.find(x => x.id === transport.selectedCandidatePairId) ||
+    all.find(x => x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') || {};
+  const out = find('outbound-rtp', 'video'), back = find('inbound-rtp', 'video');
+  const far = find('remote-inbound-rtp', 'video');
+  const now = performance.now(), sent = pair.bytesSent, got = pair.bytesReceived;
+  const kbit = (bytes, before) => bytes >= before ? Math.round((bytes - before) * 8 / (now - counted.at)) : null;
+  const rates = { out: kbit(sent, counted.sent), in: kbit(got, counted.got) };
+  counted = { at: now, sent, got };
+  const other = all.find(x => x.id === pair.remoteCandidateId) || {};
+  const address = other.address || other.ip || '';
+  const near = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80|::1$)|\.local$/i;
+  const path = !address ? null : near.test(address) ? 'local' : address.includes(':') ? 'internet-v6' : 'internet-v4';
+  const arrived = (back.packetsLost ?? 0) + (back.packetsReceived ?? 0);
+  const why = { bandwidth: 'network', cpu: 'computer', none: 'none' };
+  return {
+    height_out: out.frameHeight ?? null, fps_out: out.framesPerSecond ?? null,
+    height_in: back.frameHeight ?? null, fps_in: back.framesPerSecond ?? null,
+    kbit_out: rates.out, kbit_in: rates.in,
+    rtt_ms: pair.currentRoundTripTime >= 0 ? Math.round(pair.currentRoundTripTime * 1000) : null,
+    loss_out: far.fractionLost ?? null,
+    loss_in: arrived ? Math.max(back.packetsLost ?? 0, 0) / arrived : null,
+    estimate_kbit: pair.availableOutgoingBitrate ? Math.round(pair.availableOutgoingBitrate / 1000) : null,
+    path,
+    limited_by: why[out.qualityLimitationReason] ?? null,
+  };
+}
+
 async function keepAwake() {
   try {
     wake = await navigator.wakeLock?.request('screen');

@@ -127,6 +127,36 @@ impl Gate {
     }
 }
 
+/// How well the call goes, without any address.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Quality {
+    pub rtt_ms: Option<u64>,
+    /// Share of the packets lost towards the guest and from the guest, 0 to 1.
+    pub loss_out: Option<f32>,
+    pub loss_in: Option<f32>,
+    pub estimate_kbit: Option<u32>,
+    /// Packets of the picture the guest asked for again, and full pictures it asked for.
+    pub nacks: u64,
+    pub keyframes_asked: u64,
+    /// "local", "internet-v4" or "internet-v6".
+    pub path: Option<&'static str>,
+}
+
+/// How the guest at `remote` is reached from a computer with these addresses.
+pub fn path_to(remote: IpAddr, own: &[IpAddr]) -> &'static str {
+    let network = |a: &Ipv6Addr| a.segments()[..4].to_vec();
+    match remote.to_canonical() {
+        IpAddr::V4(a) if a.is_private() || a.is_link_local() || a.is_loopback() => "local",
+        IpAddr::V4(_) => "internet-v4",
+        IpAddr::V6(a) if a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local() => "local",
+        // Two global addresses with the same first half are in the same network.
+        IpAddr::V6(a) if own.iter().any(|o| matches!(o, IpAddr::V6(o) if network(o) == network(&a))) => {
+            "local"
+        }
+        IpAddr::V6(_) => "internet-v6",
+    }
+}
+
 /// The first stable global IPv6 address in the text of /proc/net/if_inet6; a temporary privacy
 /// address only if there is no other.
 fn stable_ipv6(text: &str) -> Option<Ipv6Addr> {
@@ -340,6 +370,7 @@ pub struct Host {
     refused: HashSet<(Reason, SocketAddr)>,
     traffic: (u64, u64),
     round_trip: Option<Duration>,
+    quality: Quality,
     next: Instant,
     /// Rounds in a row in which a socket could not be read.
     failed: u32,
@@ -375,6 +406,7 @@ impl Host {
             refused: HashSet::new(),
             traffic: (0, 0),
             round_trip: None,
+            quality: Quality::default(),
             next: Instant::now(),
             failed: 0,
             opened: Instant::now(),
@@ -464,6 +496,10 @@ impl Host {
         let mut api = session.rtc.direct_api();
         let queued = api.stream_tx(&VIDEO.into()).and_then(|s| s.queue_info()?.first_unsent());
         queued.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    pub fn quality(&self) -> Quality {
+        self.quality
     }
 
     /// Round trip to the guest, once known.
@@ -674,8 +710,22 @@ impl Host {
                     }
                     Event::PeerStats(p) => {
                         self.traffic = (p.peer_bytes_tx, p.peer_bytes_rx);
-                        let pair = p.selected_candidate_pair.and_then(|c| c.current_round_trip_time);
-                        self.round_trip = p.rtt.or(pair).or(self.round_trip);
+                        let pair = p.selected_candidate_pair.as_ref();
+                        let echo = pair.and_then(|c| c.current_round_trip_time);
+                        self.round_trip = p.rtt.or(echo).or(self.round_trip);
+                        let quality = &mut self.quality;
+                        quality.rtt_ms = self.round_trip.map(|t| t.as_millis() as u64);
+                        quality.loss_out = p.egress_loss_fraction.or(quality.loss_out);
+                        quality.loss_in = p.ingress_loss_fraction.or(quality.loss_in);
+                        quality.estimate_kbit = p.bwe_tx.map(|b| (b.as_u64() / 1000) as u32);
+                        if let Some(pair) = pair {
+                            let own = self.addresses.clone();
+                            quality.path = Some(path_to(pair.remote.addr.ip(), &own));
+                        }
+                    }
+                    Event::MediaEgressStats(m) if m.mid == mids().1 => {
+                        self.quality.nacks = m.nacks;
+                        self.quality.keyframes_asked = m.plis + m.firs;
                     }
                     Event::Closed => {
                         if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
@@ -1251,6 +1301,23 @@ mod tests {
             assert_eq!(gate.check(false, false, t), (false, true));
             assert_eq!(gate.check(false, true, t + Duration::from_millis(after - 1)), (false, false));
             assert_eq!(gate.check(false, true, t + Duration::from_millis(after)), (false, true));
+        }
+    }
+
+    #[test]
+    fn quality_names_the_path_without_the_address() {
+        let own: Vec<IpAddr> = vec!["2001:db8:1:2::1".parse().unwrap()];
+        for (remote, path) in [
+            ("192.168.1.9", "local"),
+            ("169.254.3.4", "local"),
+            ("192.0.2.7", "internet-v4"),
+            ("::ffff:10.0.0.1", "local"),
+            ("fd00::5", "local"),
+            ("fe80::5", "local"),
+            ("2001:db8:1:2:aaaa::9", "local"),
+            ("2001:db8:9:9::9", "internet-v6"),
+        ] {
+            assert_eq!(path_to(remote.parse().unwrap(), &own), path, "{remote}");
         }
     }
 

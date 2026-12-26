@@ -133,12 +133,12 @@ class Lalia:
     def __init__(self, page, size, port=None, plain=False):
         self.plain = plain
         args = [PROGRAM, "call", f"--page={page}", f"--size={size}"]
-        args += [] if plain else ["--json"]
+        args += [] if plain else ["--json", "--stats"]
         args += [f"--address={a}" for a in ADDRESSES]
         args += [f"--port={port}"] if port else []
         args += ["--software"] if SOFTWARE else []
         self.lines = []
-        self.errors = collections.deque(maxlen=5)
+        self.errors = collections.deque(maxlen=200)
         self.changed = threading.Condition()
         self.over = False
         self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -170,7 +170,7 @@ class Lalia:
     def link(self):
         event = self.event("link", 30)
         if not event:
-            check(False, f"the program prints a link; its last words: {private(' '.join(self.errors)).strip() or 'none'}")
+            check(False, f"the program prints a link; its last words: {private(' '.join(list(self.errors)[-5:])).strip() or 'none'}")
             raise Stop
         return event["url"]
 
@@ -495,6 +495,12 @@ def conversation(guests, case, url, lalia):
     wait_until(0)
     entries = stats(page)
     seconds = page.evaluate(elapsed) / 1000
+    if case["extra"]:
+        page.evaluate("technical()")
+        page.wait_for_timeout(1000)
+        seen = page.evaluate("technical()")
+        check(seen is not None and len(seen) == 12 and seen["kbit_in"] > 0 and seen["path"] is not None
+              and not any(a in json.dumps(seen) for a in ADDRESSES), "the page can tell its values, without an address")
     picture = rtp(entries, "inbound-rtp", "video")
     requests = {"pli": picture.get("pliCount", 0), "keyframes": picture.get("keyFramesDecoded", 0)}
     if case["extra"]:
@@ -503,6 +509,16 @@ def conversation(guests, case, url, lalia):
     page.click("#leave")
     ended = lalia.event("ended", 20)
     check(ended is not None and ended["reason"] == "guest", "hanging up ends the call")
+    if case["extra"]:
+        told = lalia.seen("stats")
+        fields = {"height_out", "fps_out", "height_in", "fps_in", "kbit_out", "kbit_in", "rtt_ms", "loss_out",
+                  "loss_in", "estimate_kbit", "path", "limited_by"}
+        check(len(told) >= 4 and all(fields <= set(line) for line in told),
+              f"{len(told)} reports of values, each with all fields")
+        # Guest and program share one machine here, so the way between them is a local one.
+        check(bool(told) and told[-1].get("path") == "local", "the report names the way to the guest")
+        spoken = json.dumps([line for line in lalia.lines if line["event"] != "link"]) + "".join(lalia.errors)
+        check(not any(a in spoken for a in ADDRESSES), "nothing but the link names an address")
     check(lalia.exit() == 0, "the program exits with status 0")
     if not ended:
         raise Stop

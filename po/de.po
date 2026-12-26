@@ -214,3 +214,39 @@ msgstr "Die Kamera {} lässt sich nicht öffnen."
 
 msgid "Check that no other program uses it, or name another one with --camera."
 msgstr "Prüfe, ob ein anderes Programm sie benutzt, oder nenne mit --camera eine andere."
+
+msgid "Show delay, loss and rates every 5 seconds"
+msgstr "Alle 5 Sekunden Verzögerung, Verlust und Raten zeigen"
+
+msgid "Delay there and back"
+msgstr "Verzögerung hin und zurück"
+
+msgid "Lost packets"
+msgstr "Verlorene Pakete"
+
+msgid "{} % sent, {} % received"
+msgstr "{} % gesendet, {} % empfangen"
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "in the local network"
+msgstr "im lokalen Netz"
+
+msgid "direct over the internet (IPv4)"
+msgstr "direkt über das Internet (IPv4)"
+
+msgid "direct over the internet (IPv6)"
+msgstr "direkt über das Internet (IPv6)"
+
+msgid "The picture is at full quality again."
+msgstr "Das Bild hat wieder die volle Qualität."
+
+msgid "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help."
+msgstr "Das Netz ist langsam, deshalb ist das Bild weniger scharf. Näher am WLAN-Router kann helfen."
+
+msgid "This computer is too busy for a smooth picture. Close other programs or use --size=540."
+msgstr "Dieser Rechner ist für ein flüssiges Bild zu beschäftigt. Schließe andere Programme oder nutze --size=540."
+
+msgid "{}p {} pictures/s out, {}p {} in, {}/{} kbit/s, delay {} ms, loss {}/{} %, {}"
+msgstr "{}p {} Bilder/s hin, {}p {} her, {}/{} kbit/s, Verzögerung {} ms, Verlust {}/{} %, {}"

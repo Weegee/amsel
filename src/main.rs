@@ -75,6 +75,7 @@ struct Options {
     camera: Option<String>,
     software: bool,
     json: bool,
+    stats: bool,
 }
 
 #[derive(Debug)]
@@ -127,6 +128,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         camera: None,
         software: false,
         json: false,
+        stats: false,
     };
     let mut call = false;
     let mut parser = lexopt::Parser::from_args(args);
@@ -178,6 +180,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Short('c') | Long("camera") => o.camera = Some(value(&mut parser)?),
             Long("software") => o.software = true,
             Long("json") => o.json = true,
+            Long("stats") => o.stats = true,
             Short('h') | Long("help") => return Ok(Task::Help),
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
@@ -225,6 +228,7 @@ fn help() {
     option("-s, --size=HEIGHT", gettext("Send pictures 540 or 720 high (default: 720)"));
     option("-c, --camera=DEVICE", gettext("Send the camera instead of the test picture"));
     option("    --software", gettext("Encode and decode without the GPU"));
+    option("    --stats", gettext("Show delay, loss and rates every 5 seconds"));
     option("    --json", gettext("Print one JSON object per event"));
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
@@ -253,6 +257,11 @@ struct Summary {
     report: Option<Report>,
     encoder: &'static str,
     decoder: &'static str,
+    /// Means over the call, and how the guest was reached.
+    rtt_ms: Option<f64>,
+    loss_out: Option<f64>,
+    loss_in: Option<f64>,
+    path: Option<&'static str>,
 }
 
 impl Summary {
@@ -278,6 +287,10 @@ impl Summary {
             "encoder": self.encoder,
             "decoder": self.decoder,
             "hardware": self.hardware(),
+            "rtt_ms": self.rtt_ms.map(round),
+            "loss_out": self.loss_out.map(round),
+            "loss_in": self.loss_in.map(round),
+            "path": self.path,
         });
         if let Some(r) = &self.report {
             let parts: BTreeMap<_, _> = r.parts.iter().map(|(p, v)| (*p, round(*v))).collect();
@@ -314,6 +327,19 @@ impl Summary {
                 fill(gettext("{} ms ({} % of one core)"), &[&number(r.cpu_ms, 2), &number(r.cpu_percent, 1)]);
             row(gettext("CPU time per picture"), value);
         }
+        if let Some(rtt) = self.rtt_ms {
+            row(gettext("Delay there and back"), format!("{} ms", number(rtt, 0)));
+        }
+        if let (Some(out), Some(in_)) = (self.loss_out, self.loss_in) {
+            let value = fill(
+                gettext("{} % sent, {} % received"),
+                &[&number(out * 100.0, 1), &number(in_ * 100.0, 1)],
+            );
+            row(gettext("Lost packets"), value);
+        }
+        if let Some(path) = self.path {
+            row(gettext("Connection"), path_name(path));
+        }
         row(gettext("Encoder"), self.encoder.to_string());
         row(gettext("Decoder"), self.decoder.to_string());
     }
@@ -336,6 +362,174 @@ impl Restarts {
 }
 
 /// Runs one call. None means a signal stopped it before anyone connected.
+fn path_name(path: &str) -> String {
+    match path {
+        "local" => gettext("in the local network"),
+        "internet-v4" => gettext("direct over the internet (IPv4)"),
+        _ => gettext("direct over the internet (IPv6)"),
+    }
+}
+
+/// Why less is sent than was chosen.
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+enum Cause {
+    #[default]
+    None,
+    Network,
+    Computer,
+}
+
+impl Cause {
+    fn word(self) -> &'static str {
+        match self {
+            Cause::None => "none",
+            Cause::Network => "network",
+            Cause::Computer => "computer",
+        }
+    }
+
+    /// `narrowed` by the network, or else fewer than 80 % of the pictures came out of the encoder.
+    fn of(narrowed: bool, encoded: u64, delivered: u64) -> Self {
+        if narrowed {
+            Cause::Network
+        } else if encoded * 5 < delivered * 4 {
+            Cause::Computer
+        } else {
+            Cause::None
+        }
+    }
+
+    fn text(self) -> String {
+        match self {
+            Cause::None => gettext("The picture is at full quality again."),
+            Cause::Network => gettext(
+                "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help.",
+            ),
+            Cause::Computer => gettext(
+                "This computer is too busy for a smooth picture. Close other programs or use --size=540.",
+            ),
+        }
+    }
+}
+
+/// Says when a cause has held long enough to be told: not before HOLD, and not twice in QUIET.
+#[derive(Default)]
+struct Limit {
+    told: Cause,
+    since: Option<(Cause, Instant)>,
+    spoke: Option<Instant>,
+}
+
+impl Limit {
+    const HOLD: Duration = Duration::from_secs(5);
+    const QUIET: Duration = Duration::from_secs(60);
+
+    fn tell(&mut self, cause: Cause, now: Instant) -> Option<Cause> {
+        if self.since.is_none_or(|(c, _)| c != cause) {
+            self.since = Some((cause, now));
+        }
+        let held = self.since.is_some_and(|(_, t)| now >= t + Self::HOLD);
+        let quiet = self.spoke.is_none_or(|t| now >= t + Self::QUIET);
+        if cause == self.told || !held || !quiet {
+            return None;
+        }
+        self.told = cause;
+        self.spoke = Some(now);
+        Some(cause)
+    }
+}
+
+/// What was counted at the last report, and the sums for the summary.
+struct Reports {
+    at: Instant,
+    sent: u64,
+    decoded: u64,
+    delivered: u64,
+    traffic: (u64, u64),
+    limit: Limit,
+    /// Sum and number of delay and of loss in each direction.
+    means: [(f64, u32); 3],
+}
+
+impl Reports {
+    const EVERY: Duration = Duration::from_secs(5);
+
+    fn new(traffic: (u64, u64), delivered: u64) -> Self {
+        let (at, limit, means) = (Instant::now(), Limit::default(), Default::default());
+        Reports { at, sent: 0, decoded: 0, delivered, traffic, limit, means }
+    }
+
+    fn mean(&self, which: usize) -> Option<f64> {
+        let (sum, count) = self.means[which];
+        (count > 0).then(|| sum / f64::from(count))
+    }
+
+    fn report(
+        &mut self,
+        options: &Options,
+        (host, sender, receiver): (&Host, &Sender, &Receiver),
+        (sent, delivered): (u64, u64),
+    ) {
+        let now = Instant::now();
+        let seconds = (now - self.at).as_secs_f64();
+        let (received, traffic, quality) = (receiver.received(), host.traffic(), host.quality());
+        let per_second = |count: u64| (count as f64 / seconds).round() as u64;
+        let kbit = |bytes: u64| (bytes as f64 * 8.0 / 1000.0 / seconds).round() as u64;
+        let (out_fps, in_fps) = (per_second(sent - self.sent), per_second(received.pictures - self.decoded));
+        let (out_kbit, in_kbit) = (kbit(traffic.0 - self.traffic.0), kbit(traffic.1 - self.traffic.1));
+        let cause = Cause::of(sender.narrowed(), sent - self.sent, delivered - self.delivered);
+        (self.at, self.sent, self.decoded) = (now, sent, received.pictures);
+        (self.delivered, self.traffic) = (delivered, traffic);
+        let values = [
+            quality.rtt_ms.map(|v| v as f64),
+            quality.loss_out.map(f64::from),
+            quality.loss_in.map(f64::from),
+        ];
+        for (mean, value) in self.means.iter_mut().zip(values) {
+            if let Some(value) = value {
+                *mean = (mean.0 + value, mean.1 + 1);
+            }
+        }
+        if options.json {
+            let line = serde_json::json!({
+                "event": "stats",
+                "height_out": sender.height(), "fps_out": out_fps,
+                "height_in": received.height, "fps_in": in_fps,
+                "kbit_out": out_kbit, "kbit_in": in_kbit,
+                "rtt_ms": quality.rtt_ms,
+                "loss_out": quality.loss_out, "loss_in": quality.loss_in,
+                "estimate_kbit": quality.estimate_kbit,
+                "nacks": quality.nacks, "keyframes_asked": quality.keyframes_asked,
+                "path": quality.path,
+                "limited_by": cause.word(),
+            });
+            out(&line.to_string());
+        }
+        if options.stats {
+            let known = |v: Option<u64>| v.map_or("?".into(), |v| v.to_string());
+            let percent = |v: Option<f32>| known(v.map(|v| (v * 100.0).round() as u64));
+            note(&fill(
+                gettext("{}p {} pictures/s out, {}p {} in, {}/{} kbit/s, delay {} ms, loss {}/{} %, {}"),
+                &[
+                    &sender.height().to_string(),
+                    &out_fps.to_string(),
+                    &received.height.to_string(),
+                    &in_fps.to_string(),
+                    &out_kbit.to_string(),
+                    &in_kbit.to_string(),
+                    &known(quality.rtt_ms),
+                    &percent(quality.loss_out),
+                    &percent(quality.loss_in),
+                    &quality.path.map_or("?".into(), path_name),
+                ],
+            ));
+        }
+        if let Some(told) = self.limit.tell(cause, now) {
+            note(&told.text());
+        }
+    }
+}
+
 fn camera_failed(device: &str) -> anyhow::Error {
     anyhow::anyhow!(
         "{}\n{}",
@@ -387,6 +581,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
     let mut sent = 0u64;
     let mut end = None;
     let mut estimate = None;
+    let mut reports = Reports::new((0, 0), 0);
     while end.is_none() && signal.load(Relaxed) == 0 {
         // Whatever this round queues has to go out before the loop may sleep.
         let mut moved = false;
@@ -417,6 +612,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                         None => e,
                     })?;
                     connected = Some((Snapshot::now(0, 0), Instant::now()));
+                    reports = Reports::new(host.traffic(), sender.delivered(0.0));
                     if options.json {
                         let ms = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
                         out(&serde_json::json!({"event": "connected", "ms": ms}).to_string());
@@ -464,8 +660,12 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                 }
             }
         }
-        if connected.is_some() {
+        if let Some((_, at)) = connected.as_ref() {
             sender.adapt(estimate.take(), host.backlog());
+            if reports.at.elapsed() >= Reports::EVERY {
+                let delivered = sender.delivered(at.elapsed().as_secs_f64());
+                reports.report(options, (&host, &sender, &receiver), (sent, delivered));
+            }
         }
         while let Some((kind, frame)) = inbox.take() {
             moved = true;
@@ -542,6 +742,10 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
         report,
         encoder: sender.encoder(),
         decoder: receiver.decoder(),
+        rtt_ms: reports.mean(0),
+        loss_out: reports.mean(1),
+        loss_in: reports.mean(2),
+        path: host.quality().path,
     }))
 }
 
@@ -720,5 +924,23 @@ mod tests {
     #[test]
     fn placeholders_are_filled_in_order() {
         assert_eq!(fill("{} of {}".into(), &["1", "2"]), "1 of 2");
+    }
+
+    #[test]
+    fn quality_names_a_cause_only_when_it_holds() {
+        assert_eq!(Cause::of(true, 0, 150), Cause::Network);
+        assert_eq!(Cause::of(false, 119, 150), Cause::Computer);
+        assert_eq!(Cause::of(false, 120, 150), Cause::None);
+        let (mut limit, t) = (Limit::default(), Instant::now());
+        let at = |s| t + Duration::from_secs(s);
+        assert_eq!(limit.tell(Cause::None, at(0)), None);
+        assert_eq!(limit.tell(Cause::Network, at(5)), None);
+        assert_eq!(limit.tell(Cause::Computer, at(9)), None);
+        assert_eq!(limit.tell(Cause::Network, at(10)), None);
+        assert_eq!(limit.tell(Cause::Network, at(15)), Some(Cause::Network));
+        assert_eq!(limit.tell(Cause::Network, at(30)), None);
+        assert_eq!(limit.tell(Cause::None, at(35)), None);
+        assert_eq!(limit.tell(Cause::None, at(50)), None, "not twice in a minute");
+        assert_eq!(limit.tell(Cause::None, at(75)), Some(Cause::None));
     }
 }

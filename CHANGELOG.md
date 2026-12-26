@@ -14,3 +14,4 @@
 - After lost packets the picture is back sooner, and a guest cannot force one full picture after the other.
 - Lost sound packets are bridged, and in pauses almost no sound is sent.
 - Cameras which deliver the full size only as JPEG are used at full size, dim light lowers the frame rate, and a camera which cannot be opened is named with a way out.
+- --stats, --json and the summary tell delay, loss, rates and how the guest is reached, and the program says why a picture is less good.
