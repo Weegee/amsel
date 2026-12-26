@@ -21,10 +21,26 @@ Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
 - Weg: Echounterdrückung und Entrauschen an der Naht `src/speech.rs`.
 - Aufwand: M.
 
+## Eigene App für Android
+
+- Nutzen: Du rufst vom Telefon aus an und nimmst dort an, mit wenig Akkuverbrauch.
+- Weg: native App auf dem gemeinsamen Rust-Kern; Kamera, Kodierer und Ton direkt über Android, Kotlin für Oberfläche, Rechte und Anrufdienst.
+- Vorgabe: so schlank und schnell wie möglich. Größe, Startzeit, Prozessorzeit, Akku und Verzögerung werden gemessen.
+- Aufwand: L. Zuerst den Kern vom Linux-Programm trennen und für Android übersetzen.
+- Offen: Zielwerte und das Aussehen der App.
+
+## Linux-Programm sparsamer machen
+
+Gebaut ist das native Rust-Programm mit Fenster.
+
+- Nutzen: weniger Prozessorzeit und Akku im Gespräch, bessere Bedienung.
+- Weg: Bilder von der Kamera bis zur Anzeige im Grafikspeicher halten, seltener aufwachen, jede Änderung vorher und nachher messen.
+- Aufwand: M.
+
 ## Klingeln auf den eigenen Geräten
 
 - Nutzen: Ein Anruf erreicht dich auf Telefon und Rechnern, auch wenn kein Terminal offen ist.
-- Weg Android ohne Google: eigene App, geweckt über UnifiedPush oder eine eigene Verbindung, dazu eine Vollbild-Mitteilung mit Annehmen und Ablehnen. Ab Android 14 kann die Vollbild-Erlaubnis fehlen, dann bleibt eine Kurzmitteilung.
+- Weg Android ohne Google: die eigene App, geweckt über UnifiedPush oder eine eigene Verbindung, dazu eine Vollbild-Mitteilung mit Annehmen und Ablehnen. Ab Android 14 kann die Vollbild-Erlaubnis fehlen, dann bleibt eine Kurzmitteilung.
 - Weg KDE: ein Dienst spielt den Klingelton selbst und zeigt Annehmen und Ablehnen in der Mitteilung.
 - Weg iPhone ohne App: höchstens eine Mitteilung per Web-Push über Apples Dienst, ohne Garantie für die Zustellung.
 - Aufwand: L. Android-App, Hintergrunddienst und ein Weg, der die Geräte erreicht.
@@ -60,7 +76,7 @@ Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
 
 ## Widerspruch
 
-„Kontakt antippen, es klingelt“ und „ohne App, ohne Konto, nur ein Link“ gehen nicht zusammen.
+„Kontakt antippen, es klingelt“ und „ohne App, ohne Konto, nur ein Link“ gehen nicht zusammen. Das betrifft das iPhone und Gäste im Browser; für Android und Linux gibt es eigene Programme.
 Ein bloßer Link klingelt nirgends. Wer angerufen werden soll, braucht Amsel oder eine Seite auf dem Startbildschirm mit Web-Push, also einen Mitteilungsdienst. Am iPhone geht Web-Push ab iOS 16.4 nur für Seiten auf dem Startbildschirm ([WebKit, 2023](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/); nicht auf einem Gerät geprüft).
 Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 
@@ -69,4 +85,5 @@ Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 1. Sprachkette.
 2. Klingelton und „Es klingelt“.
 3. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
-4. Vermittler, dann Kontakte, dann Verschieben.
+4. Linux-Programm sparsamer machen, dabei den Kern abtrennen.
+5. Vermittler, dann Android-App, dann Kontakte, dann Verschieben.

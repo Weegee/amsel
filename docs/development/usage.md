@@ -17,13 +17,15 @@ Stand 2026-12-26.
 | Die Gegenseite darf die Internetadresse sehen | erfüllt | Adresse steht im Link |
 | Vorschau, dann Wahl mit oder ohne Bild | erfüllt | [Gastseite](views/guest-page/README.md); `tests/test_page.py` |
 | Schlechtes Netz: erst Schärfe senken, Ton geht vor | erfüllt | `tests/call.py`, `narrow-1000`, `narrow-600`, `narrow-300` |
+| Eigenes natives Programm für Linux, schnell und sparsam | teilweise | Rust-Programm mit Fenster steht; Verbrauch: [measurements.md](measurements.md) |
+| Eigene native App für Android, schlank und schnell | geplant | [planned.md](planned.md) |
 | Telefon (Android) und zwei Linux-Rechner klingeln | geplant | Das Telefon kann heute nur als Gast im Browser |
 | Anruf zwischen Telefon und Rechner verschieben | geplant | |
 | Kontakte mit einem Tipp | geplant | |
 | Gruppenanrufe irgendwann | nicht jetzt | |
 | Kein Bildschirmteilen, kein unscharfer Hintergrund, kein Chat | erfüllt | nicht gebaut |
 | Öffentlich, sobald es stabil läuft | geplant | |
-| Kein Konto, für den Gast keine App | erfüllt | `tests/call.py` mit Chromium, Firefox, WebKit |
+| Kein Konto, am iPhone keine App | erfüllt | `tests/call.py` mit Chromium, Firefox, WebKit |
 | Freie Software ohne Anbieterbindung | erfüllt | `LICENSE` (GPL-3.0-or-later) |
 | Freie Formate | teilweise | Opus ist frei, H.264 ist patentbelastet |
 | Hardware wird genutzt | erfüllt | `vah264enc`, `vah264dec`; Test `pictures_survive_encoding_and_decoding_in_hardware` |
