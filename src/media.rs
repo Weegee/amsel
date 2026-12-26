@@ -64,9 +64,9 @@ impl Rate {
         STEPS[..self.steps].iter().rposition(|&(k, _)| k <= estimate).unwrap_or(0)
     }
 
-    /// Takes the newest estimate and the bytes encoded so far. Returns the bitrate and height to
-    /// set when either changes.
-    fn next(&mut self, estimate: Option<u32>, bytes: u64, now: Instant) -> Option<(u32, i32)> {
+    /// Takes the newest estimate, the bytes encoded so far and whether pictures are being held
+    /// back from the encoder. Returns the bitrate and height to set when either changes.
+    fn next(&mut self, estimate: Option<u32>, bytes: u64, held: bool, now: Instant) -> Option<(u32, i32)> {
         self.estimate = estimate.or(self.estimate);
         let before = (self.kbit(), STEPS[self.step].1);
         let step_kbit = STEPS[self.step].0;
@@ -90,7 +90,8 @@ impl Rate {
                 self.room = None;
             }
         }
-        if self.changed == Some(now) {
+        // With pictures held back the encoder delivers less than it would: nothing to learn from.
+        if self.changed == Some(now) || held {
             self.measure = None;
         } else if settled {
             let (from, then) = *self.measure.get_or_insert((now, bytes));
@@ -101,7 +102,10 @@ impl Rate {
                 let wanted = f64::from(STEPS[self.step].0);
                 // Headers and sound come on top, so the pictures aim a little below the step. Far
                 // below, something is given back; not sooner, as each change costs a full picture.
-                if real > wanted * 1.02 || (self.factor < 1.0 && real < wanted * 0.9) {
+                // At the smallest bitrate a lower factor changes nothing and would only be paid
+                // for on the way up.
+                let over = real > wanted * 1.02 && self.kbit() > KBIT_MIN;
+                if over || (self.factor < 1.0 && real < wanted * 0.9) {
                     self.factor = (self.factor * wanted * 0.96 / real).clamp(0.6, 1.0);
                     self.changed = Some(now);
                 }
@@ -533,9 +537,10 @@ impl Sender {
     /// Fits bitrate and picture size to the network: `estimate` in kbit/s, when there is a new one,
     /// and how long the oldest unsent packet has been waiting. Call it often.
     pub fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
-        self.full.store(backlog > Duration::from_millis(200), Relaxed);
+        let full = backlog > Duration::from_millis(200);
+        self.full.store(full, Relaxed);
         let before = STEPS[self.rate.step].1;
-        let Some((kbit, height)) = self.rate.next(estimate, self.bytes.load(Relaxed), Instant::now()) else {
+        let Some((kbit, height)) = self.rate.next(estimate, self.bytes.load(Relaxed), full, Instant::now()) else {
             return;
         };
         if height != before
@@ -958,23 +963,23 @@ mod tests {
     #[test]
     fn a_rate_follows_a_drop_at_once() {
         let (mut rate, t) = (Rate::new(720), Instant::now());
-        assert_eq!(rate.next(Some(1500), 0, t), Some((800, 540)));
-        assert_eq!(rate.next(None, 0, t + Rate::DOWN), Some((1100, 720)));
-        assert_eq!(rate.next(Some(1600), 0, t + Rate::DOWN * 2), Some((1500, 720)));
-        assert_eq!(rate.next(Some(300), 0, t + Rate::DOWN * 2), Some((240, 360)));
-        assert_eq!(rate.next(Some(10), 0, t + Rate::DOWN * 2), Some((150, 270)));
+        assert_eq!(rate.next(Some(1500), 0, false, t), Some((800, 540)));
+        assert_eq!(rate.next(None, 0, false, t + Rate::DOWN), Some((1100, 720)));
+        assert_eq!(rate.next(Some(1600), 0, false, t + Rate::DOWN * 2), Some((1500, 720)));
+        assert_eq!(rate.next(Some(300), 0, false, t + Rate::DOWN * 2), Some((240, 360)));
+        assert_eq!(rate.next(Some(10), 0, false, t + Rate::DOWN * 2), Some((150, 270)));
     }
 
     #[test]
     fn a_rate_at_a_border_changes_at_most_once_in_five_seconds() {
         let (mut rate, t) = (Rate::new(720), Instant::now());
-        rate.next(Some(700), 0, t);
-        rate.next(Some(500), 0, t + Rate::DOWN);
+        rate.next(Some(700), 0, false, t);
+        rate.next(Some(500), 0, false, t + Rate::DOWN);
         let mut changes = 0;
         for n in 0..100u64 {
             let estimate = if n % 2 == 0 { 700 } else { 620 };
             let at = t + Rate::DOWN + Duration::from_millis(n * 100);
-            changes += usize::from(rate.next(Some(estimate), 0, at).is_some());
+            changes += usize::from(rate.next(Some(estimate), 0, false, at).is_some());
         }
         assert!(changes <= 2, "{changes} changes in ten seconds");
     }
@@ -982,16 +987,42 @@ mod tests {
     #[test]
     fn a_rate_corrects_an_encoder_which_overshoots() {
         let (mut rate, t) = (Rate::new(540), Instant::now());
-        rate.next(Some(900), 0, t);
+        rate.next(Some(900), 0, false, t);
         assert_eq!(rate.kbit(), 800);
         // Five times what was asked for, again and again.
         let mut bytes = 0;
         for n in 1..300u64 {
             bytes += 500_000 / 10;
-            rate.next(None, bytes, t + Duration::from_millis(n * 100));
+            rate.next(None, bytes, false, t + Duration::from_millis(n * 100));
         }
         assert_eq!(rate.factor, 0.6);
         assert_eq!(rate.kbit(), 480);
+    }
+
+    #[test]
+    fn a_rate_keeps_its_factor_at_the_smallest_step() {
+        let (mut rate, t) = (Rate::new(540), Instant::now());
+        rate.next(Some(10), 0, false, t);
+        // 182 kbit/s, as the encoder of AMD delivers when told 150.
+        let mut bytes = 0;
+        for n in 1..600u64 {
+            bytes += 2275;
+            rate.next(None, bytes, false, t + Duration::from_millis(n * 100));
+        }
+        assert_eq!((rate.step, rate.factor), (0, 1.0));
+    }
+
+    #[test]
+    fn a_rate_ignores_a_stretch_with_pictures_held_back() {
+        let (mut rate, t) = (Rate::new(540), Instant::now());
+        rate.next(Some(900), 0, false, t);
+        // Far too much, but pictures are held back in every stretch.
+        let mut bytes = 0;
+        for n in 1..300u64 {
+            bytes += 500_000 / 10;
+            rate.next(None, bytes, n % 15 == 0, t + Duration::from_millis(n * 100));
+        }
+        assert_eq!(rate.factor, 1.0);
     }
 
     #[test]
@@ -999,7 +1030,7 @@ mod tests {
         for (height, most) in [(540, (800, 540)), (720, (1500, 720))] {
             let (mut rate, t) = (Rate::new(height), Instant::now());
             for n in 0..20u64 {
-                rate.next(Some(100_000), 0, t + Duration::from_secs(n * 6));
+                rate.next(Some(100_000), 0, false, t + Duration::from_secs(n * 6));
             }
             assert_eq!((rate.kbit(), STEPS[rate.step].1), most);
         }
