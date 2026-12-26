@@ -171,6 +171,9 @@ msgstr "GStreamer findet „{}“ nicht."
 msgid "Check that the package {} is installed."
 msgstr "Prüfe, ob das Paket {} installiert ist."
 
+msgid "Another program already uses this UDP port. Start Amsel with another --port, or without it."
+msgstr "Ein anderes Programm belegt diesen UDP-Port schon. Starte Amsel mit einem anderen --port oder ohne."
+
 msgid "The UDP port cannot be opened"
 msgstr "Der UDP-Port lässt sich nicht öffnen"
 
@@ -408,8 +411,8 @@ msgstr "Keine Kamera gefunden."
 msgid "Default of the system"
 msgstr "Standard des Systems"
 
-msgid "Check code {} – your guest finds it under “More”. Both the same: nobody in between."
-msgstr "Prüfzahl {} – dein Gast findet sie unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
+msgid "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between."
+msgstr "Prüfzahl {}. Vergleicht sie, sobald ihr sprecht; dein Gast findet seine unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
 
 msgid "Encrypted. Check code {}"
 msgstr "Verschlüsselt. Prüfzahl {}"

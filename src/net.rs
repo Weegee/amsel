@@ -214,6 +214,9 @@ fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>>
                 Ok(true)
             }
             Err(e) if e.kind() == ErrorKind::AddrNotAvailable => Ok(false),
+            Err(e) if e.kind() == ErrorKind::AddrInUse => Err(anyhow::anyhow!(gettext(
+                "Another program already uses this UDP port. Start Amsel with another --port, or without it.",
+            ))),
             Err(e) => Err(e).context(gettext("The UDP port cannot be opened")),
         }
     };

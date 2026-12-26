@@ -518,6 +518,14 @@ fn minutes(seconds: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// The link without its secret part, which nobody reads and a screenshot would carry away.
+fn shown(url: &str) -> String {
+    match url.split_once('#') {
+        Some((page, _)) => format!("{page}#…"),
+        None => url.to_string(),
+    }
+}
+
 /// Six digits read more easily in two halves.
 fn halves(code: &str) -> String {
     match code.len() {
@@ -1377,7 +1385,7 @@ impl Ui {
             cameras.push(&instead);
         }
         fill_list(&self.menu_camera, &cameras, chosen);
-        self.menu_camera.set_sensitive(self.cameras.len() > 1);
+        self.menu_camera.set_sensitive(!self.cameras.is_empty());
         for (list, now, before) in [
             (&self.menu_microphone, &devices.microphones, &before.0),
             (&self.menu_speaker, &devices.speakers, &before.1),
@@ -1398,13 +1406,13 @@ impl Ui {
     fn hear(self: &Rc<Self>, notice: Notice) {
         match notice {
             Notice::Link(url) => {
-                self.link.set_text(&url);
+                self.link.set_text(&shown(&url));
                 self.state.borrow_mut().url = url;
             }
             Notice::Code(code) => {
                 // Translators: {} is six digits.
                 let words = glib::markup_escape_text(&gettext(
-                    "Check code {} – your guest finds it under “More”. Both the same: nobody in between.",
+                    "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between.",
                 ));
                 let digits = format!("<b><tt>{}</tt></b>", glib::markup_escape_text(&halves(&code)));
                 self.ring_code.set_markup(&fill(words.to_string(), &[&digits]));
