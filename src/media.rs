@@ -329,7 +329,7 @@ impl Sender {
         let hardware = !software && va_encoder();
         let rate = Rate::new(height);
         let audio = "audiotestsrc name=send-tone is-live=true wave=ticks ! audio/x-raw,rate=48000,channels=1 \
-                     ! opusenc name=send-opus bitrate=20000 audio-type=voice ! queue name=send-audio \
+                     ! opusenc name=send-opus bitrate=20000 audio-type=voice dtx=true ! queue name=send-audio \
                      ! appsink name=send-aout sync=false";
         let pipeline = parse(&format!("{front} ! {} {audio}", encoder(hardware, (w, h), rate.kbit())))?;
         if let Source::Camera(device) = source {
@@ -486,6 +486,23 @@ fn on_frame(sink: &gst_app::AppSink, kind: Kind, deliver: impl Fn(Kind, Frame) +
     );
 }
 
+/// The length of the sound in an Opus packet, from its first bytes (RFC 6716, section 3.1).
+fn sound_nanoseconds(packet: &[u8]) -> u64 {
+    let Some(&toc) = packet.first() else { return 0 };
+    let config = usize::from(toc >> 3);
+    let microseconds = match config {
+        0..=11 => [10_000, 20_000, 40_000, 60_000][config % 4],
+        12..=15 => [10_000, 20_000][config % 2],
+        _ => [2_500, 5_000, 10_000, 20_000][config % 4],
+    };
+    let frames = match toc & 3 {
+        0 => 1,
+        1 | 2 => 2,
+        _ => u64::from(packet.get(1).map_or(0, |b| b & 63)),
+    };
+    frames * microseconds * 1000
+}
+
 /// What has arrived and was decoded so far.
 pub struct Received {
     pub pictures: u64,
@@ -519,6 +536,8 @@ pub struct Receiver {
     decoder: &'static str,
     /// Errors stay: the bus hands each one out once.
     failed: Mutex<Option<String>>,
+    /// Timestamp the next packet of sound should carry; 0 before the first.
+    next_sound: AtomicU64,
 }
 
 impl Receiver {
@@ -547,7 +566,7 @@ impl Receiver {
              ! h264parse ! {decode} ! fakesink name=recv-sink sync=false async=false \
              appsrc name=recv-asrc is-live=true format=time \
              caps=audio/x-opus,channel-mapping-family=0,channels=2,rate=48000 \
-             ! opusdec name=recv-opus ! audio/x-raw,format=S16LE ! appsink name=recv-aout sync=false async=false"
+             ! opusdec name=recv-opus plc=true use-inband-fec=true ! audio/x-raw,format=S16LE ! appsink name=recv-aout sync=false async=false"
         ))?;
         let count = counted.pictures.clone();
         let pad = element::<gst::Element>(&pipeline, "recv-sink")?.static_pad("sink").context("pad")?;
@@ -585,10 +604,24 @@ impl Receiver {
             software,
             decoder: if hardware { "vah264dec" } else { "avdec_h264" },
             failed: Mutex::new(None),
+            next_sound: AtomicU64::new(0),
         })
     }
 
-    pub fn push(&self, kind: Kind, frame: Frame) {
+    /// `contiguous` says that no packet of this kind is missing before this one.
+    pub fn push(&self, kind: Kind, frame: Frame, contiguous: bool) {
+        if kind == Kind::Audio {
+            let end = frame.pts + sound_nanoseconds(&frame.data);
+            let expected = self.next_sound.swap(end, Relaxed);
+            // The decoder bridges a gap it is told about. A long one is better left silent, and a
+            // jump without a lost packet is a pause of the speaker.
+            let gap = frame.pts.saturating_sub(expected);
+            if !contiguous && expected > 0 && gap > 0 && gap <= 200_000_000 {
+                let (start, length) =
+                    (gst::ClockTime::from_nseconds(expected), gst::ClockTime::from_nseconds(gap));
+                self.audio.send_event(gst::event::Gap::builder(start).duration(length).build());
+            }
+        }
         let mut buffer = gst::Buffer::from_slice(frame.data);
         if let Some(b) = buffer.get_mut() {
             b.set_pts(gst::ClockTime::from_nseconds(frame.pts));
@@ -719,7 +752,7 @@ mod tests {
         let receiver = Arc::new(Receiver::new(true).unwrap());
         let into = receiver.clone();
         let mut sender =
-            Sender::new(&Source::Test, 540, true, move |kind, frame| into.push(kind, frame)).unwrap();
+            Sender::new(&Source::Test, 540, true, move |kind, frame| into.push(kind, frame, true)).unwrap();
         assert_eq!(sender.encoder(), "x264enc");
         assert_eq!(receiver.decoder(), "avdec_h264");
         sender.start().unwrap();
@@ -751,7 +784,7 @@ mod tests {
         let into = receiver.clone();
         let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
             if kind == Kind::Audio {
-                into.push(kind, frame);
+                into.push(kind, frame, true);
             }
         })
         .unwrap();
@@ -769,7 +802,7 @@ mod tests {
         let receiver = Arc::new(Mutex::new(Receiver::new(true).unwrap()));
         let into = receiver.clone();
         let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
-            into.lock().unwrap().push(kind, frame);
+            into.lock().unwrap().push(kind, frame, true);
         })
         .unwrap();
         sender.start().unwrap();
@@ -783,7 +816,7 @@ mod tests {
             }
         };
         until(10);
-        receiver.lock().unwrap().push(Kind::Video, Frame { data: vec![0xaa; 4000].into(), pts: 0 });
+        receiver.lock().unwrap().push(Kind::Video, Frame { data: vec![0xaa; 4000].into(), pts: 0 }, true);
         receiver.lock().unwrap().restart().unwrap();
         assert_eq!(receiver.lock().unwrap().error(), None);
         until(pictures() + 10);
@@ -901,6 +934,89 @@ mod tests {
             }
             sender.answer_keyframes();
             assert!(sender.keyframes.wait(Instant::now()).is_none());
+        }
+    }
+
+    #[test]
+    fn a_pause_in_silence_costs_little_audio() {
+        gst::init().unwrap();
+        let bytes = Arc::new(AtomicU64::new(0));
+        let count = bytes.clone();
+        let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
+            if kind == Kind::Audio {
+                count.fetch_add(frame.data.len() as u64, Relaxed);
+            }
+        })
+        .unwrap();
+        sender.pipeline.by_name("send-tone").unwrap().set_property_from_str("wave", "silence");
+        sender.start().unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        let kbit = bytes.load(Relaxed) * 8 / 5 / 1000;
+        assert!(kbit <= 4, "{kbit} kbit/s of silence");
+    }
+
+    #[test]
+    fn lost_audio_is_bridged() {
+        gst::init().unwrap();
+        let pipeline = parse(
+            "audiotestsrc num-buffers=200 samplesperbuffer=960 ! audio/x-raw,rate=48000,channels=1 \
+             ! opusenc bitrate=20000 audio-type=voice ! appsink name=out sync=false",
+        )
+        .unwrap();
+        let out: gst_app::AppSink = element(&pipeline, "out").unwrap();
+        start(&pipeline).unwrap();
+        let mut packets = Vec::new();
+        while let Ok(sample) = out.pull_sample() {
+            let buffer = sample.buffer().unwrap();
+            let data: Arc<[u8]> = buffer.map_readable().unwrap().as_slice().into();
+            assert_eq!(sound_nanoseconds(&data), 20_000_000);
+            packets.push(Frame { data, pts: packets.len() as u64 * 20_000_000 });
+        }
+        pipeline.set_state(gst::State::Null).unwrap();
+        // All decoded values, and how loud each stretch of 20 ms is.
+        let decode = |lose: bool| {
+            let receiver = Receiver::new(true).unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            element::<gst_app::AppSink>(&receiver.pipeline, "recv-aout").unwrap().set_callbacks(
+                gst_app::AppSinkCallbacks::builder()
+                    .new_sample(move |sink| {
+                        let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                        let map = sample.buffer().unwrap().map_readable().unwrap();
+                        let channels =
+                            sample.caps().unwrap().structure(0).unwrap().get::<i32>("channels").unwrap();
+                        let values = map.as_slice().chunks_exact(2 * channels as usize);
+                        for v in values {
+                            let _ = tx.send(i16::from_le_bytes([v[0], v[1]]).unsigned_abs());
+                        }
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+            let mut lost = false;
+            for (n, frame) in packets.iter().enumerate() {
+                if lose && n % 10 == 9 && n + 1 < packets.len() {
+                    lost = true;
+                    continue;
+                }
+                let frame = Frame { data: frame.data.clone(), pts: frame.pts };
+                receiver.push(Kind::Audio, frame, !std::mem::take(&mut lost));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            rx.try_iter().collect::<Vec<u16>>()
+        };
+        let (whole, bridged) = (decode(false), decode(true));
+        assert!(
+            whole.len().abs_diff(bridged.len()) * 100 <= whole.len(),
+            "{} {}",
+            whole.len(),
+            bridged.len()
+        );
+        let loudness =
+            |values: &[u16]| values.iter().map(|&v| u64::from(v)).sum::<u64>() / values.len() as u64;
+        // The stretches of the lost packets, away from both ends.
+        for n in (19..180).step_by(10) {
+            assert!(loudness(&bridged[n * 960..(n + 1) * 960]) > 0, "silence in the gap {n}");
         }
     }
 }

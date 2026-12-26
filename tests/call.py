@@ -4,7 +4,8 @@
 
 Usage: tests/call.py [--runs N] [--plain] [--software] CASE...
 CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away) or one of
-narrow-1000, narrow-600, narrow-300, loss-5, loss-10, jitter (a bad network towards the browser). With --runs the call is repeated and
+narrow-1000, narrow-600, narrow-300, loss-5, loss-10, jitter (a bad network towards the browser) or
+loss-10-up (towards the program). With --runs the call is repeated and
 target/e2e/CASE.runs.json holds every run with mean and spread. With --plain the program runs
 without --json and only its wake-ups and CPU time are measured (CASE.plain.json).
 
@@ -68,6 +69,8 @@ BAD_NETWORKS = {
     "loss-5": ("delay 30ms loss 5%", {"freeze_s": 1.5}),
     "loss-10": ("delay 30ms loss 10%", {}),
     "jitter": ("delay 60ms 20ms", {}),
+    # Towards the program instead: what matters there is that the sound goes on.
+    "loss-10-up": ("delay 30ms loss 10%", {"sound_pct": 97}),
 }
 CASES.update({name: {"browser": "chromium", "size": 720} for name in BAD_NETWORKS})
 PORT = 40000
@@ -419,13 +422,14 @@ def bad_network(guests, name, page_url):
                     "height": video.get("frameHeight", 0),
                     "concealed": audio.get("concealedSamples", 0), "total": audio.get("totalSamplesReceived", 0)}
 
-        network(f"net_limit {PORT} down {netem}")
+        network(f"net_limit {PORT} {'up' if name.endswith('-up') else 'down'} {netem}")
         samples = [sample()]
         while samples[-1]["at"] - samples[0]["at"] < 25:
             page.wait_for_timeout(250)
             samples.append(sample())
         network("net_back")
         page.click("#leave")
+        ended = lalia.event("ended", 20)
         check(lalia.exit() == 0, "the program exits with status 0")
         page.context.close()
 
@@ -445,8 +449,10 @@ def bad_network(guests, name, page_url):
             "concealed_end_pct": round((end["concealed"] - ten["concealed"]) / total * 100, 1) if total else 100,
             "height_end": end["height"],
         }
+        if ended:
+            found["sound_pct"] = round(ended["audio_ms"] / 10 / ended["seconds"], 1)
         for key, limit in gates.items():
-            least = key == "fps_end"
+            least = key in ("fps_end", "sound_pct")
             check(found[key] >= limit if least else found[key] <= limit,
                   f"{key} {found[key]}, {'at least' if least else 'at most'} {limit}")
         report("PASS", "seen: " + ", ".join(f"{k} {v}" for k, v in found.items()))

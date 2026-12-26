@@ -399,7 +399,9 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     }
                     note(&gettext("Connected."));
                 }
-                Happening::Media { kind: Kind::Audio, frame, .. } => receiver.push(Kind::Audio, frame),
+                Happening::Media { kind: Kind::Audio, frame, contiguous, .. } => {
+                    receiver.push(Kind::Audio, frame, contiguous)
+                }
                 Happening::Media { kind: Kind::Video, frame, keyframe, contiguous } => {
                     gate.round_trip = host.round_trip();
                     let (show, ask) = gate.check(keyframe, contiguous, Instant::now());
@@ -407,7 +409,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                         host.want_keyframe();
                     }
                     if show {
-                        receiver.push(Kind::Video, frame);
+                        receiver.push(Kind::Video, frame, contiguous);
                     }
                 }
                 Happening::Interrupted => {

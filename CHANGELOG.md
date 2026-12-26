@@ -12,3 +12,4 @@
 - A break of the connection is shown on both sides, and the guest page connects again by itself, also after a change of network. The call is given up after 30 seconds.
 - On a narrow network the picture keeps moving and only gets less sharp, sound goes first, and the data rate stays within its limit.
 - After lost packets the picture is back sooner, and a guest cannot force one full picture after the other.
+- Lost sound packets are bridged, and in pauses almost no sound is sent.

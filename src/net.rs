@@ -1142,6 +1142,28 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_in_the_sound_is_not_a_loss() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let audio = mids().0;
+        let mut seen = Vec::new();
+        // Three packets, a second without any, three more: the sequence numbers go on.
+        for n in [0, 1, 2, 52, 53, 54] {
+            guest.send(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);
+            seen.extend(run(&mut host, &mut [&mut guest], Duration::from_millis(100), |_, _| false));
+        }
+        let heard: Vec<bool> = seen
+            .iter()
+            .filter_map(|h| match h {
+                Happening::Media { kind: Kind::Audio, contiguous, .. } => Some(*contiguous),
+                _ => None,
+            })
+            .collect();
+        assert!(heard.len() >= 5 && heard.iter().skip(1).all(|&c| c), "{heard:?}");
+    }
+
+    #[test]
     fn a_bad_picture_does_not_end_the_call() {
         let mut host = host();
         let mut guest = TestGuest::new(&host, "abcd", None);
