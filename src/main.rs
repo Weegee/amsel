@@ -573,10 +573,11 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
         }
     })?;
     // Everything that needs a program or a new file is open by now.
-    if sandbox::calls().is_err() && restricted == "full" {
-        restricted = "partial";
+    // Without the second part there is a way around the first one.
+    if sandbox::calls().is_err() {
+        restricted = "none";
     }
-    if restricted != "full" {
+    if restricted == "none" {
         note(&gettext("This kernel cannot restrict what the program may access."));
     }
     let url = format!("{}#{}", options.page, host.fragment());

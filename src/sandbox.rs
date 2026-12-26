@@ -10,7 +10,10 @@ use anyhow::{Context, Result};
 use landlock::{
     ABI, Access, AccessFs, AccessNet, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus, Scope,
 };
-use seccompiler::{BpfProgram, SeccompAction, SeccompFilter, SeccompRule, apply_filter_all_threads};
+use seccompiler::{
+    BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter, SeccompRule,
+    apply_filter_all_threads,
+};
 
 fn directory(variable: &str, fallback: &str) -> Option<PathBuf> {
     let set = std::env::var_os(variable).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -97,8 +100,8 @@ const DENIED: [i64; 22] = [
 #[cfg(target_arch = "x86_64")]
 const X32: i64 = 0x4000_0000;
 
-/// Forbids these calls to all threads. Everything else stays allowed: graphics drivers differ from
-/// computer to computer, so a list of allowed calls would break calls somewhere.
+/// Forbids these calls and new Unix sockets to all threads. Everything else stays allowed: graphics
+/// drivers differ from computer to computer, so a list of allowed calls would break calls somewhere.
 pub fn calls() -> Result<()> {
     #[allow(unused_mut)]
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> = DENIED.iter().map(|&n| (n, Vec::new())).collect();
@@ -107,6 +110,12 @@ pub fn calls() -> Result<()> {
     for n in DENIED.iter().copied().chain([520, 521, 528, 539, 540, 545]) {
         rules.insert(n | X32, Vec::new());
     }
+    // Kernels before Landlock V9 leave sockets with a path open, and through the session bus a taken
+    // over process could start programs. What needs a Unix socket has opened it by now.
+    let unix = SeccompCondition::new(0, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, libc::AF_UNIX as u64)?;
+    rules.insert(libc::SYS_socket, vec![SeccompRule::new(vec![unix.clone()])?]);
+    #[cfg(target_arch = "x86_64")]
+    rules.insert(libc::SYS_socket | X32, vec![SeccompRule::new(vec![unix])?]);
     let filter = SeccompFilter::new(
         rules,
         SeccompAction::Allow,
@@ -163,8 +172,8 @@ mod tests {
         socket.send_to(b"x", socket.local_addr().unwrap()).unwrap();
         if level == "full" {
             denied(TcpStream::connect("127.0.0.1:9").unwrap_err());
-            denied(UnixStream::connect(&path).unwrap_err());
         }
+        denied(UnixStream::connect(&path).unwrap_err());
         #[cfg(target_arch = "x86_64")]
         {
             // SAFETY: execve with null pointers, which fails without the filter as well.
