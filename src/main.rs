@@ -365,6 +365,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
     let mut first_frame = false;
     let mut sent = 0u64;
     let mut end = None;
+    let mut estimate = None;
     while end.is_none() && signal.load(Relaxed) == 0 {
         // Whatever this round queues has to go out before the loop may sleep.
         let mut moved = false;
@@ -425,7 +426,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     gate.lost();
                     host.want_keyframe();
                 }
-                Happening::Estimate(kbit) => sender.set_bitrate(kbit),
+                Happening::Estimate(kbit) => estimate = Some(kbit),
                 Happening::Closed(how) => end = Some(how),
                 Happening::Expired => {
                     if options.json {
@@ -435,6 +436,9 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     bail!("{what}\n{}", gettext("Start the call again to get a new link."));
                 }
             }
+        }
+        if connected.is_some() {
+            sender.adapt(estimate.take(), host.backlog());
         }
         while let Some((kind, frame)) = inbox.take() {
             moved = true;

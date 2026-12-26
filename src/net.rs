@@ -280,7 +280,9 @@ fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert)
         .set_dtls_cert(certificate.clone())
         .clear_codecs()
         .set_extension_map(extensions)
-        .enable_bwe(Some(Bitrate::kbps(600)))
+        // The estimate before any feedback. A tenth of it is kept free, so that the picture starts
+        // at its 600 kbit/s without a step down first.
+        .enable_bwe(Some(Bitrate::kbps(700)))
         .set_stats_interval(Some(Duration::from_secs(1)));
     config.codec_config().add_config(
         guest.opus.into(),
@@ -414,7 +416,8 @@ impl Host {
         api.declare_stream_tx(VIDEO.into(), guest.rtx.map(|_| RTX.into()), video, None);
         api.enable_twcc_feedback();
         api.start_dtls(false)?;
-        rtc.bwe().set_bitrate(Bitrate::kbps(0), Bitrate::kbps(1500));
+        // Probing goes somewhat above the largest step, which needs some room to be reached.
+        rtc.bwe().set_bitrate(Bitrate::kbps(0), Bitrate::kbps(2000));
         Ok(Session {
             rtc,
             opus: guest.opus.into(),
@@ -444,6 +447,14 @@ impl Host {
             writer.write(pt, Instant::now(), time, frame.data.clone())?;
         }
         Ok(())
+    }
+
+    /// How long the oldest packet of the picture has been waiting to be sent.
+    pub fn backlog(&mut self) -> Duration {
+        let Some(session) = self.session.as_mut() else { return Duration::ZERO };
+        let mut api = session.rtc.direct_api();
+        let queued = api.stream_tx(&VIDEO.into()).and_then(|s| s.queue_info()?.first_unsent());
+        queued.map_or(Duration::ZERO, |since| since.elapsed())
     }
 
     /// Asks the guest for a new keyframe.

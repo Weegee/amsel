@@ -23,3 +23,26 @@ Ausgangswerte mit `--json`:
 | CPU, % eines Kerns | 9,4 ± 1,4 | 12,3 ± 0,1 |
 | Speicher, MiB | 151 | 199 |
 | Aufwachvorgänge je Sekunde | 647 ± 18 | 688 ± 6 |
+
+## 2026-12-26: schmales Netz (Plan 010, Basis 8b353d1)
+
+**Ergebnis:** In einem schmalen Netz steht das Bild Sekunden statt fast die ganze Zeit, der Ton bleibt lückenlos, und die Datenrate zum Browser hält den Höchstwert ein.
+
+Aufbau: `tests/call.py`, 720p, nur die Richtung zum Browser begrenzt (`netem` im Netz des Containers), Begrenzung 3 s nach dem Verbinden, 25 s lang. Standbild: Summe aller Strecken über 0,5 s ohne neues Bild. Bilder/s und ersetzter Ton: letzte 10 s.
+
+| Fall | Standbild vorher, s | nachher, s | Bilder/s vorher | nachher | ersetzter Ton vorher, % | nachher | Höhe nachher |
+|---|---|---|---|---|---|---|---|
+| 1000 kbit/s | 22,3 ± 3,2 | 2,9 ± 1,1 | 12 ± 14 | 27 ± 1 | 16 ± 7 | 0 | 360 bis 540 |
+| 600 kbit/s | 24,1 ± 0,5 | 4,6 ± 0,0 | 4 ± 7 | 30 ± 0 | 27 ± 4 | 0 | 360 |
+| 300 kbit/s | 24,4 ± 0,3 | 6,2 ± 0,6 | 0 | 30 ± 0 | 48 ± 6 | 0 | 270 |
+| 5 % Verlust | 0 | 0,9 ± 0,3 | 30 | 30 | 4,1 ± 1,2 | 4,3 ± 0,2 | 720 |
+| 10 % Verlust | 1,4 ± 0,3 | 0,7 ± 0,2 | 32 ± 3 | 30 | 8,1 ± 1,8 | 8,6 ± 0,5 | 720 |
+| Schwankung 60 ± 20 ms | 0,5 ± 0,4 | 0,8 ± 0,3 | 30 | 30 | 0 | 0 | 540 bis 720 |
+
+Bei 5 % Verlust und bei Schwankung steht das Bild etwas länger als vorher (unter 1,1 s): Jeder Wechsel der Rate kostet beim Kodierer der GPU ein Vollbild.
+
+Ohne Begrenzung, mit Ton, zum Browser: 540p 846 ± 12 kbit/s (vorher 915), 720p 1527 ± 5 kbit/s (vorher 1637). CPU 7,9 und 8,5 % eines Kerns (vorher 9,4 und 12,3, mit der oben genannten Streuung).
+
+Ohne GPU (`--software`, Stand kurz vor der letzten Feinabstimmung der Korrektur): Standbild 0, 1,0 und 3,1 s bei 1000, 600 und 300 kbit/s, 0 und 1,4 s bei 5 und 10 % Verlust, ersetzter Ton bei schmalem Netz 0 %. CPU 26 % (540p) und 38 % (720p), Bild zum Browser 773 und 1372 kbit/s. Bei 1000 kbit/s endet dieser Weg bei 360p.
+
+Offen: luna (Intel, lüfterlos), echte Funknetze und iPhone sind UNGEPRÜFT.

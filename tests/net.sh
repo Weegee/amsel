@@ -29,3 +29,18 @@ net_back() {
     tc qdisc del dev lo root
 }
 export -f net_out net_back
+
+# Narrows one direction of a UDP port, "down" from the program or "up" to it, with netem.
+#   net_limit 40000 down rate 600kbit delay 30ms limit 40
+net_limit() {
+    local port=$1 side=src_port prio=0 protocol
+    [[ $2 == up ]] && side=dst_port
+    shift 2
+    tc qdisc add dev lo root handle 1: prio bands 4 priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    tc qdisc add dev lo parent 1:4 handle 40: netem "$@"
+    for protocol in ip ipv6; do
+        prio=$((prio + 1))
+        tc filter add dev lo parent 1: protocol "$protocol" prio "$prio" flower ip_proto udp "$side" "$port" classid 1:4
+    done
+}
+export -f net_limit

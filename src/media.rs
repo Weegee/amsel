@@ -2,7 +2,7 @@
 //! GStreamer pipelines: capture and encode, receive and decode. VA-API where it exists, software
 //! otherwise. Nothing is shown or played.
 
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,102 @@ pub const FPS: u64 = 30;
 /// Video bitrate in kbit/s before the bandwidth estimate says otherwise.
 const KBIT: u32 = 600;
 const KBIT_MIN: u32 = 150;
+
+/// Video bitrate in kbit/s and picture height from the narrowest network upwards. A narrow one
+/// gets less sharpness first; the pictures per second stay.
+const STEPS: [(u32, i32); 8] =
+    [(150, 270), (240, 360), (330, 360), (450, 360), (600, 540), (800, 540), (1100, 720), (1500, 720)];
+
+/// The step the encoder runs at, chosen from the bandwidth estimate and from what the encoder
+/// really produces: the one of AMD runs about a tenth above the bitrate it is told.
+struct Rate {
+    /// Number of steps allowed for the chosen picture height.
+    steps: usize,
+    step: usize,
+    estimate: Option<u32>,
+    changed: Option<Instant>,
+    /// Since when the estimate has room for the next step.
+    room: Option<Instant>,
+    /// Until the first step down, the estimate is still finding the width of the network.
+    dropped: bool,
+    /// What the encoder is told, as a share of the step.
+    factor: f64,
+    /// Bytes encoded at the start of the stretch now measured.
+    measure: Option<(Instant, u64)>,
+}
+
+impl Rate {
+    /// Time after a change before the next one down and before the output is measured.
+    const DOWN: Duration = Duration::from_secs(1);
+    const SETTLE: Duration = Duration::from_secs(3);
+    const MEASURE: Duration = Duration::from_secs(4);
+    /// Time the estimate has to have room before a step up.
+    const UP: Duration = Duration::from_secs(5);
+
+    fn new(height: i32) -> Self {
+        let steps = STEPS.iter().filter(|(k, h)| *h <= height && *k <= max_kbit(height)).count();
+        let step = STEPS.iter().position(|&(k, _)| k == KBIT).unwrap_or(0).min(steps - 1);
+        let (estimate, changed, room, dropped, factor, measure) = (None, None, None, false, 1.0, None);
+        Rate { steps, step, estimate, changed, room, dropped, factor, measure }
+    }
+
+    fn kbit(&self) -> u32 {
+        ((f64::from(STEPS[self.step].0) * self.factor) as u32).max(KBIT_MIN)
+    }
+
+    /// The largest allowed step the estimate has room for.
+    fn fitting(&self, estimate: u32) -> usize {
+        STEPS[..self.steps].iter().rposition(|&(k, _)| k <= estimate).unwrap_or(0)
+    }
+
+    /// Takes the newest estimate and the bytes encoded so far. Returns the bitrate and height to
+    /// set when either changes.
+    fn next(&mut self, estimate: Option<u32>, bytes: u64, now: Instant) -> Option<(u32, i32)> {
+        self.estimate = estimate.or(self.estimate);
+        let before = (self.kbit(), STEPS[self.step].1);
+        let step_kbit = STEPS[self.step].0;
+        let since = |d: Duration| self.changed.is_none_or(|t| now >= t + d);
+        let settled = since(Self::SETTLE);
+        if let Some(estimate) = self.estimate {
+            let down = estimate < step_kbit && self.step > 0;
+            if down && (since(Self::DOWN) || estimate * 10 < step_kbit * 6) {
+                self.step = self.fitting(estimate);
+                self.dropped = true;
+                self.changed = Some(now);
+                self.room = None;
+            } else if self.step + 1 < self.steps && estimate * 100 >= STEPS[self.step + 1].0 * 105 {
+                let waited = now >= *self.room.get_or_insert(now) + Self::UP;
+                if waited || (!self.dropped && since(Self::DOWN)) {
+                    self.step += 1;
+                    self.changed = Some(now);
+                    self.room = None;
+                }
+            } else {
+                self.room = None;
+            }
+        }
+        if self.changed == Some(now) {
+            self.measure = None;
+        } else if settled {
+            let (from, then) = *self.measure.get_or_insert((now, bytes));
+            // The first look is a short one: until then the encoder overshoots unchecked.
+            let stretch = if self.factor < 1.0 { Self::MEASURE } else { Self::MEASURE / 2 };
+            if now >= from + stretch {
+                let real = (bytes - then) as f64 * 8.0 / 1000.0 / (now - from).as_secs_f64();
+                let wanted = f64::from(STEPS[self.step].0);
+                // Headers and sound come on top, so the pictures aim a little below the step. Far
+                // below, something is given back; not sooner, as each change costs a full picture.
+                if real > wanted * 1.02 || (self.factor < 1.0 && real < wanted * 0.9) {
+                    self.factor = (self.factor * wanted * 0.96 / real).clamp(0.6, 1.0);
+                    self.changed = Some(now);
+                }
+                self.measure = None;
+            }
+        }
+        let after = (self.kbit(), STEPS[self.step].1);
+        (after != before).then_some(after)
+    }
+}
 
 /// One encoded picture (H.264 access unit, Annex B) or one Opus packet.
 #[derive(Clone)]
@@ -69,18 +165,32 @@ pub fn missing() -> Option<(&'static str, &'static str)> {
     needed.into_iter().find(|(name, _)| !exists(name))
 }
 
+/// The raw pictures the encoder takes.
+fn raw(hardware: bool, (w, h): (i32, i32)) -> String {
+    if hardware {
+        format!("video/x-raw(memory:VAMemory),format=NV12,width={w},height={h}")
+    } else {
+        format!("video/x-raw,format=I420,width={w},height={h}")
+    }
+}
+
 /// The video encoder up to its sink: constrained baseline without B-frames, keyframes on request.
-fn encoder(hardware: bool, (w, h): (i32, i32), kbit: u32) -> String {
+fn encoder(hardware: bool, size: (i32, i32), kbit: u32) -> String {
+    let caps = raw(hardware, size);
     let encode = if hardware {
         format!(
-            "vapostproc name=send-convert ! video/x-raw(memory:VAMemory),format=NV12,width={w},height={h} \
-             ! vah264enc name=send-enc rate-control=cbr bitrate={kbit} b-frames=0 ref-frames=1 key-int-max=1024"
+            "vapostproc name=send-convert \
+             ! capsfilter name=send-size caps=\"{}\" \
+             ! vah264enc name=send-enc rate-control=cbr bitrate={kbit} b-frames=0 ref-frames=1 key-int-max=1024",
+            caps
         )
     } else {
         format!(
-            "videoconvert name=send-convert ! video/x-raw,format=I420 \
+            "videoconvert name=send-convert ! videoscale \
+             ! capsfilter name=send-size caps=\"{}\" \
              ! x264enc name=send-enc tune=zerolatency speed-preset=superfast bitrate={kbit} key-int-max=1024 \
-             threads=2 sliced-threads=false"
+             threads=2 sliced-threads=false",
+            caps
         )
     };
     format!(
@@ -146,8 +256,12 @@ pub struct Sender {
     stop: Arc<AtomicBool>,
     feeder: Option<std::thread::JoinHandle<()>>,
     encoder: &'static str,
-    kbit: AtomicU32,
-    max_kbit: u32,
+    rate: Rate,
+    hardware: bool,
+    /// Video bytes encoded so far.
+    bytes: Arc<AtomicU64>,
+    /// Set while the network is so far behind that further pictures would only wait.
+    full: Arc<AtomicBool>,
 }
 
 impl Sender {
@@ -170,16 +284,26 @@ impl Sender {
             ),
         };
         let hardware = !software && va_encoder();
-        let max = max_kbit(height);
-        let kbit = KBIT.min(max);
+        let rate = Rate::new(height);
         let audio = "audiotestsrc name=send-tone is-live=true wave=ticks ! audio/x-raw,rate=48000,channels=1 \
                      ! opusenc name=send-opus bitrate=20000 audio-type=voice ! queue name=send-audio \
                      ! appsink name=send-aout sync=false";
-        let pipeline = parse(&format!("{front} ! {} {audio}", encoder(hardware, (w, h), kbit)))?;
+        let pipeline = parse(&format!("{front} ! {} {audio}", encoder(hardware, (w, h), rate.kbit())))?;
         if let Source::Camera(device) = source {
             element::<gst::Element>(&pipeline, "send-src")?.set_property("device", device);
         }
-        on_frame(&element(&pipeline, "send-out")?, Kind::Video, deliver.clone());
+        let bytes = Arc::new(AtomicU64::new(0));
+        let (count, pictures) = (bytes.clone(), deliver.clone());
+        on_frame(&element(&pipeline, "send-out")?, Kind::Video, move |kind, frame| {
+            count.fetch_add(frame.data.len() as u64, Relaxed);
+            pictures(kind, frame);
+        });
+        let full = Arc::new(AtomicBool::new(false));
+        let hold = full.clone();
+        let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("sink").context("pad")?;
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            if hold.load(Relaxed) { gst::PadProbeReturn::Drop } else { gst::PadProbeReturn::Ok }
+        });
         on_frame(&element(&pipeline, "send-aout")?, Kind::Audio, deliver);
         let clip = match source {
             Source::Test => test_clip((w, h), 2 * FPS as usize)?,
@@ -191,8 +315,10 @@ impl Sender {
             stop: Arc::new(AtomicBool::new(false)),
             feeder: None,
             encoder: if hardware { "vah264enc" } else { "x264enc" },
-            kbit: AtomicU32::new(kbit),
-            max_kbit: max,
+            rate,
+            hardware,
+            bytes,
+            full,
         };
         set_state(&sender.pipeline, gst::State::Paused)?;
         Ok(sender)
@@ -226,16 +352,22 @@ impl Sender {
         }
     }
 
-    /// Sets the video bitrate, within bounds. Changes below 5 % are not worth a reconfiguration.
-    pub fn set_bitrate(&self, kbit: u32) {
-        let kbit = kbit.clamp(KBIT_MIN, self.max_kbit);
-        let now = self.kbit.load(Relaxed);
-        if kbit.abs_diff(now) * 20 < now {
+    /// Fits bitrate and picture size to the network: `estimate` in kbit/s, when there is a new one,
+    /// and how long the oldest unsent packet has been waiting. Call it often.
+    pub fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
+        self.full.store(backlog > Duration::from_millis(200), Relaxed);
+        let before = STEPS[self.rate.step].1;
+        let Some((kbit, height)) = self.rate.next(estimate, self.bytes.load(Relaxed), Instant::now()) else {
             return;
+        };
+        if height != before
+            && let Some(filter) = self.pipeline.by_name("send-size")
+            && let Ok(caps) = raw(self.hardware, size(height)).parse::<gst::Caps>()
+        {
+            filter.set_property("caps", caps);
         }
         if let Some(enc) = self.pipeline.by_name("send-enc") {
             enc.set_property("bitrate", kbit);
-            self.kbit.store(kbit, Relaxed);
         }
     }
 
@@ -584,11 +716,65 @@ mod tests {
     #[test]
     fn bitrate_stays_in_range() {
         gst::init().unwrap();
-        let sender = Sender::new(&Source::Test, 540, true, |_, _| {}).unwrap();
-        let bitrate = || sender.pipeline.by_name("send-enc").unwrap().property::<u32>("bitrate");
-        sender.set_bitrate(1);
-        assert_eq!(bitrate(), KBIT_MIN);
-        sender.set_bitrate(99999);
-        assert_eq!(bitrate(), max_kbit(540));
+        let mut sender = Sender::new(&Source::Test, 540, true, |_, _| {}).unwrap();
+        let bitrate =
+            |sender: &Sender| sender.pipeline.by_name("send-enc").unwrap().property::<u32>("bitrate");
+        sender.adapt(Some(1), Duration::ZERO);
+        assert_eq!(bitrate(&sender), KBIT_MIN);
+        for _ in 0..3 {
+            std::thread::sleep(Rate::DOWN);
+            sender.adapt(Some(99999), Duration::ZERO);
+        }
+        assert!(bitrate(&sender) <= max_kbit(540));
+    }
+
+    #[test]
+    fn a_rate_follows_a_drop_at_once() {
+        let (mut rate, t) = (Rate::new(720), Instant::now());
+        assert_eq!(rate.next(Some(1500), 0, t), Some((800, 540)));
+        assert_eq!(rate.next(None, 0, t + Rate::DOWN), Some((1100, 720)));
+        assert_eq!(rate.next(Some(1600), 0, t + Rate::DOWN * 2), Some((1500, 720)));
+        assert_eq!(rate.next(Some(300), 0, t + Rate::DOWN * 2), Some((240, 360)));
+        assert_eq!(rate.next(Some(10), 0, t + Rate::DOWN * 2), Some((150, 270)));
+    }
+
+    #[test]
+    fn a_rate_at_a_border_changes_at_most_once_in_five_seconds() {
+        let (mut rate, t) = (Rate::new(720), Instant::now());
+        rate.next(Some(700), 0, t);
+        rate.next(Some(500), 0, t + Rate::DOWN);
+        let mut changes = 0;
+        for n in 0..100u64 {
+            let estimate = if n % 2 == 0 { 700 } else { 620 };
+            let at = t + Rate::DOWN + Duration::from_millis(n * 100);
+            changes += usize::from(rate.next(Some(estimate), 0, at).is_some());
+        }
+        assert!(changes <= 2, "{changes} changes in ten seconds");
+    }
+
+    #[test]
+    fn a_rate_corrects_an_encoder_which_overshoots() {
+        let (mut rate, t) = (Rate::new(540), Instant::now());
+        rate.next(Some(900), 0, t);
+        assert_eq!(rate.kbit(), 800);
+        // Five times what was asked for, again and again.
+        let mut bytes = 0;
+        for n in 1..300u64 {
+            bytes += 500_000 / 10;
+            rate.next(None, bytes, t + Duration::from_millis(n * 100));
+        }
+        assert_eq!(rate.factor, 0.6);
+        assert_eq!(rate.kbit(), 480);
+    }
+
+    #[test]
+    fn a_rate_never_exceeds_the_chosen_height() {
+        for (height, most) in [(540, (800, 540)), (720, (1500, 720))] {
+            let (mut rate, t) = (Rate::new(height), Instant::now());
+            for n in 0..20u64 {
+                rate.next(Some(100_000), 0, t + Duration::from_secs(n * 6));
+            }
+            assert_eq!((rate.kbit(), STEPS[rate.step].1), most);
+        }
     }
 }

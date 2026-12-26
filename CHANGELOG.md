@@ -10,3 +10,4 @@
 - The program no longer wakes up 100 times a second during the whole call without --json.
 - Guest page: a new link in the open tab works. Errors name the cause and a way out, with a button to try again. A guest without a camera can join with sound only.
 - A break of the connection is shown on both sides, and the guest page connects again by itself, also after a change of network. The call is given up after 30 seconds.
+- On a narrow network the picture keeps moving and only gets less sharp, sound goes first, and the data rate stays within its limit.

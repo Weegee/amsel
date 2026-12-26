@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Real calls between `lalia call` and a browser without a window.
 
-Usage: tests/call.py [--runs N] [--plain] CASE...
-CASE is chromium-540, chromium-720, firefox, webkit or interrupted (the network goes away). With --runs the call is repeated and
+Usage: tests/call.py [--runs N] [--plain] [--software] CASE...
+CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away) or one of
+narrow-1000, narrow-600, narrow-300, loss-5, loss-10, jitter (a bad network towards the browser). With --runs the call is repeated and
 target/e2e/CASE.runs.json holds every run with mean and spread. With --plain the program runs
 without --json and only its wake-ups and CPU time are measured (CASE.plain.json).
 
@@ -57,7 +58,21 @@ CASES = {
     "webkit": {"browser": "webkit", "size": 540, "seconds": 12, "pictures": 60, "extra": False},
     "interrupted": {"browser": "chromium", "size": 540},
 }
+# What the network towards the browser does from the fourth second of the call on, and what has
+# to hold then: seconds without a picture at most, pictures per second and replaced sound in the
+# last ten seconds.
+BAD_NETWORKS = {
+    "narrow-1000": ("rate 1000kbit delay 30ms limit 40", {"freeze_s": 6, "fps_end": 24}),
+    "narrow-600": ("rate 600kbit delay 30ms limit 40", {"freeze_s": 8, "fps_end": 24, "concealed_end_pct": 2}),
+    "narrow-300": ("rate 300kbit delay 30ms limit 30", {"freeze_s": 10, "fps_end": 20, "concealed_end_pct": 2}),
+    "loss-5": ("delay 30ms loss 5%", {"freeze_s": 1.5}),
+    "loss-10": ("delay 30ms loss 10%", {}),
+    "jitter": ("delay 60ms 20ms", {}),
+}
+CASES.update({name: {"browser": "chromium", "size": 720} for name in BAD_NETWORKS})
 PORT = 40000
+# Set by --software: the program encodes and decodes without the GPU.
+SOFTWARE = False
 
 verdicts = collections.Counter()
 case_name = ""
@@ -118,6 +133,7 @@ class Lalia:
         args += [] if plain else ["--json"]
         args += [f"--address={a}" for a in ADDRESSES]
         args += [f"--port={port}"] if port else []
+        args += ["--software"] if SOFTWARE else []
         self.lines = []
         self.errors = collections.deque(maxlen=5)
         self.changed = threading.Condition()
@@ -385,6 +401,61 @@ def interrupted(guests, page_url):
         lalia.stop()
 
 
+def bad_network(guests, name, page_url):
+    """25 seconds over a bad network. Returns what the guest saw of it."""
+    netem, gates = BAD_NETWORKS[name]
+    lalia = Lalia(page_url, 720, port=PORT)
+    try:
+        page = guests.open(lalia.link())
+        if not until(page, mark(page, "connected"), 15) or not lalia.event("connected", 5):
+            check(False, "connected")
+            raise Stop
+        page.wait_for_timeout(3000)
+
+        def sample():
+            entries = stats(page)
+            video, audio = rtp(entries, "inbound-rtp", "video"), rtp(entries, "inbound-rtp", "audio")
+            return {"at": time.monotonic(), "frames": video.get("framesDecoded", 0),
+                    "height": video.get("frameHeight", 0),
+                    "concealed": audio.get("concealedSamples", 0), "total": audio.get("totalSamplesReceived", 0)}
+
+        network(f"net_limit {PORT} down {netem}")
+        samples = [sample()]
+        while samples[-1]["at"] - samples[0]["at"] < 25:
+            page.wait_for_timeout(250)
+            samples.append(sample())
+        network("net_back")
+        page.click("#leave")
+        check(lalia.exit() == 0, "the program exits with status 0")
+        page.context.close()
+
+        # A stretch of more than half a second without a new picture counts as standing still.
+        frozen, moved = 0.0, samples[0]
+        for before, now in zip(samples, samples[1:]):
+            if now["frames"] != moved["frames"] or now is samples[-1]:
+                gap = now["at"] - moved["at"]
+                frozen += gap if gap > 0.5 else 0
+                moved = now
+        end = samples[-1]
+        ten = next(s for s in samples if end["at"] - s["at"] <= 10)
+        total = end["total"] - ten["total"]
+        found = {
+            "freeze_s": round(frozen, 2),
+            "fps_end": round((end["frames"] - ten["frames"]) / (end["at"] - ten["at"]), 1),
+            "concealed_end_pct": round((end["concealed"] - ten["concealed"]) / total * 100, 1) if total else 100,
+            "height_end": end["height"],
+        }
+        for key, limit in gates.items():
+            least = key == "fps_end"
+            check(found[key] >= limit if least else found[key] <= limit,
+                  f"{key} {found[key]}, {'at least' if least else 'at most'} {limit}")
+        report("PASS", "seen: " + ", ".join(f"{k} {v}" for k, v in found.items()))
+        return found
+    finally:
+        network("tc qdisc del dev lo root 2>/dev/null || true")
+        lalia.stop()
+
+
 def conversation(guests, case, url, lalia):
     """One whole call. Returns the measured values."""
     started = time.monotonic()
@@ -454,6 +525,11 @@ def conversation(guests, case, url, lalia):
               for e in entries if e["type"] == "remote-candidate" and (e.get("address") or e.get("ip"))}
     check(remote <= {ipaddress.ip_address(a) for a in ADDRESSES} and servers == 0,
           "the browser only knows the addresses of the link and no ICE server")
+
+    if guests.case["browser"] == "chromium":
+        most = {540: 860, 720: 1590}[case["size"]]
+        sent = sum(e.get("bytesReceived", 0) for e in entries if e["type"] == "inbound-rtp") * 8 / 1000 / seconds
+        check(sent <= most, f"rate to the browser with sound: {sent:.0f} kbit/s, at most {most}")
 
     def kbit(direction, field):
         total = sum(e.get(field, 0) for e in entries if e["type"] == direction)
@@ -544,6 +620,9 @@ def run(playwright, name, page_url, runs=1, plain=False):
         if name == "interrupted":
             interrupted(guests, page_url)
             return
+        if name in BAD_NETWORKS:
+            summarize(OUT / f"{name}.runs.json", [bad_network(guests, name, page_url) for _ in range(runs)])
+            return
         if plain:
             found = [plain_call(guests, case, page_url) for _ in range(runs)]
             summarize(OUT / f"{name}.plain.json", found)
@@ -586,7 +665,11 @@ def run(playwright, name, page_url, runs=1, plain=False):
 
 def main(arguments):
     global case_name
+    global SOFTWARE
     names, runs, plain = list(arguments), 1, False
+    if "--software" in names:
+        names.remove("--software")
+        SOFTWARE = True
     if "--plain" in names:
         names.remove("--plain")
         plain = True
