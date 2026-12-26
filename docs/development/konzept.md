@@ -4,6 +4,8 @@ Stand 2026-12-25. Das Projekt heißt Lalia, griechisch für Gespräch.
 
 **Ergebnis:** Dein Vorhaben ist machbar. Bild und Ton laufen direkt zwischen den beiden Geräten, dein Programm ist auf beiden Seiten nativ. Ganz ohne fremde Hilfe klappt der Verbindungsaufbau aber nur, wenn dein Gerät zu Hause von außen erreichbar ist. Unterwegs braucht es für etwa eine Sekunde einen Vermittler, der nur verschlüsselte Verbindungsdaten weiterreicht.
 
+Wer angreifen könnte und was davor schützt, steht in [security.md](security.md).
+
 ## So läuft ein Anruf
 
 1. Du tippst auf „Link erzeugen“ und schickst ihn mit einem beliebigen Messenger.

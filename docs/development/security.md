@@ -1,0 +1,45 @@
+# Sicherheit: Wer angreifen könnte und was schützt
+
+Stand 2026-12-26.
+
+**Ergebnis:** Ohne das Geheimnis des Links kommt niemand in einen Anruf und bekommt keine Antwort. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
+
+## Wer angreifen könnte
+
+- Ein Fremder im Internet, der den Port findet.
+- Wer den Link abfängt, zum Beispiel im Messenger.
+- Der Gast selbst, mit manipulierten Daten.
+- Der Betreiber des Webspeichers, auf dem die Gastseite liegt.
+- Jemand im selben Netz, der mitliest.
+
+## Angriffe und Schutz
+
+| Angriff | Schutz | Beleg | Restrisiko |
+|---|---|---|---|
+| Fremder schickt Pakete an den Port | Keine Antwort ohne gültiges Geheimnis, also keine Verstärkung | `src/net.rs`, `packet`; Tests `nothing_is_answered_without_the_secret`, `a_wrong_secret_is_refused_once` | Der Port lässt sich als offen vermuten (abgeleitet) |
+| Flut von Paketen | 50 Prüfungen je Quelle und 20000 insgesamt je Sekunde | `src/net.rs`, `Limiter`; Tests `one_source_is_limited`, `the_limits_hold_over_all_sources` | Gegen eine volle Leitung hilft kein Programm; bei sehr vielen Absendern kann der Gast leer ausgehen |
+| Raten des Geheimnisses | 128 Bit, neu je Anruf, Prüfung mit HMAC | `src/link.rs`, `check`; Tests `everything_else_is_refused`, `random_packets_are_refused` | keines bekannt |
+| Link abgefangen und vor dem Gast geöffnet | Ein Gast, ein Anruf; ein zweiter wird gemeldet | `src/net.rs`, `packet`; Test `a_second_guest_is_refused` | Der Erste gewinnt: Der richtige Gast kommt nicht hinein, du siehst einen Fremden |
+| Alter Link wird benutzt | Gilt 60 Minuten und nur, solange das Programm läuft | `src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` | Innerhalb der Stunde wie beim abgefangenen Link |
+| Erstes Paket mitgelesen und wiederholt | Ohne den privaten Schlüssel des Gastes scheitert DTLS, die Sitzung fällt nach 15 s | `src/net.rs`, `HANDSHAKE`; Test `another_certificate_fails` | Wer mitliest, kann den Gast so lange aussperren (abgeleitet) |
+| Mitlesen von Bild und Ton | DTLS-SRTP, Fingerabdrücke aus Link und signiertem ersten Paket | `src/link.rs`, `read`; `web/index.html`, `packOffer`, `buildAnswer` | Verbindungsdaten wie Adressen und Zeiten sind sichtbar |
+| Kaputte Bild- oder Tondaten des Gastes | Anruf läuft weiter, Dekoder startet neu | `src/net.rs`, `damaged`; Tests `a_bad_picture_does_not_end_the_call`, `junk_from_the_guest_does_not_end_the_call` | Ein kurzer Aussetzer im Bild |
+| Lücke in GStreamer (H.264-Parser vor 1.28.10, CVE-2026-145196) | Landlock und seccomp: keine persönlichen Dateien, kein TCP, keine anderen Programme | `src/sandbox.rs`, `restrict`, `calls`; Test `a_restricted_process_keeps_only_what_a_call_needs` | UDP bleibt offen, Kamera und Grafik bleiben erreichbar; ohne Landlock nur eine Meldung |
+| Eingeschleustes Skript in der Gastseite | Nur das eigene Skript läuft, kein Rahmen um die Seite | `web/index.html`, Richtlinie; `tests/test_page.py` | `frame-ancestors` und Permissions-Policy wirken nicht aus der Seite selbst |
+| Webspeicher liefert eine geänderte Seite | keiner | `web/index.html` liegt dort unsigniert | Wer die Seite austauscht, kann mithören; Abhilfe: eigene Kopie der Seite oder das Programm auf beiden Seiten |
+| Geheimnis in Ausgabe, Protokoll oder Speicherabbild | Meldungen schneiden ab `#` ab, keine Speicherabbilder, Schlüssel nur im Speicher und mit dem Prozess weg | `src/main.rs`, `without_secret`, `no_core_dump`; Tests `messages_never_repeat_a_secret`, `no_core_dump_is_written` | Der Link steht auf stdout, im Messenger und im Browserverlauf des Gastes |
+| Seite verrät den Link weiter | Der Teil nach `#` geht nie an den Server, kein Referrer, nichts wird nachgeladen | `web/index.html`, `referrer`; `tests/test_page.py` | Erweiterungen im Browser sehen den Link |
+| IP-Adresse ablesen | keiner, so gewollt | `src/link.rs`, `fragment` | Beide Seiten und jeder mit dem Link sehen die Adresse |
+| Lücke in einer Abhängigkeit | `make check` prüft bekannte Lücken, Lizenzen und Quellen; `make fuzz` testet fremde Eingaben | `tests/deps.sh`, `deny.toml`, `fuzz/first_packet.rs` | Unbekannte Lücken; GStreamer und Systembibliotheken prüft das nicht |
+
+## Vergleichscode (Vorschlag, nicht gebaut)
+
+Beide Seiten zeigen vier Wörter oder sechs Ziffern, abgeleitet aus beiden Fingerabdrücken und dem Geheimnis, freiwillig hinter einem Schloss-Symbol. Ihr lest ihn euch vor.
+Er deckt auf, wenn jemand anderes in der Leitung ist, vor allem zwischen zwei Programmen. Eine ausgetauschte Gastseite kann den Code selbst fälschen.
+Aufwand: klein (Ableitung, Test, Anzeige), braucht aber die neue Ansicht.
+
+## Nicht geprüft
+
+- Safari auf einem iPhone und die Richtlinie dort.
+- Echte Kamera mit eingeschränkten Rechten.
+- luna und das Steam Deck außerhalb des Containers.
