@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 PREFIX ?= $(HOME)/.local
 BINDIR = $(PREFIX)/bin
+ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
+DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
 MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
 JOBS ?= 4
 CARGO = cargo
@@ -23,11 +25,13 @@ build:
 
 install: build
 	install -Dm755 target/release/amsel $(BINDIR)/amsel
+	install -Dm644 data/amsel.svg $(ICONDIR)/amsel.svg
+	install -Dm644 data/amsel-dark.svg $(DARKICONDIR)/amsel.svg
 	install -d $(MODIR)
 	msgfmt --check -o $(MODIR)/amsel.mo po/de.po
 
 uninstall:
-	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo
+	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
 check: check-deps check-unit check-text check-call check-browsers
