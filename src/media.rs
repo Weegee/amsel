@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GStreamer pipelines: capture and encode, receive and decode. VA-API where it exists, software
-//! otherwise. Nothing is shown or played.
+//! otherwise. The window gives the sinks and sources of the desktop.
 
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -171,10 +171,17 @@ pub enum Kind {
     Video,
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Source {
+    /// A moving test picture.
     Test,
     Camera(String),
+    /// The camera is off: a black picture, seldom.
+    Black,
 }
+
+/// Pictures per second of the black picture.
+const BLACK_FPS: u64 = 5;
 
 /// Largest video bitrate in kbit/s for a picture height.
 pub fn max_kbit(height: i32) -> u32 {
@@ -232,6 +239,11 @@ impl std::fmt::Display for NoCamera {
 }
 
 impl std::error::Error for NoCamera {}
+
+/// Whether this is a camera which can deliver pictures.
+pub fn is_camera(device: &str) -> bool {
+    camera_caps(device).is_ok_and(|caps| !caps.is_empty())
+}
 
 /// What the camera can deliver, without taking a picture.
 fn camera_caps(device: &str) -> Result<gst::Caps> {
@@ -387,34 +399,65 @@ fn test_clip((w, h): (i32, i32), frames: usize) -> Result<Vec<gst::Buffer>> {
     Ok(clip)
 }
 
-pub struct Sender {
-    pipeline: gst::Pipeline,
-    /// The test picture, until `start` hands it to the feeder.
-    clip: Vec<gst::Buffer>,
-    stop: Arc<AtomicBool>,
-    feeder: Option<std::thread::JoinHandle<()>>,
-    encoder: &'static str,
-    rate: Rate,
-    hardware: bool,
+/// Where the sound to send comes from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Voice {
+    /// A test tone, ticking.
+    Tone,
+    /// Pushed in with `Microphone::push`.
+    Fed,
+}
+
+/// The own picture, for the window: RGBA, mirrored as in a mirror.
+pub struct Own {
+    pub rgba: Vec<u8>,
+    pub width: i32,
+    pub height: i32,
+}
+
+pub type ShowOwn = Arc<dyn Fn(Own) + Send + Sync>;
+type Deliver = Arc<dyn Fn(Kind, Frame) + Send + Sync>;
+
+const OWN_SIZE: (i32, i32) = (320, 180);
+
+/// What both pipelines and the rebuilt ones share.
+struct Shared {
+    deliver: Deliver,
+    /// Set once pictures and sound may leave.
+    sending: Arc<AtomicBool>,
     /// Video bytes encoded so far.
     bytes: Arc<AtomicU64>,
     /// Set while the network is so far behind that further pictures would only wait.
     full: Arc<AtomicBool>,
-    keyframes: Keyframes,
-    /// Pictures a camera has delivered; None for the test picture, which always delivers FPS.
-    taken: Option<Arc<AtomicU64>>,
     /// Set when the encoder puts out a full picture.
     keyframed: Arc<AtomicBool>,
+    /// Pictures the source has delivered.
+    taken: Arc<AtomicU64>,
+    own: Option<ShowOwn>,
+    /// The pipelines of both kinds count their time from here, which keeps them together.
+    epoch: gst::ClockTime,
 }
 
-impl Sender {
-    /// Prepares everything, but sends nothing before `start`.
-    pub fn new(
-        source: &Source,
-        height: i32,
-        software: bool,
-        deliver: impl Fn(Kind, Frame) + Send + Clone + 'static,
-    ) -> Result<Self> {
+/// One video pipeline with the thread which feeds it the test picture.
+struct Picture {
+    pipeline: gst::Pipeline,
+    /// The test picture, until `play` hands it to the feeder.
+    clip: Vec<gst::Buffer>,
+    stop: Arc<AtomicBool>,
+    feeder: Option<std::thread::JoinHandle<()>>,
+    /// Whether it delivers from a camera, so that `taken` counts.
+    camera: bool,
+}
+
+/// Puts `pipeline` on the common clock.
+fn on_one_clock(pipeline: &gst::Pipeline, epoch: gst::ClockTime) {
+    pipeline.use_clock(Some(&gst::SystemClock::obtain()));
+    pipeline.set_start_time(gst::ClockTime::NONE);
+    pipeline.set_base_time(epoch);
+}
+
+impl Picture {
+    fn new(source: &Source, height: i32, hardware: bool, kbit: u32, shared: &Shared) -> Result<Self> {
         let (w, h) = size(height);
         let front = match source {
             Source::Test => format!(
@@ -422,27 +465,61 @@ impl Sender {
                  caps=video/x-raw,format=YUY2,width={w},height={h},framerate={FPS}/1"
             ),
             Source::Camera(device) => camera_front(&camera_caps(device)?, (w, h)),
+            Source::Black => format!(
+                "videotestsrc name=send-src is-live=true pattern=black \
+                 ! video/x-raw,format=YUY2,width={w},height={h},framerate={BLACK_FPS}/1"
+            ),
         };
         if front.contains("jpegdec") && !exists("jpegdec") {
             bail!(MissingElement("jpegdec", "gst-plugins-good"));
         }
-        let hardware = !software && va_encoder();
-        let rate = Rate::new(height);
-        let audio = "audiotestsrc name=send-tone is-live=true wave=ticks ! audio/x-raw,rate=48000,channels=1 \
-                     ! opusenc name=send-opus bitrate=20000 audio-type=voice dtx=true ! queue name=send-audio \
-                     ! appsink name=send-aout sync=false";
-        let pipeline = parse(&format!("{front} ! {} {audio}", encoder(hardware, (w, h), rate.kbit())))?;
+        let encode = encoder(hardware, (w, h), kbit);
+        // The own picture is taken off before the encoder, small and at half the rate.
+        let own = shared.own.as_ref().filter(|_| !matches!(source, Source::Black));
+        let text = match own {
+            Some(_) => {
+                let (ow, oh) = OWN_SIZE;
+                format!(
+                    "{front} ! tee name=send-tee send-tee. ! queue max-size-buffers=2 ! {encode} \
+                     send-tee. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true max-rate=15 \
+                     ! videoscale ! videoflip method=horizontal-flip ! videoconvert \
+                     ! video/x-raw,format=RGBA,width={ow},height={oh},pixel-aspect-ratio=1/1 \
+                     ! appsink name=send-own sync=false max-buffers=1 drop=true async=false"
+                )
+            }
+            None => format!("{front} ! {encode}"),
+        };
+        let pipeline = parse(&text)?;
+        on_one_clock(&pipeline, shared.epoch);
         if let Source::Camera(device) = source {
             element::<gst::Element>(&pipeline, "send-src")?.set_property("device", device);
         }
-        let bytes = Arc::new(AtomicU64::new(0));
-        let (count, pictures) = (bytes.clone(), deliver.clone());
+        if let Some(show) = own {
+            let show = show.clone();
+            element::<gst_app::AppSink>(&pipeline, "send-own")?.set_callbacks(
+                gst_app::AppSinkCallbacks::builder()
+                    .new_sample(move |sink| {
+                        let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                        let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
+                        let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+                        let (width, height) = OWN_SIZE;
+                        if map.len() == (width * height * 4) as usize {
+                            show(Own { rgba: map.to_vec(), width, height });
+                        }
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+        }
+        let (count, deliver, sending) =
+            (shared.bytes.clone(), shared.deliver.clone(), shared.sending.clone());
         on_frame(&element(&pipeline, "send-out")?, Kind::Video, move |kind, frame| {
-            count.fetch_add(frame.data.len() as u64, Relaxed);
-            pictures(kind, frame);
+            if sending.load(Relaxed) {
+                count.fetch_add(frame.data.len() as u64, Relaxed);
+                deliver(kind, frame);
+            }
         });
-        let keyframed = Arc::new(AtomicBool::new(false));
-        let made = keyframed.clone();
+        let made = shared.keyframed.clone();
         let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("src").context("pad")?;
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             if info.buffer().is_some_and(|b| !b.flags().contains(gst::BufferFlags::DELTA_UNIT)) {
@@ -450,49 +527,28 @@ impl Sender {
             }
             gst::PadProbeReturn::Ok
         });
-        let taken = match source {
-            Source::Test => None,
-            Source::Camera(_) => {
-                let count = Arc::new(AtomicU64::new(0));
-                let counting = count.clone();
-                let pad = element::<gst::Element>(&pipeline, "send-src")?.static_pad("src").context("pad")?;
-                pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-                    counting.fetch_add(1, Relaxed);
-                    gst::PadProbeReturn::Ok
-                });
-                Some(count)
-            }
-        };
-        let full = Arc::new(AtomicBool::new(false));
-        let hold = full.clone();
+        let camera = matches!(source, Source::Camera(_));
+        if camera {
+            let counting = shared.taken.clone();
+            let pad = element::<gst::Element>(&pipeline, "send-src")?.static_pad("src").context("pad")?;
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                counting.fetch_add(1, Relaxed);
+                gst::PadProbeReturn::Ok
+            });
+        }
+        let hold = shared.full.clone();
         let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("sink").context("pad")?;
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
             if hold.load(Relaxed) { gst::PadProbeReturn::Drop } else { gst::PadProbeReturn::Ok }
         });
-        on_frame(&element(&pipeline, "send-aout")?, Kind::Audio, deliver);
         let clip = match source {
             Source::Test => test_clip((w, h), 2 * FPS as usize)?,
-            Source::Camera(_) => Vec::new(),
+            _ => Vec::new(),
         };
-        let sender = Sender {
-            pipeline,
-            clip,
-            stop: Arc::new(AtomicBool::new(false)),
-            feeder: None,
-            encoder: if hardware { "vah264enc" } else { "x264enc" },
-            rate,
-            hardware,
-            bytes,
-            full,
-            keyframes: Keyframes::default(),
-            taken,
-            keyframed,
-        };
-        set_state(&sender.pipeline, gst::State::Paused)?;
-        Ok(sender)
+        Ok(Picture { pipeline, clip, stop: Arc::new(AtomicBool::new(false)), feeder: None, camera })
     }
 
-    pub fn start(&mut self) -> Result<()> {
+    fn play(&mut self) -> Result<()> {
         start(&self.pipeline)?;
         let clip = std::mem::take(&mut self.clip);
         if clip.is_empty() {
@@ -513,9 +569,187 @@ impl Sender {
         })?);
         Ok(())
     }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        self.stop.store(true, Relaxed);
+        if let Some(feeder) = self.feeder.take() {
+            let _ = feeder.join();
+        }
+        // This releases the camera.
+        let _ = self.pipeline.set_state(gst::State::Null);
+    }
+}
+
+/// Takes the sound of the microphone into the encoder. Cheap to clone.
+#[derive(Clone)]
+pub struct Microphone {
+    source: gst_app::AppSrc,
+    epoch: gst::ClockTime,
+    /// Time of the next sample, in nanoseconds since the epoch.
+    next: Arc<Mutex<u64>>,
+}
+
+impl Microphone {
+    /// 48 kHz mono.
+    pub fn push(&self, sound: &[i16]) {
+        let length = sound.len() as u64 * 1_000_000_000 / 48_000;
+        let now = gst::SystemClock::obtain().time().saturating_sub(self.epoch).nseconds();
+        let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
+        // Counted by samples, so that the sound is one piece; taken again after a gap or a drift.
+        if next.abs_diff(now) > 100_000_000 {
+            *next = now.saturating_sub(length);
+        }
+        let mut buffer =
+            gst::Buffer::from_slice(sound.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>());
+        if let Some(b) = buffer.get_mut() {
+            b.set_pts(gst::ClockTime::from_nseconds(*next));
+            b.set_duration(gst::ClockTime::from_nseconds(length));
+        }
+        *next += length;
+        let _ = self.source.push_buffer(buffer);
+    }
+}
+
+pub struct Sender {
+    picture: Picture,
+    audio: gst::Pipeline,
+    shared: Shared,
+    source: Source,
+    height: i32,
+    encoder: &'static str,
+    rate: Rate,
+    hardware: bool,
+    keyframes: Keyframes,
+    microphone: Option<Microphone>,
+    started: bool,
+}
+
+impl Sender {
+    /// Prepares everything, but sends nothing before `start`.
+    pub fn new(
+        source: &Source,
+        voice: Voice,
+        height: i32,
+        software: bool,
+        own: Option<ShowOwn>,
+        deliver: impl Fn(Kind, Frame) + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let hardware = !software && va_encoder();
+        let rate = Rate::new(height);
+        let shared = Shared {
+            deliver: Arc::new(deliver),
+            sending: Arc::default(),
+            bytes: Arc::default(),
+            full: Arc::default(),
+            keyframed: Arc::default(),
+            taken: Arc::default(),
+            own,
+            epoch: gst::SystemClock::obtain().time(),
+        };
+        let picture = Picture::new(source, height, hardware, rate.kbit(), &shared)?;
+        let tail = "! queue name=send-audio ! appsink name=send-aout sync=false";
+        let front = match voice {
+            Voice::Tone => {
+                "audiotestsrc name=send-tone is-live=true wave=ticks ! audio/x-raw,rate=48000,channels=1 \
+                            ! opusenc name=send-opus bitrate=20000 audio-type=voice dtx=true"
+                    .to_string()
+            }
+            Voice::Fed => {
+                "appsrc name=send-mic is-live=true format=time max-buffers=20 leaky-type=downstream \
+                           caps=audio/x-raw,format=S16LE,rate=48000,channels=1,layout=interleaved \
+                           ! opusenc name=send-opus bitrate=32000 audio-type=voice inband-fec=true \
+                           packet-loss-percentage=5 dtx=false"
+                    .to_string()
+            }
+        };
+        let audio = parse(&format!("{front} {tail}"))?;
+        on_one_clock(&audio, shared.epoch);
+        let (out, sending) = (shared.deliver.clone(), shared.sending.clone());
+        on_frame(&element(&audio, "send-aout")?, Kind::Audio, move |kind, frame| {
+            if sending.load(Relaxed) {
+                out(kind, frame);
+            }
+        });
+        let microphone = match voice {
+            Voice::Fed => Some(Microphone {
+                source: element(&audio, "send-mic")?,
+                epoch: shared.epoch,
+                next: Arc::default(),
+            }),
+            Voice::Tone => None,
+        };
+        let sender = Sender {
+            picture,
+            audio,
+            shared,
+            source: source.clone(),
+            height,
+            encoder: if hardware { "vah264enc" } else { "x264enc" },
+            rate,
+            hardware,
+            keyframes: Keyframes::default(),
+            microphone,
+            started: false,
+        };
+        set_state(&sender.picture.pipeline, gst::State::Paused)?;
+        set_state(&sender.audio, gst::State::Paused)?;
+        Ok(sender)
+    }
+
+    /// Where the sound of the microphone goes; None with the test tone.
+    pub fn microphone(&self) -> Option<Microphone> {
+        self.microphone.clone()
+    }
+
+    /// Runs the camera for the own picture only; nothing is sent yet.
+    pub fn preview(&mut self) -> Result<()> {
+        self.picture.play()
+    }
+
+    /// Pictures and sound leave from now on.
+    pub fn start(&mut self) -> Result<()> {
+        self.shared.sending.store(true, Relaxed);
+        self.started = true;
+        self.picture.play()?;
+        start(&self.audio)?;
+        self.keyframe();
+        Ok(())
+    }
+
+    /// Changes the source of the picture: another camera, or black with the camera off and closed.
+    pub fn switch(&mut self, source: Source) -> Result<()> {
+        if source == self.source {
+            return Ok(());
+        }
+        // The old camera is closed before the new one is opened.
+        let running = self.started || self.picture.feeder.is_some() || self.picture.camera;
+        let black = Picture::new(&Source::Black, self.height, self.hardware, self.rate.kbit(), &self.shared)?;
+        drop(std::mem::replace(&mut self.picture, black));
+        let picture = Picture::new(&source, self.height, self.hardware, self.rate.kbit(), &self.shared);
+        let result = picture.and_then(|mut picture| {
+            // The picture now sent may be smaller than the chosen one.
+            set_size(&picture.pipeline, self.hardware, STEPS[self.rate.step].1);
+            if running {
+                picture.play()?;
+            }
+            self.picture = picture;
+            self.source = source;
+            Ok(())
+        });
+        if result.is_err() {
+            if running {
+                self.picture.play()?;
+            }
+            self.source = Source::Black;
+        }
+        self.keyframe();
+        result
+    }
 
     pub fn keyframe(&self) {
-        if let Some(enc) = self.pipeline.by_name("send-enc") {
+        if let Some(enc) = self.picture.pipeline.by_name("send-enc") {
             enc.send_event(gst_video::UpstreamForceKeyUnitEvent::builder().all_headers(true).build());
         }
     }
@@ -523,7 +757,7 @@ impl Sender {
     /// Answers a request for a full picture, at once or a little later.
     pub fn ask_keyframe(&mut self) {
         // Only a full picture made from now on answers this request.
-        self.keyframed.store(false, Relaxed);
+        self.shared.keyframed.store(false, Relaxed);
         if self.keyframes.ask(Instant::now()) {
             self.keyframe();
         }
@@ -532,7 +766,7 @@ impl Sender {
     /// Makes the full picture which is due, and says how long the next one still has to wait.
     /// Call it often.
     pub fn answer_keyframes(&mut self) -> Option<Duration> {
-        if self.keyframed.swap(false, Relaxed) {
+        if self.shared.keyframed.swap(false, Relaxed) {
             self.keyframes.delivered();
         }
         let now = Instant::now();
@@ -546,19 +780,18 @@ impl Sender {
     /// and how long the oldest unsent packet has been waiting. Call it often.
     pub fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
         let full = backlog > Duration::from_millis(200);
-        self.full.store(full, Relaxed);
+        self.shared.full.store(full, Relaxed);
         let before = STEPS[self.rate.step].1;
-        let Some((kbit, height)) = self.rate.next(estimate, self.bytes.load(Relaxed), full, Instant::now())
-        else {
+        let bytes = self.shared.bytes.load(Relaxed);
+        // The black picture tells nothing about what the encoder makes.
+        let held = full || self.source == Source::Black;
+        let Some((kbit, height)) = self.rate.next(estimate, bytes, held, Instant::now()) else {
             return;
         };
-        if height != before
-            && let Some(filter) = self.pipeline.by_name("send-size")
-            && let Ok(caps) = raw(self.hardware, size(height)).parse::<gst::Caps>()
-        {
-            filter.set_property("caps", caps);
+        if height != before {
+            set_size(&self.picture.pipeline, self.hardware, height);
         }
-        if let Some(enc) = self.pipeline.by_name("send-enc") {
+        if let Some(enc) = self.picture.pipeline.by_name("send-enc") {
             enc.set_property("bitrate", kbit);
         }
     }
@@ -574,9 +807,14 @@ impl Sender {
         self.rate.step + 1 < self.rate.steps && self.rate.estimate.is_some_and(|e| e < full)
     }
 
-    /// Pictures the source has delivered in `seconds`.
+    /// Pictures the source has delivered in `seconds` since the call began.
     pub fn delivered(&self, seconds: f64) -> u64 {
-        self.taken.as_ref().map_or((seconds * FPS as f64) as u64, |t| t.load(Relaxed))
+        match self.source {
+            Source::Camera(_) => self.shared.taken.load(Relaxed),
+            Source::Test => (seconds * FPS as f64) as u64,
+            // With the camera off the computer is not asked for much.
+            Source::Black => (seconds * BLACK_FPS as f64) as u64,
+        }
     }
 
     pub fn encoder(&self) -> &'static str {
@@ -584,17 +822,23 @@ impl Sender {
     }
 
     pub fn error(&self) -> Option<anyhow::Error> {
-        bus_error(&self.pipeline)
+        bus_error(&self.picture.pipeline).or_else(|| bus_error(&self.audio))
     }
 }
 
 impl Drop for Sender {
     fn drop(&mut self) {
-        self.stop.store(true, Relaxed);
-        if let Some(feeder) = self.feeder.take() {
-            let _ = feeder.join();
-        }
-        let _ = self.pipeline.set_state(gst::State::Null);
+        self.shared.sending.store(false, Relaxed);
+        let _ = self.audio.set_state(gst::State::Null);
+    }
+}
+
+/// Sets the size of the pictures the encoder takes.
+fn set_size(pipeline: &gst::Pipeline, hardware: bool, height: i32) {
+    if let Some(filter) = pipeline.by_name("send-size")
+        && let Ok(caps) = raw(hardware, size(height)).parse::<gst::Caps>()
+    {
+        filter.set_property("caps", caps);
     }
 }
 
@@ -659,11 +903,23 @@ struct Sound {
     peak: AtomicU16,
 }
 
+/// Takes decoded sound, 48 kHz mono, and the time of its first sample in the guest's stream.
+pub type Hear = Arc<dyn Fn(&[i16], u64) + Send + Sync>;
+
+/// Where the decoded pictures and sound go. Without them they are only counted.
+#[derive(Default, Clone)]
+pub struct Outputs {
+    /// A sink element for pictures, for the window.
+    pub picture: Option<gst::Element>,
+    pub sound: Option<Hear>,
+}
+
 pub struct Receiver {
     pipeline: gst::Pipeline,
     video: gst_app::AppSrc,
     audio: gst_app::AppSrc,
     counted: Counters,
+    outputs: Outputs,
     software: bool,
     decoder: &'static str,
     /// Errors stay: the bus hands each one out once.
@@ -673,40 +929,63 @@ pub struct Receiver {
 }
 
 impl Receiver {
-    pub fn new(software: bool) -> Result<Self> {
-        Self::counting(software, Counters::default())
+    pub fn new(software: bool, outputs: Outputs) -> Result<Self> {
+        Self::counting(software, outputs, Counters::default())
     }
 
     /// Replaces the pipeline after an error with a new one; the counters carry on.
     pub fn restart(&mut self) -> Result<()> {
-        *self = Self::counting(self.software, self.counted.clone())?;
+        let outputs = self.outputs.clone();
+        self.release();
+        *self = Self::counting(self.software, outputs, self.counted.clone())?;
         Ok(())
     }
 
-    fn counting(software: bool, counted: Counters) -> Result<Self> {
+    /// Stops the pipeline and takes the window's sink out of it, so that it can be used again.
+    fn release(&mut self) {
+        let _ = self.pipeline.set_state(gst::State::Null);
+        if let Some(sink) = &self.outputs.picture
+            && sink.parent().as_ref() == Some(self.pipeline.upcast_ref())
+        {
+            let _ = self.pipeline.remove(sink);
+        }
+    }
+
+    fn counting(software: bool, outputs: Outputs, counted: Counters) -> Result<Self> {
         let hardware = !software && exists("vah264dec");
-        let decode = if hardware {
-            "vah264dec name=recv-dec ! video/x-raw(memory:VAMemory)"
-        } else {
-            "avdec_h264 name=recv-dec"
-        };
+        let decode = if hardware { "vah264dec name=recv-dec" } else { "avdec_h264 name=recv-dec" };
         // The queues never drop: while the decoder starts up, the keyframe is the oldest entry.
         // Neither sink waits for a first buffer (async=false), so sound plays without pictures.
+        let show = match (&outputs.picture, hardware) {
+            (None, true) => {
+                " ! video/x-raw(memory:VAMemory) ! fakesink name=recv-sink sync=false async=false"
+            }
+            (None, false) => " ! fakesink name=recv-sink sync=false async=false",
+            (Some(_), true) => "",
+            (Some(_), false) => " ! videoconvert name=recv-convert",
+        };
+        let mono = if outputs.sound.is_some() { ",channels=1,rate=48000" } else { "" };
         let pipeline = parse(&format!(
             "appsrc name=recv-src is-live=true format=time max-buffers=0 max-bytes=0 max-time=0 \
              caps=video/x-h264,stream-format=byte-stream,alignment=au \
-             ! h264parse ! {decode} ! fakesink name=recv-sink sync=false async=false \
+             ! h264parse ! {decode}{show} \
              appsrc name=recv-asrc is-live=true format=time \
              caps=audio/x-opus,channel-mapping-family=0,channels=2,rate=48000 \
-             ! opusdec name=recv-opus plc=true use-inband-fec=true ! audio/x-raw,format=S16LE ! appsink name=recv-aout sync=false async=false"
+             ! opusdec name=recv-opus plc=true use-inband-fec=true ! audioconvert \
+             ! audio/x-raw,format=S16LE{mono} ! appsink name=recv-aout sync=false async=false"
         ))?;
+        if let Some(sink) = &outputs.picture {
+            pipeline.add(sink)?;
+            let last = if hardware { "recv-dec" } else { "recv-convert" };
+            element::<gst::Element>(&pipeline, last)?.link(sink)?;
+        }
         let count = counted.pictures.clone();
-        let pad = element::<gst::Element>(&pipeline, "recv-sink")?.static_pad("sink").context("pad")?;
+        let pad = element::<gst::Element>(&pipeline, "recv-dec")?.static_pad("src").context("pad")?;
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
             count.fetch_add(1, Relaxed);
             gst::PadProbeReturn::Ok
         });
-        let heard = counted.sound.clone();
+        let (heard, hear) = (counted.sound.clone(), outputs.sound.clone());
         element::<gst_app::AppSink>(&pipeline, "recv-aout")?.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
@@ -719,8 +998,12 @@ impl Receiver {
                         .ok_or(gst::FlowError::Error)?;
                     let values = map.as_slice().chunks_exact(2);
                     heard.samples.fetch_add((values.len() / channels.max(1) as usize) as u64, Relaxed);
-                    let peak = values.map(|v| i16::from_le_bytes([v[0], v[1]]).unsigned_abs()).max();
+                    let sound: Vec<i16> = values.map(|v| i16::from_le_bytes([v[0], v[1]])).collect();
+                    let peak = sound.iter().map(|v| v.unsigned_abs()).max();
                     heard.peak.fetch_max(peak.unwrap_or(0), Relaxed);
+                    if let Some(hear) = &hear {
+                        hear(&sound, buffer.pts().map_or(0, |t| t.nseconds()));
+                    }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .build(),
@@ -733,6 +1016,7 @@ impl Receiver {
             video,
             audio,
             counted,
+            outputs,
             software,
             decoder: if hardware { "vah264dec" } else { "avdec_h264" },
             failed: Mutex::new(None),
@@ -767,7 +1051,7 @@ impl Receiver {
     }
 
     pub fn received(&self) -> Received {
-        let caps = self.pipeline.by_name("recv-sink").and_then(|e| e.static_pad("sink")?.current_caps());
+        let caps = self.pipeline.by_name("recv-dec").and_then(|e| e.static_pad("src")?.current_caps());
         let side = |name| caps.as_ref().and_then(|c| c.structure(0)?.get::<i32>(name).ok()).unwrap_or(0);
         Received {
             pictures: self.counted.pictures.load(Relaxed),
@@ -776,6 +1060,19 @@ impl Receiver {
             samples: self.counted.sound.samples.load(Relaxed),
             peak: self.counted.sound.peak.load(Relaxed),
         }
+    }
+
+    /// The kind of memory the pictures reach the window in: "dmabuf" means without a copy.
+    pub fn picture_memory(&self) -> Option<&'static str> {
+        let caps = self.outputs.picture.as_ref()?.static_pad("sink")?.current_caps()?;
+        let features = caps.features(0)?;
+        Some(if features.contains("memory:DMABuf") {
+            "dmabuf"
+        } else if features.contains("memory:GLMemory") {
+            "gl"
+        } else {
+            "system"
+        })
     }
 
     pub fn decoder(&self) -> &'static str {
@@ -793,7 +1090,7 @@ impl Receiver {
 
 impl Drop for Receiver {
     fn drop(&mut self) {
-        let _ = self.pipeline.set_state(gst::State::Null);
+        self.release();
     }
 }
 
@@ -881,10 +1178,10 @@ mod tests {
     #[test]
     fn sender_and_receiver_fit() {
         gst::init().unwrap();
-        let receiver = Arc::new(Receiver::new(true).unwrap());
+        let receiver = Arc::new(Receiver::new(true, Outputs::default()).unwrap());
         let into = receiver.clone();
-        let mut sender =
-            Sender::new(&Source::Test, 540, true, move |kind, frame| into.push(kind, frame, true)).unwrap();
+        let deliver = move |kind, frame| into.push(kind, frame, true);
+        let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, true, None, deliver).unwrap();
         assert_eq!(sender.encoder(), "x264enc");
         assert_eq!(receiver.decoder(), "avdec_h264");
         sender.start().unwrap();
@@ -908,13 +1205,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_camera_switched_off_and_on_delivers_again() {
+        gst::init().unwrap();
+        for software in [true, !exists("vah264enc")] {
+            let pictures = Arc::new(AtomicU64::new(0));
+            let into = pictures.clone();
+            let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, software, None, move |kind, _| {
+                if kind == Kind::Video {
+                    into.fetch_add(1, Relaxed);
+                }
+            })
+            .unwrap();
+            sender.start().unwrap();
+            let in_a_second = || {
+                std::thread::sleep(Duration::from_millis(500));
+                let before = pictures.load(Relaxed);
+                std::thread::sleep(Duration::from_secs(1));
+                pictures.load(Relaxed) - before
+            };
+            assert!(in_a_second() > 20);
+            sender.switch(Source::Black).unwrap();
+            assert!((1..10).contains(&in_a_second()));
+            sender.switch(Source::Test).unwrap();
+            let again = in_a_second();
+            assert!(again > 20, "{again} pictures, {:?}", sender.error());
+        }
+    }
+
     /// A guest whose camera delivers nothing must still be heard.
     #[test]
     fn sound_arrives_without_pictures() {
         gst::init().unwrap();
-        let receiver = Arc::new(Receiver::new(true).unwrap());
+        let receiver = Arc::new(Receiver::new(true, Outputs::default()).unwrap());
         let into = receiver.clone();
-        let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
+        let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, true, None, move |kind, frame| {
             if kind == Kind::Audio {
                 into.push(kind, frame, true);
             }
@@ -931,9 +1256,9 @@ mod tests {
     #[test]
     fn a_restarted_receiver_goes_on_counting() {
         gst::init().unwrap();
-        let receiver = Arc::new(Mutex::new(Receiver::new(true).unwrap()));
+        let receiver = Arc::new(Mutex::new(Receiver::new(true, Outputs::default()).unwrap()));
         let into = receiver.clone();
-        let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
+        let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, true, None, move |kind, frame| {
             into.lock().unwrap().push(kind, frame, true);
         })
         .unwrap();
@@ -957,9 +1282,9 @@ mod tests {
     #[test]
     fn bitrate_stays_in_range() {
         gst::init().unwrap();
-        let mut sender = Sender::new(&Source::Test, 540, true, |_, _| {}).unwrap();
+        let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, true, None, |_, _| {}).unwrap();
         let bitrate =
-            |sender: &Sender| sender.pipeline.by_name("send-enc").unwrap().property::<u32>("bitrate");
+            |sender: &Sender| sender.picture.pipeline.by_name("send-enc").unwrap().property::<u32>("bitrate");
         sender.adapt(Some(1), Duration::ZERO);
         assert_eq!(bitrate(&sender), KBIT_MIN);
         for _ in 0..3 {
@@ -1067,7 +1392,7 @@ mod tests {
         gst::init().unwrap();
         for software in [false, true] {
             let (tx, rx) = std::sync::mpsc::channel();
-            let sender = Sender::new(&Source::Test, 540, software, move |kind, frame| {
+            let sender = Sender::new(&Source::Test, Voice::Tone, 540, software, None, move |kind, frame| {
                 if kind == Kind::Video {
                     let _ = tx.send(frame.data.windows(4).any(|w| w[..3] == [0, 0, 1] && w[3] & 31 == 5));
                 }
@@ -1099,14 +1424,14 @@ mod tests {
     fn sound_sent(wave: &str, dtx: bool, enough: Option<usize>) -> Vec<usize> {
         gst::init().unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
+        let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, true, None, move |kind, frame| {
             if kind == Kind::Audio {
                 let _ = tx.send(frame.data.len());
             }
         })
         .unwrap();
-        sender.pipeline.by_name("send-tone").unwrap().set_property_from_str("wave", wave);
-        sender.pipeline.by_name("send-opus").unwrap().set_property("dtx", dtx);
+        sender.audio.by_name("send-tone").unwrap().set_property_from_str("wave", wave);
+        sender.audio.by_name("send-opus").unwrap().set_property("dtx", dtx);
         sender.start().unwrap();
         match enough {
             // Counted in packets, because the start takes up to seconds on a busy computer.
@@ -1156,7 +1481,7 @@ mod tests {
         pipeline.set_state(gst::State::Null).unwrap();
         // All decoded values, and how loud each stretch of 20 ms is.
         let decode = |lose: bool| {
-            let receiver = Receiver::new(true).unwrap();
+            let receiver = Receiver::new(true, Outputs::default()).unwrap();
             let (tx, rx) = std::sync::mpsc::channel();
             element::<gst_app::AppSink>(&receiver.pipeline, "recv-aout").unwrap().set_callbacks(
                 gst_app::AppSinkCallbacks::builder()
@@ -1267,7 +1592,9 @@ mod tests {
     #[test]
     fn camera_which_is_none() {
         gst::init().unwrap();
-        let error = Sender::new(&Source::Camera("/dev/null".into()), 540, true, |_, _| {}).err().unwrap();
+        let error = Sender::new(&Source::Camera("/dev/null".into()), Voice::Tone, 540, true, None, |_, _| {})
+            .err()
+            .unwrap();
         assert!(error.is::<NoCamera>(), "{error}");
     }
 }

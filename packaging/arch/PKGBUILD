@@ -5,20 +5,21 @@
 # pinned below. prepare() fetches the crates (network), build() and check() run offline.
 
 pkgname=amsel
-pkgver=0.4.1
+pkgver=0.5.0
 pkgrel=1
 pkgdesc='One-to-one voice and video calls by link'
 arch=('x86_64')
 url='https://github.com/Weegee/amsel'
 license=('GPL-3.0-or-later')
 depends=('gcc-libs' 'glibc' 'glib2' 'gstreamer>=1.28.10' 'gst-plugins-base' 'gst-plugins-base-libs' 'gst-plugins-good'
-         'gst-plugins-bad' 'gst-plugins-ugly' 'gst-libav' 'hicolor-icon-theme')
+         'gst-plugins-bad' 'gst-plugins-ugly' 'gst-libav' 'gst-plugin-gtk4' 'gtk4>=1:4.16' 'libpipewire'
+         'hicolor-icon-theme')
 optdepends=('gst-plugin-va: H.264 on the graphics chip')
-makedepends=('cargo' 'gettext' 'make' 'pkgconf')
+makedepends=('cargo' 'clang' 'gettext' 'make' 'pkgconf')
 # The C part (aws-lc) must not be GCC LTO objects, which the linker of Rust cannot read.
 options=('!lto')
 source=("$pkgname-$pkgver.tar")
-sha256sums=('fc8632e10c765ab998ab4116dce2a9b913a25d6372b417418a5ecbb1c7db90d0')
+sha256sums=('f2de24df2a26aa058c423d71a84fbc289afc25257fe4a280734fd667c8c763f4')
 
 prepare() {
 	cd "$pkgname-$pkgver" || exit 1

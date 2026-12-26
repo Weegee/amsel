@@ -20,17 +20,48 @@ fn directory(variable: &str, fallback: &str) -> Option<PathBuf> {
     set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback)))
 }
 
+/// What a call needs to reach.
+#[derive(Default)]
+pub struct Needs {
+    pub cameras: Vec<PathBuf>,
+    pub translations: Option<PathBuf>,
+    /// A window: the two sockets of the desktop, fonts, themes and the place for its own state.
+    pub window: bool,
+}
+
 /// Limits the files this thread and every thread started by it can reach. Returns "full",
 /// "partial" or "none", as far as the kernel enforces it.
-pub fn files(camera: Option<&str>, translations: Option<PathBuf>) -> &'static str {
-    match restrict(camera, translations) {
+pub fn files(needs: &Needs) -> &'static str {
+    match restrict(needs) {
         Ok(RulesetStatus::FullyEnforced) => "full",
         Ok(RulesetStatus::PartiallyEnforced) => "partial",
         Ok(RulesetStatus::NotEnforced) | Err(_) => "none",
     }
 }
 
-fn restrict(camera: Option<&str>, translations: Option<PathBuf>) -> Result<RulesetStatus> {
+/// Where the window keeps what it remembers; None without a home directory.
+pub fn state_dir() -> Option<PathBuf> {
+    directory("XDG_STATE_HOME", ".local/state").map(|d| d.join("amsel"))
+}
+
+/// The sockets of the compositor and of PipeWire, as their libraries find them.
+fn sockets() -> Vec<PathBuf> {
+    let set = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let runtime = set("XDG_RUNTIME_DIR");
+    let below = |dir: &Option<PathBuf>, name: PathBuf| match dir {
+        _ if name.is_absolute() => Some(name),
+        Some(dir) => Some(dir.join(name)),
+        None => None,
+    };
+    let wayland = below(&runtime, set("WAYLAND_DISPLAY").unwrap_or_else(|| "wayland-0".into()));
+    let pipewire = below(
+        &set("PIPEWIRE_RUNTIME_DIR").or_else(|| runtime.clone()),
+        set("PIPEWIRE_REMOTE").unwrap_or_else(|| "pipewire-0".into()),
+    );
+    wayland.into_iter().chain(pipewire).collect()
+}
+
+fn restrict(needs: &Needs) -> Result<RulesetStatus> {
     // V9 adds `ResolveUnix`: without it a socket with a path, such as the session bus, stays open
     // to `connect`. It is part of `all` only, and no path below XDG_RUNTIME_DIR is writable. UDP
     // rights (V10) are not handled, a call needs them. Older kernels report "partial".
@@ -45,17 +76,37 @@ fn restrict(camera: Option<&str>, translations: Option<PathBuf>) -> Result<Rules
             readable.extend(std::env::split_paths(&value));
         }
     }
-    readable.extend(translations);
+    readable.extend(needs.translations.clone());
     let mut writable: Vec<PathBuf> = ["/dev/dri", "/dev/null"].map(PathBuf::from).into();
-    writable.extend(camera.map(PathBuf::from));
+    writable.extend(needs.cameras.iter().cloned());
+    let mut caches = vec!["gstreamer-1.0", "mesa_shader_cache"];
+    let mut connect = Vec::new();
+    if needs.window {
+        connect = sockets();
+        let config = directory("XDG_CONFIG_HOME", ".config");
+        readable.extend(
+            ["gtk-4.0", "fontconfig", "pipewire"].iter().filter_map(|name| Some(config.as_ref()?.join(name))),
+        );
+        let data = directory("XDG_DATA_HOME", ".local/share");
+        readable
+            .extend(["fonts", "icons", "themes"].iter().filter_map(|name| Some(data.as_ref()?.join(name))));
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        readable.extend(
+            [".fonts", ".icons", ".themes"].iter().filter_map(|name| Some(home.as_ref()?.join(name))),
+        );
+        caches.push("fontconfig");
+        if let Some(state) = state_dir() {
+            let _ = std::fs::create_dir_all(&state);
+            writable.push(state);
+        }
+    }
     if let Some(cache) = directory("XDG_CACHE_HOME", ".cache") {
         // GStreamer writes its registry and Mesa its shaders there; what does not exist now cannot
         // be made later, and Mesa says so on the screen.
-        for name in ["gstreamer-1.0", "mesa_shader_cache"] {
+        for name in &caches {
             let _ = std::fs::create_dir_all(cache.join(name));
         }
-        writable
-            .extend(["gstreamer-1.0", "mesa_shader_cache", "mesa_shader_cache_db"].map(|d| cache.join(d)));
+        writable.extend(caches.iter().chain(&["mesa_shader_cache_db"]).map(|d| cache.join(d)));
     }
     // Paths which do not exist are left out.
     let status = Ruleset::default()
@@ -65,6 +116,7 @@ fn restrict(camera: Option<&str>, translations: Option<PathBuf>) -> Result<Rules
         .create()?
         .add_rules(landlock::path_beneath_rules(readable, read))?
         .add_rules(landlock::path_beneath_rules(writable, all))?
+        .add_rules(landlock::path_beneath_rules(connect, AccessFs::ResolveUnix))?
         .restrict_self()?;
     Ok(status.ruleset)
 }
@@ -158,7 +210,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("amsel-test-{}.sock", std::process::id()));
         let _listener = UnixListener::bind(&path).unwrap();
         UnixStream::connect(&path).unwrap();
-        let level = files(None, None);
+        let level = files(&Needs::default());
         if level == "none" {
             eprintln!("BLOCKED: this kernel has no Landlock");
             return;

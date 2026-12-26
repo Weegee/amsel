@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: amsel 0.4.0\n"
+"Project-Id-Version: amsel 0.5.0\n"
 "PO-Revision-Date: 2026-12-25 20:30+0100\n"
 "Last-Translator: Weegee\n"
 "Language-Team: German\n"
@@ -171,6 +171,9 @@ msgstr "GStreamer findet „{}“ nicht."
 msgid "Check that the package {} is installed."
 msgstr "Prüfe, ob das Paket {} installiert ist."
 
+msgid "Another program already uses this UDP port. Start Amsel with another --port, or without it."
+msgstr "Ein anderes Programm belegt diesen UDP-Port schon. Starte Amsel mit einem anderen --port oder ohne."
+
 msgid "The UDP port cannot be opened"
 msgstr "Der UDP-Port lässt sich nicht öffnen"
 
@@ -260,3 +263,207 @@ msgstr "Dieser Rechner ist für ein flüssiges Bild zu beschäftigt. Schließe a
 
 msgid "{}p {} pictures/s out, {}p {} in, {}/{} kbit/s, delay {} ms, loss {}/{} %, {}"
 msgstr "{}p {} Bilder/s hin, {}p {} her, {}/{} kbit/s, Verzögerung {} ms, Verlust {}/{} %, {}"
+
+msgid "Use this camera; “test” sends a test picture"
+msgstr "Diese Kamera benutzen; „test“ sendet ein Testbild"
+
+msgid "Run without a window, for tests and scripts"
+msgstr "Ohne Fenster laufen, für Tests und Skripte"
+
+msgid "With --no-window nobody is asked: a test tone and a test picture (or --camera)"
+msgstr "Mit --no-window fragt niemand nach: Testton und Testbild (oder --camera)"
+
+msgid "are sent, and what comes in is counted, not shown or played."
+msgstr "werden gesendet, Empfangenes wird nur gezählt."
+
+msgid "Call ended: you hung up."
+msgstr "Anruf beendet: du hast aufgelegt."
+
+msgid "Sound held back"
+msgstr "Ton zurückgehalten"
+
+msgid "Your guest is here. Accept in the window."
+msgstr "Dein Gast ist da. Nimm den Anruf im Fenster an."
+
+msgid "Accepted."
+msgstr "Angenommen."
+
+msgid "No Wayland desktop was found."
+msgstr "Keine Wayland-Oberfläche gefunden."
+
+msgid "With --no-window a call runs without a window."
+msgstr "Mit --no-window läuft ein Anruf ohne Fenster."
+
+msgid "Amsel cannot reach PipeWire, which carries the sound."
+msgstr "Amsel erreicht PipeWire nicht, das den Ton überträgt."
+
+msgid "That did not work"
+msgstr "Das hat nicht geklappt"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Waiting for your guest"
+msgstr "Warte auf deinen Gast"
+
+msgid "Send this link to one person. It is valid for 60 minutes and for one call."
+msgstr "Schick diesen Link an eine Person. Er gilt 60 Minuten und für einen Anruf."
+
+msgid "Copy link"
+msgstr "Link kopieren"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "End without a call (Ctrl+W)"
+msgstr "Ohne Anruf beenden (Strg+W)"
+
+msgid "Accept the call?"
+msgstr "Anruf annehmen?"
+
+msgid "Someone opened your link. Until you accept, they see and hear nothing."
+msgstr "Jemand hat deinen Link geöffnet. Bis du annimmst, sieht und hört die Person nichts."
+
+msgid "Camera off"
+msgstr "Kamera aus"
+
+msgid "Accept"
+msgstr "Annehmen"
+
+msgid "Picture and sound go out from now on (Ctrl+Enter)"
+msgstr "Ab dann werden Bild und Ton gesendet (Strg+Enter)"
+
+msgid "Decline"
+msgstr "Ablehnen"
+
+msgid "Send the guest away (Ctrl+W)"
+msgstr "Den Gast wegschicken (Strg+W)"
+
+msgid "Point at a button and it explains itself."
+msgstr "Zeig auf ein Symbol, dann erklärt es sich."
+
+msgid "Waiting for the picture…"
+msgstr "Warte auf das Bild …"
+
+msgid "Your microphone is off."
+msgstr "Dein Mikrofon ist aus."
+
+msgid "The connection is interrupted. Waiting up to 30 seconds for your guest."
+msgstr "Die Verbindung ist unterbrochen. Warte bis zu 30 Sekunden auf deinen Gast."
+
+msgid "Call ended"
+msgstr "Anruf beendet"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "More"
+msgstr "Mehr"
+
+msgid "Devices, check code and full screen (F10)"
+msgstr "Geräte, Prüfzahl und Vollbild (F10)"
+
+msgid "Check code"
+msgstr "Prüfzahl"
+
+msgid "Speaker"
+msgstr "Lautsprecher"
+
+msgid "Always show the buttons"
+msgstr "Knöpfe immer zeigen"
+
+msgid "Full screen (F11)"
+msgstr "Vollbild (F11)"
+
+msgid "Introduction (F1)"
+msgstr "Einführung (F1)"
+
+msgid "Hang up"
+msgstr "Auflegen"
+
+msgid "End the call (Ctrl+W)"
+msgstr "Anruf beenden (Strg+W)"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "Turn your microphone off (M)"
+msgstr "Mikrofon ausschalten (M)"
+
+msgid "Muted"
+msgstr "Stumm"
+
+msgid "Turn your microphone on (M)"
+msgstr "Mikrofon einschalten (M)"
+
+msgid "Turn your camera off (C)"
+msgstr "Kamera ausschalten (C)"
+
+msgid "Turn your camera on (C)"
+msgstr "Kamera einschalten (C)"
+
+msgid "No camera was found."
+msgstr "Keine Kamera gefunden."
+
+msgid "Default of the system"
+msgstr "Standard des Systems"
+
+msgid "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between."
+msgstr "Prüfzahl {}. Vergleicht sie, sobald ihr sprecht; dein Gast findet seine unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
+
+msgid "Encrypted. Check code {}"
+msgstr "Verschlüsselt. Prüfzahl {}"
+
+msgid "The camera cannot be opened. Another program may use it."
+msgstr "Die Kamera lässt sich nicht öffnen. Vielleicht benutzt sie ein anderes Programm."
+
+msgid "Your guest left before you accepted."
+msgstr "Dein Gast ist gegangen, bevor du angenommen hast."
+
+msgid "Your guest hung up."
+msgstr "Dein Gast hat aufgelegt."
+
+msgid "The connection was lost."
+msgstr "Die Verbindung ist abgerissen."
+
+msgid "You declined the call."
+msgstr "Du hast den Anruf abgelehnt."
+
+msgid "You hung up."
+msgstr "Du hast aufgelegt."
+
+msgid "Duration {}"
+msgstr "Dauer {}"
+
+msgid "Send the link"
+msgstr "Link verschicken"
+
+msgid "Copy it and send it to one person. They open it in a browser; nothing to install."
+msgstr "Kopiere ihn und schick ihn an eine Person. Sie öffnet ihn im Browser und muss nichts installieren."
+
+msgid "Buttons in the call"
+msgstr "Knöpfe im Anruf"
+
+msgid "They hide after four seconds. Move the mouse or press a key and they are back."
+msgstr "Sie verschwinden nach vier Sekunden. Bewege die Maus oder drücke eine Taste, dann sind sie wieder da."
+
+msgid "There you choose camera, microphone and speaker, and find the check code."
+msgstr "Dort wählst du Kamera, Mikrofon und Lautsprecher und findest die Prüfzahl."
+
+msgid "{} of {}"
+msgstr "{} von {}"
+
+msgid "Skip"
+msgstr "Überspringen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Next"
+msgstr "Weiter"
+
+msgid "Done"
+msgstr "Fertig"

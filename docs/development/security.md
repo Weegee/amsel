@@ -31,10 +31,17 @@ Stand 2026-12-26.
 | Lücke in GStreamer (H.264-Parser vor 1.28.10, CVE-2026-145196) | Landlock und seccomp: keine persönlichen Dateien, kein TCP, keine Unix-Sockets mit Pfad, keine anderen Programme (auch nicht über x32) | `src/sandbox.rs`, `restrict`, `calls`; Test `a_restricted_process_keeps_only_what_a_call_needs` | UDP bleibt offen, Kamera und Grafik bleiben erreichbar; Unix-Sockets sperrt seccomp auch auf Kerneln vor Landlock-ABI 9; Kernel vor ABI 4 sperren TCP nicht; `--json` nennt die Stufe, ohne jeden Schutz kommt eine Meldung |
 | Eingeschleustes Skript in der Gastseite | Nur das eigene Skript läuft, kein Rahmen um die Seite. Erlaubt sind WebAssembly für ML-KEM und ein Worker aus dem eigenen Text | `web/index.html`, Richtlinie; `tests/test_page.py` | `'wasm-unsafe-eval'` erlaubt WebAssembly, kein `eval`; `frame-ancestors` und Permissions-Policy wirken nicht aus der Seite selbst |
 | Webspeicher liefert eine geänderte Seite | keiner | `web/index.html` liegt dort unsigniert | Wer die Seite austauscht, kann mithören; Abhilfe: eigene Kopie der Seite oder das Programm auf beiden Seiten |
-| Geheimnis in Ausgabe, Protokoll oder Speicherabbild | Meldungen schneiden ab `#` ab, Grenze für Speicherabbilder 1 Byte (hält auch ein Absturzprogramm in `core_pattern` ab, am Kernelcode belegt), Schlüssel nur im Speicher und mit dem Prozess weg | `src/main.rs`, `without_secret`, `no_core_dump`; Tests `messages_never_repeat_a_secret`, `no_core_dump_is_written` | Der Link steht auf stdout, im Messenger und im Browserverlauf des Gastes |
+| Geheimnis in Ausgabe, Protokoll oder Speicherabbild | Meldungen schneiden ab `#` ab, Grenze für Speicherabbilder 1 Byte (hält auch ein Absturzprogramm in `core_pattern` ab, am Kernelcode belegt), Ist die harte Grenze schon 0, ist der Prozess stattdessen nicht abbildbar. Schlüssel nur im Speicher und mit dem Prozess weg | `src/main.rs`, `without_secret`, `no_core_dump`; Tests `messages_never_repeat_a_secret`, `no_core_dump_is_written` | Der Link steht auf stdout, im Messenger und im Browserverlauf des Gastes |
+| Foto oder Aufnahme des Bildschirms zeigt den Link | Das Fenster zeigt nur die Adresse der Seite, den geheimen Teil nimmt „Link kopieren“ mit | `src/window.rs`, `shown` | Die Zwischenablage kann jedes Programm der Sitzung lesen; `--no-window` und die Ausgabe im Terminal zeigen den ganzen Link |
 | Seite verrät den Link weiter | Der Teil nach `#` geht nie an den Server, kein Referrer, nichts wird nachgeladen | `web/index.html`, `referrer`; `tests/test_page.py` | Erweiterungen im Browser sehen den Link |
 | IP-Adresse ablesen | keiner, so gewollt | `src/link.rs`, `fragment` | Beide Seiten und jeder mit dem Link sehen die Adresse |
 | Lücke in einer Abhängigkeit | `make check` prüft bekannte Lücken, Lizenzen und Quellen; `make fuzz` testet fremde Eingaben | `tests/deps.sh`, `deny.toml`, `fuzz/first_packet.rs` | Unbekannte Lücken; GStreamer und Systembibliotheken prüft das nicht |
+
+## Rechte mit Fenster
+
+Das Fenster braucht mehr als `--no-window`: Schriften, Symbole und die Einstellungen von GTK, Fontconfig und PipeWire lesen, `~/.local/state/amsel` schreiben und die Sockets von Wayland und PipeWire erreichen. D-Bus ist abgeschaltet, deshalb erreichen Bildschirmleser das Fenster nicht. Kameras, die erst nach dem Start angesteckt werden, sind nicht zugänglich.
+
+Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm der Sitzung und kann dort andere Ton- und Bildströme erreichen (abgeleitet, nicht geprüft). Mit `--no-window` gibt es diese Verbindung nicht.
 
 ## Quantensicherheit
 
