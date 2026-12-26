@@ -258,7 +258,8 @@ fn mode(entry: &gst::Caps, filter: &str, (w, h): (i32, i32)) -> Option<(i32, i32
 }
 
 /// The way from the camera to the pictures the program takes, in size `w` x `h`: raw if the camera
-/// is fast enough in that size, else its JPEG pictures, else the largest raw ones.
+/// is fast enough in that size or a larger one, else its JPEG pictures of that size or larger,
+/// else the largest raw ones.
 fn camera_front(caps: &gst::Caps, (w, h): (i32, i32)) -> String {
     // A camera which lowers its rate in dim light gives brighter pictures instead of noise. One
     // without this control only makes GStreamer warn.
@@ -276,10 +277,10 @@ fn camera_front(caps: &gst::Caps, (w, h): (i32, i32)) -> String {
     let area = |m: &(i32, i32, gst::Fraction)| i64::from(m.0) * i64::from(m.1);
     let fast = "framerate=[25/1,1000/1]";
     let large = format!("video/x-raw,width=[{w},32767],height=[{h},32767],{fast}");
-    let jpeg = format!("image/jpeg,width={w},height={h},{fast}");
+    let jpeg = format!("image/jpeg,width=[{w},32767],height=[{h},32767],{fast}");
     let (kind, decode, found) = if let Some(m) = find(large, (w, h)).min_by_key(area) {
         ("video/x-raw", "", m)
-    } else if let Some(m) = find(jpeg, (w, h)).next() {
+    } else if let Some(m) = find(jpeg, (w, h)).min_by_key(area) {
         ("image/jpeg", "! jpegdec ", m)
     } else if let Some(m) = find(format!("video/x-raw,{fast}"), (i32::MAX, i32::MAX)).max_by_key(area) {
         ("video/x-raw", "", m)
@@ -1205,6 +1206,16 @@ mod tests {
     fn camera_with_small_pictures_only() {
         let way = front(SMALL_RAW);
         assert!(way.contains("video/x-raw,width=640,height=480,framerate=30/1 !"), "{way}");
+    }
+
+    #[test]
+    fn camera_with_larger_jpeg_than_raw() {
+        let caps = "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1;\
+                    image/jpeg,width=1920,height=1080,framerate=30/1;\
+                    image/jpeg,width=1280,height=720,framerate=30/1";
+        gst::init().unwrap();
+        let way = camera_front(&caps.parse().unwrap(), (960, 540));
+        assert!(way.contains("image/jpeg,width=1280,height=720"), "{way}");
     }
 
     #[test]
