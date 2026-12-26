@@ -397,6 +397,7 @@ def interrupted(guests, page_url):
         ended = lalia.event("ended", 20)
         network("net_back")
         check(bool(lost), "after 30 s without network the page gives up")
+        check(page.is_hidden("#join"), "the page offers no new attempt for a used link")
         check(ended is not None and ended["reason"] == "lost" and lalia.exit() == 0,
               "after 30 s without network the program ends the call as lost")
         page.context.close()

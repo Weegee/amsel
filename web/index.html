@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-FshBdqUI8izHVMc0xZNEjTtsN2rgzOAl3g/y6r+A+ZA='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  content="default-src 'none'; script-src 'sha256-fM5X6EPZ8oYYIyqk7EDR/tXCvg/iwR0ZIsr9eps0r4M='; style-src 'sha256-RcaoO/J4jhXPQWKaVjEoZWhcXEYrsZrhR4QbfyIeb88='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <link rel="icon" href="data:,">
 <title>Lalia</title>
 <style>
@@ -29,7 +29,7 @@ const TEXTS = {
     ready: 'Your camera and microphone start when you join.',
     connecting: 'Connecting …', connected: 'Connected.',
     interrupted: 'Connection interrupted. Trying to reconnect …',
-    lost: 'The connection was lost. Try again or switch between Wi-Fi and mobile data.',
+    lost: 'The connection was lost. For another call, ask for a new link.',
     ended: 'The call has ended. For another call, ask for a new link.',
     failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
     link: 'This link is incomplete. Copy it again in full.',
@@ -49,7 +49,7 @@ const TEXTS = {
     ready: 'Kamera und Mikrofon starten, sobald du beitrittst.',
     connecting: 'Verbindung wird aufgebaut …', connected: 'Verbunden.',
     interrupted: 'Verbindung unterbrochen. Ich verbinde neu …',
-    lost: 'Die Verbindung ist abgebrochen. Versuche es noch einmal oder wechsle zwischen WLAN und Mobilfunk.',
+    lost: 'Die Verbindung ist abgebrochen. Für einen neuen Anruf brauchst du einen neuen Link.',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
     link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
@@ -270,7 +270,8 @@ function interrupted() {
   say(T.interrupted);
   setTimeout(() => { if (broken) reconnect(); }, 3000);
   retry = setInterval(reconnect, 8000);
-  gone = setTimeout(() => end(T.lost, true), 30000);
+  // The program has ended the call by now, and the link is used up: nothing to try again.
+  gone = setTimeout(() => end(T.lost), 30000);
 }
 
 function changed(peer) {
