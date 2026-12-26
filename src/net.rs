@@ -16,6 +16,7 @@ use anyhow::{Context, Result, bail};
 use aws_lc_rs::digest;
 use gettextrs::gettext;
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
+use rustix::time::{ClockId, clock_gettime};
 use str0m::bwe::{Bitrate, BweKind};
 use str0m::config::{DtlsCert, Fingerprint};
 use str0m::crypto::CryptoProvider;
@@ -351,6 +352,11 @@ struct Call {
     closed: bool,
 }
 
+fn since_boot() -> Duration {
+    let t = clock_gettime(ClockId::Boottime);
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
 pub struct Host {
     sockets: Vec<(UdpSocket, SocketAddr)>,
     /// The addresses the link names.
@@ -374,7 +380,9 @@ pub struct Host {
     next: Instant,
     /// Rounds in a row in which a socket could not be read.
     failed: u32,
-    opened: Instant,
+    /// Time since boot when the link was made: unlike `Instant` it goes on while the computer
+    /// sleeps.
+    opened: Duration,
     /// `VALID`, shorter only in tests.
     valid: Duration,
     expired: bool,
@@ -409,11 +417,16 @@ impl Host {
             quality: Quality::default(),
             next: Instant::now(),
             failed: 0,
-            opened: Instant::now(),
+            opened: since_boot(),
             valid: VALID,
             expired: false,
             limiter: Limiter::default(),
         })
+    }
+
+    /// Whether the link is too old to admit a guest.
+    fn outdated(&self) -> bool {
+        since_boot().saturating_sub(self.opened) >= self.valid
     }
 
     /// The part of the link after `#`.
@@ -562,7 +575,7 @@ impl Host {
             }
         }
         // A call that has begun is never cut off; only waiting for a guest ends.
-        if self.call.is_none() && self.session.is_none() && !self.expired && now >= self.opened + self.valid {
+        if self.call.is_none() && self.session.is_none() && !self.expired && self.outdated() {
             self.expired = true;
             out.push(Happening::Expired);
         }
@@ -586,7 +599,7 @@ impl Host {
             return self.feed(input, out);
         }
         let waiting = self.session.is_none() && self.call.is_none();
-        if (waiting && now >= self.opened + self.valid) || !self.limiter.allow(source.ip(), now) {
+        if (waiting && self.outdated()) || !self.limiter.allow(source.ip(), now) {
             return Ok(());
         }
         let guest = match self.invite.check(data) {
