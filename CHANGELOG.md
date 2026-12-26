@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-26)
+
+- Lalia is renamed to Amsel: the command is now `amsel`. After an update, remove the old `lalia` from where you installed it.
+- Links of older versions no longer work. Replace `web/index.html` together with the program; the guest page says so for an old link.
+- New icon in a light and a dark version, also as the icon of the guest page.
+
 ## 0.3.0 (2026-12-26)
 
 - Picture and sound are encrypted from end to end, safe against future quantum computers, in every browser. There is no call without it. What stays visible is in `docs/development/security.md`.

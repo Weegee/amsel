@@ -4,7 +4,7 @@
 
 Amsel führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Deine Seite zeigt das Bild nicht, spielt den Ton nicht ab und sendet kein Mikrofon.
 
-Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App.
+Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App. Benannt ist das Programm nach dem Singvogel Amsel.
 
 ## Installieren
 

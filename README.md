@@ -4,7 +4,7 @@ English | [Deutsch](README.de.md)
 
 Amsel makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: your side does not show the picture or play the sound, and sends no microphone.
 
-For Linux. Your guest needs Safari or Chrome, no account and no app.
+For Linux. Your guest needs Safari or Chrome, no account and no app. The name is German for the common blackbird, a songbird.
 
 ## Install
 
