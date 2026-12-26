@@ -1,6 +1,6 @@
 # Direktanrufe per Link: Konzept
 
-Stand 2026-12-25. Das Projekt heißt Amsel, nach dem Singvogel.
+Stand 2026-12-26. Das Projekt heißt Amsel, nach dem Singvogel.
 
 **Ergebnis:** Dein Vorhaben ist machbar. Bild und Ton laufen direkt zwischen den beiden Geräten, dein Programm ist auf beiden Seiten nativ. Ganz ohne fremde Hilfe klappt der Verbindungsaufbau aber nur, wenn dein Gerät zu Hause von außen erreichbar ist. Unterwegs braucht es für etwa eine Sekunde einen Vermittler, der nur verschlüsselte Verbindungsdaten weiterreicht.
 
@@ -9,7 +9,7 @@ Wer angreifen könnte und was davor schützt, steht in [security.md](security.md
 ## So läuft ein Anruf
 
 1. Du tippst auf „Link erzeugen“ und schickst ihn mit einem beliebigen Messenger.
-2. Die andere Person öffnet ihn im Browser, auch in Safari auf dem iPhone, und tippt auf „Beitreten“. Sie braucht kein Konto und keine App.
+2. Die andere Person öffnet ihn im Browser, auch in Safari auf dem iPhone, und tippt auf „Beitreten“. Sie braucht kein Konto und am iPhone keine App. Für Android und Linux gibt es eigene Programme, Android ist geplant.
 3. Dein Gerät klingelt, du nimmst an, der Anruf läuft direkt.
 
 Hinter dem Link muss eine kleine, feste Webseite liegen, weil Browser Kamera und Mikrofon nur auf sicheren Seiten freigeben. Der Schlüssel steht im Teil des Links, den der Browser nicht an die Seite sendet.
@@ -26,8 +26,10 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 
 ## Technik
 
-- **Rechner:** Rust. Kamera über PipeWire, Kodierung in der Grafikeinheit (VA-API), Anzeige ohne Umkopieren.
-- **Android:** derselbe Rust-Kern für die Verbindung, dazu Androids Kamera, Hardware-Kodierer und Echounterdrückung direkt, mit dünner Kotlin-Oberfläche.
+- **Ziel für beide Programme:** hohe Leistung, wenig Prozessorzeit, Speicher und Akku, gute Bedienung. Ob etwas schneller oder sparsamer ist, entscheidet eine Messung.
+- **Linux:** eigenes natives Programm in Rust, ohne Browser. Kamera über PipeWire, Kodierung in der Grafikeinheit (VA-API), Anzeige ohne Umkopieren.
+- **Android:** eigene native App, so schlank wie möglich: derselbe Rust-Kern für die Verbindung, dazu Androids Kamera, Hardware-Kodierer und Echounterdrückung direkt. Kotlin bleibt auf Oberfläche, Rechte und Anrufdienst beschränkt.
+- **iPhone:** keine App, Gäste kommen über Safari.
 - **Bild:** H.264 in Hardware als sichere Grundlage, AV1 oder HEVC, wo beide Geräte es in Hardware können. Start mit 540p bis 720p bei 400 bis 1.500 kbit/s, das sind je Richtung 0,2 bis 0,7 GB in der Stunde.
 - **Ton:** Opus mit 16 bis 20 kbit/s.
 - **Wechsel zwischen Handy und PC:** Das zweite Gerät tritt kurz dazu, dann legt das erste auf.
