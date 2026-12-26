@@ -54,7 +54,7 @@ def main(arguments):
             for size in [PHONE, DESKTOP]:
                 page = browser.new_page(viewport=size, color_scheme=scheme)
                 for variant in ["a", "b"]:
-                    for state in STATES:
+                    for state in STATES + (["code"] if variant == "b" else []):
                         for lang, scale in [("de", 100), ("en", 100), ("de", 200)]:
                             page.goto(f"{(VIEWS / f'{variant}.html').as_uri()}?state={state}&lang={lang}")
                             page.add_style_tag(content=f"html {{ font-size: {scale}%; }}")

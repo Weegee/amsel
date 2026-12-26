@@ -24,6 +24,7 @@
           overflow: hidden; border: 2px solid var(--fg); }
   p { overflow-wrap: anywhere; }
   .state { font-weight: 600; }
+  svg { vertical-align: -.1em; margin-right: .35em; }
   button { font: inherit; min-height: 3.25rem; min-width: 3rem; padding: .5rem .75rem; border-radius: .75rem;
            border: 2px solid var(--line); background: var(--soft); color: var(--fg); overflow-wrap: anywhere; }
   button.main { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 600; }
@@ -50,7 +51,7 @@
 </div>
 <div class="column" data-in="blocked"><button class="main" data-t="retry"></button></div>
 <div class="panel" data-in="details">
-  <p class="state" data-t="code"></p>
+  <p class="state"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span data-t="code"></span></p>
   <p data-t="codeText"></p>
   <p data-t="words"></p>
   <p class="state" data-t="values"></p>
@@ -62,12 +63,13 @@
       <dt data-t="loss"></dt><dd>0 %</dd>
       <dt data-t="path"></dt><dd data-t="direct"></dd>
     </dl>
+  <button data-t="settings"></button>
   <button data-t="close"></button>
 </div>
 <div class="row" data-in="call interrupted">
   <button data-t="mute"></button><button data-t="camera"></button><button data-t="more"></button>
 </div>
-<div class="column" data-in="connecting call interrupted"><button class="stop" data-t="leave"></button></div>
+<div class="column" data-in="connecting call interrupted details"><button class="stop" data-t="leave"></button></div>
 <script>
 'use strict';
 const TEXTS = {
@@ -81,7 +83,8 @@ const TEXTS = {
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     retry: 'Noch einmal versuchen', leave: 'Auflegen', mute: 'Stumm schalten', camera: 'Kamera aus',
     more: 'Mehr', close: 'Schließen', code: 'Prüfcode', values: 'Werte',
-    codeText: 'Lest euch diese Wörter vor. Sind sie gleich, hört niemand mit.', words: 'Anker · Birne · Wolke · Segel',
+    settings: 'Bild und Ton einstellen',
+    codeText: 'Lest euch diese Wörter vor. Sind sie gleich, seid ihr direkt miteinander verbunden.', words: 'Anker · Birne · Wolke · Segel',
     size: 'Bild', rate: 'Bilder je Sekunde', kbit: 'Datenrate', delay: 'Verzögerung', loss: 'Verlust',
     path: 'Verbindung', direct: 'direkt', you: 'Testbild',
   },
@@ -95,7 +98,8 @@ const TEXTS = {
     ended: 'The call has ended. For another call, ask for a new link.',
     retry: 'Try again', leave: 'Hang up', mute: 'Mute', camera: 'Camera off',
     more: 'More', close: 'Close', code: 'Check code', values: 'Values',
-    codeText: 'Read these words to each other. If they match, nobody is listening in.',
+    settings: 'Picture and sound settings',
+    codeText: 'Read these words to each other. If they match, you are connected directly to each other.',
     words: 'Anchor · Pear · Cloud · Sail',
     size: 'Picture', rate: 'Pictures per second', kbit: 'Data rate', delay: 'Delay', loss: 'Loss',
     path: 'Connection', direct: 'direct', you: 'Test picture',
