@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-26)
+
+- Amsel is also available as a package for Arch Linux.
+
 ## 0.4.0 (2026-12-26)
 
 - Lalia is renamed to Amsel: the command is now `amsel`. After an update, remove the old `lalia` from where you installed it.

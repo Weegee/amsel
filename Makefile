@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 PREFIX ?= $(HOME)/.local
+DESTDIR ?=
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+# Release date of this version, so that the tarball does not depend on the day it is built.
+RELEASED = $(shell sed -n 's/^\#\# $(VERSION) (\(.*\))$$/\1/p' CHANGELOG.md)
+# What the release tarball holds. Not packaging/: its PKGBUILD pins the hash of this tarball.
+DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md data po src tests/vectors web
 BINDIR = $(PREFIX)/bin
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
@@ -18,17 +24,28 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/main.rs src/net.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page mlkem measure pot
+.PHONY: build install uninstall check check-unit check-text check-call check-browsers check-deps fuzz page mlkem measure pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
 
-install: build
-	install -Dm755 target/release/amsel $(BINDIR)/amsel
-	install -Dm644 data/amsel.svg $(ICONDIR)/amsel.svg
-	install -Dm644 data/amsel-dark.svg $(DARKICONDIR)/amsel.svg
-	install -d $(MODIR)
-	msgfmt --check -o $(MODIR)/amsel.mo po/de.po
+install: build install-files
+
+# Installs what is already built; packages set DESTDIR and PREFIX=/usr.
+install-files:
+	install -Dm755 target/release/amsel $(DESTDIR)$(BINDIR)/amsel
+	install -Dm644 data/amsel.svg $(DESTDIR)$(ICONDIR)/amsel.svg
+	install -Dm644 data/amsel-dark.svg $(DESTDIR)$(DARKICONDIR)/amsel.svg
+	install -d $(DESTDIR)$(MODIR)
+	msgfmt --check -o $(DESTDIR)$(MODIR)/amsel.mo po/de.po
+
+# Tarball of the last commit for the Arch package, the same bytes every time.
+dist:
+	@test -n "$(RELEASED)" || { echo "make: error: CHANGELOG.md has no date for $(VERSION)" >&2; exit 1; }
+	@mkdir -p dist
+	@git -c tar.umask=0022 archive --format=tar --prefix=amsel-$(VERSION)/ --mtime="$(RELEASED) 00:00:00 +0000" \
+		-o dist/amsel-$(VERSION).tar 'HEAD^{tree}' -- $(DIST_PATHS)
+	@cd dist && sha256sum amsel-$(VERSION).tar | tee amsel-$(VERSION).tar.sha256
 
 uninstall:
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg
