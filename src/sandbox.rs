@@ -43,8 +43,11 @@ fn restrict(camera: Option<&str>, translations: Option<PathBuf>) -> Result<Rules
     let mut writable: Vec<PathBuf> = ["/dev/dri", "/dev/null"].map(PathBuf::from).into();
     writable.extend(camera.map(PathBuf::from));
     if let Some(cache) = directory("XDG_CACHE_HOME", ".cache") {
-        // GStreamer writes its registry there at the first start.
-        let _ = std::fs::create_dir_all(cache.join("gstreamer-1.0"));
+        // GStreamer writes its registry and Mesa its shaders there; what does not exist now cannot
+        // be made later, and Mesa says so on the screen.
+        for name in ["gstreamer-1.0", "mesa_shader_cache"] {
+            let _ = std::fs::create_dir_all(cache.join(name));
+        }
         writable
             .extend(["gstreamer-1.0", "mesa_shader_cache", "mesa_shader_cache_db"].map(|d| cache.join(d)));
     }
