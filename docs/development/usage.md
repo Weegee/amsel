@@ -8,7 +8,7 @@ Stand 2026-12-26.
 |---|---|---|
 | Alle kommen zurecht, auch ohne Technikwissen | teilweise | Gastseite hat einen Knopf; das Programm ist ein Befehl im Terminal |
 | Meist zu Hause, manchmal unterwegs | teilweise | Nur direkter Weg; Mobilfunk ungeprüft |
-| Zuerst direkt ohne Server | erfüllt | `tests/call.py`, „the page asks no server“ |
+| Zuerst direkt ohne Server | erfüllt | `tests/call.py`, „the browser only knows the addresses of the link and no ICE server“ |
 | Danach eigener Heimserver, dann öffentliche Vermittler | geplant | [planned.md](planned.md) |
 | Bild und Ton laufen direkt | erfüllt | keine ICE-Server; `tests/call.py` |
 | Link für einen Anruf, höchstens 1 Stunde | erfüllt | `src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` |
@@ -26,7 +26,7 @@ Stand 2026-12-26.
 | Kein Konto, für den Gast keine App | erfüllt | `tests/call.py` mit Chromium, Firefox, WebKit |
 | Freie Software ohne Anbieterbindung | erfüllt | `LICENSE` (GPL-3.0-or-later) |
 | Freie Formate | teilweise | Opus ist frei, H.264 ist patentbelastet |
-| Hardware wird genutzt | erfüllt | `vah264enc`, `vah264dec`; `tests/call.py`, „hardware“ |
+| Hardware wird genutzt | erfüllt | `vah264enc`, `vah264dec`; Test `pictures_survive_encoding_and_decoding_in_hardware` |
 | Einstellungen | teilweise | `--size`, `--camera`, `--software`; nichts im Gespräch |
 | Grund für schlechte Qualität und Rat | teilweise | Programm: Test `quality_names_a_cause_only_when_it_holds`; Gastseite zeigt nichts |
 | Technische Werte während des Anrufs | teilweise | `--stats`, `--json`; Gastseite rechnet sie, zeigt sie nicht |
