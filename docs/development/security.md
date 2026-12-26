@@ -2,7 +2,7 @@
 
 Stand 2026-12-26.
 
-**Ergebnis:** Ohne das Geheimnis des Links kommt niemand in einen Anruf und bekommt keine Antwort. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
+**Ergebnis:** Bild und Ton sind von Ende zu Ende quantensicher verschlüsselt, in jedem Browser und ohne Schalter. Ohne das Geheimnis des Links kommt niemand in einen Anruf. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
 
 ## Wer angreifen könnte
 
@@ -22,10 +22,14 @@ Stand 2026-12-26.
 | Link abgefangen und vor dem Gast geöffnet | Ein Gast, ein Anruf; ein zweiter wird gemeldet, nur derselbe Gast darf nach einem Abbruch wiederkommen | `src/net.rs`, `packet`; Tests `a_second_guest_is_refused`, `the_same_guest_may_come_back`, `a_replayed_first_packet_changes_nothing` | Der Erste gewinnt: Der richtige Gast kommt nicht hinein, du siehst einen Fremden |
 | Alter Link wird benutzt | Gilt 60 Minuten und nur, solange das Programm läuft | `src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` | Innerhalb der Stunde wie beim abgefangenen Link |
 | Erstes Paket mitgelesen und wiederholt | Ohne den privaten Schlüssel des Gastes scheitert DTLS, die Sitzung fällt nach 15 s | `src/net.rs`, `HANDSHAKE`; Test `another_certificate_fails` | Vor der ersten Verbindung prüft das Programm keine benutzten Namen: Wer mitliest, kann das Paket alle 15 s wiederholen und einen neu geladenen Gast aussperren, bis der Link abläuft (abgeleitet) |
-| Mitlesen von Bild und Ton | DTLS-SRTP, Fingerabdrücke aus Link und signiertem ersten Paket | `src/link.rs`, `read`; `web/index.html`, `packOffer`, `buildAnswer` | Verbindungsdaten wie Adressen und Zeiten sind sichtbar |
+| Mitlesen von Bild und Ton, auch Aufzeichnen für später | Jeder Rahmen ist mit AES-256-GCM verschlüsselt, der Schlüssel kommt aus X25519, ML-KEM-768 und dem Geheimnis des Links ([Aufbau](post-quantum.md)); darunter liegt DTLS-SRTP | `src/keys.rs`, `src/sframe.rs`, `web/index.html`; `tests/call.py`, „the browser sends nothing unencrypted“ | Adressen, Zeiten und Größen sind sichtbar; siehe Tabelle „Quantensicherheit“ |
+| Jemand setzt sich zwischen beide | Der Schlüssel hängt an beiden Zertifikaten und am Geheimnis; Kamera und Mikrofon werden erst nach gegenseitiger Bestätigung angeschlossen | Tests `anything_else_fails`, `nothing_flows_before_the_keys` | Wer den Link kennt, kann es versuchen; der Prüfcode deckt es auf |
+| Rahmen verändern, wiederholen oder zurückspiegeln | Prüfsumme über Inhalt und Kopf, Zähler mit Fenster von 128, eigener Schlüssel je Richtung und Art | Tests `a_changed_frame_is_refused`, `a_repeated_frame_is_refused`, `a_mirrored_frame_is_refused`; dieselben Fälle für die Seite in `tests/test_page.py` | Rahmen weglassen geht immer |
+| Browser, der Rahmen nicht verschlüsseln kann | Kein Anruf, die Seite nennt den Grund; es gibt keinen Rückfall | `tests/call.py`, „a browser which cannot encrypt frames gets no call“ | keines bekannt |
+| Fehler in ML-KEM im Browser | WebCrypto, wo vorhanden, sonst mlkem-native 2.1.0, im Container aus festgeschriebener Quelle gebaut | `tools/build-mlkem.py`; Vektoren von NIST in `tests/test_page.py` | mlkem-native ist nicht extern geprüft, soweit bekannt; Laufzeiten als WebAssembly sind nicht untersucht. Fällt ML-KEM aus, schützen X25519 und das Geheimnis weiter |
 | Kaputte Bild- oder Tondaten des Gastes | Anruf läuft weiter, Dekoder startet neu, höchstens fünfmal je Minute | `src/net.rs`, `damaged`; `src/main.rs`, `Restarts`; Tests `a_bad_picture_does_not_end_the_call`, `junk_from_the_guest_does_not_end_the_call`, `the_decoder_is_not_restarted_forever` | Der sechste Fehler in einer Minute beendet den Anruf; die Warteschlange vor dem Dekoder hat keine Obergrenze (`src/media.rs`, `counting`), ein böswilliger Gast kann Speicher füllen |
 | Lücke in GStreamer (H.264-Parser vor 1.28.10, CVE-2026-145196) | Landlock und seccomp: keine persönlichen Dateien, kein TCP, keine Unix-Sockets mit Pfad, keine anderen Programme (auch nicht über x32) | `src/sandbox.rs`, `restrict`, `calls`; Test `a_restricted_process_keeps_only_what_a_call_needs` | UDP bleibt offen, Kamera und Grafik bleiben erreichbar; Unix-Sockets sperrt seccomp auch auf Kerneln vor Landlock-ABI 9; Kernel vor ABI 4 sperren TCP nicht; `--json` nennt die Stufe, ohne jeden Schutz kommt eine Meldung |
-| Eingeschleustes Skript in der Gastseite | Nur das eigene Skript läuft, kein Rahmen um die Seite | `web/index.html`, Richtlinie; `tests/test_page.py` | `frame-ancestors` und Permissions-Policy wirken nicht aus der Seite selbst |
+| Eingeschleustes Skript in der Gastseite | Nur das eigene Skript läuft, kein Rahmen um die Seite. Erlaubt sind WebAssembly für ML-KEM und ein Worker aus dem eigenen Text | `web/index.html`, Richtlinie; `tests/test_page.py` | `'wasm-unsafe-eval'` erlaubt WebAssembly, kein `eval`; `frame-ancestors` und Permissions-Policy wirken nicht aus der Seite selbst |
 | Webspeicher liefert eine geänderte Seite | keiner | `web/index.html` liegt dort unsigniert | Wer die Seite austauscht, kann mithören; Abhilfe: eigene Kopie der Seite oder das Programm auf beiden Seiten |
 | Geheimnis in Ausgabe, Protokoll oder Speicherabbild | Meldungen schneiden ab `#` ab, Grenze für Speicherabbilder 1 Byte (hält auch ein Absturzprogramm in `core_pattern` ab, am Kernelcode belegt), Schlüssel nur im Speicher und mit dem Prozess weg | `src/main.rs`, `without_secret`, `no_core_dump`; Tests `messages_never_repeat_a_secret`, `no_core_dump_is_written` | Der Link steht auf stdout, im Messenger und im Browserverlauf des Gastes |
 | Seite verrät den Link weiter | Der Teil nach `#` geht nie an den Server, kein Referrer, nichts wird nachgeladen | `web/index.html`, `referrer`; `tests/test_page.py` | Erweiterungen im Browser sehen den Link |
@@ -34,25 +38,24 @@ Stand 2026-12-26.
 
 ## Quantensicherheit
 
-Heute ist kein Weg quantensicher. Plan: [post-quantum.md](post-quantum.md).
-
 | Weg | Verfahren | Quantensicher | Beleg | Restlücke |
 |---|---|---|---|---|
-| Bild und Ton | SRTP, Schlüssel aus DTLS 1.2 | nein | str0m 0.26, Voreinstellung `Dtls12` | Wer heute aufzeichnet, kann später entschlüsseln, sobald ein Quantenrechner das kann |
-| Datenkanal | gibt es nicht | entfällt | `src/net.rs` | |
-| Erstes Paket | signiert mit HMAC-SHA256, Inhalt lesbar | Signatur ja (abgeleitet), Inhalt nicht geheim | `src/link.rs` | Fingerabdruck und Kennungen sind sichtbar |
-| Link | 256 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `src/link.rs` | Wer den Link liest, solange er gilt, kommt vor dem Gast hinein |
-| Gastseite | HTTPS des Webspeichers | nicht geprüft | | Signaturen der Zertifikate sind klassisch |
+| Inhalt von Bild und Ton, Ende zu Ende | SFrame (RFC 9605) mit AES-256-GCM; Schlüssel aus X25519MLKEM768 und 256 Bit Geheimnis | ja | `src/keys.rs`, `src/sframe.rs`; `tests/vectors/`; `tests/call.py` in Chromium, Firefox und WebKit | keine bekannt, solange Gastseite und Link echt sind |
+| Transport darunter (DTLS-SRTP) | DTLS 1.2 mit ECDHE; SRTP mit AES-256-GCM | nein | `tests/call.py`, „the transport uses“; dimpl 0.9.0 kennt kein ML-KEM | Wer später DTLS bricht, sieht Auflösung, Größe, Art und Zeit der Bilder, nicht den Inhalt. Auslöser: sobald str0m dimpl 0.10 nutzt, DTLS 1.3 mit X25519MLKEM768 einschalten |
+| Datenkanal | trägt nur die drei Nachrichten der Schlüsselvereinbarung | ja | `src/keys.rs` | öffentliche Schlüssel sind lesbar, das ist so vorgesehen |
+| Erstes Paket | HMAC-SHA256 mit 256 Bit Schlüssel | Signatur ja (abgeleitet), Inhalt nicht geheim | `src/link.rs` | Fingerabdruck und Kennungen sind sichtbar |
+| Link | 256 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `src/link.rs` | Wer den Link liest, solange er gilt, kommt vor dem Gast hinein. Ein später gelesener Link öffnet keinen aufgezeichneten Anruf (abgeleitet: ML-KEM und X25519 sind je Anruf neu) |
+| Gastseite | HTTPS des Webspeichers; GitHub Pages handelt X25519MLKEM768 aus | Schlüsseltausch ja, Signaturen nein | `openssl s_client`, 2026-12-26 | Zertifikate sind klassisch signiert; das wird erst mit einem Quantenrechner während der Übertragung angreifbar |
 | Vermittler, Aktualisierungen | gibt es nicht | entfällt | | |
 
-## Vergleichscode (Vorschlag, nicht gebaut)
+## Prüfcode
 
-Beide Seiten zeigen vier Wörter oder sechs Ziffern, abgeleitet aus beiden Fingerabdrücken und dem Geheimnis, freiwillig hinter einem Schloss-Symbol. Ihr lest ihn euch vor.
-Er deckt auf, wenn jemand anderes in der Leitung ist, vor allem zwischen zwei Programmen. Eine ausgetauschte Gastseite kann den Code selbst fälschen.
-Aufwand: klein (Ableitung, Test, Anzeige), braucht aber die neue Ansicht.
+Beide Seiten leiten sechs Ziffern aus der Schlüsselvereinbarung ab. Sind sie gleich, sitzt niemand dazwischen.
+Der Gast legt sich fest, bevor er die Zahl des Programms sieht. Ein Angreifer kann deshalb nicht nach gleichen Ziffern suchen: Ein Versuch gelingt mit 1 zu 1 000 000, und ein Link erlaubt höchstens 64 Vereinbarungen.
+Eine ausgetauschte Gastseite kann den Code fälschen.
 
 ## Nicht geprüft
 
-- Safari auf einem iPhone und die Richtlinie dort.
+- Safari auf einem iPhone: Richtlinie, Verschlüsselung der Rahmen und Schlüsselvereinbarung. Geprüft ist WebKit für Linux mit eingeschalteter Funktion.
 - Echte Kamera mit eingeschränkten Rechten.
 - luna und das Steam Deck außerhalb des Containers.

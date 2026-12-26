@@ -44,6 +44,8 @@ LOCAL_ONLY = [ipaddress.ip_network("224.0.0.0/24"), ipaddress.ip_network("ff02::
 
 CHROMIUM = ["--use-fake-device-for-media-stream=fps=30", "--use-fake-ui-for-media-stream",
             "--autoplay-policy=no-user-gesture-required"]
+# WebKit for Linux has encrypted frames, as Safari does, but switched off by default.
+WEBKIT = ['--webkit-settings={"WebRTCEncodedTransformEnabled":true}']
 FIREFOX = {"media.navigator.streams.fake": True, "media.navigator.permission.disabled": True,
            "media.peerconnection.ice.loopback": True,
            "media.peerconnection.ice.obfuscate_host_addresses": False}
@@ -252,6 +254,14 @@ def stats(page):
     return page.evaluate("async () => [...(await pc.getStats()).values()]")
 
 
+def frame_counts(page):
+    """What the page's worker has encrypted, decrypted, refused and held back for want of a key."""
+    return page.evaluate("""() => new Promise(resolve => {
+      pc.worker.onmessage = event => resolve(event.data);
+      pc.worker.postMessage('count');
+    })""")
+
+
 def rtp(entries, direction, kind):
     # Chromium and WebKit list an empty audio entry with SSRC 0.
     found = [e for e in entries if e["type"] == direction and e.get("kind") == kind and e.get("ssrc") != 0]
@@ -323,6 +333,21 @@ def link_is_dead(guests, url, size):
         check(later.exit() == 130, "Ctrl+C ends a waiting call with status 130")
     finally:
         later.stop()
+
+
+def without_encryption(playwright, page_url):
+    """A real browser which cannot encrypt frames: WebKit for Linux as it comes."""
+    browser = playwright.webkit.launch()
+    lalia = Lalia(page_url, 540)
+    try:
+        page = browser.new_page(locale="en-US")
+        page.goto(lalia.link())
+        said = state_says(page, "This browser cannot encrypt the call from end to end.", 5)
+        check(bool(said) and page.is_disabled("#join") and not lalia.seen("connected"),
+              "a browser which cannot encrypt frames gets no call")
+    finally:
+        lalia.stop()
+        browser.close()
 
 
 def caller_hangs_up(guests, url_page, size):
@@ -491,6 +516,7 @@ def conversation(guests, case, url, lalia):
         check(False, f"connected: the page says “{private(state)}”")
         raise Stop
     check(lalia.event("connected", 5) is not None, "connected")
+    shown = page.evaluate("pc.code")
     first_frame = until(page, mark(page, "first-frame"), 10)
     check(first_frame is not None, "the page shows a first picture")
     if case["extra"]:
@@ -511,6 +537,7 @@ def conversation(guests, case, url, lalia):
     memory = peak_mib(lalia.process.pid)
     wait_until(0)
     entries = stats(page)
+    frames = frame_counts(page)
     seconds = page.evaluate(elapsed) / 1000
     if case["extra"]:
         page.evaluate("technical()")
@@ -526,10 +553,25 @@ def conversation(guests, case, url, lalia):
     page.click("#leave")
     ended = lalia.event("ended", 20)
     check(ended is not None and ended["reason"] == "guest", "hanging up ends the call")
+    # Each picture and each packet of sound was one encrypted frame. The counts are read a moment
+    # after the values, so there may be more of them, never fewer.
+    sent = (rtp(entries, "outbound-rtp", "video").get("framesSent", 0)
+            + rtp(entries, "outbound-rtp", "audio").get("packetsSent", 0))
+    check(sent > 0 and frames["sealed"] >= sent and frames["refused"] == 0,
+          f"the browser sends nothing unencrypted: {sent} sent, {frames['sealed']} encrypted")
+    check(frames["opened"] > 0, f"the browser decrypts what arrives: {frames['opened']} frames, none refused")
+    told = lalia.seen("stats")
+    check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
+          f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, none refused")
+    code = lalia.seen("code")
+    check(len(code) == 1 and re.fullmatch(r"\d{3} \d{3}", code[0]["code"]) and code[0]["code"] == shown,
+          "page and program show the same check code")
+    secured = next((e for e in entries if e["type"] == "transport"), {})
+    if "srtpCipher" in secured:
+        check(secured["srtpCipher"] == "SRTP_AEAD_AES_256_GCM", f"the transport uses {secured['srtpCipher']}")
     if case["extra"]:
-        told = lalia.seen("stats")
         fields = {"height_out", "fps_out", "height_in", "fps_in", "kbit_out", "kbit_in", "rtt_ms", "loss_out",
-                  "loss_in", "estimate_kbit", "path", "limited_by"}
+                  "loss_in", "estimate_kbit", "path", "limited_by", "sealed", "opened", "refused"}
         check(len(told) >= 4 and all(fields <= set(line) for line in told),
               f"{len(told)} reports of values, each with all fields")
         # Guest and program share one machine here, so the way between them is a local one.
@@ -652,7 +694,7 @@ def plain_call(guests, case, page_url):
 def run(playwright, name, page_url, runs=1, plain=False):
     case = CASES[name]
     kind = case["browser"]
-    options = {"chromium": {"args": CHROMIUM}, "firefox": {"firefox_user_prefs": FIREFOX}, "webkit": {}}
+    options = {"chromium": {"args": CHROMIUM}, "firefox": {"firefox_user_prefs": FIREFOX}, "webkit": {"args": WEBKIT}}
     try:
         browser = getattr(playwright, kind).launch(**options[kind])
     except Error as error:
@@ -696,6 +738,8 @@ def run(playwright, name, page_url, runs=1, plain=False):
             summarize(OUT / f"{name}.runs.json", found)
         else:
             caller_hangs_up(guests, page_url, case["size"])
+            if kind == "webkit":
+                without_encryption(playwright, page_url)
     except Stop:
         pass
     except Error as error:

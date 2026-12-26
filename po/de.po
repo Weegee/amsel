@@ -152,6 +152,9 @@ msgstr "Gast ohne das Geheimnis dieses Links abgewiesen."
 msgid "Refused a second guest."
 msgstr "Zweiten Gast abgewiesen."
 
+msgid "Refused a guest whose encryption could not be confirmed."
+msgstr "Gast abgewiesen, dessen Verschlüsselung sich nicht bestätigen ließ."
+
 msgid "Connected."
 msgstr "Verbunden."
 

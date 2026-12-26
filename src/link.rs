@@ -27,6 +27,7 @@ pub struct Invite {
     fingerprint: [u8; 32],
     password: String,
     key: hmac::Key,
+    psk: [u8; 32],
 }
 
 /// What a guest told about itself. Only `Invite::check` makes one, after the signature was right.
@@ -74,12 +75,17 @@ impl Invite {
         };
         let password = ICE.encode(&derive(b"lalia 2 ice")[..18]);
         let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"lalia 2 guest"));
-        Invite { secret, fingerprint, password, key }
+        Invite { secret, fingerprint, password, key, psk: derive(b"lalia 2 keys") }
     }
 
     /// The ICE password of the native side.
     pub fn password(&self) -> &str {
         &self.password
+    }
+
+    /// The pre-shared key of the key agreement, see `keys.rs`.
+    pub fn psk(&self) -> &[u8] {
+        &self.psk
     }
 
     /// The part of the link after `#`.

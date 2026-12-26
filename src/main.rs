@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Lalia: one-to-one voice and video calls by link.
 
-// The connection does not use these two yet.
-#[allow(dead_code)]
 mod keys;
 mod link;
 mod measure;
 mod media;
 mod net;
 mod sandbox;
-#[allow(dead_code)]
 mod sframe;
 
 use std::collections::BTreeMap;
@@ -510,6 +507,7 @@ impl Reports {
                 "rtt_ms": quality.rtt_ms,
                 "loss_out": quality.loss_out, "loss_in": quality.loss_in,
                 "estimate_kbit": quality.estimate_kbit,
+                "sealed": quality.sealed, "opened": quality.opened, "refused": quality.refused,
                 "nacks": quality.nacks, "keyframes_asked": quality.keyframes_asked,
                 "path": quality.path,
                 "limited_by": cause.word(),
@@ -554,6 +552,13 @@ fn sender_failed(error: anyhow::Error, camera: Option<&str>) -> anyhow::Error {
     match camera {
         Some(device) if error.is::<media::NoCamera>() => camera_failed(device),
         _ => error,
+    }
+}
+
+/// Both sides can compare these digits. Every new connection has its own.
+fn tell_code(options: &Options, code: &str) {
+    if options.json {
+        out(&serde_json::json!({"event": "code", "code": code}).to_string());
     }
 }
 
@@ -613,6 +618,10 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                             ("wrong-secret", gettext("Refused a guest without the secret of this link."))
                         }
                         Reason::Busy => ("busy", gettext("Refused a second guest.")),
+                        Reason::Unconfirmed => (
+                            "unconfirmed",
+                            gettext("Refused a guest whose encryption could not be confirmed."),
+                        ),
                     };
                     if options.json {
                         out(&serde_json::json!({"event": "refused", "reason": word}).to_string());
@@ -621,6 +630,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                 }
                 // The guest opened a new connection; the call goes on where it was.
                 Happening::Connected if connected.is_some() => {
+                    tell_code(options, host.code());
                     gate.lost();
                     host.want_keyframe();
                     sender.keyframe();
@@ -634,6 +644,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                         out(&serde_json::json!({"event": "connected", "ms": ms}).to_string());
                     }
                     note(&gettext("Connected."));
+                    tell_code(options, host.code());
                 }
                 Happening::Media { kind: Kind::Audio, frame, contiguous, .. } => {
                     receiver.push(Kind::Audio, frame, contiguous)

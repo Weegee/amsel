@@ -25,6 +25,7 @@ FRAMED = "Open this link in its own tab to join."
 # From before the secret had 256 bits.
 OLD_FRAGMENT = "AQ" + 73 * "A"
 OLD = "This link comes from an older version of Lalia. Ask for a new link."
+OUTDATED = "This browser cannot encrypt the call from end to end."
 
 PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));
@@ -214,6 +215,19 @@ def messages(context, url):
     page.wait_for_timeout(1000)
     offer = page.evaluate("readOffer(pc.localDescription.sdp).ssrcs.map(n => n > 0)")
     check(offer[:2] == [True, True], "without a camera the offer still has a video channel")
+    page = context.new_page()
+    page.add_init_script("delete window.RTCRtpScriptTransform")
+    page.goto(f"{url}#{FRAGMENT}")
+    check(page.is_disabled("#join") and says(page, OUTDATED), "a browser which cannot encrypt frames is refused")
+    page = context.new_page()
+    page.add_init_script("""const make = crypto.subtle.generateKey.bind(crypto.subtle);
+      crypto.subtle.generateKey = (wanted, ...rest) => wanted.name === 'X25519'
+        ? Promise.reject(new DOMException('text of the browser', 'NotSupportedError')) : make(wanted, ...rest);
+      navigator.mediaDevices.getUserMedia = async () => { window.asked = true; };""")
+    page.goto(f"{url}#{FRAGMENT}")
+    page.click("#join")
+    check(says(page, OUTDATED) and not page.evaluate("window.asked"),
+          "a browser without X25519 is refused before it asks for the camera")
     page = context.new_page()
     page.add_init_script("Object.defineProperty(Navigator.prototype, 'mediaDevices', {get: () => undefined})")
     page.goto(f"{url}#{FRAGMENT}")

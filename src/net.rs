@@ -12,12 +12,13 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use aws_lc_rs::digest;
 use gettextrs::gettext;
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 use rustix::time::{ClockId, clock_gettime};
 use str0m::bwe::{Bitrate, BweKind};
+use str0m::channel::{ChannelConfig, ChannelId};
 use str0m::config::{DtlsCert, Fingerprint};
 use str0m::crypto::CryptoProvider;
 use str0m::format::{Codec, FormatParams};
@@ -27,8 +28,10 @@ use str0m::net::{Protocol, Receive};
 use str0m::rtp::{Extension, ExtensionMap};
 use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
 
+use crate::keys::{Exchange, Keys};
 use crate::link::{Guest, Invite, Refusal};
 use crate::media::{Frame, Kind};
+use crate::sframe::{self, Opener, Sealer};
 
 /// SSRCs of what the native side sends; the guest page does not need to know them.
 const AUDIO: u32 = 0x1a11_a001;
@@ -53,6 +56,10 @@ const CHECKS: u32 = 20_000;
 const SOURCES: usize = 1024;
 /// Refusals remembered, so that each is reported once.
 const REMEMBER: usize = 64;
+/// Key agreements one link answers. Each is one guess at the six digits of the check code.
+const AGREEMENTS: u32 = 64;
+/// Bytes of the longest message of the key agreement.
+const MESSAGE: u32 = 4096;
 
 /// Sends messages into a loop that sleeps in `Host::wait`.
 pub struct Post<T> {
@@ -141,6 +148,10 @@ pub struct Quality {
     pub keyframes_asked: u64,
     /// "local", "internet-v4" or "internet-v6".
     pub path: Option<&'static str>,
+    /// Frames encrypted for the guest, decrypted from the guest, and refused.
+    pub sealed: u64,
+    pub opened: u64,
+    pub refused: u64,
 }
 
 /// How the guest at `remote` is reached from a computer with these addresses.
@@ -286,6 +297,8 @@ pub enum Happening {
 pub enum Reason {
     WrongSecret,
     Busy,
+    /// The key agreement failed.
+    Unconfirmed,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -321,7 +334,8 @@ fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert)
         // The estimate before any feedback. A tenth of it is kept free, so that the picture starts
         // at its 600 kbit/s without a step down first.
         .enable_bwe(Some(Bitrate::kbps(700)))
-        .set_stats_interval(Some(Duration::from_secs(1)));
+        .set_stats_interval(Some(Duration::from_secs(1)))
+        .set_sctp_max_message_size(MESSAGE);
     config.codec_config().add_config(
         guest.opus.into(),
         None,
@@ -339,8 +353,45 @@ struct Session {
     opus: Pt,
     h264: Pt,
     since: Instant,
-    connected: bool,
     fingerprint: Vec<u8>,
+    channel: ChannelId,
+    keys: Agreement,
+}
+
+/// How far the key agreement of a session is. Pictures and sound need `Done`.
+enum Agreement {
+    Waiting,
+    Answered(Box<Exchange>),
+    Done(Box<Lanes>),
+}
+
+/// The four encrypted streams of a session.
+struct Lanes {
+    audio_out: Sealer,
+    video_out: Sealer,
+    audio_in: Opener,
+    video_in: Opener,
+}
+
+impl Lanes {
+    fn new(keys: &Keys) -> Self {
+        Lanes {
+            audio_out: Sealer::new(&keys.host_audio, sframe::HOST_AUDIO),
+            video_out: Sealer::new(&keys.host_video, sframe::HOST_VIDEO),
+            audio_in: Opener::new(&keys.guest_audio, sframe::GUEST_AUDIO),
+            video_in: Opener::new(&keys.guest_video, sframe::GUEST_VIDEO),
+        }
+    }
+}
+
+impl Session {
+    fn lanes(&mut self) -> Option<&mut Lanes> {
+        if let Agreement::Done(lanes) = &mut self.keys { Some(lanes) } else { None }
+    }
+
+    fn secure(&self) -> bool {
+        matches!(self.keys, Agreement::Done(_))
+    }
 }
 
 /// A call which has begun. It outlives the connection, which the guest may open anew.
@@ -362,6 +413,12 @@ pub struct Host {
     /// The addresses the link names.
     addresses: Vec<IpAddr>,
     invite: Invite,
+    /// Of the own certificate.
+    fingerprint: Vec<u8>,
+    /// Key agreements answered so far.
+    agreements: u32,
+    /// Six digits both sides can compare, once the guest is connected.
+    code: String,
     provider: Arc<CryptoProvider>,
     certificate: DtlsCert,
     session: Option<Session>,
@@ -403,6 +460,9 @@ impl Host {
             sockets,
             addresses,
             invite,
+            fingerprint: hash.as_ref().into(),
+            agreements: 0,
+            code: String::new(),
             provider,
             certificate,
             session: None,
@@ -439,6 +499,11 @@ impl Host {
         self.session.as_ref().map(|s| s.since)
     }
 
+    /// The check code of the call.
+    pub fn code(&self) -> &str {
+        &self.code
+    }
+
     /// Bytes sent and received so far.
     pub fn traffic(&self) -> (u64, u64) {
         (self.carried.0 + self.traffic.0, self.carried.1 + self.traffic.1)
@@ -470,6 +535,10 @@ impl Host {
         api.declare_stream_tx(VIDEO.into(), guest.rtx.map(|_| RTX.into()), video, None);
         api.enable_twcc_feedback();
         api.start_dtls(false)?;
+        api.start_sctp(false);
+        let label = "keys".to_string();
+        let channel =
+            api.create_data_channel(ChannelConfig { label, negotiated: Some(0), ..Default::default() });
         // Probing goes somewhat above the largest step, which needs some room to be reached.
         rtc.bwe().set_bitrate(Bitrate::kbps(0), Bitrate::kbps(2000));
         Ok(Session {
@@ -477,17 +546,23 @@ impl Host {
             opus: guest.opus.into(),
             h264: guest.h264.into(),
             since: now,
-            connected: false,
             fingerprint: guest.fingerprint.clone(),
+            channel,
+            keys: Agreement::Waiting,
         })
     }
 
     /// Sends one frame to the guest, if there is a connected one.
     pub fn send(&mut self, kind: Kind, frame: &Frame) -> Result<()> {
         let closed = self.call.as_ref().is_some_and(|c| c.closed);
-        let Some(session) = self.session.as_mut().filter(|s| s.connected && !closed) else {
-            return Ok(());
+        let Some(session) = self.session.as_mut().filter(|_| !closed) else { return Ok(()) };
+        let Some(lanes) = session.lanes() else { return Ok(()) };
+        // The only way out for pictures and sound: what is written below is always encrypted.
+        let data = match kind {
+            Kind::Audio => lanes.audio_out.sound(&frame.data)?,
+            Kind::Video => lanes.video_out.picture(&frame.data)?,
         };
+        self.quality.sealed += 1;
         let (audio, video) = mids();
         let (mid, pt, time) = match kind {
             Kind::Audio => {
@@ -498,7 +573,7 @@ impl Host {
         };
         // With the direct API the writer lists no payload types; the guest's own number is used.
         if let Some(writer) = session.rtc.writer(mid) {
-            writer.write(pt, Instant::now(), time, frame.data.clone())?;
+            writer.write(pt, Instant::now(), time, data)?;
         }
         Ok(())
     }
@@ -561,7 +636,7 @@ impl Host {
         if now >= self.next {
             self.feed(Input::Timeout(now), &mut out)?;
         }
-        if self.session.as_ref().is_some_and(|s| !s.connected && now >= s.since + HANDSHAKE) {
+        if self.session.as_ref().is_some_and(|s| !s.secure() && now >= s.since + HANDSHAKE) {
             self.session = None;
         }
         if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
@@ -593,7 +668,7 @@ impl Host {
         let now = Instant::now();
         let input = Input::Receive(now, Receive { proto: Protocol::Udp, source, destination, contents });
         if self.session.as_ref().is_some_and(|s| s.rtc.accepts(&input)) {
-            if self.session.as_ref().is_some_and(|s| s.connected) {
+            if self.session.as_ref().is_some_and(Session::secure) {
                 self.heard(now);
             }
             return self.feed(input, out);
@@ -648,7 +723,7 @@ impl Host {
     /// sends must not end the call unless the library has closed it.
     fn damaged(&mut self, out: &mut Vec<Happening>) {
         let Some(s) = &mut self.session else { return };
-        if !s.connected {
+        if !s.secure() {
             self.session = None;
         } else if s.rtc.is_alive() {
             if !out.iter().any(|h| matches!(h, Happening::Damaged)) {
@@ -672,7 +747,7 @@ impl Host {
     }
 
     fn drain(&mut self, out: &mut Vec<Happening>) -> Result<()> {
-        let Some(s) = &mut self.session else {
+        let Some(mut s) = self.session.as_mut() else {
             self.next = Instant::now() + Duration::from_secs(1);
             return Ok(());
         };
@@ -690,19 +765,35 @@ impl Host {
                     }
                 }
                 Output::Event(event) => match event {
-                    Event::Connected => {
-                        s.connected = true;
-                        let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());
-                        match &mut self.call {
-                            Some(call) => call.heard = heard,
-                            None => {
-                                self.call =
-                                    Some(Call { fingerprint, heard, interrupted: false, closed: false });
+                    Event::ChannelData(message) if message.id == s.channel => {
+                        if self.agree(&message.data, out).is_err() {
+                            // Only somebody with the secret gets here, and with the wrong keys.
+                            self.session = None;
+                            if self.refused.len() < REMEMBER {
+                                out.push(Happening::Refused(Reason::Unconfirmed));
                             }
+                            self.next = Instant::now();
+                            return Ok(());
                         }
-                        out.push(Happening::Connected);
+                        s = self.session.as_mut().context("session")?;
                     }
                     Event::MediaData(m) => {
+                        let video = m.mid == mids().1;
+                        // Before the keys are confirmed nothing is accepted.
+                        let Some(lanes) = s.lanes() else { continue };
+                        let opened = if video {
+                            lanes.video_in.picture(&m.data)
+                        } else {
+                            lanes.audio_in.sound(&m.data)
+                        };
+                        let Ok(data) = opened else {
+                            self.quality.refused += 1;
+                            if video {
+                                out.push(Happening::Damaged);
+                            }
+                            continue;
+                        };
+                        self.quality.opened += 1;
                         let (kind, rate) = if m.mid == mids().0 {
                             (Kind::Audio, Frequency::FORTY_EIGHT_KHZ)
                         } else {
@@ -714,7 +805,7 @@ impl Host {
                             kind,
                             keyframe: m.is_keyframe(),
                             contiguous: m.contiguous,
-                            frame: Frame { data: m.data, pts },
+                            frame: Frame { data: data.into(), pts },
                         });
                     }
                     Event::KeyframeRequest(_) => out.push(Happening::KeyframeWanted),
@@ -750,6 +841,38 @@ impl Host {
                 },
             }
         }
+    }
+
+    /// One message of the key agreement. After the last one the call begins.
+    fn agree(&mut self, message: &[u8], out: &mut Vec<Happening>) -> Result<()> {
+        let s = self.session.as_mut().context("session")?;
+        match std::mem::replace(&mut s.keys, Agreement::Waiting) {
+            Agreement::Waiting => {
+                self.agreements += 1;
+                ensure!(self.agreements <= AGREEMENTS, "too many attempts");
+                let prints = [&self.fingerprint[..], &s.fingerprint];
+                let (exchange, answer) = Exchange::answer(self.invite.psk(), prints, message)?;
+                let mut channel = s.rtc.channel(s.channel).context("channel")?;
+                ensure!(channel.write(true, &answer)?, "channel");
+                s.keys = Agreement::Answered(Box::new(exchange));
+            }
+            Agreement::Answered(exchange) => {
+                let keys = exchange.confirm(message)?;
+                s.keys = Agreement::Done(Box::new(Lanes::new(&keys)));
+                self.code = keys.code;
+                let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());
+                match &mut self.call {
+                    Some(call) => call.heard = heard,
+                    None => {
+                        self.call = Some(Call { fingerprint, heard, interrupted: false, closed: false });
+                    }
+                }
+                out.push(Happening::Connected);
+            }
+            // Nothing more is agreed on.
+            done => s.keys = done,
+        }
+        Ok(())
     }
 
     /// Tells the guest that the call is over.
@@ -795,6 +918,7 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keys::guest::{Hello, finish, hello};
     use crate::link::request;
     use str0m::rtp::RtpWrite;
 
@@ -814,6 +938,13 @@ mod tests {
         certificate: DtlsCert,
         /// The ICE name it asks for, which its first packet carries.
         name: String,
+        channel: ChannelId,
+        hello: Hello,
+        psk: Vec<u8>,
+        /// Of both certificates, as this guest sees them.
+        prints: [Vec<u8>; 2],
+        lanes: Option<Lanes>,
+        code: String,
     }
 
     impl TestGuest {
@@ -881,8 +1012,24 @@ mod tests {
             api.expect_stream_rx(VIDEO.into(), Some(RTX.into()), video, None);
             api.enable_twcc_feedback();
             api.start_dtls(true).unwrap();
-            let name = guest.local_ufrag;
-            TestGuest { rtc, socket, address, connected: false, got: Vec::new(), certificate, name }
+            api.start_sctp(true);
+            let channel =
+                api.create_data_channel(ChannelConfig { negotiated: Some(0), ..Default::default() });
+            TestGuest {
+                rtc,
+                socket,
+                address,
+                connected: false,
+                got: Vec::new(),
+                certificate,
+                name: guest.local_ufrag,
+                channel,
+                hello: hello(),
+                psk: host.invite.psk().into(),
+                prints: [remote.as_ref().into(), hash.as_ref().into()],
+                lanes: None,
+                code: String::new(),
+            }
         }
 
         fn drive(&mut self) {
@@ -904,14 +1051,49 @@ mod tests {
                     Ok(Output::Transmit(t)) => {
                         let _ = self.socket.send_to(&t.contents, t.destination);
                     }
-                    Ok(Output::Event(Event::Connected)) => self.connected = true,
-                    Ok(Output::Event(Event::MediaData(m))) => self.got.push((m.mid, m.data.to_vec())),
+                    Ok(Output::Event(Event::ChannelOpen(..))) => self.tell(&self.hello.message.clone()),
+                    Ok(Output::Event(Event::ChannelData(m))) => {
+                        let prints = [&self.prints[0][..], &self.prints[1]];
+                        let Ok((keys, done)) = finish(&self.psk, prints, &self.hello, &m.data) else {
+                            continue;
+                        };
+                        self.tell(&done);
+                        self.lanes = Some(Lanes {
+                            audio_out: Sealer::new(&keys.guest_audio, sframe::GUEST_AUDIO),
+                            video_out: Sealer::new(&keys.guest_video, sframe::GUEST_VIDEO),
+                            audio_in: Opener::new(&keys.host_audio, sframe::HOST_AUDIO),
+                            video_in: Opener::new(&keys.host_video, sframe::HOST_VIDEO),
+                        });
+                        self.code = keys.code;
+                        self.connected = true;
+                    }
+                    Ok(Output::Event(Event::MediaData(m))) => {
+                        let lanes = self.lanes.as_mut().expect("media before the keys");
+                        let data = if m.mid == mids().0 {
+                            lanes.audio_in.sound(&m.data)
+                        } else {
+                            lanes.video_in.picture(&m.data)
+                        };
+                        self.got.push((m.mid, data.expect("not encrypted for this guest")));
+                    }
                     Ok(Output::Event(_)) => {}
                 }
             }
         }
 
+        fn tell(&mut self, message: &[u8]) {
+            assert!(self.rtc.channel(self.channel).unwrap().write(true, message).unwrap());
+        }
+
         fn send(&mut self, mid: Mid, pt: u8, time: MediaTime, data: &[u8]) {
+            let lanes = self.lanes.as_mut().unwrap();
+            let sealed =
+                if mid == mids().0 { lanes.audio_out.sound(data) } else { lanes.video_out.picture(data) };
+            self.send_plain(mid, pt, time, &sealed.unwrap());
+        }
+
+        /// Sends it as it is, which no page does.
+        fn send_plain(&mut self, mid: Mid, pt: u8, time: MediaTime, data: &[u8]) {
             if let Some(writer) = self.rtc.writer(mid) {
                 writer.write(pt.into(), Instant::now(), time, data.to_vec()).unwrap();
             }
@@ -1000,6 +1182,66 @@ mod tests {
             host.wait(&inbox, Duration::from_millis(20)).unwrap();
         }
         host.hang_up();
+    }
+
+    #[test]
+    fn both_sides_show_the_same_code() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        assert_eq!(host.code(), guest.code);
+        assert_eq!(host.code().len(), 7);
+    }
+
+    #[test]
+    fn nothing_flows_before_the_keys() {
+        for wrong in ["secret", "fingerprint", "nothing"] {
+            let mut host = host();
+            let mut guest = TestGuest::new(&host, "abcd", None);
+            match wrong {
+                "secret" => guest.psk = vec![0; 32],
+                "fingerprint" => guest.prints[0] = vec![9; 32],
+                // A page which leaves the layer out.
+                _ => guest.hello.message.clear(),
+            }
+            let (audio, video) = mids();
+            let (mut seen, end) = (Vec::new(), Instant::now() + Duration::from_secs(2));
+            for n in 0u64.. {
+                if Instant::now() >= end {
+                    break;
+                }
+                let time = MediaTime::from_90khz(n * 1800);
+                guest.send_plain(video, 108, time, &picture());
+                guest.send_plain(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);
+                host.send(Kind::Audio, &Frame { data: SOUND.to_vec().into(), pts: n * 20_000_000 }).unwrap();
+                host.send(Kind::Video, &Frame { data: picture().into(), pts: n * 20_000_000 }).unwrap();
+                seen.extend(run(&mut host, &mut [&mut guest], Duration::from_millis(20), |_, _| false));
+            }
+            assert!(!connected(&seen) && !guest.connected, "{wrong}");
+            assert!(!seen.iter().any(|h| matches!(h, Happening::Media { .. })), "{wrong}");
+            assert_eq!((host.quality().sealed, host.quality().opened), (0, 0), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_plain_frame_in_a_call_is_refused() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let (audio, video) = mids();
+        for n in 0..5 {
+            guest.send_plain(video, 108, MediaTime::from_90khz(n * 3000), &picture());
+            guest.send_plain(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);
+        }
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(1), |_, _| false);
+        assert!(!seen.iter().any(|h| matches!(h, Happening::Media { .. } | Happening::Closed(_))));
+        assert!(host.quality().refused >= 8, "{}", host.quality().refused);
+        // The call goes on.
+        for n in 5..15 {
+            guest.send(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);
+        }
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(1), |_, _| false);
+        assert!(seen.iter().any(|h| matches!(h, Happening::Media { .. })));
     }
 
     #[test]
@@ -1237,13 +1479,17 @@ mod tests {
         let mut n = 0u16;
         while Instant::now() < end && (n < 200 || media < 190) {
             if n < 200 {
-                let data: &[u8] = match n {
-                    50 | 120 => &[0x78, 0xff, 0xff, 1, 2],
-                    _ => &[0x65, 0x88, 1, 2, 3, 4],
+                let data = match n {
+                    50 | 120 => vec![0x78, 0xff, 0xff, 1, 2],
+                    _ => {
+                        let lanes = guest.lanes.as_mut().unwrap();
+                        // One packet holds one unit without its start code.
+                        lanes.video_out.picture(&nal(0x65, 6)).unwrap().split_off(4)
+                    }
                 };
                 let time = u32::from(n) * 3000;
                 let seq = u64::from(n + 100).into();
-                let packet = RtpWrite::new(108.into(), seq, time, Instant::now(), data.to_vec()).marker(true);
+                let packet = RtpWrite::new(108.into(), seq, time, Instant::now(), data).marker(true);
                 guest.rtc.direct_api().stream_tx(&1002.into()).unwrap().write_rtp(packet);
                 n += 1;
             }
