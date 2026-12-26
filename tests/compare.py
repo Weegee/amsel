@@ -11,7 +11,7 @@ import json
 import sys
 
 # Every other number is better when it is lower.
-HIGHER_IS_BETTER = set()
+HIGHER_IS_BETTER = {"fps_end", "height_end", "sound_pct"}
 
 
 def load(path):
