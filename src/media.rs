@@ -1205,6 +1205,34 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_camera_switched_off_and_on_delivers_again() {
+        gst::init().unwrap();
+        for software in [true, !exists("vah264enc")] {
+            let pictures = Arc::new(AtomicU64::new(0));
+            let into = pictures.clone();
+            let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, software, None, move |kind, _| {
+                if kind == Kind::Video {
+                    into.fetch_add(1, Relaxed);
+                }
+            })
+            .unwrap();
+            sender.start().unwrap();
+            let in_a_second = || {
+                std::thread::sleep(Duration::from_millis(500));
+                let before = pictures.load(Relaxed);
+                std::thread::sleep(Duration::from_secs(1));
+                pictures.load(Relaxed) - before
+            };
+            assert!(in_a_second() > 20);
+            sender.switch(Source::Black).unwrap();
+            assert!((1..10).contains(&in_a_second()));
+            sender.switch(Source::Test).unwrap();
+            let again = in_a_second();
+            assert!(again > 20, "{again} pictures, {:?}", sender.error());
+        }
+    }
+
     /// A guest whose camera delivers nothing must still be heard.
     #[test]
     fn sound_arrives_without_pictures() {

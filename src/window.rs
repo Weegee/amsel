@@ -108,7 +108,8 @@ impl Front for Relay {
             Event::FirstFrame { .. } => tell(Notice::FirstFrame),
             Event::Interrupted => tell(Notice::Interrupted(true)),
             Event::Resumed => tell(Notice::Interrupted(false)),
-            Event::Advice(cause) => tell(Notice::Toast(advice(*cause, self.0.size))),
+            // A window has no options to name, so the advice for the smallest size does.
+            Event::Advice(cause) => tell(Notice::Toast(advice(*cause, 540))),
             Event::CameraFailed(_) => tell(Notice::CameraFailed),
             Event::Refused(_) | Event::Stats(_) | Event::Expired => {}
         }
@@ -171,7 +172,7 @@ fn prepare_environment() {
     }
     if std::env::var_os("GSK_RENDERER").is_none() {
         // SAFETY: as above.
-        unsafe { std::env::set_var("GSK_RENDERER", "ngl") };
+        unsafe { std::env::set_var("GSK_RENDERER", "gl") };
     }
 }
 
@@ -447,6 +448,8 @@ struct Ui {
     post: RefCell<Option<Commands>>,
     sound: Arc<Sound>,
     cameras: Vec<Camera>,
+    /// Whether there is a picture to switch on: a camera found, or one named on the command line.
+    offers_camera: bool,
     state: RefCell<State>,
     failed: Rc<Cell<bool>>,
     // Waiting.
@@ -529,6 +532,8 @@ fn error_window(app: &gtk::Application, what: &str) -> gtk::ApplicationWindow {
     content.append(&classed(text(&gettext("That did not work")), "title"));
     let message = text(what);
     message.set_selectable(true);
+    // Selectable with the mouse, without coming up already marked.
+    message.set_focusable(false);
     content.append(&message);
     let close = centred(gtk::Button::with_label(&gettext("Close")));
     let closed = window.downgrade();
@@ -701,6 +706,7 @@ impl Ui {
         failure.append(&classed(text(&gettext("That did not work")), "title"));
         let error_text = text("");
         error_text.set_selectable(true);
+        error_text.set_focusable(false);
         failure.append(&error_text);
         let close_error = centred(gtk::Button::with_label(&gettext("Close")));
         failure.append(&close_error);
@@ -776,9 +782,10 @@ impl Ui {
             .as_deref()
             .and_then(|device| cameras.iter().position(|c| c.device == device))
             .unwrap_or(0);
+        let offers_camera = options.camera.is_some() || !cameras.is_empty();
         let state = State {
             microphone: true,
-            camera: options.camera.is_some() || !cameras.is_empty(),
+            camera: offers_camera,
             chosen,
             url: String::new(),
             code: String::new(),
@@ -803,6 +810,7 @@ impl Ui {
             post: RefCell::new(None),
             sound,
             cameras,
+            offers_camera,
             state: RefCell::new(state),
             failed,
             link,
@@ -1184,7 +1192,7 @@ impl Ui {
                 &gettext("Turn your camera on (C)"),
             ),
         }
-        if self.cameras.is_empty() && !camera {
+        if !self.offers_camera {
             self.camera.button.set_sensitive(false);
             self.camera.whole.set_tooltip_text(Some(&gettext("No camera was found.")));
         }
@@ -1359,7 +1367,15 @@ impl Ui {
         };
         self.filling.set(true);
         self.menu_code.set_text(&halves(&code));
-        let cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
+        let mut cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
+        // An empty list would read as “(None)”.
+        let instead = match self.offers_camera {
+            true => gettext("Default of the system"),
+            false => gettext("No camera was found."),
+        };
+        if cameras.is_empty() {
+            cameras.push(&instead);
+        }
         fill_list(&self.menu_camera, &cameras, chosen);
         self.menu_camera.set_sensitive(self.cameras.len() > 1);
         for (list, now, before) in [
