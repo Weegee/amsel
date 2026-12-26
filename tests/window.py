@@ -15,6 +15,7 @@ import array
 import functools
 import http.server
 import math
+import shutil
 import os
 import pathlib
 import socket
@@ -87,8 +88,12 @@ class Desktop:
         for old in [*RUN.glob("wayland-*"), *RUN.glob("pipewire-*")]:
             old.unlink()
         self.env = {**os.environ, "XDG_RUNTIME_DIR": str(RUN), "XDG_CONFIG_HOME": str(config),
-                    "XDG_STATE_HOME": str(RUN / f"state-{theme}"), "LANG": "de_DE.UTF-8", "LC_ALL": "de_DE.UTF-8", "LANGUAGE": "de"}
+                    "XDG_STATE_HOME": str(RUN / f"state-{theme}"), "XDG_DATA_HOME": str(RUN / "data"), "LANG": "de_DE.UTF-8", "LC_ALL": "de_DE.UTF-8", "LANGUAGE": "de"}
         self.env.pop("WAYLAND_DISPLAY", None)
+        fonts = RUN / "data/fonts"
+        fonts.mkdir(parents=True, exist_ok=True)
+        for font in pathlib.Path("/opt/noto").glob("NotoSans-*.ttf"):
+            shutil.copy(font, fonts)
         catalogue = RUN / "locale/de/LC_MESSAGES/amsel.mo"
         catalogue.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["msgfmt", "-o", str(catalogue), str(call.ROOT / "po/de.po")], check=True)

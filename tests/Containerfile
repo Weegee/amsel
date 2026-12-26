@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Everything that builds and tests Amsel: Rust, GStreamer and three browsers without a window.
 FROM mcr.microsoft.com/playwright/python:v1.66.1-resolute
+# Noto Sans is Plasma's font: kept aside in /opt, for the window's test desktop alone.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cargo rustc rustfmt rust-clippy pkg-config gettext clang lld cmake make shellcheck iproute2 tcpdump \
     libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
@@ -8,7 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-plugins-ugly gstreamer1.0-libav mesa-va-drivers \
     libgtk-4-dev gstreamer1.0-gtk4 libpipewire-0.3-dev libspa-0.2-dev \
     pipewire pipewire-bin wireplumber dbus sway grim wtype wlrctl breeze-gtk-theme fonts-noto-core locales \
- && locale-gen de_DE.UTF-8 && rm -rf /var/lib/apt/lists/*
+ && locale-gen de_DE.UTF-8 \
+ && mkdir /opt/noto && dpkg -L fonts-noto-core | grep '\.ttf$' | xargs mv -t /opt/noto \
+ && rm -rf /var/lib/apt/lists/*
 RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir playwright==1.66.1
 # Firefox has no H.264 of its own; this is the plugin it would download at its first start.
 RUN curl -fsSLo /tmp/gmp.zip \
