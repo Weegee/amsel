@@ -2,10 +2,10 @@
 """Renders the guest page and its drafts and measures them.
 
 Usage: tools/render-views.py [--check]
-Without --check the pictures in docs/development/views/guest-page/ are written anew, those of the
-real page as built-*. Both ways
-measure every state: size of text and buttons, contrast, nothing wider than the screen, also with
-text twice as large. Exit status 1 if anything is too small, too faint or cut off.
+Without --check the pictures are written anew: the two drafts in docs/development/views/guest-page/,
+the real page in docs/development/views/page/. Both ways measure every state: size of text and
+buttons, contrast, nothing cut off or covered, also with text twice as large. Exit status 1 if
+anything is too small, too faint or cut off.
 """
 import pathlib
 import sys
@@ -17,22 +17,92 @@ STATES = ["ready", "connecting", "call", "interrupted", "blocked", "ended", "det
 PHONE, DESKTOP = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
 SMALL = {"width": 320, "height": 568}
 PAGE = VIEWS.parents[3] / "web/index.html"
+BUILT_VIEWS = VIEWS.parent / "page"
 # A made-up link with documentation addresses, as in tests/test_page.py.
 LINK = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
-# How each state of the real page comes about, with the test picture of Chromium and no other side.
-CALL = """media = await capture(); pc = { code: '123 456', stream: media.clone(), close() {}, worker: { terminate() {} } };
-  technical = async () => ({ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4' });
-  $('self').srcObject = media; show(); established();"""
+# How each state of the real page comes about, with drawn people for camera and other side.
+SCENE = """
+  const drawn = (width, height, person) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const c = canvas.getContext('2d');
+    const shape = (colour, x, y, rx, ry) => {
+      c.fillStyle = colour; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill();
+    };
+    const paint = () => {
+      const u = Math.min(width, height * .75) / 100, x = width / 2, y = height * (width > height ? .42 : .44);
+      c.fillStyle = person.wall; c.fillRect(0, 0, width, height);
+      c.fillStyle = '#f4f8fd'; c.fillRect(width * .05, height * .08, width * .2, height * .42);
+      c.fillStyle = '#6e4f36'; c.fillRect(width * .72, height * .16, width * .24, height * .02);
+      shape(person.shirt, x, y + 76 * u, 46 * u, 40 * u);
+      c.fillStyle = '#dca17d'; c.fillRect(x - 9 * u, y + 20 * u, 18 * u, 24 * u);
+      shape(person.hair, x, y - 6 * u, 30 * u, 33 * u);
+      shape('#eabb98', x, y + 4 * u, 23 * u, 29 * u);
+      shape(person.hair, x, y - 21 * u, 24 * u, 10 * u);
+      shape('#2a2220', x - 9 * u, y, 2.4 * u, 2 * u);
+      shape('#2a2220', x + 9 * u, y, 2.4 * u, 2 * u);
+      c.strokeStyle = '#a2473f'; c.lineWidth = 1.6 * u; c.beginPath();
+      c.moveTo(x - 9 * u, y + 17 * u); c.quadraticCurveTo(x, y + 23 * u, x + 9 * u, y + 17 * u); c.stroke();
+    };
+    paint();
+    setInterval(paint, 100);
+    return canvas.captureStream(10);
+  };
+  const OTHER = { wall: '#c5b6a4', shirt: '#2e7f78', hair: '#3a2618' };
+  window.drawn = drawn;
+  window.other = (width, height) => drawn(width, height, OTHER);
+  navigator.mediaDevices.getUserMedia = async wanted => {
+    const tracks = wanted.video
+      ? drawn(720, 960, { wall: '#687585', shirt: '#33415f', hair: '#5a4939' }).getVideoTracks() : [];
+    if (wanted.audio) tracks.push(...new AudioContext().createMediaStreamDestination().stream.getAudioTracks());
+    return new MediaStream(tracks);
+  };
+  navigator.mediaDevices.enumerateDevices = async () =>
+    ['user', 'environment'].map(deviceId => ({ kind: 'videoinput', deviceId, label: deviceId }));
+"""
+
+
+def call(width, height):
+    return f"""await preview();
+      technical = async () => ({{ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4' }});
+      pc = {{ code: '123 456', stream: other({width}, {height}), close() {{}}, worker: {{ terminate() {{}} }} }};
+      show(); established(); since = performance.now() - 761000; tick();"""
+
+
+QUIET = "await new Promise(done => setTimeout(done, 300)); document.body.classList.add('quiet');"
 BUILT = {
-    "start": "", "ready": "await preview();",
+    "start": "", "ready": "await preview();", "tour": "await preview(); nextStep();",
     "connecting": "await preview(); say(T.connecting); view('connecting');",
-    "call": CALL, "muted": CALL + "toggleSound(); await toggleCamera();",
-    "interrupted": CALL + "broken = true; status();", "details": CALL + "more(true); await readValues();",
+    "call": call(1280, 720), "muted": call(720, 1280) + "toggleSound();",
+    "quiet": call(720, 1280) + QUIET, "quiet-muted": call(720, 1280) + "toggleSound();" + QUIET,
+    "explain": call(720, 1280) + "describe($('mute'));", "camera-off": call(720, 1280) + "await toggleCamera();",
+    "details": call(1280, 720) + "more(true); await readValues();",
+    "interrupted": call(720, 1280) + "broken = true; status();",
     "blocked": "end(`${T.blocked} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
     "outdated": "say(T.outdated); view('over');",
 }
 
-MEASURE = """() => {
+# Nothing may cover a button or lie outside the screen without a way to scroll there.
+COVERED = """() => {
+  const faults = [], seen = e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  if (document.querySelector('dialog[open]') || document.body.classList.contains('quiet')) return faults;
+  const boxes = [...document.querySelectorAll('#tools button, .pill, #tip, #state:not(.sr), #top')].filter(seen)
+    .map(e => [e.id, e.getBoundingClientRect()]);
+  const pip = document.getElementById('pip');
+  if (document.body.dataset.view === 'call' && seen(pip)) boxes.push(['pip', pip.getBoundingClientRect()]);
+  const explaining = !document.getElementById('explain').hidden;
+  boxes.forEach(([name, a], i) => {
+    if (a.top < 0 || a.left < 0 || a.right > innerWidth + .5) faults.push(`outside the screen: ${name}`);
+    for (const [other, b] of boxes.slice(i + 1)) {
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+        faults.push(`covers: ${name} and ${other}`);
+      }
+    }
+  });
+  if (explaining && document.getElementById('explain').getBoundingClientRect().top < 0) faults.push('explanation cut off');
+  return faults;
+}"""
+
+MEASURE = """smallest => {
   const faults = [];
   const light = c => {
     const [r, g, b] = c.match(/[\\d.]+/g).slice(0, 3).map(v => v / 255)
@@ -46,10 +116,10 @@ MEASURE = """() => {
     }
     return matchMedia('(prefers-color-scheme: dark)').matches ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
   };
-  for (const e of document.querySelectorAll('p, dt, dd, button')) {
-    if (!e.checkVisibility()) continue;
+  for (const e of document.querySelectorAll('p, dt, dd, button, h2, label, #tools span')) {
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.matches('.sr')) continue;
     const style = getComputedStyle(e), box = e.getBoundingClientRect(), name = e.textContent.slice(0, 30);
-    if (parseFloat(style.fontSize) < 17) faults.push(`text under 17 px: ${name}`);
+    if (parseFloat(style.fontSize) < smallest) faults.push(`text under ${smallest} px: ${name}`);
     if (e.tagName === 'BUTTON' && (box.width < 44 || box.height < 44)) faults.push(`target under 44 px: ${name}`);
     const [a, b] = [light(style.color), light(behind(e))].sort((x, y) => y - x);
     if ((a + 0.05) / (b + 0.05) < 4.5) faults.push(`contrast under 4.5: ${name}`);
@@ -63,23 +133,30 @@ MEASURE = """() => {
 def built(browser, write):
     """The real page: every state in both languages and colours, small and large, also with large text."""
     faults = []
+    if write:
+        BUILT_VIEWS.mkdir(exist_ok=True)
+        for old in BUILT_VIEWS.glob("*.png"):
+            old.unlink()
     for scheme in ["light", "dark"]:
-        for size, scale in [(PHONE, 100), (SMALL, 100), (PHONE, 200), (DESKTOP, 100)]:
+        for size, scale in [(PHONE, 100), (SMALL, 100), (PHONE, 200), (SMALL, 200), (DESKTOP, 100)]:
             for lang in ["de", "en"]:
-                context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang)
+                context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang,
+                                              has_touch=size is not DESKTOP, is_mobile=size is not DESKTOP)
+                context.add_init_script(SCENE)
                 for state, steps in BUILT.items():
                     page = context.new_page()
                     page.goto(f"{PAGE.as_uri()}#{LINK}")
+                    page.evaluate("seen => seen ? localStorage.setItem('amsel-tour', '1') : localStorage.clear()",
+                                  state != "tour")
                     page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
-                    page.wait_for_timeout(60)
+                    page.wait_for_timeout(1300 if state in ("call", "details") else 400)
                     faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
-                               for f in page.evaluate(MEASURE)]
-                    # All states on the phone in light colours; the call and its panel also otherwise.
-                    usual = scheme == "light" and size is PHONE
-                    other = state in ("call", "details") and (scheme == "light" or size is PHONE)
-                    if write and lang == "de" and scale == 100 and (usual or other):
-                        kind = {390: "phone", 320: "small", 1280: "desktop"}[size["width"]]
-                        page.screenshot(path=VIEWS / f"built-{state}-{kind}-{scheme}.png", full_page=True)
+                               for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED)]
+                    # German at the usual text size: everything in light colours, three states also in dark.
+                    wanted = scheme == "light" or size is PHONE and state in ("start", "ready", "details")
+                    if write and lang == "de" and scale == 100 and wanted:
+                        name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
+                        page.screenshot(path=BUILT_VIEWS / name)
                     page.close()
                 context.close()
     return faults
@@ -103,7 +180,7 @@ def main(arguments):
                             page.goto(f"{(VIEWS / f'{variant}.html').as_uri()}?state={state}&lang={lang}")
                             page.add_style_tag(content=f"html {{ font-size: {scale}%; }}")
                             faults += [f"{variant} {state} {lang} {scheme} {size['width']} {scale} %: {f}"
-                                       for f in page.evaluate(MEASURE)]
+                                       for f in page.evaluate(MEASURE, 17)]
                         # All states on the phone in light colours; the two main ones also otherwise.
                         usual = scheme == "light" and size is PHONE
                         other = state in ("ready", "call") and (scheme == "light" or size is PHONE)
