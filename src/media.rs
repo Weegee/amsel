@@ -1095,22 +1095,37 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_pause_in_silence_costs_little_audio() {
+    /// Packets and bytes of sound sent in 5 seconds.
+    fn sound_sent(wave: &str, dtx: bool) -> (u64, u64) {
         gst::init().unwrap();
-        let bytes = Arc::new(AtomicU64::new(0));
-        let count = bytes.clone();
+        let sent = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
+        let count = sent.clone();
         let mut sender = Sender::new(&Source::Test, 540, true, move |kind, frame| {
             if kind == Kind::Audio {
-                count.fetch_add(frame.data.len() as u64, Relaxed);
+                count.0.fetch_add(1, Relaxed);
+                count.1.fetch_add(frame.data.len() as u64, Relaxed);
             }
         })
         .unwrap();
-        sender.pipeline.by_name("send-tone").unwrap().set_property_from_str("wave", "silence");
+        sender.pipeline.by_name("send-tone").unwrap().set_property_from_str("wave", wave);
+        sender.pipeline.by_name("send-opus").unwrap().set_property("dtx", dtx);
         sender.start().unwrap();
         std::thread::sleep(Duration::from_secs(5));
-        let kbit = bytes.load(Relaxed) * 8 / 5 / 1000;
+        (sent.0.load(Relaxed), sent.1.load(Relaxed))
+    }
+
+    #[test]
+    fn a_pause_in_silence_costs_little_audio() {
+        let (packets, bytes) = sound_sent("silence", true);
+        assert!(packets > 0, "nothing was sent at all");
+        let kbit = bytes * 8 / 5 / 1000;
         assert!(kbit <= 4, "{kbit} kbit/s of silence");
+    }
+
+    #[test]
+    fn a_steady_tone_costs_the_same_with_pauses_detected() {
+        let (without, with) = (sound_sent("sine", false).1, sound_sent("sine", true).1);
+        assert!(without.abs_diff(with) * 100 <= without * 5, "{without} {with}");
     }
 
     #[test]
