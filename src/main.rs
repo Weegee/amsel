@@ -535,7 +535,7 @@ impl Reports {
 fn camera_failed(device: &str) -> anyhow::Error {
     anyhow::anyhow!(
         "{}\n{}",
-        fill(gettext("The camera {} cannot be opened."), &[device]),
+        fill(gettext("The camera {} cannot be opened."), &[&without_secret(device)]),
         gettext("Check that no other program uses it, or name another one with --camera.")
     )
 }
@@ -914,6 +914,7 @@ mod tests {
             let message = parse(args).unwrap_err();
             assert!(!message.contains("SECRETSECRET"), "{args:?}: {message}");
         }
+        assert!(!camera_failed(LINK).to_string().contains("SECRETSECRET"));
     }
 
     #[test]
