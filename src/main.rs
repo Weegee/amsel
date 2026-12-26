@@ -540,6 +540,14 @@ fn camera_failed(device: &str) -> anyhow::Error {
     )
 }
 
+/// Says it in the user's words where the camera is the cause.
+fn sender_failed(error: anyhow::Error, camera: Option<&str>) -> anyhow::Error {
+    match camera {
+        Some(device) if error.is::<media::NoCamera>() => camera_failed(device),
+        _ => error,
+    }
+}
+
 fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result<Option<Summary>> {
     let (post, inbox) = mailbox()?;
     let mut host = Host::new(&options.addresses, options.port)?;
@@ -549,16 +557,14 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
         post.send((kind, frame));
     })
     .map_err(|e| {
-        if let (true, Some(device)) = (e.is::<media::NoCamera>(), &options.camera) {
-            camera_failed(device)
-        } else if let Some(media::MissingElement(name, package)) = e.downcast_ref() {
+        if let Some(media::MissingElement(name, package)) = e.downcast_ref() {
             anyhow::anyhow!(
                 "{}\n{}",
                 fill(gettext("GStreamer cannot find “{}”."), &[name]),
                 fill(gettext("Check that the package {} is installed."), &[package])
             )
         } else {
-            e
+            sender_failed(e, options.camera.as_deref())
         }
     })?;
     // Everything that needs a program or a new file is open by now.
@@ -609,10 +615,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
                     sender.keyframe();
                 }
                 Happening::Connected => {
-                    sender.start().map_err(|e| match &options.camera {
-                        Some(device) => camera_failed(device),
-                        None => e,
-                    })?;
+                    sender.start().map_err(|e| sender_failed(e, options.camera.as_deref()))?;
                     connected = Some((Snapshot::now(0, 0), Instant::now()));
                     reports = Reports::new(host.traffic(), sender.delivered(0.0));
                     if options.json {
@@ -677,7 +680,7 @@ fn call(options: &Options, signal: &AtomicUsize, mut restricted: &str) -> Result
             }
         }
         if let Some(e) = sender.error() {
-            bail!(e);
+            return Err(sender_failed(e, options.camera.as_deref()));
         }
         // What the guest sends can upset the decoder; a fresh one carries on.
         if let Some(e) = receiver.error() {

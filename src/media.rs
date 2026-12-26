@@ -338,19 +338,26 @@ fn element<T: IsA<gst::Element>>(pipeline: &gst::Pipeline, name: &str) -> Result
     pipeline.by_name(name).and_then(|e| e.downcast().ok()).ok_or_else(|| anyhow!("no {name}"))
 }
 
-/// The first error a pipeline reported, if any.
-fn bus_error(pipeline: &gst::Pipeline) -> Option<String> {
+/// The first error a pipeline reported, if any. One of the camera is `NoCamera`: a camera in use
+/// often says so only when it is started.
+fn bus_error(pipeline: &gst::Pipeline) -> Option<anyhow::Error> {
     let bus = pipeline.bus()?;
     let msg = bus.pop_filtered(&[gst::MessageType::Error])?;
+    let camera = msg
+        .src()
+        .and_then(|o| o.downcast_ref::<gst::Element>())
+        .and_then(|e| e.factory())
+        .is_some_and(|f| f.name() == "v4l2src");
     match msg.view() {
-        gst::MessageView::Error(e) => Some(e.error().to_string()),
+        gst::MessageView::Error(_) if camera => Some(NoCamera.into()),
+        gst::MessageView::Error(e) => Some(anyhow!(e.error().to_string())),
         _ => None,
     }
 }
 
 fn set_state(pipeline: &gst::Pipeline, state: gst::State) -> Result<()> {
     if let Err(e) = pipeline.set_state(state) {
-        bail!("{}", bus_error(pipeline).unwrap_or_else(|| e.to_string()));
+        return Err(bus_error(pipeline).unwrap_or_else(|| e.into()));
     }
     Ok(())
 }
@@ -576,7 +583,7 @@ impl Sender {
         self.encoder
     }
 
-    pub fn error(&self) -> Option<String> {
+    pub fn error(&self) -> Option<anyhow::Error> {
         bus_error(&self.pipeline)
     }
 }
@@ -778,7 +785,7 @@ impl Receiver {
     pub fn error(&self) -> Option<String> {
         let mut failed = self.failed.lock().unwrap_or_else(|e| e.into_inner());
         if failed.is_none() {
-            *failed = bus_error(&self.pipeline);
+            *failed = bus_error(&self.pipeline).map(|e| e.to_string());
         }
         failed.clone()
     }
@@ -819,7 +826,7 @@ mod tests {
         while let Ok(sample) = out.pull_sample() {
             clip.push(sample.buffer_owned().unwrap());
         }
-        assert_eq!(bus_error(&encode), None);
+        assert!(bus_error(&encode).is_none());
         assert_eq!(clip.len(), 30);
         let decode = if hardware { "vah264dec ! vapostproc" } else { "avdec_h264 ! videoconvert" };
         let decoded = parse(&format!(
@@ -888,7 +895,7 @@ mod tests {
                 assert_eq!((r.width, r.height), SIZE);
                 break;
             }
-            assert_eq!(sender.error(), None);
+            assert!(sender.error().is_none());
             assert_eq!(receiver.error(), None);
             assert!(
                 begin.elapsed() < Duration::from_secs(10),
@@ -1223,6 +1230,15 @@ mod tests {
         let way = front("EMPTY");
         assert!(way.ends_with("width=1280,height=720,framerate=30/1"), "{way}");
         assert!(way.contains("exposure_dynamic_framerate=1"));
+    }
+
+    #[test]
+    fn a_camera_which_fails_at_the_start_is_named() {
+        gst::init().unwrap();
+        let pipeline = parse("v4l2src device=/nonexistent ! fakesink").unwrap();
+        let error = start(&pipeline).unwrap_err();
+        assert!(error.is::<NoCamera>(), "{error}");
+        pipeline.set_state(gst::State::Null).unwrap();
     }
 
     #[test]
