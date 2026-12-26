@@ -42,6 +42,85 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+# A camera and microphone which fail as named, or give sound only for NoCamera.
+BROKEN = """(() => {
+  navigator.mediaDevices.getUserMedia = async wanted => {
+    const name = '%s';
+    if (name !== 'NoCamera') throw new DOMException('text of the browser', name);
+    if (wanted.video) throw new DOMException('text of the browser', 'NotFoundError');
+    const audio = new AudioContext(), sound = audio.createMediaStreamDestination();
+    return sound.stream;
+  };
+})()"""
+
+ERRORS = {
+    "NotAllowedError": "Camera and microphone are blocked. Tap “Try again” and allow them.",
+    "NotFoundError": "No microphone was found. Connect one and try again.",
+    "OverconstrainedError": "No microphone was found. Connect one and try again.",
+    "NotReadableError": "Another app is using the camera or microphone. Close it and try again.",
+    "AbortError": "Another app is using the camera or microphone. Close it and try again.",
+    "SecurityError": "Something went wrong. Try again.",
+}
+
+
+def says(page, text):
+    """Whether the status line comes to read `text`."""
+    try:
+        page.locator("#state", has_text=text).wait_for(timeout=5000)
+        return True
+    except Error:
+        return False
+
+
+def messages(context, url):
+    """A new link in an open tab, a damaged link, every error text and a guest without a camera."""
+    page = context.new_page()
+    page.goto(url)
+    page.evaluate("f => { location.hash = f; }", FRAGMENT)
+    try:
+        page.locator("#join:enabled").wait_for(timeout=5000)
+        ok = True
+    except Error:
+        ok = False
+    check(ok, "a link pasted into the open tab is read")
+    for tail in (".", ",)", "%20", ">…"):
+        page = context.new_page()
+        page.goto(f"{url}#{FRAGMENT}{tail}")
+        check(page.is_enabled("#join"), f"a link with “{tail}” behind it is read")
+    page = context.new_page()
+    page.goto(f"{url}#{FRAGMENT[:30]}.{FRAGMENT[30:]}")
+    check(page.is_disabled("#join"), "a link damaged in the middle stays refused")
+    page = context.new_page()
+    page.goto(f"{url}#{FRAGMENT}")
+    page.evaluate("window.before = true")
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    page.wait_for_timeout(1000)
+    check(page.evaluate("window.before") is None, "back from the browser's cache the page loads anew")
+    for name, text in ERRORS.items():
+        page = context.new_page()
+        page.add_init_script(BROKEN % name)
+        page.goto(f"{url}#{FRAGMENT}")
+        page.click("#join")
+        ok = says(page, text) and page.text_content("#join") == "Try again" and page.is_enabled("#join")
+        check(ok, f"{name}: the page names the cause and offers another try")
+    page = context.new_page()
+    page.add_init_script(BROKEN % "NoCamera")
+    page.goto(f"{url}#{FRAGMENT}")
+    page.click("#join")
+    page.wait_for_timeout(1000)
+    offer = page.evaluate("readOffer(pc.localDescription.sdp).ssrcs.map(n => n > 0)")
+    check(offer[:2] == [True, True], "without a camera the offer still has a video channel")
+    page = context.new_page()
+    page.add_init_script("Object.defineProperty(Navigator.prototype, 'mediaDevices', {get: () => undefined})")
+    page.goto(f"{url}#{FRAGMENT}")
+    check(page.is_disabled("#join") and says(page, "Open the link in Safari or Chrome."),
+          "a browser without camera access is named")
+    texts = page.evaluate("TEXTS")
+    same = texts["en"].keys() == texts["de"].keys()
+    check(same and not any("Error" in t for t in [*texts["en"].values(), *texts["de"].values()]),
+          "both languages have the same texts, none names an error class")
+
+
 def main():
     handler = functools.partial(Quiet, directory=str(ROOT / "web"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -90,6 +169,7 @@ def main():
         frame.locator("#state:not(:empty)").wait_for()
         check(frame.locator("#join").is_disabled() and frame.locator("#state").text_content() == FRAMED,
               "inside another page the button stays disabled")
+        messages(context, url)
         browser.close()
     server.shutdown()
     return 1 if failed else 0

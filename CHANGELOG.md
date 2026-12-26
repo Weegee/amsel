@@ -8,3 +8,4 @@
 - `make check` checks the dependencies, and `make fuzz` tries what strangers send with random data.
 - The guest page runs only its own script and does not work inside another page.
 - The program no longer wakes up 100 times a second during the whole call without --json.
+- Guest page: a new link in the open tab works. Errors name the cause and a way out, with a button to try again. A guest without a camera can join with sound only.
