@@ -29,7 +29,7 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 - **Ziel für beide Programme:** hohe Leistung, wenig Prozessorzeit, Speicher und Akku, gute Bedienung. Ob etwas schneller oder sparsamer ist, entscheidet eine Messung.
 - **Linux:** eigenes natives Programm in Rust, ohne Browser. Kamera über PipeWire, Kodierung in der Grafikeinheit (VA-API), Anzeige ohne Umkopieren.
 - **Android:** eigene native App, so schlank wie möglich: derselbe Rust-Kern für die Verbindung, dazu Androids Kamera, Hardware-Kodierer und Echounterdrückung direkt. Kotlin bleibt auf Oberfläche, Rechte und Anrufdienst beschränkt.
-- **iPhone:** keine App, Gäste kommen über Safari.
+- **iPhone:** keine native App. Gäste kommen über Safari, eine Web-App für den Startbildschirm ist geplant.
 - **Bild:** H.264 in Hardware als sichere Grundlage, AV1 oder HEVC, wo beide Geräte es in Hardware können. Start mit 540p bis 720p bei 400 bis 1.500 kbit/s, das sind je Richtung 0,2 bis 0,7 GB in der Stunde.
 - **Ton:** Opus mit 16 bis 20 kbit/s.
 - **Wechsel zwischen Handy und PC:** Das zweite Gerät tritt kurz dazu, dann legt das erste auf.

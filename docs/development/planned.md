@@ -21,6 +21,15 @@ Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
 - Weg: Echounterdrückung und Entrauschen an der Naht `src/speech.rs`.
 - Aufwand: M.
 
+## Web-App für das iPhone
+
+Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkonto läuft ihre Signatur nach sieben Tagen ab, und Updates brauchen einen Tipp.
+
+- Nutzen: Amsel liegt auf dem Startbildschirm, startet ohne Adresszeile und fühlt sich an wie eine App.
+- Weg: Manifest, Symbole, Start ohne Netz, Feld „Link einfügen“, Kamera und Mikrofon nach dem Entsperren neu holen.
+- Aufwand: M.
+- Offen: Läuft der Ton bei gesperrtem Bildschirm weiter? Links aus Messengern öffnen in Safari statt in der Web-App.
+
 ## Eigene App für Android
 
 - Nutzen: Du rufst vom Telefon aus an und nimmst dort an, mit wenig Akkuverbrauch.
@@ -92,11 +101,14 @@ Gebaut ist das Fenster mit GTK 4. Es wird ersetzt; Vergleich und Begründung ste
 Ein bloßer Link klingelt nirgends. Wer angerufen werden soll, braucht Amsel oder eine Seite auf dem Startbildschirm mit Web-Push, also einen Mitteilungsdienst. Am iPhone geht Web-Push ab iOS 16.4 nur für Seiten auf dem Startbildschirm ([WebKit, 2023](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/); nicht auf einem Gerät geprüft).
 Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 
-## Vorschlag zur Reihenfolge
+## Reihenfolge
 
-1. Sprachkette.
-2. Klingelton und „Es klingelt“.
-3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf (Entscheidung des Nutzers, 2026-12-27).
-4. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
-5. Linux-Programm sparsamer machen, dabei den Kern abtrennen.
-6. Vermittler, dann Android-App, dann Kontakte, dann Verschieben.
+Vom Nutzer festgelegt, 2026-12-27.
+
+1. Web-App für das iPhone: zuerst alles, was ohne Server geht, dann die Prüfung auf einem echten iPhone.
+2. Gemeinsamer Kern in Rust, danach die App für Android.
+3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf.
+4. Sprachkette, Klingelton und „Es klingelt“, Vermittler, Kontakte, Verschieben.
+5. Abschluss-Audit über Android-App, Web-App und Linux-Programm: Leistung, Auslastung, Bild und Ton, Bedienung, Verschlüsselung.
+
+Quantensicherer Transport kommt dazu, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
