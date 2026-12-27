@@ -1,6 +1,6 @@
 # Direktanrufe per Link: Konzept
 
-Stand 2026-12-26. Das Projekt heißt Amsel, nach dem Singvogel.
+Stand 2026-12-27. Das Projekt heißt Amsel, nach dem Singvogel.
 
 **Ergebnis:** Dein Vorhaben ist machbar. Bild und Ton laufen direkt zwischen den beiden Geräten, dein Programm ist auf beiden Seiten nativ. Ganz ohne fremde Hilfe klappt der Verbindungsaufbau aber nur, wenn dein Gerät zu Hause von außen erreichbar ist. Unterwegs braucht es für etwa eine Sekunde einen Vermittler, der nur verschlüsselte Verbindungsdaten weiterreicht.
 
@@ -36,7 +36,34 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 
 ## Fenster
 
-Stand 2026-12-26. Das Fenster ist GTK 4 (gtk4-rs) und zeigt das Bild des Gastes mit `gtk4paintablesink` in `GtkGraphicsOffload`: Ein dmabuf aus der VA-API-Dekodierung kann so ohne Umkopieren an den Compositor gehen. Das GStreamer-Element und die Bindungen werden gepflegt, das Programm bleibt klein, und unter Plasma übernimmt GTK Breeze und Hell/Dunkel. Verworfen: Qt 6 mit `qml6glsink` (ein zusätzlicher GL-Durchgang, geteilter GL-Kontext, schwächere Rust-Bindungen) und reines Wayland mit GL (Knöpfe, Menüs und Tastatur alles von Hand). Der Kern des Anrufs (`src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse, die spätere Android-App nutzt ihn ebenso. Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `src/speech.rs` ist die Naht für Echounterdrückung und Entrauschen.
+Stand 2026-12-27. **Entscheidung des Nutzers:** Amsel baut nicht auf GTK auf. Das GTK-Fenster aus 0.5.0 bleibt, bis der Ersatz steht.
+
+**Vorschlag:** ein eigenes, dünnes Wayland-Fenster ohne Oberflächen-Bibliothek. Amsel zeichnet das Bild des Gastes nie selbst:
+
+- **Bild:** Das dekodierte Bild bleibt im Grafikspeicher und geht auf einer eigenen Ebene (Subsurface) an den Compositor. Er wandelt und skaliert es, bei passender Hardware direkt in der Bildschirmausgabe. `waylandsink` aus GStreamer kann in ein fremdes Fenster zeichnen und nimmt dmabuf an.
+- **Knöpfe und Texte:** eigene, durchsichtige Ebene darüber. Amsel zeichnet sie neu, wenn sich dort etwas ändert, nicht mit jedem Bild. Sind sie ausgeblendet, zeichnet Amsel nichts.
+- **Bausteine:** `smithay-client-toolkit` für Fenster, Eingabe und Zwischenablage, dazu je eine kleine Bibliothek für Flächen und für Text. Texteingabe gibt es in Amsel nicht, das hält den eigenen Code klein.
+- **Aussehen:** wie gewählt, siehe [views/window](views/window/README.md).
+
+Eine vollständig von der GPU gezeichnete Oberfläche ist nicht von selbst sparsamer: Sie hält dauernd einen Grafikkontext und setzt das Bild ein zweites Mal zusammen, bevor der Compositor es noch einmal tut (abgeleitet). Ob GPU oder Prozessor die Knöpfe zeichnet, entscheidet die Messung.
+
+| Weg | Dafür | Dagegen | Urteil |
+|---|---|---|---|
+| **Eigenes Wayland-Fenster** | kein zweiter Bilddurchgang, wenigste Abhängigkeiten | Knöpfe, Menü, Fokus und Schriftgröße selbst bauen | Vorschlag |
+| Slint | Oberfläche in wenig Code, zeichnet auf GPU oder Prozessor, GPL-3.0 | viele Abhängigkeiten; eigene Ebene für das Bild ungeprüft | Rückfall |
+| Qt Quick | passt zu Plasma | QML-Laufzeit und zweite Sprache neben Rust, eigener Bilddurchgang (abgeleitet) | nur, wenn beide scheitern |
+| egui | reines Rust, im Vergleich weniger Prozessorzeit als Slint | mehr Speicher als Slint, zeichnet bei jeder Änderung das ganze Fenster über die GPU neu | zurückgestellt |
+| iced | reines Rust | brauchte im Vergleich fast einen ganzen Kern | verworfen |
+
+Was zu erwarten ist:
+
+- Im ersten echten Anruf auf luna entfielen 24 % der Prozessorzeit von Amsel auf das GTK-Fenster, bei vollen 30 Bildern 18 % (gemessen). Mehr ist in Amsel selbst durch ein anderes Fenster nicht zu holen. Bei vollen 30 Bildern ist die Kamerawandlung mit 33 % der größere Posten.
+- Auf luna setzt der Compositor das Bild weiter mit der GPU zusammen: KWin hat die eigenen Bildebenen für Intel am 2026-11-27 wieder abgeschaltet, und die Grafikeinheit von luna kann das Bildformat dort nicht (abgeleitet). Auf AMD ist mehr möglich.
+- Wie viel Strom und Speicher der Wechsel spart, hat niemand gemessen.
+
+Quellen, abgerufen 2026-12-27: [waylandsink](https://gstreamer.freedesktop.org/documentation/waylandsink/index.html), [KWin zu Bildebenen](https://zamundaaa.github.io/wayland/2025/10/23/more-kms-offloading.html), [KWin schaltet sie für Intel ab](https://bugs.kde.org/show_bug.cgi?id=523237), [mpv `dmabuf-wayland`, derselbe Weg](https://github.com/mpv-player/mpv/blob/master/DOCS/man/vo.rst), [Zeichner von Slint](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/), [Vergleich von Slint, egui und iced](https://github.com/LuisAyuso/uibench) (eine Testanwendung, ein Rechner, ohne Video).
+
+Der Kern des Anrufs (`src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse. Deshalb lässt sich das Fenster tauschen, ohne den Anruf zu ändern; die spätere Android-App nutzt den Kern ebenso. Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `src/speech.rs` ist die Naht für Echounterdrückung und Entrauschen.
 
 ## Was noch niemand gezeigt hat
 
@@ -46,6 +73,6 @@ Stand 2026-12-26. Das Fenster ist GTK 4 (gtk4-rs) und zeigt das Bild des Gastes 
 
 ## Nächster Schritt
 
-Das Fenster steht. Als Nächstes prüfst du es mit Laptop und iPhone. Danach lohnen sich Sprachkette, Android und Klingeln.
+Das Fenster steht. Als Nächstes prüfst du es mit Laptop und iPhone. Danach lohnen sich Sprachkette, ein Fenster ohne GTK, Android und Klingeln.
 
 Belege: Ordner `evidence/`

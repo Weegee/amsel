@@ -1,6 +1,6 @@
 # Geplant, nicht gebaut
 
-Stand 2026-12-26.
+Stand 2026-12-27.
 
 **Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Alles mit Vermittler, Kontakten und Verschieben braucht einen Dienst, der Nachrichten weitergibt.
 
@@ -29,12 +29,24 @@ Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
 - Aufwand: L. Zuerst den Kern vom Linux-Programm trennen und für Android übersetzen.
 - Offen: Zielwerte und das Aussehen der App.
 
+## Fenster ohne GTK
+
+Gebaut ist das Fenster mit GTK 4. Es wird ersetzt; Vergleich und Begründung stehen in [konzept.md](konzept.md#fenster).
+
+- Nutzen: weniger Prozessorzeit und Speicher, weniger Abhängigkeiten.
+- Weg:
+  1. Versuch: nur die Anrufansicht, einmal als eigenes Wayland-Fenster und einmal mit Slint.
+  2. Beide im selben Anruf gegen das GTK-Fenster messen, auf luna und auf einem Rechner mit AMD: Prozessorzeit von Amsel und Compositor, Speicher, Aufwachvorgänge, Watt, Verzögerung, dazu die Zeilen eigenen Codes und die Zahl der Abhängigkeiten.
+  3. Liegen beide in der Streuung, gewinnt der Weg mit weniger eigenem Code. Sonst gewinnt der sparsamere.
+  4. Alle Ansichten übertragen, dann GTK und `gtk4paintablesink` entfernen.
+- Muss bleiben: Aussehen, Bedienung per Tastatur, hell und dunkel, 200 % Schriftgröße, die Rechte-Sperren und alle Prüfungen aus `tests/window.py`.
+- Aufwand: Versuch M, Umbau L.
+- Offen: Ein eigenes Fenster braucht eigene Lösungen für Menü, Fokus und gebrochene Skalierung.
+
 ## Linux-Programm sparsamer machen
 
-Gebaut ist das native Rust-Programm mit Fenster.
-
 - Nutzen: weniger Prozessorzeit und Akku im Gespräch, bessere Bedienung.
-- Weg: Bilder von der Kamera bis zur Anzeige im Grafikspeicher halten, seltener aufwachen, jede Änderung vorher und nachher messen.
+- Weg: Kamerabilder in der Grafikeinheit wandeln und bis zum Kodierer im Grafikspeicher halten, seltener aufwachen, jede Änderung vorher und nachher messen.
 - Aufwand: M.
 
 ## Klingeln auf den eigenen Geräten
@@ -84,6 +96,7 @@ Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 
 1. Sprachkette.
 2. Klingelton und „Es klingelt“.
-3. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
-4. Linux-Programm sparsamer machen, dabei den Kern abtrennen.
-5. Vermittler, dann Android-App, dann Kontakte, dann Verschieben.
+3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf (Entscheidung des Nutzers, 2026-12-27).
+4. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
+5. Linux-Programm sparsamer machen, dabei den Kern abtrennen.
+6. Vermittler, dann Android-App, dann Kontakte, dann Verschieben.
