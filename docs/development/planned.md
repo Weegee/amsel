@@ -96,7 +96,7 @@ Sonst geht der Link über einen Messenger, und dort klingelt die Nachricht.
 
 1. Sprachkette.
 2. Klingelton und „Es klingelt“.
-3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut.
+3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf (Entscheidung des Nutzers, 2026-12-27).
 4. Quantensicherer Transport, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
 5. Linux-Programm sparsamer machen, dabei den Kern abtrennen.
 6. Vermittler, dann Android-App, dann Kontakte, dann Verschieben.
