@@ -2,7 +2,9 @@
 
 Auftrag: belegen oder widerlegen, dass ein Browser nur mit einem Link einem Rust-Programm beitritt, mit Bild und Ton in beide Richtungen. Stand: 2026-12-25, Rechner sd (Steam Deck OLED, SteamOS).
 
-**Ergebnis: Es geht, ohne Vermittler, ohne Relais und ohne Änderung an str0m. Belegt in Chromium, Firefox und WebKit auf einem Rechner ohne Netz nach außen. Auf einem iPhone hat es noch niemand geprüft.**
+**Ergebnis: Es geht, ohne Vermittler, ohne Relais und ohne Änderung an str0m. Belegt in Chromium, Firefox und WebKit auf einem Rechner ohne Netz nach außen. Der Prototyp lief auf keinem iPhone.**
+
+Nachtrag: Am 2026-12-26 lief ein Anruf zwischen dem späteren Programm und einem iPhone rund 20 Minuten ohne Abbruch. Was dabei offen blieb, steht in `security.md`, „Nicht geprüft“.
 
 ## Bewiesen
 
@@ -13,7 +15,7 @@ Auftrag: belegen oder widerlegen, dass ein Browser nur mit einem Link einem Rust
 
 ## Nicht bewiesen
 
-- Safari auf dem iPhone: WebKit unter Linux hat andere Kamera, Kodierer und Rechte (nicht geprüft).
+- Safari auf dem iPhone: WebKit unter Linux hat andere Kamera, Kodierer und Rechte (beim Prototyp nicht geprüft, zum späteren Anruf siehe oben).
 - Verbindung über Router, IPv6 aus dem Internet und Mobilfunk (nicht geprüft).
 - Echte Kamera (`--camera`), Mikrofon und Akkuverbrauch (nicht geprüft).
 - WebKit unter Linux sendet kein Bild, sobald man seine Testkamera um 960×540 bittet; die Seite bittet um 1280×720 (belegt, Ursache nicht untersucht). Auch bei 1280×720 hört es in etwa 1 von 5 Läufen auf zu senden, nachdem WebRTC selbst das Bild verkleinert hat, einmal schon nach dem ersten Bild (abgeleitet: Kodierer unter Linux).

@@ -2,7 +2,7 @@
 
 Stand 2026-12-26.
 
-**Ergebnis:** Zehn Schritte, zusammen 30 Minuten. Alles hier ist bisher ungeprüft.
+**Ergebnis:** Zehn Schritte, zusammen 30 Minuten. Am 2026-12-26 lief ein Anruf mit einem iPhone rund 20 Minuten ohne Abbruch, aber nicht nach dieser Liste: Kein Schritt ist vollständig geprüft.
 
 Vorbereitung: Gastseite unter https bereitstellen, dann `amsel call --page=URL --stats`. Außerhalb deines WLANs zusätzlich `--address` und `--port` mit Weiterleitung im Router.
 
