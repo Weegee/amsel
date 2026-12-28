@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-If1rs7MxbI6tfPmkrz/g31Xrcvb7EsTUsFA2nDiot2c=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-ntUdpO8pY7RgRWbN41yo1VxPA6swOaZRCzkIreHu3Ng='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-saBNick6Dm1OwCYWavXSlnn8D7gJN6cQFxQ4BogoSCE=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-zi7xoTtKVLVhZg6G+wBPfCeIo6qTWU6TJuwyCygK2I4='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -127,6 +127,32 @@
   #tourNext:focus-visible { outline: 3px solid #15171b; outline-offset: 2px; }
   @media (max-height: 500px) { #tour { margin: auto; } }
 
+  #card { display: flex; flex-direction: column; gap: .5rem; padding: 18px; border-radius: 20px; text-align: start;
+    background: var(--bg); color: var(--fg); box-shadow: 0 2px 24px #0006; text-shadow: none; }
+  #card h2 { font-size: 1.35rem; line-height: 1.25; }
+  #card h2 span { margin-inline-end: .35em; }
+  #card button { width: 100%; min-height: 48px; border: 0; border-radius: 14px; }
+  #cardDo { min-height: 56px; background: var(--main); color: var(--on-main); font-size: 1.1rem; font-weight: 600; }
+  #card .quietly, #unsolved { background: none; color: var(--main); }
+  #unsolved { min-height: 48px; padding: .4rem .9rem; border: 0; }
+  #live { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top) + max(48px, 3.2rem)); left: 8px; width: min(100% - 16px, 24rem);
+    padding: 12px; border-radius: 14px; background: #1c1c1cf0; color: #f1f2f4;
+    font-size: clamp(12px, .9rem, min(3.8vw, 1.9vh)); line-height: 1.35; pointer-events: none; }
+  #live h2 { font-size: 1.1em; }
+  #live li { display: grid; grid-template-columns: 7em 1fr 5em; gap: .5em; align-items: center; }
+  /* With a card the picture between both has to stay free, and with large text also all else. */
+  body.told #live :is(ul, ol), body.tight :is(#pip, #top, #live) { display: none; }
+  #live :is(ul, ol), #history { padding: 0; list-style: none; }
+  #live ul { margin: .4rem 0; font-variant-numeric: tabular-nums; }
+  #live ol { border-top: 1px solid #fff3; padding-top: .4rem; }
+  #live ol li, #history li { display: block; }
+  #live ol:empty { display: none; }
+  body.crowded #pip { visibility: hidden; }
+  #live svg { width: 5em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; }
+  .good { color: #6fdc8c; } .warn { color: #ffd166; } .bad { color: #ff8f85; }
+  #reportShown { max-height: 14rem; margin: .5rem 0; padding: .5rem; overflow: auto; border: 1px solid var(--line);
+    border-radius: 8px; font-size: .8rem; white-space: pre-wrap; user-select: text; }
+
   #panel { width: min(100%, 30rem); max-width: 100%; max-height: min(85dvh, 40rem); margin: auto auto 0;
     border-radius: 20px 20px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 -2px 24px #0006; }
   #panel::backdrop { background: #0008; }
@@ -166,10 +192,21 @@
 </div>
 <p id="top" data-in="call" hidden><svg role="img" data-label="encrypted"><use href="#i-lock"/></svg><span id="clock">0:00</span></p>
 <p id="mutedSign" role="img" data-label="micOff"><svg aria-hidden="true"><use href="#i-mic-off"/></svg></p>
+<section id="live" hidden>
+  <h2><span id="liveSign" aria-hidden="true">● </span><span id="liveTitle"></span></h2>
+  <ul id="liveValues"></ul>
+  <ol id="liveSteps"></ol>
+</section>
 <main>
   <div id="stack">
     <p id="state" role="status"></p>
     <p id="hint" data-in="start" data-t="hint" hidden></p>
+    <section id="card" role="alert" hidden>
+      <h2><span id="cardSign" aria-hidden="true"></span><span id="cardTitle"></span></h2>
+      <p id="cardText"></p>
+      <button type="button" id="cardDo"></button>
+      <button type="button" id="cardNot" class="quietly" data-t="notHelped"></button>
+    </section>
     <div id="toolbox" data-in="ready connecting call" hidden>
       <div id="explain" role="status" hidden><strong id="explainTitle"></strong><p id="explainText"></p></div>
       <div id="tools" role="group" data-label="call">
@@ -184,6 +221,7 @@
     <button type="button" id="preview" class="pill" data-in="start" data-t="preview" hidden></button>
     <button type="button" id="join" class="pill" data-in="ready" data-t="join" hidden></button>
     <button type="button" id="retry" class="pill" data-in="again" data-t="retry" hidden></button>
+    <button type="button" id="unsolved" data-t="notHelped" hidden></button>
   </div>
 </main>
 <dialog id="panel" aria-labelledby="panelTitle">
@@ -195,6 +233,7 @@
     <button type="button" id="switch" data-t="switchCamera"></button>
     <label id="speakerRow" hidden><span data-t="speaker"></span><select id="speaker"></select></label>
     <label><input type="checkbox" id="always"><span data-t="always"></span></label>
+    <label><span data-t="mode"></span><select id="mode"><option value="standard" data-t="standard"></option><option value="advanced" data-t="advanced"></option></select></label>
     <button type="button" id="again" data-t="tour"></button>
     <p data-t="encryption"></p>
     <details>
@@ -207,6 +246,16 @@
       <div><dt data-t="loss"></dt><dd id="loss"></dd></div>
       <div><dt data-t="path"></dt><dd id="path"></dd></div>
     </dl>
+    </details>
+    <details>
+    <summary data-t="history"></summary>
+    <ol id="history"></ol>
+    </details>
+    <details id="report">
+    <summary data-t="report"></summary>
+    <p data-t="reportText"></p>
+    <pre id="reportShown" tabindex="0"></pre>
+    <button type="button" id="share"></button>
     </details>
   </div>
 </dialog>
@@ -233,31 +282,27 @@ const TEXTS = {
     readySound: 'No camera was found. The other side will only hear you.',
     connecting: 'Connecting\u00a0…', connected: 'Connected.',
     interrupted: 'Connection interrupted. Trying to reconnect\u00a0…',
-    lost: 'The connection was lost. For another call, ask for a new link.',
     ended: 'The call has ended. For another call, ask for a new link.',
-    failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
-    link: 'This link is incomplete. Copy it again in full.',
-    old: 'This link comes from an older version of Amsel. Ask for a new link.',
-    secure: 'The browser allows camera and microphone only on a secure page (https).',
     codec: 'This browser does not offer H.264 video.',
-    outdated: 'This browser cannot encrypt the call from end to end. Update it or open the link in Safari or Chrome. Amsel needs Safari 17, Chrome 141, Firefox 130 or newer.',
-    unconfirmed: 'The encryption could not be confirmed, so the call did not start. Ask for a new link.',
-    framed: 'Open this link in its own tab to join.',
-    unsupported: 'This app cannot make calls. Open the link in Safari or Chrome.',
-    blocked: 'Camera and microphone are blocked. Tap “Try again” and allow them.',
     blockedApple: 'If no question appears: tap the menu next to the address, open the settings of this website and allow camera and microphone.',
-    nomic: 'No microphone was found. Connect one and try again.',
-    busy: 'Another app is using the camera or microphone. Close it and try again.',
     mic: 'Microphone', muted: 'Muted', micOff: 'Your microphone is off.',
     camera: 'Camera', cameraShut: 'Camera off', camOff: 'Your camera is off.', flip: 'Flip',
-    noCamera: 'No camera was found.', busyCamera: 'Another app is using the camera.',
-    blockedCamera: 'The camera is blocked. Allow it in the website settings of the browser.',
     more: 'More', close: 'Close', code: 'Check code',
     codeText: 'Read the digits to each other. If they are the same on both sides, nobody listens in on the way. If they differ, hang up.',
     encryption: 'Picture and sound are encrypted from end to end, also against future quantum computers. The network still sees who calls whom, when, and how much data flows.',
     values: 'Values', size: 'Picture', rate: 'Pictures per second', kbit: 'Data rate', delay: 'Delay', loss: 'Loss',
     path: 'Connection', unknown: 'unknown', local: 'direct, same network', internet: 'direct, internet',
     other: 'Something went wrong. Try again.',
+    solved: '✅ All is well again.', allWell: 'All is well', nothingHappened: 'Nothing has happened so far.',
+    notHelped: 'That did not help', mode: 'View', standard: 'Standard', advanced: 'Advanced',
+    history: 'What happened', report: 'Report a problem',
+    reportText: 'This is the whole report. It holds no link, key, check code, address, name, picture or sound. It stays on this device until you share it.',
+    share: 'Share the report', save: 'Save the report',
+    sending: 'Sending', receiving: 'Receiving', pictureOut: 'Picture out', pictureIn: 'Picture in', gaps: 'Sound gaps',
+    helps: 'helps', helpless: 'no help', tried: 'trying',
+    do: { reconnect: 'connect anew', play: 'start the sound', 'reopen-microphone': 'open the microphone anew',
+      'reopen-camera': 'open the camera anew', 'default-speaker': 'use the default speaker',
+      'ask-keyframe': 'ask for a full picture', 'restart-picture': 'connect anew for the picture' },
     leave: 'Hang up', call: 'Call', encrypted: 'Encrypted from end to end', selfView: 'Your picture, arrow keys move it',
     micExplain: 'Turns your sound off and on again. While it is off, the other side cannot hear you.',
     cameraExplain: 'Turns your picture off and on again.',
@@ -286,31 +331,27 @@ const TEXTS = {
     readySound: 'Es wurde keine Kamera gefunden. Die andere Seite hört dich nur.',
     connecting: 'Verbindung wird aufgebaut\u00a0…', connected: 'Verbunden.',
     interrupted: 'Verbindung unterbrochen. Ich verbinde neu\u00a0…',
-    lost: 'Die Verbindung ist abgebrochen. Für einen neuen Anruf brauchst du einen neuen Link.',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
-    failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
-    link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
-    old: 'Der Link stammt von einer älteren Fassung von Amsel. Bitte um einen neuen Link.',
-    secure: 'Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https).',
     codec: 'Dieser Browser bietet kein H.264-Video an.',
-    outdated: 'Dieser Browser kann den Anruf nicht von Ende zu Ende verschlüsseln. Aktualisiere ihn oder öffne den Link in Safari oder Chrome. Amsel braucht Safari 17, Chrome 141, Firefox 130 oder neuer.',
-    unconfirmed: 'Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen. Bitte um einen neuen Link.',
-    framed: 'Öffne den Link in einem eigenen Tab, um beizutreten.',
-    unsupported: 'Diese App kann keine Anrufe. Öffne den Link in Safari oder Chrome.',
-    blocked: 'Kamera und Mikrofon sind gesperrt. Tippe auf „Noch einmal versuchen“ und erlaube beides.',
     blockedApple: 'Kommt keine Frage: Tippe neben der Adresse auf das Menü, öffne die Einstellungen dieser Website und erlaube Kamera und Mikrofon.',
-    nomic: 'Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es noch einmal.',
-    busy: 'Eine andere App benutzt Kamera oder Mikrofon. Beende sie und versuche es noch einmal.',
     mic: 'Mikrofon', muted: 'Stumm', micOff: 'Dein Mikrofon ist aus.',
     camera: 'Kamera', cameraShut: 'Kamera aus', camOff: 'Deine Kamera ist aus.', flip: 'Drehen',
-    noCamera: 'Es wurde keine Kamera gefunden.', busyCamera: 'Eine andere App benutzt die Kamera.',
-    blockedCamera: 'Die Kamera ist gesperrt. Erlaube sie in den Website-Einstellungen des Browsers.',
     more: 'Mehr', close: 'Schließen', code: 'Prüfcode',
     codeText: 'Lest euch die Ziffern vor. Sind sie auf beiden Seiten gleich, hört unterwegs niemand mit. Sind sie verschieden, legt auf.',
     encryption: 'Bild und Ton sind von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Das Netz sieht weiterhin, wer wann mit wem spricht und wie viele Daten fließen.',
     values: 'Werte', size: 'Bild', rate: 'Bilder je Sekunde', kbit: 'Datenrate', delay: 'Verzögerung', loss: 'Verlust',
     path: 'Verbindung', unknown: 'unbekannt', local: 'direkt, im selben Netz', internet: 'direkt, übers Internet',
     other: 'Etwas ist schiefgegangen. Versuche es noch einmal.',
+    solved: '✅ Alles ist wieder gut.', allWell: 'Alles in Ordnung', nothingHappened: 'Bisher ist nichts passiert.',
+    notHelped: 'Das hat nicht geholfen', mode: 'Ansicht', standard: 'Standard', advanced: 'Erweitert',
+    history: 'Was passiert ist', report: 'Problem melden',
+    reportText: 'Das ist der ganze Bericht. Er enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Er bleibt auf diesem Gerät, bis du ihn teilst.',
+    share: 'Bericht teilen', save: 'Bericht sichern',
+    sending: 'Senden', receiving: 'Empfang', pictureOut: 'Bild hin', pictureIn: 'Bild her', gaps: 'Tonlücken',
+    helps: 'hilft', helpless: 'hilft nicht', tried: 'läuft',
+    do: { reconnect: 'neu verbinden', play: 'Ton starten', 'reopen-microphone': 'Mikrofon neu öffnen',
+      'reopen-camera': 'Kamera neu öffnen', 'default-speaker': 'Standard-Lautsprecher nehmen',
+      'ask-keyframe': 'ganzes Bild anfordern', 'restart-picture': 'fürs Bild neu verbinden' },
     leave: 'Auflegen', call: 'Anruf', encrypted: 'Ende-zu-Ende verschlüsselt', selfView: 'Dein Bild, mit den Pfeiltasten verschiebbar',
     micExplain: 'Schaltet deinen Ton aus und wieder ein. Solange er aus ist, hört dich die andere Seite nicht.',
     cameraExplain: 'Schaltet dein Bild aus und wieder ein.',
@@ -332,6 +373,49 @@ const TEXTS = {
 };
 const LANG = navigator.language.startsWith('de') ? 'de' : 'en';
 const T = TEXTS[LANG];
+// The rules of core/troubles.json, written by tools/build-troubles.py. Do not edit them here.
+const RULES = {
+memory: 600, quiet: 60,
+values: ["path", "camera", "microphone", "output", "picture_in", "picture_out", "online", "visible", "battery", "limited_by", "height_out", "fps_out", "height_in", "fps_in", "kbit_out", "kbit_in", "rtt_ms", "loss_out", "loss_in", "gaps", "estimate_kbit", "refused", "decoder", "audio_delay_ms", "way", "trouble", "step", "do", "helped", "reason", "encoder", "browser", "browser_version", "system"],
+words: ["advise", "android", "ask-keyframe", "avdec_h264", "battery-low", "black", "blocked", "broken", "busy", "call-lost", "camera-black", "camera-blocked", "camera-busy", "camera-dark", "camera-frozen", "camera-gone", "camera-none", "camera-stopped", "chrome", "computer", "connected", "dark", "decoder-failed", "default-speaker", "delay", "device-busy", "devices-blocked", "devices-busy", "devices-none", "down", "edge", "encoder-stuck", "ended", "failed", "firefox", "found", "framed", "frozen", "gone", "guest", "hangup", "host", "insecure", "internet-v4", "internet-v6", "interrupted", "ios", "keyframe", "keys-refused", "link-broken", "link-old", "linux", "local", "loss", "loss-out", "lost", "low", "macos", "microphone-gone", "microphone-silent", "microphone-stopped", "moving", "network", "network-narrow", "never", "no-answer", "nobody-heard", "none", "off", "offline", "ok", "old", "on", "openh264dec", "openh264enc", "other", "outdated", "over", "page-framed", "page-insecure", "page-outdated", "page-unsupported", "picture-small", "picture-stuck", "play", "reconnect", "refused", "reopen-camera", "reopen-microphone", "restart-picture", "safari", "signal", "silent", "sound-blocked", "sound-gaps", "speaker-gone", "stopped", "stuck", "try", "unconfirmed", "unheard", "unsupported", "up", "vah264dec", "vah264enc", "vah264lpenc", "wait-for-guest", "waiting", "windows", "wrong-secret", "x264enc"],
+rules: [
+{"id": "keys-refused", "level": "stop", "when": [["keys", "=", "refused"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["The encryption could not be confirmed, so the call did not start.", "Ask for a new link.", "The key agreement failed: another link, a changed message, or someone in between. This is never skipped.", ""], "de": ["Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen.", "Bitte um einen neuen Link.", "Die Schlüsselvereinbarung ist gescheitert: anderer Link, veränderte Nachricht oder jemand dazwischen. Das wird nie übergangen.", ""]},
+{"id": "page-framed", "level": "stop", "when": [["page", "=", "framed"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["Open this link in its own tab to join.", "", "The page runs inside another page, which could trick the guest.", ""], "de": ["Öffne den Link in einem eigenen Tab, um beizutreten.", "", "Die Seite läuft in einer anderen Seite, die den Gast täuschen könnte.", ""]},
+{"id": "page-insecure", "level": "stop", "when": [["page", "=", "insecure"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["The browser allows camera and microphone only on a secure page (https).", "", "No secure context.", ""], "de": ["Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https).", "", "Kein sicherer Kontext (secure context).", ""]},
+{"id": "page-unsupported", "level": "stop", "when": [["page", "=", "unsupported"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["This app cannot make calls.", "Open the link in Safari or Chrome.", "There is no mediaDevices, as in the browser inside some messengers.", ""], "de": ["Diese App kann keine Anrufe.", "Öffne den Link in Safari oder Chrome.", "mediaDevices fehlt, wie im eingebauten Browser mancher Messenger.", ""]},
+{"id": "page-outdated", "level": "stop", "when": [["page", "=", "outdated"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["This browser cannot encrypt the call from end to end.", "Update it or open the link in Safari or Chrome. Amsel needs Safari 17, Chrome 141, Firefox 130 or newer.", "RTCRtpScriptTransform or X25519 is missing.", ""], "de": ["Dieser Browser kann den Anruf nicht von Ende zu Ende verschlüsseln.", "Aktualisiere ihn oder öffne den Link in Safari oder Chrome. Amsel braucht Safari 17, Chrome 141, Firefox 130 oder neuer.", "RTCRtpScriptTransform oder X25519 fehlt.", ""]},
+{"id": "link-old", "level": "stop", "when": [["link", "=", "old"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["This link comes from an older version of Amsel.", "Ask for a new link.", "The version in the link is lower than the one of this page.", ""], "de": ["Der Link stammt von einer älteren Fassung von Amsel.", "Bitte um einen neuen Link.", "Die Version im Link ist niedriger als die dieser Seite.", ""]},
+{"id": "link-broken", "level": "stop", "when": [["link", "=", "broken"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["This link is incomplete.", "Copy it again in full.", "The part after # cannot be read.", ""], "de": ["Der Link ist unvollständig.", "Kopiere ihn noch einmal ganz.", "Der Teil nach # ist nicht lesbar.", ""]},
+{"id": "devices-blocked", "level": "stop", "when": [["devices", "=", "blocked"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["Camera and microphone are blocked.", "Tap “Try again” and allow them.", "getUserMedia: NotAllowedError.", "Try again"], "de": ["Kamera und Mikrofon sind gesperrt.", "Tippe auf „Noch einmal versuchen“ und erlaube beides.", "getUserMedia: NotAllowedError.", "Noch einmal versuchen"]},
+{"id": "devices-none", "level": "stop", "when": [["devices", "=", "none"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["No microphone was found.", "Connect one and try again.", "getUserMedia: NotFoundError or OverconstrainedError.", "Try again"], "de": ["Es wurde kein Mikrofon gefunden.", "Schließe eines an und versuche es noch einmal.", "getUserMedia: NotFoundError oder OverconstrainedError.", "Noch einmal versuchen"]},
+{"id": "devices-busy", "level": "stop", "when": [["devices", "=", "busy"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["Another app is using the camera or microphone.", "Close it and try again.", "getUserMedia: NotReadableError or AbortError.", "Try again"], "de": ["Eine andere App benutzt Kamera oder Mikrofon.", "Beende sie und versuche es noch einmal.", "getUserMedia: NotReadableError oder AbortError.", "Noch einmal versuchen"]},
+{"id": "no-answer", "level": "stop", "when": [["path", "=", "never"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["No connection.", "The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.", "No address of the link answered within 20 seconds: link used up, program closed, or a firewall or router drops UDP.", "Try again"], "de": ["Keine Verbindung.", "Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.", "Keine Adresse des Links hat in 20 Sekunden geantwortet: Link verbraucht, Programm beendet, oder Firewall oder Router verwerfen UDP.", "Noch einmal versuchen"]},
+{"id": "call-lost", "level": "stop", "when": [["path", "=", "lost"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["The connection was lost.", "For another call, ask for a new link.", "Nothing arrived for 30 seconds.", ""], "de": ["Die Verbindung ist abgerissen.", "Für einen neuen Anruf brauchst du einen neuen Link.", "30 Sekunden lang kam nichts an.", ""]},
+{"id": "offline", "level": "card", "when": [["online", "=", false], ["path", "=", "down"]], "hold": 2, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["You are not connected to the internet.", "Turn on Wi-Fi or mobile data. The call then goes on by itself.", "The device reports no network.", ""], "de": ["Du bist nicht mit dem Internet verbunden.", "Schalte WLAN oder Mobilfunk ein. Der Anruf geht dann von selbst weiter.", "Das Gerät meldet kein Netz.", ""]},
+{"id": "interrupted", "level": "card", "when": [["path", "=", "down"]], "hold": 3, "clear": 0, "fresh": true, "try": [{"do": "reconnect", "wait": 8, "most": 3}], "button": null, "en": ["The connection is interrupted.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "Nothing arrives from the other side. The guest page opens a second connection; the call ends after 30 seconds.", ""], "de": ["Die Verbindung ist unterbrochen.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Von der anderen Seite kommt nichts an. Die Gastseite öffnet eine zweite Verbindung; nach 30 Sekunden endet der Anruf.", ""]},
+{"id": "sound-blocked", "level": "card", "when": [["output", "=", "blocked"]], "hold": 0, "clear": 0, "fresh": false, "try": [{"do": "play", "wait": 1, "most": 1}], "button": "play", "en": ["You cannot hear the other side yet.", "Your browser waits for a tap before it plays sound.", "play() was refused: autoplay needs a touch.", "Turn the sound on"], "de": ["Du hörst die andere Seite noch nicht.", "Dein Browser wartet auf ein Tippen, bevor er Ton abspielt.", "play() wurde verweigert: Autoplay braucht eine Berührung.", "Ton einschalten"]},
+{"id": "microphone-gone", "level": "card", "when": [["microphone", "=", "gone"]], "hold": 0, "clear": 2, "fresh": false, "try": [{"do": "reopen-microphone", "wait": 3, "most": 2}], "button": "reopen-microphone", "en": ["The other side cannot hear you.", "Your microphone is gone. Connect it again.", "The track of the microphone has ended: unplugged, or the permission was taken back.", "Turn the microphone on"], "de": ["Man hört dich nicht.", "Dein Mikrofon ist weg. Schließe es wieder an.", "Die Spur des Mikrofons ist beendet: abgezogen, oder die Erlaubnis wurde entzogen.", "Mikrofon einschalten"]},
+{"id": "microphone-stopped", "level": "card", "when": [["microphone", "=", "stopped"], ["visible", "=", true]], "hold": 3, "clear": 2, "fresh": false, "try": [{"do": "reopen-microphone", "wait": 5, "most": 1}], "button": "reopen-microphone", "en": ["The other side cannot hear you.", "Your device has switched the microphone off, perhaps for another call.", "The system has muted the track: a phone call, Siri, a switch on the device or its privacy settings.", "Turn the microphone on"], "de": ["Man hört dich nicht.", "Dein Gerät hat das Mikrofon abgeschaltet, vielleicht für einen anderen Anruf.", "Das System hat die Spur stumm geschaltet: Telefonat, Siri, ein Schalter am Gerät oder die Datenschutz-Einstellungen.", "Mikrofon einschalten"]},
+{"id": "microphone-silent", "level": "card", "when": [["microphone", "=", "silent"]], "hold": 25, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["The other side cannot hear you.", "Not a sound comes from your microphone. Check its switch, or choose another microphone.", "Every sample since the microphone was opened is zero.", ""], "de": ["Man hört dich nicht.", "Aus deinem Mikrofon kommt kein Ton. Prüfe seinen Schalter oder wähle ein anderes Mikrofon.", "Jeder Messwert seit dem Öffnen des Mikrofons ist null.", ""]},
+{"id": "speaker-gone", "level": "card", "when": [["output", "=", "gone"]], "hold": 0, "clear": 0, "fresh": false, "try": [{"do": "default-speaker", "wait": 2, "most": 2}], "button": "default-speaker", "en": ["You cannot hear the other side.", "The speaker is gone. Connect it again or choose another one under “More”.", "The chosen output device is no longer in the list.", "Use another speaker"], "de": ["Du hörst die andere Seite nicht.", "Der Lautsprecher ist weg. Schließe ihn wieder an oder wähle unter „Mehr“ einen anderen.", "Das gewählte Ausgabegerät steht nicht mehr in der Liste.", "Anderen Lautsprecher nehmen"]},
+{"id": "camera-blocked", "level": "card", "when": [["camera", "=", "blocked"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "reopen-camera", "en": ["The camera is blocked.", "Allow it in the website settings of the browser.", "getUserMedia for the camera: NotAllowedError.", "Try again"], "de": ["Die Kamera ist gesperrt.", "Erlaube sie in den Website-Einstellungen des Browsers.", "getUserMedia für die Kamera: NotAllowedError.", "Noch einmal versuchen"]},
+{"id": "camera-busy", "level": "card", "when": [["camera", "=", "busy"]], "hold": 0, "clear": 0, "fresh": false, "try": [{"do": "reopen-camera", "wait": 4, "most": 1}], "button": "reopen-camera", "en": ["Another app is using the camera.", "Close it, then turn the camera on again.", "The camera cannot be opened: in use, unplugged or not permitted.", "Turn the camera on"], "de": ["Eine andere App benutzt die Kamera.", "Beende sie und schalte die Kamera wieder ein.", "Die Kamera lässt sich nicht öffnen: in Benutzung, abgezogen oder nicht erlaubt.", "Kamera einschalten"]},
+{"id": "camera-none", "level": "card", "when": [["camera", "=", "none"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "reopen-camera", "en": ["No camera was found.", "The other side only hears you.", "getUserMedia for the camera: NotFoundError or OverconstrainedError.", "Search again"], "de": ["Keine Kamera gefunden.", "Die andere Seite hört dich nur.", "getUserMedia für die Kamera: NotFoundError oder OverconstrainedError.", "Noch einmal suchen"]},
+{"id": "camera-gone", "level": "card", "when": [["camera", "=", "gone"]], "hold": 0, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 3, "most": 2}], "button": "reopen-camera", "en": ["The other side cannot see you.", "Your camera is gone. Connect it again.", "The track of the camera has ended: unplugged, or the permission was taken back.", "Turn the camera on"], "de": ["Man sieht dich nicht.", "Deine Kamera ist weg. Schließe sie wieder an.", "Die Spur der Kamera ist beendet: abgezogen, oder die Erlaubnis wurde entzogen.", "Kamera einschalten"]},
+{"id": "camera-stopped", "level": "card", "when": [["camera", "=", "stopped"], ["visible", "=", true]], "hold": 3, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 5, "most": 1}], "button": "reopen-camera", "en": ["The other side cannot see you.", "Your device has switched the camera off.", "The system has muted the track: another app, a cover, or its privacy settings.", "Turn the camera on"], "de": ["Man sieht dich nicht.", "Dein Gerät hat die Kamera abgeschaltet.", "Das System hat die Spur stumm geschaltet: andere App, Abdeckung oder die Datenschutz-Einstellungen.", "Kamera einschalten"]},
+{"id": "camera-frozen", "level": "card", "when": [["camera", "=", "frozen"], ["visible", "=", true]], "hold": 6, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 6, "most": 2}], "button": "reopen-camera", "en": ["Your picture stands still.", "Turn the camera off and on again.", "The camera is open but delivers no new pictures.", "Restart the camera"], "de": ["Dein Bild steht still.", "Schalte die Kamera aus und wieder ein.", "Die Kamera ist offen, liefert aber keine neuen Bilder.", "Kamera neu starten"]},
+{"id": "camera-black", "level": "card", "when": [["camera", "=", "black"], ["visible", "=", true]], "hold": 10, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 8, "most": 1}], "button": "reopen-camera", "en": ["The other side sees only black.", "Is something in front of the camera? Open its cover.", "Every part of the picture is black: a cover, or a driver without a picture.", "Restart the camera"], "de": ["Man sieht von dir nur Schwarz.", "Ist etwas vor der Kamera? Öffne ihre Abdeckung.", "Das Bild ist überall schwarz: eine Abdeckung oder ein Treiber ohne Bild.", "Kamera neu starten"]},
+{"id": "picture-stuck", "level": "card", "when": [["picture_in", "=", "stuck"], ["path", "=", "up"]], "hold": 4, "clear": 2, "fresh": false, "try": [{"do": "ask-keyframe", "wait": 4, "most": 2}, {"do": "restart-picture", "wait": 8, "most": 2}], "button": null, "en": ["The picture of the other side stands still.", "The sound goes on. Hang up and call again if it does not help to wait.", "Packets of the picture arrive, but the decoder shows nothing new.", ""], "de": ["Das Bild der anderen Seite steht still.", "Der Ton läuft weiter. Hilft Warten nicht, leg auf und ruf noch einmal an.", "Pakete des Bildes kommen an, aber der Dekodierer zeigt nichts Neues.", ""]},
+{"id": "loss", "level": "card", "when": [["loss_in", ">", 0.08], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The connection is bad.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "More than 8 % of the packets from the other side are lost.", ""], "de": ["Die Verbindung ist schlecht.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Mehr als 8 % der Pakete von der anderen Seite gehen verloren.", ""]},
+{"id": "loss-out", "level": "card", "when": [["loss_out", ">", 0.08], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The other side hears and sees you badly.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "More than 8 % of the packets to the other side are lost.", ""], "de": ["Man hört und sieht dich schlecht.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Mehr als 8 % der Pakete zur anderen Seite gehen verloren.", ""]},
+{"id": "sound-gaps", "level": "card", "when": [["gaps", ">", 0.1], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The sound breaks up.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "More than 10 % of the sound had to be made up, because packets came late or not at all.", ""], "de": ["Der Ton setzt aus.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Mehr als 10 % des Tons musste ersetzt werden, weil Pakete zu spät oder gar nicht kamen.", ""]},
+{"id": "delay", "level": "hint", "when": [["rtt_ms", ">", 500], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["Answers arrive late.", "Let each other finish. A download on the same network can be the cause.", "The way there and back takes more than 500 ms.", ""], "de": ["Antworten kommen verspätet an.", "Lasst euch ausreden. Ein Download im selben Netz kann der Grund sein.", "Hin und zurück dauert es mehr als 500 ms.", ""]},
+{"id": "network-narrow", "level": "hint", "when": [["limited_by", "=", "network"], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The network is slow, so the picture is less sharp.", "Moving closer to the Wi-Fi router can help.", "The network allows less than the chosen picture needs. Amsel has lowered rate and size.", ""], "de": ["Das Netz ist langsam, deshalb ist das Bild weniger scharf.", "Näher am WLAN-Router kann helfen.", "Das Netz lässt weniger zu, als das gewählte Bild braucht. Amsel hat Datenrate und Größe gesenkt.", ""]},
+{"id": "device-busy", "level": "hint", "when": [["limited_by", "=", "computer"], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["This device is too busy for a smooth picture.", "Close other programs and let it cool down.", "Fewer pictures leave the encoder than the camera delivers: load, heat or saving power.", ""], "de": ["Dieses Gerät ist für ein flüssiges Bild zu beschäftigt.", "Schließe andere Programme und lass es abkühlen.", "Aus dem Kodierer kommen weniger Bilder, als die Kamera liefert: Last, Hitze oder Energiesparen.", ""]},
+{"id": "picture-small", "level": "hint", "when": [["height_in", "<", 200], ["height_in", ">", 0], ["path", "=", "up"]], "hold": 30, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The picture of the other side is small.", "The network over there is slow.", "The picture which arrives is less than 200 lines high.", ""], "de": ["Das Bild der anderen Seite ist klein.", "Das Netz dort ist langsam.", "Das ankommende Bild ist weniger als 200 Zeilen hoch.", ""]},
+{"id": "battery-low", "level": "hint", "when": [["battery", "=", "low"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["Your battery is almost empty.", "Connect the charger so that the call goes on.", "Less than 10 % and not charging.", ""], "de": ["Dein Akku ist fast leer.", "Schließe das Ladegerät an, damit der Anruf weitergeht.", "Weniger als 10 % und lädt nicht.", ""]},
+{"id": "camera-dark", "level": "hint", "when": [["camera", "=", "dark"], ["visible", "=", true]], "hold": 20, "clear": 5, "fresh": false, "try": [], "button": null, "en": ["You are hard to see.", "Turn on a light in front of you.", "The own picture is very dark, but not black.", ""], "de": ["Man sieht dich schlecht.", "Mach vor dir ein Licht an.", "Das eigene Bild ist sehr dunkel, aber nicht schwarz.", ""]}],
+};
 const $ = id => document.getElementById(id);
 const say = text => {
   $('state').textContent = text;
@@ -358,6 +442,8 @@ function view(name) {
     pip.style.transform = '';
   }
   hideExplain();
+  showCard();
+  showMode();
   stir();
 }
 
@@ -373,7 +459,7 @@ const isQuiet = () => document.body.classList.contains('quiet');
 function busy() {
   const { picture, always } = document.body.dataset;
   return picture !== 'live' || always === 'true' || broken || back || !$('explain').hidden || $('panel').open ||
-    $('tour').open || $('tools').querySelector(':focus-visible') !== null || $('pip').matches(':focus-visible') ||
+    $('tour').open || !$('card').hidden || $('tools').querySelector(':focus-visible') !== null || $('pip').matches(':focus-visible') ||
     hover.matches && $('tools').matches(':hover');
 }
 
@@ -502,6 +588,356 @@ function tick() {
   $('clock').textContent = `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`;
 }
 
+// Troubles: what is wrong, what the page tries against it, and when the person is told. The same as
+// `judge` in core/src/trouble.rs; tests/vectors/troubles.json holds both to it.
+const holds = (rule, signs) => rule.when.every(([name, how, value]) =>
+  how === '=' ? signs[name] === value : typeof signs[name] === 'number' && (how === '<' ? signs[name] < value : signs[name] > value));
+
+class Doctor {
+  states = RULES.rules.map(rule => ({ rule, tried: [] }));
+
+  // `now` is in seconds and only ever grows.
+  judge(now, signs) {
+    const steps = [];
+    for (const s of this.states) {
+      const { rule } = s;
+      if (!holds(rule, signs)) {
+        s.since = undefined;
+        if (s.found && now - (s.good ??= now) >= rule.clear) {
+          steps.push({ rule, step: 'over', helped: s.last ?? null, told: Boolean(s.told) });
+          s.found = s.told = false;
+          s.last = null;
+          if (rule.fresh) s.tried = [];
+        }
+        continue;
+      }
+      s.good = undefined;
+      if (!s.found) {
+        if (now - (s.since ??= now) < rule.hold) continue;
+        s.found = true;
+        s.next = now;
+        steps.push({ rule, step: 'found' });
+      }
+      if (s.told || now < s.next) continue;
+      s.tried = s.tried.filter(t => now - t.at < RULES.memory);
+      const attempt = rule.try.find(a => s.tried.filter(t => t.do === a.do).length < a.most);
+      if (attempt) {
+        s.tried.push({ at: now, do: attempt.do });
+        s.last = attempt.do;
+        s.next = now + attempt.wait;
+        steps.push({ rule, step: 'try', do: attempt.do });
+      } else if (s.spoke === undefined || now - s.spoke >= RULES.quiet) {
+        s.told = true;
+        s.spoke = now;
+        s.last = null;
+        steps.push({ rule, step: 'advise' });
+      }
+    }
+    return steps;
+  }
+
+  // Everything the person should know of now, the most important first.
+  told() {
+    return this.states.filter(s => s.told).map(s => s.rule);
+  }
+}
+
+// The last ten minutes, only in memory. A report can hold nothing but numbers, yes and no, and the
+// words of the list, so no link, key, address or name gets into it by accident.
+const timeline = [], calls = [];
+let began;
+function note(values) {
+  const kept = Object.entries(values).filter(([name, value]) => RULES.values.includes(name) &&
+    (typeof value === 'boolean' || Number.isFinite(value) || RULES.words.includes(value)));
+  if (kept.length) timeline.push({ at: performance.now(), ...Object.fromEntries(kept) });
+  while (timeline.length > 600 || timeline[0]?.at < performance.now() - 600000) timeline.shift();
+}
+
+function makeReport() {
+  const from = began ?? timeline[0]?.at ?? 0, round = (n, by) => Math.round(n * by) / by;
+  return {
+    report: 'amsel', format: 1, side: 'guest', calls, made: Math.floor(Date.now() / 1000),
+    timeline: timeline.map(({ at, ...values }) => ({ at: round((at - from) / 1000, 10), ...Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [name, typeof value === 'number' ? round(value, 1000) : value])) })),
+  };
+}
+
+// Only the kind of the browser and of the system, never the text they name themselves with.
+function noteDevice() {
+  const agent = navigator.userAgent;
+  const [browser, version] = [['edge', /Edg\w*\/(\d+)/], ['firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['chrome', /(?:Chrome|CriOS)\/(\d+)/],
+    ['safari', /Version\/(\d+)[^]*Safari/]].map(([name, how]) => [name, agent.match(how)?.[1]]).find(x => x[1]) ?? ['other', 0];
+  const system = apple() ? 'ios' : [['android', /Android/], ['windows', /Windows/], ['macos', /Mac OS/], ['linux', /Linux/]]
+    .find(x => x[1].test(agent))?.[0] ?? 'other';
+  note({ browser, browser_version: Number(version), system });
+}
+const apple = () => /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+
+const doctor = new Doctor();
+const signs = { online: navigator.onLine, visible: true };
+const spoken = rule => rule[LANG].slice(0, 2).filter(Boolean).join(' ');
+let hidden, watching, solved, cameraTrouble = null;
+
+// Something is known anew; the timeline gets it if it has changed.
+function sign(values) {
+  const changed = Object.entries(values).filter(([name, value]) => signs[name] !== value);
+  Object.assign(signs, values);
+  if (changed.length) note(Object.fromEntries(changed));
+}
+
+// The call cannot begin or go on. The list decides what the person reads.
+function halted(name, value) {
+  sign({ [name]: value });
+  examine();
+  return spoken(doctor.told()[0]);
+}
+
+function examine() {
+  for (const { rule, step, do: what, helped, told } of doctor.judge(performance.now() / 1000, signs)) {
+    note({ trouble: rule.id, step, ...(what && { do: what }), ...(helped && { helped }) });
+    if (step === 'try') Promise.resolve(ATTEMPTS[what]()).catch(error => console.warn(error));
+    if (over || document.body.dataset.view !== 'call') continue;
+    if (step === 'advise' && rule.level === 'hint') brief(`💡 ${spoken(rule)}`, 8000);
+    if (step === 'over') {
+      if (hidden === rule.id) hidden = null;
+      if (told) brief(T.solved, 4000);
+    }
+  }
+  showCard();
+  if (!$('live').hidden) {
+    showTitle();
+    showSteps($('liveSteps'), 2);
+  }
+  if ($('panel').open) showSteps($('history'), 100);
+}
+
+// A short word over the buttons, which goes by itself.
+function brief(text, time) {
+  clearTimeout(solved);
+  solved = setTimeout(() => { if (!over && document.body.dataset.view === 'call') status(); }, time);
+  say(text);
+  stir();
+}
+
+// One trouble at a time, with the one thing which helps most.
+function showCard() {
+  const inCall = document.body.dataset.view === 'call' && !over;
+  const rule = inCall && doctor.told().find(r => r.level === 'card' && r.id !== hidden);
+  const before = $('card').hidden;
+  $('card').hidden = !rule;
+  document.body.classList.toggle('told', Boolean(rule));
+  if (!rule) return;
+  const [title, text, , label] = rule[LANG];
+  if ($('card').dataset.rule === rule.id && !before) return;
+  $('card').dataset.rule = rule.id;
+  $('cardSign').textContent = '⚠️';
+  $('cardTitle').textContent = title;
+  $('cardText').textContent = text;
+  $('cardDo').hidden = !rule.button;
+  $('cardDo').textContent = label;
+  // The card says it already.
+  $('state').classList.add('sr');
+  stir();
+}
+
+// What was tried against what, the newest at the bottom.
+function showSteps(list, most) {
+  const rows = [];
+  for (const entry of timeline) {
+    const rule = entry.trouble && RULES.rules.find(r => r.id === entry.trouble);
+    if (!rule) continue;
+    const clock = new Date(Date.now() - performance.now() + entry.at).toLocaleTimeString(LANG);
+    if (entry.step === 'try') {
+      for (const row of rows) if (row.rule === rule && row.end === T.tried) [row.end, row.look] = [T.helpless, 'bad'];
+      rows.push({ rule, text: `${clock} ${T.do[entry.do]}: `, end: T.tried, look: 'warn' });
+    } else if (entry.step === 'over') {
+      const row = rows.findLast(r => r.rule === rule && r.end === T.tried);
+      if (row) [row.end, row.look] = [T.helps, 'good'];
+      else rows.push({ rule, text: `${clock} ${rule[LANG][0]} `, end: T.allWell, look: 'good' });
+    } else if (entry.step === 'advise') {
+      for (const row of rows) if (row.rule === rule && row.end === T.tried) [row.end, row.look] = [T.helpless, 'bad'];
+      rows.push({ rule, text: `${clock} ${rule[LANG][2]}`, end: '', look: 'bad' });
+    }
+  }
+  list.replaceChildren(...rows.slice(-most).map(({ text, end, look }) => {
+    const item = document.createElement('li'), result = document.createElement('span');
+    result.className = look;
+    result.textContent = end;
+    item.append(text, result);
+    return item;
+  }));
+  if (!rows.length && list.id === 'history') list.append(Object.assign(document.createElement('li'), { textContent: T.nothingHappened }));
+}
+
+// Is the own picture black or dark? Sixteen by nine points are enough.
+function brightness() {
+  const self = $('self'), canvas = brightness.canvas ??= Object.assign(document.createElement('canvas'), { width: 16, height: 9 });
+  if (self.readyState < 2 || !self.videoWidth) return 'on';
+  const copy = canvas.getContext('2d', { willReadFrequently: true });
+  copy.drawImage(self, 0, 0, 16, 9);
+  const { data } = copy.getImageData(0, 0, 16, 9), light = [];
+  for (let i = 0; i < data.length; i += 4) light.push(.21 * data[i] + .72 * data[i + 1] + .07 * data[i + 2]);
+  const mean = light.reduce((a, b) => a + b) / light.length;
+  return Math.max(...light) < 12 ? 'black' : mean < 30 ? 'dark' : 'on';
+}
+
+// What camera and microphone are doing.
+function ownDevices(frozen, silent) {
+  const [sound] = media.getAudioTracks(), [picture] = media.getVideoTracks();
+  return {
+    microphone: !sound || sound.readyState === 'ended' ? 'gone' : !sound.enabled ? 'off' : sound.muted ? 'stopped' : silent ? 'silent' : 'on',
+    camera: !picture ? cameraTrouble ?? 'off' : picture.readyState === 'ended' ? 'gone' : picture.muted ? 'stopped' : frozen ? 'frozen' : brightness(),
+  };
+}
+
+// Every five seconds in a call: the counters the browser keeps anyway.
+async function check() {
+  sign({ visible: document.visibilityState === 'visible', online: navigator.onLine });
+  if (!broken) {
+    const v = await technical();
+    if (over || !v) return;
+    const { lately, path: way, ...values } = v;
+    Object.assign(signs, { height_in: null, rtt_ms: null, loss_out: null }, values, { loss_in: lately.loss, gaps: lately.gaps });
+    // A page in the background neither shows nor decodes pictures.
+    if (!$('live').hidden) showValues(v);
+    signs.picture_in = lately.stuck && signs.visible ? 'stuck' : 'moving';
+    note({ ...values, loss_in: lately.loss, gaps: lately.gaps, way });
+    sign({ path: 'up', ...ownDevices(lately.frozen, lately.silent) });
+  }
+  examine();
+}
+
+function watch(every) {
+  clearInterval(watching);
+  watching = setInterval(() => check().catch(error => console.warn(error)), every);
+}
+const pace = () => broken ? 1000 : $('live').hidden ? 5000 : 2000;
+
+async function reopenMicrophone() {
+  const fresh = (await navigator.mediaDevices.getUserMedia({ audio: SOUND })).getAudioTracks()[0];
+  if (over) return fresh.stop();
+  const [old] = media.getAudioTracks();
+  fresh.enabled = old?.enabled ?? true;
+  if (old) {
+    old.stop();
+    media.removeTrack(old);
+  }
+  media.addTrack(fresh);
+  observe(fresh);
+  await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire));
+  sign(ownDevices());
+  status();
+}
+
+async function play() {
+  try {
+    await $('remote').play();
+    sign({ output: 'ok' });
+  } catch (error) {
+    if (error.name !== 'NotAllowedError') return;
+    sign({ output: 'blocked' });
+  }
+  examine();
+}
+
+// What the page does by itself, and what the button of a card does.
+const ATTEMPTS = {
+  reconnect: () => reconnect(),
+  play,
+  retry: () => location.reload(),
+  'reopen-microphone': reopenMicrophone,
+  'reopen-camera': () => changeCamera(() => useCamera(chosen)),
+  'default-speaker': async () => {
+    await $('remote').setSinkId('');
+    await devices();
+  },
+  'ask-keyframe': () => pc.worker.postMessage('keyframe'),
+  'restart-picture': () => reconnect(true),
+};
+
+// A track tells by itself when its device goes or the system switches it off.
+function observe(track) {
+  for (const type of ['ended', 'mute', 'unmute']) {
+    track.addEventListener(type, () => {
+      if (over || !media.getTracks().includes(track)) return;
+      sign(ownDevices());
+      if (document.body.dataset.view === 'call') examine();
+    });
+  }
+}
+
+// The values over the picture, with their last minute as curves.
+const curves = {};
+function showValues(v) {
+  const unit = (n, of) => n === null || n === undefined || Number.isNaN(n) ? T.unknown : `${n.toLocaleString(LANG)}${of}`;
+  const percent = n => n === null || n === undefined ? null : Math.round(n * 1000) / 10;
+  const look = (n, warn, bad) => n > bad ? 'bad' : n > warn ? 'warn' : 'good';
+  const limited = v.limited_by === 'network' || v.limited_by === 'computer' ? 'warn' : 'good';
+  const rows = [
+    [T.sending, unit(v.kbit_out, ' kbit/s'), v.kbit_out, limited],
+    [T.receiving, unit(v.kbit_in, ' kbit/s'), v.kbit_in, 'good'],
+    [T.delay, unit(v.rtt_ms, ' ms'), v.rtt_ms, look(v.rtt_ms, 200, 500)],
+    [T.loss, unit(percent(v.lately.loss), ' %'), v.lately.loss, look(v.lately.loss, .02, .08)],
+    [T.pictureOut, `${unit(v.height_out, 'p')} ${Math.round(v.fps_out ?? 0)}/s`, v.fps_out, limited],
+    [T.pictureIn, `${unit(v.height_in, 'p')} ${Math.round(v.fps_in ?? 0)}/s`, v.fps_in, v.fps_in ? 'good' : 'warn'],
+    [T.gaps, unit(percent(v.lately.gaps), ' %'), v.lately.gaps, look(v.lately.gaps, .03, .1)],
+  ];
+  $('liveValues').replaceChildren(...rows.map(([name, text, number, look]) => {
+    const curve = curves[name] ??= [];
+    curve.push(number ?? 0);
+    if (curve.length > 30) curve.shift();
+    const top = Math.max(...curve, 1e-9), row = document.createElement('li');
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    line.setAttribute('viewBox', '0 0 80 18');
+    line.setAttribute('aria-hidden', 'true');
+    path.setAttribute('points', curve.map((n, i) => `${i * 80 / 29},${16 - 14 * n / top}`).join(' '));
+    line.append(path);
+    row.append(name, ...[text].map(t => Object.assign(document.createElement('span'), { className: look, textContent: t })), line);
+    line.setAttribute('class', look);
+    return row;
+  }));
+  showTitle();
+  crowded();
+}
+
+function showTitle() {
+  const [rule] = doctor.told();
+  $('liveSign').className = rule ? rule.level === 'hint' ? 'warn' : 'bad' : 'good';
+  $('liveTitle').textContent = rule ? rule[LANG][0] : T.allWell;
+}
+
+// Where the values reach the own picture, it makes room.
+function crowded() {
+  const [live, own] = [$('live'), $('pip')].map(e => e.getBoundingClientRect());
+  document.body.classList.toggle('crowded', !$('live').hidden && live.bottom > own.top && live.right > own.left);
+}
+
+function showMode() {
+  const advanced = $('mode').value === 'advanced' && document.body.dataset.view === 'call' && !over;
+  if (advanced === !$('live').hidden) return;
+  $('live').hidden = !advanced;
+  crowded();
+  if (watching && !over) {
+    watch(pace());
+    if (advanced) check().catch(error => console.warn(error));
+  }
+}
+
+function showReport() {
+  const text = JSON.stringify(makeReport(), null, 1);
+  $('reportShown').textContent = text;
+  const file = new File([text], 'amsel-report.txt', { type: 'text/plain' });
+  const shares = navigator.canShare?.({ files: [file] });
+  $('share').textContent = shares ? T.share : T.save;
+  $('share').onclick = async () => {
+    if (shares) return navigator.share({ files: [file] }).catch(error => console.warn(error)); // Closed without sharing.
+    const url = URL.createObjectURL(file);
+    Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+}
+
 const MID = 'urn:ietf:params:rtp-hdrext:sdes:mid';
 const TWCC = 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01';
 // The native side sends with these fixed SSRCs, see src/net.rs.
@@ -628,7 +1064,9 @@ async function finishHello(hello, answer, psk, prints) {
   const digits = String((b[0] * 2 ** 24 + (b[1] << 16 | b[2] << 8 | b[3])) % 1e6).padStart(6, '0');
   const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video'].map(
     async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-amsel ${name}`, []), kid)));
-  return { done, lanes, code: `${digits.slice(0, 3)} ${digits.slice(3)}` };
+  const name = [...(await TLS.export(exporter, 'EXPORTER-amsel report', [])).slice(0, 8)]
+    .map(x => x.toString(16).padStart(2, '0')).join('');
+  return { done, lanes, name, code: `${digits.slice(0, 3)} ${digits.slice(3)}` };
 }
 
 // Key and salt of one SFrame stream (RFC 9605, section 4.4.2), suite AES_256_GCM_SHA512_128.
@@ -769,9 +1207,12 @@ function frames() {
 
   self.onmessage = ({ data }) => {
     if (data === 'count') return self.postMessage({ ...count });
+    if (data === 'keyframe') return pictures?.sendKeyFrameRequest?.()?.catch(() => {});
     for (const lane of data) lanes[lane.kid] = { ...lane, next: 0, seen: new Set() };
   };
+  let pictures;
   self.onrtctransform = ({ transformer }) => {
+    if (transformer.options.video && !transformer.options.out) pictures = transformer;
     transformer.readable.pipeThrough(new TransformStream({
       async transform(frame, controller) {
         const passed = await pass(frame, transformer.options);
@@ -878,30 +1319,39 @@ function buildAnswer(offer, link, ufrag, password) {
 
 // The connection in use, and while it is interrupted a second one which may replace it.
 let pc, spare, media, link, keys, certificate, wake, started = false, over = false, newLink = false;
-let giveUp, retry, gone, connected = false, broken = false;
+let giveUp, gone, connected = false, broken = false;
 
 // A link is for one call, so only a failed attempt offers another one.
 function end(text, again) {
   if (over) return;
   over = true;
   clearTimeout(giveUp);
-  clearInterval(retry);
   clearTimeout(gone);
   for (const peer of [spare, pc]) if (peer) close(peer);
   wake?.release().catch(() => {});
   clearInterval(painting);
   clearInterval(ticking);
+  clearInterval(watching);
+  clearTimeout(solved);
+  note({ path: 'ended' });
   media?.getTracks().forEach(track => track.stop());
   $('remote').srcObject = $('self').srcObject = null;
   say(text);
   view(again ? 'again' : 'over');
+  // Only where something went wrong there is something to report.
+  $('unsolved').hidden = !doctor.told().some(rule => rule.level === 'stop');
   if (newLink) location.reload();
 }
 
 // The values of the running call, shown under “More”; no address is in them.
 // Rates are means since the last call of this function. What a browser does not say is null.
-let counted = {};
-async function technical() {
+let counted = {}, latest;
+// Whoever asks within half a second gets the same values: two rates out of one moment would be wrong.
+function technical() {
+  if (!latest || performance.now() - latest.at > 500) latest = { at: performance.now(), values: measure() };
+  return latest.values;
+}
+async function measure() {
   if (!pc) return null;
   const all = [...(await pc.getStats()).values()];
   const find = (type, kind) => all.find(x => x.type === type && (!kind || x.kind === kind)) || {};
@@ -913,7 +1363,21 @@ async function technical() {
   const now = performance.now(), sent = pair.bytesSent, got = pair.bytesReceived;
   const kbit = (bytes, before) => bytes >= before ? Math.round((bytes - before) * 8 / (now - counted.at)) : null;
   const rates = { out: kbit(sent, counted.sent), in: kbit(got, counted.got) };
-  counted = { at: now, sent, got };
+  const heard = find('inbound-rtp', 'audio'), camera = find('media-source', 'video'), microphone = find('media-source', 'audio');
+  const sums = {
+    peer: pc, lost: (back.packetsLost ?? 0) + (heard.packetsLost ?? 0), came: (back.packetsReceived ?? 0) + (heard.packetsReceived ?? 0),
+    pictures: back.packetsReceived, decoded: back.framesDecoded, taken: camera.frames,
+    made: (heard.concealedSamples ?? NaN) - (heard.silentConcealedSamples ?? 0), samples: heard.totalSamplesReceived,
+  };
+  // What was counted since the last time, on the same connection; NaN is unknown.
+  const since = name => counted.peer === pc ? sums[name] - counted[name] : NaN;
+  const known = n => Number.isFinite(n) ? Math.max(n, 0) : null;
+  const lately = {
+    loss: known(since('lost') / (Math.max(since('lost'), 0) + since('came'))), gaps: known(since('made') / since('samples')),
+    stuck: since('pictures') > 5 && since('decoded') === 0, frozen: since('taken') === 0,
+    silent: microphone.totalSamplesDuration > 0 && microphone.totalAudioEnergy === 0,
+  };
+  counted = { at: now, sent, got, ...sums };
   const other = all.find(x => x.id === pair.remoteCandidateId) || {};
   const address = other.address || other.ip || '';
   const near = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80|::1$)|\.local$/i;
@@ -930,6 +1394,7 @@ async function technical() {
     estimate_kbit: pair.availableOutgoingBitrate ? Math.round(pair.availableOutgoingBitrate / 1000) : null,
     path,
     limited_by: why[out.qualityLimitationReason] ?? null,
+    lately,
   };
 }
 
@@ -963,6 +1428,7 @@ async function readValues() {
   put('kbit', v.kbit_in, ' kbit/s');
   put('delay', v.rtt_ms, ' ms');
   put('loss', v.loss_in === null ? null : Math.round(v.loss_in * 1000) / 10, ' %');
+  if (!$('live').hidden) showValues(v);
   $('path').textContent = v.path === null ? T.unknown : v.path === 'local' ? T.local : T.internet;
 }
 
@@ -972,6 +1438,8 @@ function more(open) {
   clearInterval(reading);
   if (open) {
     readValues();
+    showSteps($('history'), 100);
+    showReport();
     reading = setInterval(readValues, 1000);
     if (!panel.open) panel.showModal();
   } else if (panel.open) panel.close();
@@ -989,7 +1457,7 @@ function status(problem) {
     $('code').textContent = pc.code;
     say(broken ? T.interrupted : notes || T.connected);
     // A call which is as it should be needs no words; screen readers still hear them.
-    $('state').classList.toggle('sr', !broken && !notes);
+    $('state').classList.toggle('sr', !broken && !notes || !$('card').hidden);
   }
   if (problem) stir();
 }
@@ -1007,10 +1475,12 @@ async function useCamera(wanted) {
     old.stop();
     media.removeTrack(old);
   }
+  cameraTrouble = null;
   if (!wanted) return;
   const fresh = (await navigator.mediaDevices.getUserMedia({ video: wanted })).getVideoTracks()[0];
   if (over) return fresh.stop();
   media.addTrack(fresh);
+  observe(fresh);
   cameraFound = true;
 }
 
@@ -1024,14 +1494,19 @@ async function changeCamera(work) {
     await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire));
   } catch (error) {
     console.warn(error);
-    problem = { NotFoundError: T.noCamera, OverconstrainedError: T.noCamera, NotReadableError: T.busyCamera,
-      AbortError: T.busyCamera, NotAllowedError: T.blockedCamera }[error.name] ?? T.other;
+    cameraTrouble = { NotFoundError: 'none', OverconstrainedError: 'none', NotReadableError: 'busy', AbortError: 'busy',
+      NotAllowedError: 'blocked' }[error.name] ?? null;
+    const rule = RULES.rules.find(r => r.id === `camera-${cameraTrouble}`);
+    problem = rule ? cameraTrouble === 'none' ? rule[LANG][0] : spoken(rule) : T.other;
     await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire)).catch(again => console.warn(again));
   } finally {
     changing = false;
     $('join').disabled = false;
   }
-  if (!over) status(problem);
+  if (over) return;
+  status(problem);
+  sign(ownDevices());
+  if (document.body.dataset.view === 'call') examine();
 }
 
 // Off means that the camera itself stops, light included.
@@ -1070,7 +1545,10 @@ async function devices() {
   const outputs = all.filter(d => d.kind === 'audiooutput' && d.label);
   $('speakerRow').hidden = !$('remote').setSinkId || outputs.length < 2;
   $('speaker').replaceChildren(...outputs.map(d => new Option(d.label, d.deviceId)));
-  $('speaker').value = $('remote').sinkId || 'default';
+  const chosenSpeaker = $('remote').sinkId;
+  if (signs.output !== 'blocked') sign({ output: chosenSpeaker && outputs.length && !outputs.some(d => d.deviceId === chosenSpeaker) ? 'gone' : 'ok' });
+  if (document.body.dataset.view === 'call') examine();
+  $('speaker').value = chosenSpeaker || 'default';
   if ($('speaker').selectedIndex < 0) $('speaker').selectedIndex = 0;
 }
 
@@ -1085,6 +1563,7 @@ async function keepAwake() {
 
 function show() {
   $('remote').srcObject = pc.stream;
+  play();
 }
 
 function established() {
@@ -1092,11 +1571,13 @@ function established() {
   connected = true;
   broken = false;
   clearTimeout(giveUp);
-  clearInterval(retry);
   clearTimeout(gone);
   if (spare) close(spare);
   spare = null;
   performance.mark('connected');
+  began ??= performance.now();
+  if (pc.name && !calls.includes(pc.name)) calls.push(pc.name);
+  note({ path: 'connected' });
   if (document.body.dataset.view !== 'call') view('call');
   if (since === undefined) {
     since = performance.now();
@@ -1104,15 +1585,19 @@ function established() {
     ticking = setInterval(tick, 1000);
     painting = setInterval(drawBackdrop, 1000);
   }
-  technical();
+  sign({ path: 'up', ...ownDevices() });
   status();
+  showMode();
+  examine();
+  technical();
+  watch(pace());
 }
 
 // The old connection stays until a new one stands: closing it would end the call at the other side.
 // Timers and events start attempts at the same time; only the newest one is kept. One whose DTLS
 // already stands is waited for: its goodbye would end the call.
 let attempt = 0;
-async function reconnect() {
+async function reconnect(anyway = false) {
   if (over || spare?.getSenders()[0].transport.state === 'connected') return;
   const mine = ++attempt;
   if (spare) close(spare);
@@ -1124,7 +1609,7 @@ async function reconnect() {
     console.warn(error); // The next tick tries again.
     return;
   }
-  if (mine !== attempt || over || !broken && pc.connectionState === 'connected') close(next);
+  if (mine !== attempt || over || !(broken || anyway) && pc.connectionState === 'connected') close(next);
   else spare = next;
 }
 
@@ -1133,10 +1618,12 @@ function interrupted() {
   broken = true;
   say(T.interrupted);
   stir();
-  setTimeout(() => { if (broken) reconnect(); }, 3000);
-  retry = setInterval(reconnect, 8000);
+  // The rule “interrupted” opens new connections.
+  sign({ path: 'down', online: navigator.onLine });
+  examine();
+  watch(pace());
   // The program has ended the call by now, and the link is used up: nothing to try again.
-  gone = setTimeout(() => end(T.lost), 30000);
+  gone = setTimeout(() => end(halted('path', 'lost')), 30000);
 }
 
 function changed(peer) {
@@ -1154,7 +1641,7 @@ function changed(peer) {
   if (state === 'connected') established();
   else if (state === 'disconnected' && connected) interrupted();
   else if (state === 'failed') {
-    if (!connected) return end(T.failed, true);
+    if (!connected) return end(halted('path', 'never'), true);
     interrupted();
     reconnect();
   } else if (state === 'closed') end(T.ended);
@@ -1163,14 +1650,11 @@ function changed(peer) {
 // The name of the error decides; the browser's own text helps nobody who is not a developer.
 function reason(error) {
   console.warn(error);
-  if (error.name === 'NotAllowedError') {
-    const apple = /iPhone|iPad/.test(navigator.userAgent)
-      || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-    return apple ? `${T.blocked} ${T.blockedApple}` : T.blocked;
-  }
-  if (error.name === 'NotFoundError' || error.name === 'OverconstrainedError') return T.nomic;
-  if (error.name === 'NotReadableError' || error.name === 'AbortError') return T.busy;
-  return T[error.message] || T.other;
+  const devices = { NotAllowedError: 'blocked', NotFoundError: 'none', OverconstrainedError: 'none', NotReadableError: 'busy', AbortError: 'busy' }[error.name];
+  if (devices) return halted('devices', devices) + (devices === 'blocked' && apple() ? ` ${T.blockedApple}` : '');
+  const [name, value] = { link: ['link', 'broken'], old: ['link', 'old'], outdated: ['page', 'outdated'],
+    unconfirmed: ['keys', 'refused'] }[error.message] ?? [];
+  return name ? halted(name, value) : T[error.message] || T.other;
 }
 
 const PICTURE = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' };
@@ -1184,6 +1668,8 @@ async function capture() {
     return await navigator.mediaDevices.getUserMedia({ audio: SOUND, video: PICTURE });
   } catch (error) {
     if (!['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error.name)) throw error;
+    // Without a camera the person knows; one in use may be free soon.
+    if (error.name === 'NotReadableError') cameraTrouble = 'busy';
     return navigator.mediaDevices.getUserMedia({ audio: SOUND });
   }
 }
@@ -1219,17 +1705,18 @@ function agree(peer, hello, prints) {
   channel.onmessage = async ({ data }) => {
     channel.onmessage = null;
     try {
-      const { lanes, done, code } = await finishHello(hello, new Uint8Array(data), keys.psk, prints());
+      const { lanes, done, code, name } = await finishHello(hello, new Uint8Array(data), keys.psk, prints());
       peer.worker.postMessage(lanes);
       channel.send(done);
       // From here on a camera which is switched on or off reaches this connection too.
       peer.confirmed = true;
       await wire(peer);
       peer.code = code;
+      peer.name = name;
       changed(peer);
     } catch (error) {
       console.warn(error);
-      if (peer === pc) end(T.unconfirmed, true);
+      if (peer === pc) end(halted('keys', 'refused'), true);
       else close(peer);
     }
   };
@@ -1268,6 +1755,7 @@ async function preview() {
   $('preview').disabled = true;
   await checkBrowser();
   media = await capture();
+  media.getTracks().forEach(observe);
   cameraFound = media.getVideoTracks().length > 0;
   $('self').srcObject = media;
   view('ready');
@@ -1284,7 +1772,7 @@ async function join() {
   keys = await deriveKeys(link);
   // One certificate for every connection of this call: by it the program knows the same guest.
   certificate = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
-  giveUp = setTimeout(() => end(T.failed, true), 20000);
+  giveUp = setTimeout(() => end(halted('path', 'never'), true), 20000);
   pc = await connect();
   show();
   $('remote').requestVideoFrameCallback?.(() => performance.mark('first-frame'));
@@ -1297,7 +1785,11 @@ $('tip').textContent = hover.matches ? T.hoverTip : T.holdTip;
 $('always').checked = stored('amsel-always') === 'true';
 document.body.dataset.always = $('always').checked;
 document.body.classList.add('onecamera');
-new ResizeObserver(() => document.documentElement.style.setProperty('--stack', `${$('stack').offsetHeight}px`))
+new ResizeObserver(() => {
+  const height = $('stack').offsetHeight;
+  document.documentElement.style.setProperty('--stack', `${height}px`);
+  document.body.classList.toggle('tight', !$('card').hidden && height > innerHeight - 240);
+})
   .observe($('stack'));
 
 for (const button of $('tools').children) {
@@ -1411,6 +1903,24 @@ $('more').onclick = () => {
   history.pushState({ more: true }, '');
   more(true);
 };
+$('mode').value = stored('amsel-view') === 'advanced' ? 'advanced' : 'standard';
+$('mode').onchange = () => {
+  store('amsel-view', $('mode').value);
+  showMode();
+};
+$('cardDo').onclick = () => {
+  const rule = RULES.rules.find(r => r.id === $('card').dataset.rule);
+  Promise.resolve(ATTEMPTS[rule.button]()).catch(error => console.warn(error));
+};
+// The next step is a report, to look at and to share.
+$('cardNot').onclick = $('unsolved').onclick = () => {
+  hidden = $('card').hidden ? hidden : $('card').dataset.rule;
+  showCard();
+  history.pushState({ more: true }, '');
+  more(true);
+  $('report').open = true;
+  $('report').scrollIntoView();
+};
 $('close').onclick = () => more(false);
 $('panel').addEventListener('click', event => { if (event.target === $('panel')) more(false); }); // beside the sheet
 $('panel').addEventListener('close', () => {
@@ -1453,6 +1963,12 @@ window.addEventListener('hashchange', () => {
   if (started && !over) newLink = true;
   else location.reload();
 });
+for (const type of ['online', 'offline']) window.addEventListener(type, () => sign({ online: navigator.onLine }));
+navigator.getBattery?.().then(battery => {
+  const tell = () => sign({ battery: battery.level < .1 && !battery.charging ? 'low' : 'ok' });
+  for (const type of ['levelchange', 'chargingchange']) battery.addEventListener(type, tell);
+  tell();
+}).catch(error => console.warn(error));
 window.addEventListener('online', () => { if (connected && !over) reconnect(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && connected && !over) keepAwake();
@@ -1460,15 +1976,16 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { if (started) end(T.ended); });
 // Back from the browser's cache the page would still claim to be connected.
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+noteDevice();
 try {
   readLink(location.hash.slice(1));
   // Another page around this one could trick the guest into joining.
-  const problem = window.top !== window ? T.framed : !isSecureContext ? T.secure
-    : !navigator.mediaDevices ? T.unsupported : !window.RTCRtpScriptTransform ? T.outdated : '';
-  say(problem || T.start);
+  const problem = window.top !== window ? 'framed' : !isSecureContext ? 'insecure'
+    : !navigator.mediaDevices ? 'unsupported' : !window.RTCRtpScriptTransform ? 'outdated' : '';
+  say(problem ? halted('page', problem) : T.start);
   view(problem ? 'over' : 'start');
 } catch (error) {
-  say(error.message === 'old' ? T.old : T.link);
+  say(halted('link', error.message === 'old' ? 'old' : 'broken'));
   view('over');
 }
 </script>

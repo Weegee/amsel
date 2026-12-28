@@ -19,6 +19,7 @@ use crate::media::{
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Chain, Echo, Untouched};
+use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
 
 /// What the person wants.
 #[derive(Debug, Clone)]
@@ -65,8 +66,11 @@ pub enum Event<'a> {
     Interrupted,
     Resumed,
     Stats(&'a Stats),
-    /// Why less is sent than was chosen, told now.
-    Advice(Cause),
+    /// A trouble was found, is being repaired, needs the person or is over.
+    Trouble {
+        rule: &'static Rule,
+        step: Step,
+    },
     /// This camera is in use or gone; the call goes on without its picture.
     CameraFailed(&'a str),
     Expired,
@@ -86,6 +90,8 @@ pub struct Settings {
     pub source: Source,
     /// Ask before picture and sound go out.
     pub ask: bool,
+    /// The last minutes of the call, for a report.
+    pub timeline: Arc<Mutex<Timeline>>,
 }
 
 /// Values of the running call, every five seconds.
@@ -101,6 +107,32 @@ pub struct Stats {
     /// Sound held back before it is played.
     pub audio_delay_ms: Option<u64>,
     pub picture_memory: Option<&'static str>,
+}
+
+impl Stats {
+    /// The values the rules and the timeline know.
+    fn signs(&self, signs: &mut Signs) {
+        let quality = &self.quality;
+        let known = [
+            ("height_out", Some(f64::from(self.height_out))),
+            ("fps_out", Some(self.fps_out as f64)),
+            ("height_in", Some(f64::from(self.height_in))),
+            ("fps_in", Some(self.fps_in as f64)),
+            ("kbit_out", Some(self.kbit_out as f64)),
+            ("kbit_in", Some(self.kbit_in as f64)),
+            ("rtt_ms", quality.rtt_ms.map(|v| v as f64)),
+            ("loss_out", quality.loss_out.map(f64::from)),
+            ("loss_in", quality.loss_in.map(f64::from)),
+            ("estimate_kbit", quality.estimate_kbit.map(f64::from)),
+            ("refused", Some(quality.refused as f64)),
+            ("audio_delay_ms", self.audio_delay_ms.map(|v| v as f64)),
+        ];
+        signs.extend(known.into_iter().filter_map(|(name, value)| Some((name, Value::Number(value?)))));
+        signs.insert("limited_by", Value::Word(self.cause.word()));
+        if let Some(way) = quality.path {
+            signs.insert("way", Value::Word(way));
+        }
+    }
 }
 
 /// Why less is sent than was chosen.
@@ -133,33 +165,6 @@ impl Cause {
     }
 }
 
-/// Says when a cause has held long enough to be told: not before HOLD, and not twice in QUIET.
-#[derive(Default)]
-struct Limit {
-    told: Cause,
-    since: Option<(Cause, Instant)>,
-    spoke: Option<Instant>,
-}
-
-impl Limit {
-    const HOLD: Duration = Duration::from_secs(5);
-    const QUIET: Duration = Duration::from_secs(60);
-
-    fn tell(&mut self, cause: Cause, now: Instant) -> Option<Cause> {
-        if self.since.is_none_or(|(c, _)| c != cause) {
-            self.since = Some((cause, now));
-        }
-        let held = self.since.is_some_and(|(_, t)| now >= t + Self::HOLD);
-        let quiet = self.spoke.is_none_or(|t| now >= t + Self::QUIET);
-        if cause == self.told || !held || !quiet {
-            return None;
-        }
-        self.told = cause;
-        self.spoke = Some(now);
-        Some(cause)
-    }
-}
-
 /// Times the decoder was started anew, so that a broken one does not go on forever.
 #[derive(Default)]
 struct Restarts(Vec<Instant>);
@@ -183,7 +188,8 @@ struct Reports {
     decoded: u64,
     delivered: u64,
     traffic: (u64, u64),
-    limit: Limit,
+    /// Pictures of the guest which had arrived.
+    arrived: u64,
     /// Sum and number of delay, of loss in each direction and of the delay of the sound.
     means: [(f64, u32); 4],
 }
@@ -192,8 +198,8 @@ impl Reports {
     const EVERY: Duration = Duration::from_secs(5);
 
     fn new(traffic: (u64, u64), delivered: u64) -> Self {
-        let (at, limit, means) = (Instant::now(), Limit::default(), Default::default());
-        Reports { at, sent: 0, decoded: 0, delivered, traffic, limit, means }
+        let (at, means) = (Instant::now(), Default::default());
+        Reports { at, sent: 0, decoded: 0, delivered, traffic, arrived: 0, means }
     }
 
     fn mean(&self, which: usize) -> Option<f64> {
@@ -204,9 +210,9 @@ impl Reports {
     fn report(
         &mut self,
         (host, sender, receiver): (&Host, &impl Sending, &impl Receiving),
-        (sent, delivered): (u64, u64),
+        (sent, delivered, arrived): (u64, u64, u64),
         audio_delay_ms: Option<u64>,
-    ) -> (Stats, Option<Cause>) {
+    ) -> (Stats, Signs) {
         let now = Instant::now();
         let seconds = (now - self.at).as_secs_f64();
         let (received, traffic, quality) = (receiver.received(), host.traffic(), host.quality());
@@ -225,8 +231,16 @@ impl Reports {
             audio_delay_ms,
             picture_memory: receiver.picture_memory(),
         };
+        // A picture or two may be on their way at any moment.
+        let stuck = |came: u64, went: u64, went_before: u64| went == went_before && came > 5;
+        let flow = |stuck| Value::Word(if stuck { "stuck" } else { "moving" });
+        let mut signs = Signs::from([
+            ("picture_out", flow(stuck(delivered - self.delivered, sent, self.sent))),
+            ("picture_in", flow(stuck(arrived - self.arrived, received.pictures, self.decoded))),
+        ]);
+        stats.signs(&mut signs);
         (self.at, self.sent, self.decoded) = (now, sent, received.pictures);
-        (self.delivered, self.traffic) = (delivered, traffic);
+        (self.delivered, self.traffic, self.arrived) = (delivered, traffic, arrived);
         let values = [
             quality.rtt_ms.map(|v| v as f64),
             quality.loss_out.map(f64::from),
@@ -238,7 +252,7 @@ impl Reports {
                 *mean = (mean.0 + value, mean.1 + 1);
             }
         }
-        (stats, self.limit.tell(cause, now))
+        (stats, signs)
     }
 }
 
@@ -286,6 +300,8 @@ struct Sounds {
     to_sender: Arc<AtomicI64>,
     sync: Arc<Mutex<LipSync>>,
     muted: Arc<AtomicBool>,
+    /// Whether the microphone has ever given anything but zeros.
+    heard: Arc<AtomicBool>,
 }
 
 /// Delay between a sound handed to the speaker and it being heard.
@@ -300,6 +316,7 @@ impl Sounds {
             to_sender: Arc::default(),
             sync: Arc::default(),
             muted: Arc::default(),
+            heard: Arc::default(),
         }
     }
 
@@ -325,8 +342,12 @@ impl Sounds {
         let echo = Arc::new(Mutex::new(Echo::default()));
         let (heard, muted) = (echo.clone(), self.muted.clone());
         let (mut blocks, mut chain) = (Blocks::default(), Untouched);
+        let any = self.heard.clone();
         let record: Record = Box::new(move |sound| {
             let Some(microphone) = &microphone else { return };
+            if !any.load(Relaxed) && sound.iter().any(|&s| s != 0) {
+                any.store(true, Relaxed);
+            }
             blocks.push(sound, |block| {
                 let reference = heard.lock().unwrap_or_else(|e| e.into_inner()).next();
                 chain.process(block, &reference);
@@ -348,6 +369,14 @@ impl Sounds {
             }
         });
         audio.start(record, play, choice.microphone.clone(), choice.speaker.clone());
+    }
+
+    fn microphone(&self) -> &'static str {
+        match (self.muted.load(Relaxed), self.heard.load(Relaxed)) {
+            (true, _) => "off",
+            (false, true) => "on",
+            (false, false) => "silent",
+        }
     }
 
     /// The sound waiting to be played, in milliseconds.
@@ -380,6 +409,55 @@ fn sender_failed(error: anyhow::Error, source: &Source) -> anyhow::Error {
     match source {
         Source::Camera(device) if error.is::<NoCamera>() => Trouble::Camera(device.clone()).into(),
         _ => error,
+    }
+}
+
+/// Watches a call: what is known now, what follows from it and what is remembered of it.
+struct Watch<'a> {
+    doctor: Doctor,
+    signs: Signs,
+    began: Instant,
+    judged: Instant,
+    timeline: &'a Mutex<Timeline>,
+}
+
+impl<'a> Watch<'a> {
+    fn new(timeline: &'a Mutex<Timeline>) -> Self {
+        let now = Instant::now();
+        let signs = Signs::from([("path", Value::Word("unheard"))]);
+        Watch { doctor: Doctor::default(), signs, began: now, judged: now, timeline }
+    }
+
+    fn timeline(&self) -> std::sync::MutexGuard<'a, Timeline> {
+        self.timeline.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Something happened: remember it if it is new.
+    fn set(&mut self, name: &'static str, word: &'static str) {
+        let value = Value::Word(word);
+        if self.signs.insert(name, value) != Some(value) {
+            self.timeline().note(&[(name, value)]);
+        }
+    }
+
+    /// While the connection is down every second counts.
+    fn due(&self) -> bool {
+        let down = self.signs.get("path") == Some(&Value::Word("down"));
+        self.judged.elapsed() >= if down { Duration::from_secs(1) } else { Reports::EVERY }
+    }
+
+    /// Tells every step and gives the attempts which are to be made now.
+    fn judge(&mut self, front: &mut dyn Front) -> Vec<&'static str> {
+        self.judged = Instant::now();
+        let mut attempts = Vec::new();
+        for (rule, step) in self.doctor.judge(self.began.elapsed(), &self.signs) {
+            self.timeline().step(rule, step);
+            front.event(Event::Trouble { rule, step });
+            if let Step::Try(what) = step {
+                attempts.push(what);
+            }
+        }
+        attempts
     }
 }
 
@@ -422,6 +500,9 @@ pub fn run<P: Platform>(
     let url = format!("{}#{}", settings.page, host.fragment());
     front.event(Event::Link { url: &url, sandbox });
 
+    let mut watch = Watch::new(&settings.timeline);
+    watch.set("camera", if camera_on { "on" } else { "off" });
+    let mut arrived = 0u64;
     let mut choice = Choice::default();
     let mut gate = Gate::default();
     let mut restarts = Restarts::default();
@@ -442,9 +523,19 @@ pub fn run<P: Platform>(
         for happening in host.drive()? {
             moved = true;
             match happening {
-                Happening::Refused(reason) => front.event(Event::Refused(reason)),
+                Happening::Refused(reason) => {
+                    watch.timeline().note(&[("reason", Value::Word(reason.word()))]);
+                    // Only the agreement with the one real guest is a trouble; it cannot begin then.
+                    if reason == Reason::Unconfirmed && !rang {
+                        watch.set("keys", "refused");
+                        watch.judge(front);
+                    }
+                    front.event(Event::Refused(reason));
+                }
                 // The guest opened a new connection; the call goes on where it was.
                 Happening::Connected if rang => {
+                    watch.set("path", "up");
+                    watch.timeline().connected(host.name());
                     front.event(Event::Connected { milliseconds: 0, code: host.code(), first: false });
                     gate.lost();
                     host.want_keyframe();
@@ -452,6 +543,9 @@ pub fn run<P: Platform>(
                 }
                 Happening::Connected => {
                     rang = true;
+                    watch.signs.remove("keys");
+                    watch.set("path", "up");
+                    watch.timeline().connected(host.name());
                     let milliseconds = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
                     front.event(Event::Connected { milliseconds, code: host.code(), first: true });
                     if settings.ask {
@@ -479,6 +573,7 @@ pub fn run<P: Platform>(
                     if connected.is_none() {
                         continue;
                     }
+                    arrived += 1;
                     gate.round_trip = host.round_trip();
                     let (show, ask) = gate.check(keyframe, contiguous, Instant::now());
                     if ask {
@@ -494,15 +589,28 @@ pub fn run<P: Platform>(
                         held.push_back((due, frame, contiguous));
                     }
                 }
-                Happening::Interrupted => front.event(Event::Interrupted),
-                Happening::Resumed => front.event(Event::Resumed),
+                Happening::Interrupted => {
+                    watch.set("path", "down");
+                    front.event(Event::Interrupted);
+                }
+                Happening::Resumed => {
+                    watch.set("path", "up");
+                    front.event(Event::Resumed);
+                    watch.judge(front);
+                }
                 Happening::KeyframeWanted => sender.ask_keyframe(),
                 Happening::Damaged => {
                     gate.lost();
                     host.want_keyframe();
                 }
                 Happening::Estimate(kbit) => estimate = Some(kbit),
-                Happening::Closed(how) => end = Some(how),
+                Happening::Closed(how) => {
+                    if how == End::Lost {
+                        watch.set("path", "lost");
+                        watch.judge(front);
+                    }
+                    end = Some(how);
+                }
                 Happening::Expired => {
                     front.event(Event::Expired);
                     bail!(Trouble::Expired);
@@ -579,10 +687,41 @@ pub fn run<P: Platform>(
             if reports.at.elapsed() >= Reports::EVERY {
                 let delivered = sender.delivered(at.elapsed().as_secs_f64());
                 let delay = sounds.as_ref().map(Sounds::delay_ms);
-                let (stats, advice) = reports.report((&host, &sender, &receiver), (sent, delivered), delay);
+                let counted = (sent, delivered, arrived);
+                let (stats, signs) = reports.report((&host, &sender, &receiver), counted, delay);
                 front.event(Event::Stats(&stats));
-                if let Some(cause) = advice {
-                    front.event(Event::Advice(cause));
+                let values: Vec<_> = signs.iter().map(|(name, value)| (*name, *value)).collect();
+                watch.timeline().note(&values);
+                // Values which are not known any more must not stay.
+                watch.signs.retain(|name, _| matches!(*name, "path" | "camera" | "microphone"));
+                watch.signs.extend(signs);
+            }
+            watch.set("camera", if camera_on { "on" } else { "off" });
+            if let Some(sounds) = &sounds {
+                watch.set("microphone", sounds.microphone());
+            }
+        } else if host.reached() && watch.signs.get("path") == Some(&Value::Word("unheard")) {
+            watch.set("path", "waiting");
+        }
+        if watch.due() {
+            for what in watch.judge(front) {
+                moved = true;
+                match what {
+                    "keyframe" => sender.keyframe(),
+                    "reopen-camera" if camera_on => {
+                        switch(&mut sender, source.clone(), &mut camera_on, front)?;
+                    }
+                    "ask-keyframe" => {
+                        gate.lost();
+                        host.want_keyframe();
+                    }
+                    "restart-picture" => {
+                        receiver.restart()?;
+                        gate.lost();
+                        host.want_keyframe();
+                    }
+                    // Waiting for the guest is all there is to do.
+                    _ => {}
                 }
             }
         }
@@ -600,7 +739,10 @@ pub fn run<P: Platform>(
         }
         // What the guest sends can upset the decoder; a fresh one carries on.
         if let Some(e) = receiver.error() {
+            watch.timeline().note(&[("do", Value::Word("restart-picture"))]);
             if !restarts.allow(Instant::now()) {
+                watch.set("decoder", "failed");
+                watch.judge(front);
                 bail!(Trouble::Decoder(e));
             }
             receiver.restart()?;
@@ -646,15 +788,22 @@ pub fn run<P: Platform>(
     let (seconds, sent, decoded) =
         report.as_ref().map_or((elapsed, sent, received.pictures), |r| (r.seconds, r.sent, r.shown));
     let (out_bytes, in_bytes) = host.traffic();
+    let reason = match end {
+        Some(End::Guest) => "guest",
+        Some(End::Lost) => "lost",
+        None if stop => "hangup",
+        None => "signal",
+    };
+    let (encoder, decoder) = (sender.encoder(), receiver.decoder());
+    watch.timeline().note(&[
+        ("reason", Value::Word(reason)),
+        ("encoder", Value::Word(encoder)),
+        ("decoder", Value::Word(decoder)),
+    ]);
     let kbit = |bytes: u64| bytes as f64 * 8.0 / 1000.0 / seconds.max(0.001);
     host.hang_up();
     let summary = Summary {
-        reason: match end {
-            Some(End::Guest) => "guest",
-            Some(End::Lost) => "lost",
-            None if stop => "hangup",
-            None => "signal",
-        },
+        reason,
         seconds,
         sent,
         decoded,
@@ -665,8 +814,8 @@ pub fn run<P: Platform>(
         kbit_out: kbit(out_bytes),
         kbit_in: kbit(in_bytes),
         report,
-        encoder: sender.encoder(),
-        decoder: receiver.decoder(),
+        encoder,
+        decoder,
         rtt_ms: reports.mean(0),
         loss_out: reports.mean(1),
         loss_in: reports.mean(2),
@@ -702,20 +851,9 @@ mod tests {
     }
 
     #[test]
-    fn quality_names_a_cause_only_when_it_holds() {
+    fn a_cause_is_named() {
         assert_eq!(Cause::of(true, 0, 150), Cause::Network);
         assert_eq!(Cause::of(false, 119, 150), Cause::Computer);
         assert_eq!(Cause::of(false, 120, 150), Cause::None);
-        let (mut limit, t) = (Limit::default(), Instant::now());
-        let at = |s| t + Duration::from_secs(s);
-        assert_eq!(limit.tell(Cause::None, at(0)), None);
-        assert_eq!(limit.tell(Cause::Network, at(5)), None);
-        assert_eq!(limit.tell(Cause::Computer, at(9)), None);
-        assert_eq!(limit.tell(Cause::Network, at(10)), None);
-        assert_eq!(limit.tell(Cause::Network, at(15)), Some(Cause::Network));
-        assert_eq!(limit.tell(Cause::Network, at(30)), None);
-        assert_eq!(limit.tell(Cause::None, at(35)), None);
-        assert_eq!(limit.tell(Cause::None, at(50)), None, "not twice in a minute");
-        assert_eq!(limit.tell(Cause::None, at(75)), Some(Cause::None));
     }
 }

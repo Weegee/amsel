@@ -112,6 +112,9 @@ pub struct Keys {
     pub host_video: Bytes,
     /// Six digits both sides can read to each other.
     pub code: String,
+    /// A random name of this connection, the same on both sides, so that their reports can be put
+    /// together. It tells nothing about the keys or the code.
+    pub name: String,
 }
 
 /// The side of the program, between its answer and the last message of the guest.
@@ -179,6 +182,7 @@ impl Exchange {
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
             code: String::new(),
+            name: name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
         };
         let commitment = commitment.into();
         Ok((Exchange { keys, commitment, exporter, traffic, transcript, nonce: fresh.nonce }, answer))
@@ -202,6 +206,10 @@ impl Exchange {
 /// both cannot search for keys which give the same digits on both sides.
 fn commit(nonce: &[u8]) -> Bytes {
     SCHEDULE.hash(&[b"amsel commitment", nonce].concat())
+}
+
+fn name(exported: &[u8]) -> String {
+    exported[..8].iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn code(exporter: &[u8], guest: &[u8], host: &[u8]) -> String {
@@ -268,6 +276,7 @@ pub mod guest {
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
             code: code(&exporter, &hello.nonce, nonce),
+            name: super::name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
         };
         Ok((keys, done))
     }
@@ -344,6 +353,7 @@ mod tests {
             "answer_finished": text(&answer[answer.len() - HASH..]),
             "done": text(&done),
             "code": keys.code,
+            "name": keys.name,
             "guest_audio": text(&keys.guest_audio),
             "guest_video": text(&keys.guest_video),
             "host_audio": text(&keys.host_audio),
@@ -384,6 +394,7 @@ mod tests {
         let (theirs, done) = guest::finish(&PSK, PRINTS, &hello, &answer).unwrap();
         let ours = exchange.confirm(&done).unwrap();
         assert_eq!(ours.code, theirs.code);
+        assert_eq!(ours.name, theirs.name);
         let all = |k: &Keys| [&k.guest_audio, &k.guest_video, &k.host_audio, &k.host_video].map(Vec::clone);
         assert_eq!(all(&ours), all(&theirs));
         let different: std::collections::HashSet<_> = all(&ours).into_iter().collect();

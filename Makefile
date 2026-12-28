@@ -23,7 +23,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs
+	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs -
 
 .PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
 
@@ -79,13 +79,14 @@ check-unit:
 	$(BOX) offline cargo test --release --locked --offline -j$(JOBS)
 
 check-text: check-unit
+	$(BOX) offline python3 tools/build-troubles.py --check
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
 	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
-	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
+	$(BOX) offline sh -c 'python3 tools/build-troubles.py --strings | $(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 
 # The calls are measured, so nothing else may run beside them.
 check-call: check-text
@@ -116,9 +117,10 @@ measure:
 mlkem:
 	$(BOX) offline python3 tools/build-mlkem.py
 
-# After every change to web/index.html.
+# After every change to web/index.html, core/troubles.json or its words in po/de.po.
 page:
+	python3 tools/build-troubles.py
 	python3 tools/page-policy.py
 
 pot:
-	$(XGETTEXT) -o po/amsel.pot
+	python3 tools/build-troubles.py --strings | $(XGETTEXT) -o po/amsel.pot

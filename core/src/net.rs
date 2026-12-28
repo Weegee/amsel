@@ -307,6 +307,16 @@ pub enum Reason {
     Unconfirmed,
 }
 
+impl Reason {
+    pub fn word(self) -> &'static str {
+        match self {
+            Reason::WrongSecret => "wrong-secret",
+            Reason::Busy => "busy",
+            Reason::Unconfirmed => "unconfirmed",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum End {
     /// The guest hung up.
@@ -449,6 +459,10 @@ pub struct Host {
     agreements: u32,
     /// Six digits both sides can compare, once the guest is connected.
     code: String,
+    /// The random name of the connection, for the reports of both sides.
+    name: String,
+    /// Whether anything at all has arrived at the port.
+    reached: bool,
     provider: Arc<CryptoProvider>,
     certificate: DtlsCert,
     session: Option<Session>,
@@ -493,6 +507,8 @@ impl Host {
             fingerprint: hash.as_ref().into(),
             agreements: 0,
             code: String::new(),
+            name: String::new(),
+            reached: false,
             provider,
             certificate,
             session: None,
@@ -532,6 +548,16 @@ impl Host {
     /// The check code of the call.
     pub fn code(&self) -> &str {
         &self.code
+    }
+
+    /// The random name of the connection, the same on both sides and no secret.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Whether anything at all has arrived at the port, from anybody.
+    pub fn reached(&self) -> bool {
+        self.reached
     }
 
     /// Bytes sent and received so far.
@@ -647,7 +673,10 @@ impl Host {
             // A flood must not keep the loop from its other work.
             for _ in 0..256 {
                 match self.sockets[i].0.recv_from(&mut buf) {
-                    Ok((n, source)) => self.packet(&buf[..n], source, self.sockets[i].1, &mut out)?,
+                    Ok((n, source)) => {
+                        self.reached = true;
+                        self.packet(&buf[..n], source, self.sockets[i].1, &mut out)?
+                    }
                     Err(e) if e.kind() == ErrorKind::WouldBlock => break,
                     Err(e) if e.kind() == ErrorKind::Interrupted || passing(e.kind()) => continue,
                     // Try again in the next round; the socket may recover.
@@ -896,7 +925,7 @@ impl Host {
             Agreement::Answered(exchange) => {
                 let keys = exchange.confirm(message)?;
                 s.keys = Agreement::Done(Box::new(Lanes::new(&keys)));
-                self.code = keys.code;
+                (self.code, self.name) = (keys.code, keys.name);
                 let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());
                 match &mut self.call {
                     Some(call) => call.heard = heard,

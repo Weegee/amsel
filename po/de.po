@@ -249,18 +249,6 @@ msgstr "direkt über das Internet (IPv4)"
 msgid "direct over the internet (IPv6)"
 msgstr "direkt über das Internet (IPv6)"
 
-msgid "The picture is at full quality again."
-msgstr "Das Bild hat wieder die volle Qualität."
-
-msgid "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help."
-msgstr "Das Netz ist langsam, deshalb ist das Bild weniger scharf. Näher am WLAN-Router kann helfen."
-
-msgid "This computer is too busy for a smooth picture. Close other programs or use --size=540."
-msgstr "Dieser Rechner ist für ein flüssiges Bild zu beschäftigt. Schließe andere Programme oder nutze --size=540."
-
-msgid "This computer is too busy for a smooth picture. Close other programs."
-msgstr "Dieser Rechner ist für ein flüssiges Bild zu beschäftigt. Schließe andere Programme."
-
 msgid "{}p {} pictures/s out, {}p {} in, {}/{} kbit/s, delay {} ms, loss {}/{} %, {}"
 msgstr "{}p {} Bilder/s hin, {}p {} her, {}/{} kbit/s, Verzögerung {} ms, Verlust {}/{} %, {}"
 
@@ -467,3 +455,345 @@ msgstr "Weiter"
 
 msgid "Done"
 msgstr "Fertig"
+
+msgid "The encryption could not be confirmed, so the call did not start."
+msgstr "Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen."
+
+msgid "Ask for a new link."
+msgstr "Bitte um einen neuen Link."
+
+msgid "The key agreement failed: another link, a changed message, or someone in between. This is never skipped."
+msgstr "Die Schlüsselvereinbarung ist gescheitert: anderer Link, veränderte Nachricht oder jemand dazwischen. Das wird nie übergangen."
+
+msgid "Open this link in its own tab to join."
+msgstr "Öffne den Link in einem eigenen Tab, um beizutreten."
+
+msgid "The page runs inside another page, which could trick the guest."
+msgstr "Die Seite läuft in einer anderen Seite, die den Gast täuschen könnte."
+
+msgid "The browser allows camera and microphone only on a secure page (https)."
+msgstr "Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https)."
+
+msgid "No secure context."
+msgstr "Kein sicherer Kontext (secure context)."
+
+msgid "This app cannot make calls."
+msgstr "Diese App kann keine Anrufe."
+
+msgid "Open the link in Safari or Chrome."
+msgstr "Öffne den Link in Safari oder Chrome."
+
+msgid "There is no mediaDevices, as in the browser inside some messengers."
+msgstr "mediaDevices fehlt, wie im eingebauten Browser mancher Messenger."
+
+msgid "This browser cannot encrypt the call from end to end."
+msgstr "Dieser Browser kann den Anruf nicht von Ende zu Ende verschlüsseln."
+
+msgid "Update it or open the link in Safari or Chrome. Amsel needs Safari 17, Chrome 141, Firefox 130 or newer."
+msgstr "Aktualisiere ihn oder öffne den Link in Safari oder Chrome. Amsel braucht Safari 17, Chrome 141, Firefox 130 oder neuer."
+
+msgid "RTCRtpScriptTransform or X25519 is missing."
+msgstr "RTCRtpScriptTransform oder X25519 fehlt."
+
+msgid "This link comes from an older version of Amsel."
+msgstr "Der Link stammt von einer älteren Fassung von Amsel."
+
+msgid "The version in the link is lower than the one of this page."
+msgstr "Die Version im Link ist niedriger als die dieser Seite."
+
+msgid "This link is incomplete."
+msgstr "Der Link ist unvollständig."
+
+msgid "Copy it again in full."
+msgstr "Kopiere ihn noch einmal ganz."
+
+msgid "The part after # cannot be read."
+msgstr "Der Teil nach # ist nicht lesbar."
+
+msgid "Camera and microphone are blocked."
+msgstr "Kamera und Mikrofon sind gesperrt."
+
+msgid "Tap “Try again” and allow them."
+msgstr "Tippe auf „Noch einmal versuchen“ und erlaube beides."
+
+msgid "Try again"
+msgstr "Noch einmal versuchen"
+
+msgid "getUserMedia: NotAllowedError."
+msgstr "getUserMedia: NotAllowedError."
+
+msgid "No microphone was found."
+msgstr "Es wurde kein Mikrofon gefunden."
+
+msgid "Connect one and try again."
+msgstr "Schließe eines an und versuche es noch einmal."
+
+msgid "getUserMedia: NotFoundError or OverconstrainedError."
+msgstr "getUserMedia: NotFoundError oder OverconstrainedError."
+
+msgid "Another app is using the camera or microphone."
+msgstr "Eine andere App benutzt Kamera oder Mikrofon."
+
+msgid "Close it and try again."
+msgstr "Beende sie und versuche es noch einmal."
+
+msgid "getUserMedia: NotReadableError or AbortError."
+msgstr "getUserMedia: NotReadableError oder AbortError."
+
+msgid "No connection."
+msgstr "Keine Verbindung."
+
+msgid "The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data."
+msgstr "Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk."
+
+msgid "No address of the link answered within 20 seconds: link used up, program closed, or a firewall or router drops UDP."
+msgstr "Keine Adresse des Links hat in 20 Sekunden geantwortet: Link verbraucht, Programm beendet, oder Firewall oder Router verwerfen UDP."
+
+msgid "For another call, ask for a new link."
+msgstr "Für einen neuen Anruf brauchst du einen neuen Link."
+
+msgid "Nothing arrived for 30 seconds."
+msgstr "30 Sekunden lang kam nichts an."
+
+msgid "You are not connected to the internet."
+msgstr "Du bist nicht mit dem Internet verbunden."
+
+msgid "Turn on Wi-Fi or mobile data. The call then goes on by itself."
+msgstr "Schalte WLAN oder Mobilfunk ein. Der Anruf geht dann von selbst weiter."
+
+msgid "The device reports no network."
+msgstr "Das Gerät meldet kein Netz."
+
+msgid "The connection is interrupted."
+msgstr "Die Verbindung ist unterbrochen."
+
+msgid "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data."
+msgstr "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk."
+
+msgid "Nothing arrives from the other side. The guest page opens a second connection; the call ends after 30 seconds."
+msgstr "Von der anderen Seite kommt nichts an. Die Gastseite öffnet eine zweite Verbindung; nach 30 Sekunden endet der Anruf."
+
+msgid "You cannot hear the other side yet."
+msgstr "Du hörst die andere Seite noch nicht."
+
+msgid "Your browser waits for a tap before it plays sound."
+msgstr "Dein Browser wartet auf ein Tippen, bevor er Ton abspielt."
+
+msgid "Turn the sound on"
+msgstr "Ton einschalten"
+
+msgid "play() was refused: autoplay needs a touch."
+msgstr "play() wurde verweigert: Autoplay braucht eine Berührung."
+
+msgid "The other side cannot hear you."
+msgstr "Man hört dich nicht."
+
+msgid "Your microphone is gone. Connect it again."
+msgstr "Dein Mikrofon ist weg. Schließe es wieder an."
+
+msgid "Turn the microphone on"
+msgstr "Mikrofon einschalten"
+
+msgid "The track of the microphone has ended: unplugged, or the permission was taken back."
+msgstr "Die Spur des Mikrofons ist beendet: abgezogen, oder die Erlaubnis wurde entzogen."
+
+msgid "Your device has switched the microphone off, perhaps for another call."
+msgstr "Dein Gerät hat das Mikrofon abgeschaltet, vielleicht für einen anderen Anruf."
+
+msgid "The system has muted the track: a phone call, Siri, a switch on the device or its privacy settings."
+msgstr "Das System hat die Spur stumm geschaltet: Telefonat, Siri, ein Schalter am Gerät oder die Datenschutz-Einstellungen."
+
+msgid "Not a sound comes from your microphone. Check its switch, or choose another microphone."
+msgstr "Aus deinem Mikrofon kommt kein Ton. Prüfe seinen Schalter oder wähle ein anderes Mikrofon."
+
+msgid "Every sample since the microphone was opened is zero."
+msgstr "Jeder Messwert seit dem Öffnen des Mikrofons ist null."
+
+msgid "You cannot hear the other side."
+msgstr "Du hörst die andere Seite nicht."
+
+msgid "The speaker is gone. Connect it again or choose another one under “More”."
+msgstr "Der Lautsprecher ist weg. Schließe ihn wieder an oder wähle unter „Mehr“ einen anderen."
+
+msgid "Use another speaker"
+msgstr "Anderen Lautsprecher nehmen"
+
+msgid "The chosen output device is no longer in the list."
+msgstr "Das gewählte Ausgabegerät steht nicht mehr in der Liste."
+
+msgid "The camera is blocked."
+msgstr "Die Kamera ist gesperrt."
+
+msgid "Allow it in the website settings of the browser."
+msgstr "Erlaube sie in den Website-Einstellungen des Browsers."
+
+msgid "getUserMedia for the camera: NotAllowedError."
+msgstr "getUserMedia für die Kamera: NotAllowedError."
+
+msgid "Another app is using the camera."
+msgstr "Eine andere App benutzt die Kamera."
+
+msgid "Close it, then turn the camera on again."
+msgstr "Beende sie und schalte die Kamera wieder ein."
+
+msgid "Turn the camera on"
+msgstr "Kamera einschalten"
+
+msgid "The camera cannot be opened: in use, unplugged or not permitted."
+msgstr "Die Kamera lässt sich nicht öffnen: in Benutzung, abgezogen oder nicht erlaubt."
+
+msgid "The other side only hears you."
+msgstr "Die andere Seite hört dich nur."
+
+msgid "Search again"
+msgstr "Noch einmal suchen"
+
+msgid "getUserMedia for the camera: NotFoundError or OverconstrainedError."
+msgstr "getUserMedia für die Kamera: NotFoundError oder OverconstrainedError."
+
+msgid "The other side cannot see you."
+msgstr "Man sieht dich nicht."
+
+msgid "Your camera is gone. Connect it again."
+msgstr "Deine Kamera ist weg. Schließe sie wieder an."
+
+msgid "The track of the camera has ended: unplugged, or the permission was taken back."
+msgstr "Die Spur der Kamera ist beendet: abgezogen, oder die Erlaubnis wurde entzogen."
+
+msgid "Your device has switched the camera off."
+msgstr "Dein Gerät hat die Kamera abgeschaltet."
+
+msgid "The system has muted the track: another app, a cover, or its privacy settings."
+msgstr "Das System hat die Spur stumm geschaltet: andere App, Abdeckung oder die Datenschutz-Einstellungen."
+
+msgid "Your picture stands still."
+msgstr "Dein Bild steht still."
+
+msgid "Turn the camera off and on again."
+msgstr "Schalte die Kamera aus und wieder ein."
+
+msgid "Restart the camera"
+msgstr "Kamera neu starten"
+
+msgid "The camera is open but delivers no new pictures."
+msgstr "Die Kamera ist offen, liefert aber keine neuen Bilder."
+
+msgid "The other side sees only black."
+msgstr "Man sieht von dir nur Schwarz."
+
+msgid "Is something in front of the camera? Open its cover."
+msgstr "Ist etwas vor der Kamera? Öffne ihre Abdeckung."
+
+msgid "Every part of the picture is black: a cover, or a driver without a picture."
+msgstr "Das Bild ist überall schwarz: eine Abdeckung oder ein Treiber ohne Bild."
+
+msgid "The picture of the other side stands still."
+msgstr "Das Bild der anderen Seite steht still."
+
+msgid "The sound goes on. Hang up and call again if it does not help to wait."
+msgstr "Der Ton läuft weiter. Hilft Warten nicht, leg auf und ruf noch einmal an."
+
+msgid "Packets of the picture arrive, but the decoder shows nothing new."
+msgstr "Pakete des Bildes kommen an, aber der Dekodierer zeigt nichts Neues."
+
+msgid "The decoder has failed again after five new starts within a minute."
+msgstr "Der Dekodierer ist nach fünf Neustarts in einer Minute wieder ausgefallen."
+
+msgid "The camera delivers pictures, but nothing comes out of the encoder."
+msgstr "Die Kamera liefert Bilder, aber aus dem Kodierer kommt nichts."
+
+msgid "The connection is bad."
+msgstr "Die Verbindung ist schlecht."
+
+msgid "More than 8 % of the packets from the other side are lost."
+msgstr "Mehr als 8 % der Pakete von der anderen Seite gehen verloren."
+
+msgid "The other side hears and sees you badly."
+msgstr "Man hört und sieht dich schlecht."
+
+msgid "More than 8 % of the packets to the other side are lost."
+msgstr "Mehr als 8 % der Pakete zur anderen Seite gehen verloren."
+
+msgid "The sound breaks up."
+msgstr "Der Ton setzt aus."
+
+msgid "More than 10 % of the sound had to be made up, because packets came late or not at all."
+msgstr "Mehr als 10 % des Tons musste ersetzt werden, weil Pakete zu spät oder gar nicht kamen."
+
+msgid "Answers arrive late."
+msgstr "Antworten kommen verspätet an."
+
+msgid "Let each other finish. A download on the same network can be the cause."
+msgstr "Lasst euch ausreden. Ein Download im selben Netz kann der Grund sein."
+
+msgid "The way there and back takes more than 500 ms."
+msgstr "Hin und zurück dauert es mehr als 500 ms."
+
+msgid "The network is slow, so the picture is less sharp."
+msgstr "Das Netz ist langsam, deshalb ist das Bild weniger scharf."
+
+msgid "Moving closer to the Wi-Fi router can help."
+msgstr "Näher am WLAN-Router kann helfen."
+
+msgid "The network allows less than the chosen picture needs. Amsel has lowered rate and size."
+msgstr "Das Netz lässt weniger zu, als das gewählte Bild braucht. Amsel hat Datenrate und Größe gesenkt."
+
+msgid "This device is too busy for a smooth picture."
+msgstr "Dieses Gerät ist für ein flüssiges Bild zu beschäftigt."
+
+msgid "Close other programs and let it cool down."
+msgstr "Schließe andere Programme und lass es abkühlen."
+
+msgid "Fewer pictures leave the encoder than the camera delivers: load, heat or saving power."
+msgstr "Aus dem Kodierer kommen weniger Bilder, als die Kamera liefert: Last, Hitze oder Energiesparen."
+
+msgid "The picture of the other side is small."
+msgstr "Das Bild der anderen Seite ist klein."
+
+msgid "The network over there is slow."
+msgstr "Das Netz dort ist langsam."
+
+msgid "The picture which arrives is less than 200 lines high."
+msgstr "Das ankommende Bild ist weniger als 200 Zeilen hoch."
+
+msgid "Your battery is almost empty."
+msgstr "Dein Akku ist fast leer."
+
+msgid "Connect the charger so that the call goes on."
+msgstr "Schließe das Ladegerät an, damit der Anruf weitergeht."
+
+msgid "Less than 10 % and not charging."
+msgstr "Weniger als 10 % und lädt nicht."
+
+msgid "You are hard to see."
+msgstr "Man sieht dich schlecht."
+
+msgid "Turn on a light in front of you."
+msgstr "Mach vor dir ein Licht an."
+
+msgid "The own picture is very dark, but not black."
+msgstr "Das eigene Bild ist sehr dunkel, aber nicht schwarz."
+
+msgid "Nothing has arrived from your guest yet."
+msgstr "Von deinem Gast ist noch nichts angekommen."
+
+msgid "If your guest has tapped “Join” already, a firewall on this computer or the router blocks the call. Allow the UDP port of the link, or name an open one with --port."
+msgstr "Hat dein Gast schon auf „Beitreten“ getippt, sperrt eine Firewall auf diesem Rechner oder der Router den Anruf. Gib den UDP-Port des Links frei oder nenne mit --port einen offenen."
+
+msgid "Not a single packet has reached the port since the link was made."
+msgstr "Seit der Link erstellt wurde, hat kein einziges Paket den Port erreicht."
+
+msgid "That is over, all is well again."
+msgstr "Das ist vorbei, alles ist wieder gut."
+
+msgid "No call is running."
+msgstr "Es läuft kein Anruf."
+
+msgid "The last minutes of a call are kept only while Amsel runs. Ask for the report before you close it."
+msgstr "Die letzten Minuten eines Anrufs bleiben nur, solange Amsel läuft. Hol den Bericht, bevor du es beendest."
+
+msgid "The report holds no link, key, check code, address, name, picture or sound. Nothing was sent."
+msgstr "Der Bericht enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Es wurde nichts verschickt."
+
+msgid "Save a report of the running call, without link, keys or addresses:"
+msgstr "Einen Bericht des laufenden Anrufs sichern, ohne Link, Schlüssel und Adressen:"

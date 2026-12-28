@@ -510,6 +510,49 @@ def encryption(page):
     check(found["mirrored"], "a frame of the other direction is refused")
 
 
+DOCTOR = """([{ good, cases }]) => cases.filter(c => c.sides.includes('guest')).map(({ name, signs, seconds, steps }) => {
+  const one = new Doctor(), found = [];
+  let now = {};
+  for (let second = 0; second <= seconds; second++) {
+    if (signs[second]) now = { ...good, ...signs[second] };
+    for (const { rule, step, do: what, helped, told } of one.judge(second, now)) {
+      found.push([second, rule.id, step, ...(step === 'try' ? [what] : step === 'over' ? [helped, told] : [])]);
+    }
+  }
+  return { name, found, ok: JSON.stringify(found) === JSON.stringify(steps) };
+})"""
+MARKS = ["SECRETSECRET", "123 456", "192.0.2.7", "2001:db8::7", "Webcam of Alice", "/home/USER/x"]
+
+
+def troubles(context, url):
+    """The page judges like core/src/trouble.rs, and nothing private can get into its report."""
+    page = context.new_page()
+    page.goto(f"{url}#{FRAGMENT}")
+    vectors = json.loads((ROOT / "tests/vectors/troubles.json").read_text())
+    found = page.evaluate(DOCTOR, [vectors])
+    wrong = [f"{case['name']}: {case['found']}" for case in found if not case["ok"]]
+    check(not wrong, f"page and program judge {len(found)} courses of signs alike {'; '.join(wrong)}")
+    named = {step[1] for case in found for step in case["found"]}
+    check(named == set(page.evaluate("RULES.rules.map(r => r.id)")), "every rule of the page has a course which finds it")
+    quiet = page.evaluate("""([good]) => { const one = new Doctor(); let n = 0;
+      for (let s = 0; s < 1800; s++) n += one.judge(s, good).length;
+      return n + one.judge(1800, {}).length; }""", [vectors["good"]])
+    check(quiet == 0, "half an hour without a trouble says nothing")
+    report = page.evaluate("""([marks]) => {
+      for (const mark of marks) {
+        note({ camera: mark, rtt_ms: 12 });
+        note({ [mark]: 1, reason: mark, path: [mark], step: { mark } });
+      }
+      return makeReport();
+    }""", [MARKS])
+    text = json.dumps(report)
+    check(not any(mark in text for mark in [*MARKS, FRAGMENT, FRAGMENT[2:40]]), "a report leaves out what is not on the list")
+    check(sum(e.get("rtt_ms") == 12 for e in report["timeline"]) == len(MARKS), "a report keeps what is on the list")
+    grown = page.evaluate("() => { for (let i = 0; i < 2000; i++) note({ rtt_ms: i }); return timeline.length; }")
+    check(grown == 600, "the timeline does not grow forever")
+    page.close()
+
+
 def main():
     handler = functools.partial(Quiet, directory=str(ROOT / "web"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -567,6 +610,7 @@ def main():
         messages(context, url)
         preview_view(browser, url)
         call_view(browser, url)
+        troubles(context, url)
         browser.close()
     server.shutdown()
     return 1 if failed else 0

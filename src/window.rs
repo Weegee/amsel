@@ -23,7 +23,7 @@ use gtk::{cairo, gdk, glib, graphene, gsk};
 use crate::media::{self, Own};
 use crate::platform::{self, Desktop};
 use crate::sound::{Device, Sound};
-use crate::{Options, Printer, TEST, advice, complain, fill, icons, locale_dir, sandbox};
+use crate::{Options, Printer, TEST, complain, fill, icons, locale_dir, report, sandbox, told};
 
 const APP: &str = "io.github.Weegee.Amsel";
 
@@ -110,8 +110,11 @@ impl Front for Relay {
             Event::FirstFrame { .. } => tell(Notice::FirstFrame),
             Event::Interrupted => tell(Notice::Interrupted(true)),
             Event::Resumed => tell(Notice::Interrupted(false)),
-            // A window has no options to name, so the advice for the smallest size does.
-            Event::Advice(cause) => tell(Notice::Toast(advice(*cause, 540))),
+            Event::Trouble { rule, step } => {
+                if let Some(text) = told(rule, *step) {
+                    tell(Notice::Toast(text));
+                }
+            }
             Event::CameraFailed(_) => tell(Notice::CameraFailed),
             Event::Refused(_) | Event::Stats(_) | Event::Expired => {}
         }
@@ -181,6 +184,7 @@ fn prepare_environment() {
 pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
     prepare_environment();
     let devices = video_devices();
+    let listener = report::prepare();
     // Before any library starts a thread, which would keep the rights it was born with. The
     // connections to the desktop, to PipeWire and to the GPU are made right after.
     let restricted = sandbox::files(&sandbox::Needs {
@@ -188,6 +192,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
         translations: locale_dir(),
         window: true,
     });
+    report::serve(listener, options.timeline.clone());
     if gtk::init().is_err() {
         complain(
             &gettext("No Wayland desktop was found."),
