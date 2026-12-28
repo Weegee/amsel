@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-AuUXGuyQp8Ece3bcuKZmQKEM1jNQU/8Ve8YO3X4EOU4=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-1rBYDeyHmm3jsjOqmWbndSH9Jdj92Mb2bXjnaNVbxyE='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-Qx4Ub/Tg427yTxBS/B4s4PXKDfH3dhRVBJya0m7haHo=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-1rBYDeyHmm3jsjOqmWbndSH9Jdj92Mb2bXjnaNVbxyE='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -268,6 +268,7 @@ const TEXTS = {
     blockedApple: 'If no question appears: tap the menu next to the address, open the settings of this website and allow camera and microphone.',
     blockedApp: 'If no question appears: close Amsel completely and open it again.',
     lostMic: 'The microphone could not be switched on again. Hang up and ask for a new link.',
+    lostMicReady: 'The microphone could not be switched on again. Close this page and open the link again.',
     nomic: 'No microphone was found. Connect one and try again.',
     busy: 'Another app is using the camera or microphone. Close it and try again.',
     mic: 'Microphone', muted: 'Muted', micOff: 'Your microphone is off.',
@@ -324,6 +325,7 @@ const TEXTS = {
     blockedApple: 'Kommt keine Frage: Tippe neben der Adresse auf das Menü, öffne die Einstellungen dieser Website und erlaube Kamera und Mikrofon.',
     blockedApp: 'Kommt keine Frage: Schließe Amsel ganz und öffne es noch einmal.',
     lostMic: 'Das Mikrofon ließ sich nicht wieder einschalten. Lege auf und bitte um einen neuen Link.',
+    lostMicReady: 'Das Mikrofon ließ sich nicht wieder einschalten. Schließe die Seite und öffne den Link noch einmal.',
     nomic: 'Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es noch einmal.',
     busy: 'Eine andere App benutzt Kamera oder Mikrofon. Beende sie und versuche es noch einmal.',
     mic: 'Mikrofon', muted: 'Stumm', micOff: 'Dein Mikrofon ist aus.',
@@ -1111,13 +1113,23 @@ function revive() {
   const [sound] = media.getAudioTracks(), [picture] = media.getVideoTracks();
   if (!silenced(sound) && !silenced(picture)) return;
   return changeCamera(async () => {
+    let failed;
     if (silenced(sound)) {
       await newSound(sound).catch(error => {
         console.warn(error);
-        throw Object.assign(new Error('microphone'), { text: T.lostMic });
+        // Before joining there is nothing to hang up.
+        const text = document.body.dataset.view === 'ready' ? T.lostMicReady : T.lostMic;
+        failed = Object.assign(new Error('microphone'), { text });
       });
     }
-    if (silenced(picture)) await useCamera(chosen);
+    // The camera comes back also without the microphone; of two failures the microphone is named.
+    if (silenced(picture)) {
+      await useCamera(chosen).catch(error => {
+        if (!failed) throw error;
+        console.warn(error);
+      });
+    }
+    if (failed) throw failed;
   });
 }
 
