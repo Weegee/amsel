@@ -5,7 +5,8 @@
 Usage: tools/listening-test.py SPEECH_TOOL NOISY.zip LOGS.zip FOLDER
 
 “make listening” fetches what is needed and runs this. The pairs and form.txt go to FOLDER, the key
-beside it. The sides are drawn anew every time. Needs GStreamer.
+beside it. The sides are drawn anew every time, so it stops where a form has already been changed.
+Needs GStreamer.
 """
 import io
 import pathlib
@@ -62,6 +63,13 @@ def main():
         sys.exit(2)
     tool, noisy, logs, folder = sys.argv[1:]
     folder = pathlib.Path(folder)
+    form = FORM % '\n'.join(DUEL % (n, n, n) for n in range(1, len(DUELS) + 1))
+    target = folder / 'form.txt'
+    if target.exists() and target.read_text() != form:
+        print(f'listening-test: error: {target} has been filled in or changed, so nothing was made. New pairs would '
+              f'no longer fit its answers.\nTo begin anew, move away {folder} and {folder.parent}/listening-key.txt.',
+              file=sys.stderr)
+        sys.exit(1)
     folder.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(logs) as archive:
         lines = [line.split() for line in archive.read('log_testset.txt').decode().splitlines() if line.strip()]
@@ -87,7 +95,7 @@ def main():
             key.append(f'Duell {number}: A = {NAMES[sides[0]]}, B = {NAMES[sides[1]]} ({noise}, {distance} dB)\n')
     microphone.unlink()
     cleaned.unlink()
-    (folder / 'form.txt').write_text(FORM % '\n'.join(DUEL % (n, n, n) for n in range(1, len(DUELS) + 1)))
+    target.write_text(form)
     (folder.parent / 'listening-key.txt').write_text(''.join(key))
     print(f'Made {len(DUELS)} pairs. Next: claude-form {folder}/form.txt')
 
