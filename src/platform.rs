@@ -96,6 +96,8 @@ fn in_words(error: anyhow::Error) -> anyhow::Error {
             gettext("Start the call again to get a new link.")
         ),
         Trouble::LeftEarly => gettext("The guest left before the connection was complete."),
+        // Only a guest meets these, and this program always is the one who made the link.
+        Trouble::NoAnswer | Trouble::Unconfirmed => return error,
         Trouble::Decoder(said) => format!(
             "{} {}\n{said}",
             gettext("The picture of the guest cannot be decoded."),

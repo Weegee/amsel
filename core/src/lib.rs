@@ -31,6 +31,10 @@ pub enum Trouble {
     Expired,
     /// The guest left before the connection was complete.
     LeftEarly,
+    /// As a guest: nobody answered at the addresses of the link.
+    NoAnswer,
+    /// As a guest: the key agreement failed, so nothing was sent.
+    Unconfirmed,
     /// The pictures of the guest cannot be decoded, with what the decoder said.
     Decoder(String),
 }
@@ -45,6 +49,8 @@ impl std::fmt::Display for Trouble {
             Trouble::Camera(_) => "the camera cannot be opened",
             Trouble::Expired => "the link has expired",
             Trouble::LeftEarly => "the guest left before the connection was complete",
+            Trouble::NoAnswer => "nobody answers at the addresses of the link",
+            Trouble::Unconfirmed => "the encryption could not be confirmed",
             Trouble::Decoder(_) => "the pictures of the guest cannot be decoded",
         })
     }

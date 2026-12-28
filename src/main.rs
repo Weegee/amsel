@@ -736,6 +736,7 @@ fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) 
 impl Options {
     fn settings(&self, source: Source, ask: bool) -> call::Settings {
         call::Settings {
+            join: None,
             page: self.page.clone(),
             addresses: self.addresses.clone(),
             port: self.port,

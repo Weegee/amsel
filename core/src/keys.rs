@@ -210,8 +210,7 @@ fn code(exporter: &[u8], guest: &[u8], host: &[u8]) -> String {
     format!("{:03} {:03}", n / 1000, n % 1000)
 }
 
-/// The side of the guest page, for tests of the program with itself.
-#[cfg(test)]
+/// The side of a guest which is Amsel itself; the guest page does the same.
 pub mod guest {
     use super::*;
     use aws_lc_rs::kem::{Ciphertext, DecapsulationKey};
@@ -223,20 +222,24 @@ pub mod guest {
         pub message: Vec<u8>,
     }
 
-    pub fn hello() -> Hello {
+    pub fn hello() -> Result<Hello> {
         let mut nonce = [0; NONCE];
-        rand::fill(&mut nonce).unwrap();
-        let (kem, x25519) =
-            (DecapsulationKey::generate(&ML_KEM_768).unwrap(), PrivateKey::generate(&X25519).unwrap());
-        let public = kem.encapsulation_key().unwrap().key_bytes().unwrap().as_ref().to_vec();
+        rand::fill(&mut nonce)?;
+        let (kem, x25519) = (DecapsulationKey::generate(&ML_KEM_768)?, PrivateKey::generate(&X25519)?);
+        let public = kem.encapsulation_key()?.key_bytes()?.as_ref().to_vec();
         with(kem, &public, x25519, nonce)
     }
 
     /// Some libraries cannot tell the public key of an ML-KEM key they were given.
-    pub fn with(kem: DecapsulationKey, public: &[u8], x25519: PrivateKey, nonce: [u8; NONCE]) -> Hello {
-        let x = x25519.compute_public_key().unwrap();
+    pub fn with(
+        kem: DecapsulationKey,
+        public: &[u8],
+        x25519: PrivateKey,
+        nonce: [u8; NONCE],
+    ) -> Result<Hello> {
+        let x = x25519.compute_public_key()?;
         let message = [&[1, VERSION], public, x.as_ref(), &commit(&nonce)].concat();
-        Hello { kem, x25519, nonce, message }
+        Ok(Hello { kem, x25519, nonce, message })
     }
 
     /// Checks the answer of the program and gives the last message.
@@ -326,7 +329,7 @@ mod tests {
         let theirs = &vectors()["generate"][0];
         let kem = DecapsulationKey::new(&ML_KEM_768, &hex(theirs["dk"].as_str().unwrap())).unwrap();
         let public = hex(theirs["ek"].as_str().unwrap());
-        let hello = guest::with(kem, &public, private("guest_x25519"), nonce("guest_nonce"));
+        let hello = guest::with(kem, &public, private("guest_x25519"), nonce("guest_nonce")).unwrap();
         let fresh = Fresh {
             x25519: private("host_x25519"),
             nonce: nonce("host_nonce"),
@@ -379,7 +382,7 @@ mod tests {
 
     #[test]
     fn both_sides_get_the_same_keys() {
-        let hello = guest::hello();
+        let hello = guest::hello().unwrap();
         let (exchange, answer) = Exchange::answer(&PSK, PRINTS, &hello.message).unwrap();
         let (theirs, done) = guest::finish(&PSK, PRINTS, &hello, &answer).unwrap();
         let ours = exchange.confirm(&done).unwrap();
@@ -395,27 +398,27 @@ mod tests {
         let other: [&[u8]; 2] = [PRINTS[1], PRINTS[0]];
         // Another secret, or a certificate the other side does not see.
         for (psk, prints) in [([6; 32], PRINTS), (PSK, other), (PSK, [PRINTS[0], &[0x23; 32]])] {
-            let hello = guest::hello();
+            let hello = guest::hello().unwrap();
             let (exchange, answer) = Exchange::answer(&PSK, PRINTS, &hello.message).unwrap();
             assert!(guest::finish(&psk, prints, &hello, &answer).is_err());
             // What such a guest would have to send cannot be guessed either.
             assert!(exchange.confirm(&[&[3, VERSION][..], &[0; NONCE + HASH]].concat()).is_err());
         }
         for at in [0, 1, 2, 1185, 1186, 1217, 1218, GUEST_HELLO - 1] {
-            let mut hello = guest::hello();
+            let mut hello = guest::hello().unwrap();
             hello.message[at] ^= 1;
             let Ok((_, answer)) = Exchange::answer(&PSK, PRINTS, &hello.message) else { continue };
             hello.message[at] ^= 1;
             assert!(guest::finish(&PSK, PRINTS, &hello, &answer).is_err(), "hello, byte {at}");
         }
         for at in [0, 1, 2, 1089, 1090, 1121, 1122, 1153, 1154, 1201] {
-            let hello = guest::hello();
+            let hello = guest::hello().unwrap();
             let (_, mut answer) = Exchange::answer(&PSK, PRINTS, &hello.message).unwrap();
             answer[at] ^= 1;
             assert!(guest::finish(&PSK, PRINTS, &hello, &answer).is_err(), "answer, byte {at}");
         }
         for at in 0..GUEST_DONE {
-            let hello = guest::hello();
+            let hello = guest::hello().unwrap();
             let (exchange, answer) = Exchange::answer(&PSK, PRINTS, &hello.message).unwrap();
             let (_, mut done) = guest::finish(&PSK, PRINTS, &hello, &answer).unwrap();
             done[at] ^= 1;
@@ -427,7 +430,7 @@ mod tests {
 
     #[test]
     fn a_mirrored_message_fails() {
-        let hello = guest::hello();
+        let hello = guest::hello().unwrap();
         let (exchange, answer) = Exchange::answer(&PSK, PRINTS, &hello.message).unwrap();
         assert!(Exchange::answer(&PSK, PRINTS, &answer).is_err());
         assert!(guest::finish(&PSK, PRINTS, &hello, &hello.message).is_err());
