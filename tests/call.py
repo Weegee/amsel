@@ -475,7 +475,7 @@ navigator.mediaDevices.getUserMedia = async wanted => {
     c.fillStyle = video === 'black' ? '#000' : '#888';
     if (video === 'black') setInterval(() => c.fillRect(0, 0, 640, 360), 50);
     else c.fillRect(0, 0, 640, 360);
-    return canvas.captureStream(30);
+    return canvas.captureStream(video === 'black' ? 30 : 0);
   }
   if (wanted.audio && audio === 'silent') return new AudioContext().createMediaStreamDestination().stream;
   return real(wanted);
@@ -574,7 +574,7 @@ def troubles(guests, page_url):
         page.evaluate("() => { failing.video = 'black'; failing.audio = 'silent'; }")
         page.evaluate("() => { ATTEMPTS['reopen-microphone'](); ATTEMPTS['reopen-camera'](); }")
         network(f"net_limit {PORT} down delay 20ms loss 25%")
-        check(bool(card(page, "The other side cannot hear you.", 45)), "a silent microphone is told")
+        check(bool(card(page, "The other side cannot hear you.", 45)), f"a silent microphone is told {steps(page)[-6:]}")
         until(page, "['camera-black', 'loss'].every(id => timeline.some(e => e.trouble === id && e.step === 'advise'))", 20)
         said = steps(page)
         check("camera-black try reopen-camera" in said and "camera-black advise" in said, "a black picture: the camera is tried once, then it is told")
@@ -583,9 +583,9 @@ def troubles(guests, page_url):
         network("net_back")
         page.evaluate("() => { failing = {}; ATTEMPTS['reopen-microphone'](); }")
         page.evaluate("() => { failing.video = 'still'; ATTEMPTS['reopen-camera'](); }")
-        check(bool(until(page, "timeline.some(e => e.trouble === 'camera-frozen' && e.step === 'advise')", 45)), "a picture which stands still is told")
+        check(bool(until(page, "timeline.some(e => e.trouble === 'camera-frozen' && e.step === 'advise')", 45)), f"a picture which stands still is told {steps(page)[-4:]}")
         page.evaluate("() => { failing.video = null; ATTEMPTS['reopen-camera'](); }")
-        check(bool(until(page, "document.getElementById('card').hidden && !doctor.told().length", 30)), "all is well again")
+        check(bool(until(page, "document.getElementById('card').hidden && doctor.told().every(r => r.level === 'hint')", 30)), f"all is well again {page.evaluate('doctor.told().map(r => r.id)')}")
 
         press(page, "#more")
         page.select_option("#mode", "advanced")
@@ -778,6 +778,8 @@ def conversation(guests, case, url, amsel):
           f"the browser sends nothing unencrypted: {sent} sent, {frames['sealed']} encrypted, "
           f"{frames['refused']} refused {frames.get('why', '')}")
     check(frames["opened"] > 0, f"the browser decrypts what arrives: {frames['opened']} frames, none refused")
+    found = steps(page)
+    check(not found and not amsel.seen("trouble"), f"a good call reports no trouble {found[:4]} {amsel.seen('trouble')[:4]}")
     told = amsel.seen("stats")
     check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
           f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, none refused")

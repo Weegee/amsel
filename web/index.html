@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-saBNick6Dm1OwCYWavXSlnn8D7gJN6cQFxQ4BogoSCE=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-zi7xoTtKVLVhZg6G+wBPfCeIo6qTWU6TJuwyCygK2I4='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-XcTuOU3Jf3q0INgzbGXhw89VJ/3MzpcVPa7CRJpwjrY=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-zi7xoTtKVLVhZg6G+wBPfCeIo6qTWU6TJuwyCygK2I4='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -403,9 +403,9 @@ rules: [
 {"id": "camera-none", "level": "card", "when": [["camera", "=", "none"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "reopen-camera", "en": ["No camera was found.", "The other side only hears you.", "getUserMedia for the camera: NotFoundError or OverconstrainedError.", "Search again"], "de": ["Keine Kamera gefunden.", "Die andere Seite hört dich nur.", "getUserMedia für die Kamera: NotFoundError oder OverconstrainedError.", "Noch einmal suchen"]},
 {"id": "camera-gone", "level": "card", "when": [["camera", "=", "gone"]], "hold": 0, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 3, "most": 2}], "button": "reopen-camera", "en": ["The other side cannot see you.", "Your camera is gone. Connect it again.", "The track of the camera has ended: unplugged, or the permission was taken back.", "Turn the camera on"], "de": ["Man sieht dich nicht.", "Deine Kamera ist weg. Schließe sie wieder an.", "Die Spur der Kamera ist beendet: abgezogen, oder die Erlaubnis wurde entzogen.", "Kamera einschalten"]},
 {"id": "camera-stopped", "level": "card", "when": [["camera", "=", "stopped"], ["visible", "=", true]], "hold": 3, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 5, "most": 1}], "button": "reopen-camera", "en": ["The other side cannot see you.", "Your device has switched the camera off.", "The system has muted the track: another app, a cover, or its privacy settings.", "Turn the camera on"], "de": ["Man sieht dich nicht.", "Dein Gerät hat die Kamera abgeschaltet.", "Das System hat die Spur stumm geschaltet: andere App, Abdeckung oder die Datenschutz-Einstellungen.", "Kamera einschalten"]},
-{"id": "camera-frozen", "level": "card", "when": [["camera", "=", "frozen"], ["visible", "=", true]], "hold": 6, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 6, "most": 2}], "button": "reopen-camera", "en": ["Your picture stands still.", "Turn the camera off and on again.", "The camera is open but delivers no new pictures.", "Restart the camera"], "de": ["Dein Bild steht still.", "Schalte die Kamera aus und wieder ein.", "Die Kamera ist offen, liefert aber keine neuen Bilder.", "Kamera neu starten"]},
-{"id": "camera-black", "level": "card", "when": [["camera", "=", "black"], ["visible", "=", true]], "hold": 10, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 8, "most": 1}], "button": "reopen-camera", "en": ["The other side sees only black.", "Is something in front of the camera? Open its cover.", "Every part of the picture is black: a cover, or a driver without a picture.", "Restart the camera"], "de": ["Man sieht von dir nur Schwarz.", "Ist etwas vor der Kamera? Öffne ihre Abdeckung.", "Das Bild ist überall schwarz: eine Abdeckung oder ein Treiber ohne Bild.", "Kamera neu starten"]},
-{"id": "picture-stuck", "level": "card", "when": [["picture_in", "=", "stuck"], ["path", "=", "up"]], "hold": 4, "clear": 2, "fresh": false, "try": [{"do": "ask-keyframe", "wait": 4, "most": 2}, {"do": "restart-picture", "wait": 8, "most": 2}], "button": null, "en": ["The picture of the other side stands still.", "The sound goes on. Hang up and call again if it does not help to wait.", "Packets of the picture arrive, but the decoder shows nothing new.", ""], "de": ["Das Bild der anderen Seite steht still.", "Der Ton läuft weiter. Hilft Warten nicht, leg auf und ruf noch einmal an.", "Pakete des Bildes kommen an, aber der Dekodierer zeigt nichts Neues.", ""]},
+{"id": "camera-frozen", "level": "card", "when": [["camera", "=", "frozen"], ["visible", "=", true]], "hold": 6, "clear": 8, "fresh": false, "try": [{"do": "reopen-camera", "wait": 6, "most": 2}], "button": "reopen-camera", "en": ["Your picture stands still.", "Turn the camera off and on again.", "The camera is open but delivers no new pictures.", "Restart the camera"], "de": ["Dein Bild steht still.", "Schalte die Kamera aus und wieder ein.", "Die Kamera ist offen, liefert aber keine neuen Bilder.", "Kamera neu starten"]},
+{"id": "camera-black", "level": "card", "when": [["camera", "=", "black"], ["visible", "=", true]], "hold": 10, "clear": 8, "fresh": false, "try": [{"do": "reopen-camera", "wait": 8, "most": 1}], "button": "reopen-camera", "en": ["The other side sees only black.", "Is something in front of the camera? Open its cover.", "Every part of the picture is black: a cover, or a driver without a picture.", "Restart the camera"], "de": ["Man sieht von dir nur Schwarz.", "Ist etwas vor der Kamera? Öffne ihre Abdeckung.", "Das Bild ist überall schwarz: eine Abdeckung oder ein Treiber ohne Bild.", "Kamera neu starten"]},
+{"id": "picture-stuck", "level": "card", "when": [["picture_in", "=", "stuck"], ["path", "=", "up"]], "hold": 4, "clear": 8, "fresh": false, "try": [{"do": "ask-keyframe", "wait": 4, "most": 2}, {"do": "restart-picture", "wait": 8, "most": 2}], "button": null, "en": ["The picture of the other side stands still.", "The sound goes on. Hang up and call again if it does not help to wait.", "Packets of the picture arrive, but the decoder shows nothing new.", ""], "de": ["Das Bild der anderen Seite steht still.", "Der Ton läuft weiter. Hilft Warten nicht, leg auf und ruf noch einmal an.", "Pakete des Bildes kommen an, aber der Dekodierer zeigt nichts Neues.", ""]},
 {"id": "loss", "level": "card", "when": [["loss_in", ">", 0.08], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The connection is bad.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "More than 8 % of the packets from the other side are lost.", ""], "de": ["Die Verbindung ist schlecht.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Mehr als 8 % der Pakete von der anderen Seite gehen verloren.", ""]},
 {"id": "loss-out", "level": "card", "when": [["loss_out", ">", 0.08], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The other side hears and sees you badly.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "More than 8 % of the packets to the other side are lost.", ""], "de": ["Man hört und sieht dich schlecht.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Mehr als 8 % der Pakete zur anderen Seite gehen verloren.", ""]},
 {"id": "sound-gaps", "level": "card", "when": [["gaps", ">", 0.1], ["path", "=", "up"]], "hold": 10, "clear": 10, "fresh": false, "try": [], "button": null, "en": ["The sound breaks up.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "More than 10 % of the sound had to be made up, because packets came late or not at all.", ""], "de": ["Der Ton setzt aus.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Mehr als 10 % des Tons musste ersetzt werden, weil Pakete zu spät oder gar nicht kamen.", ""]},
@@ -782,11 +782,13 @@ function brightness() {
 }
 
 // What camera and microphone are doing.
-function ownDevices(frozen, silent) {
+// The counters know since the last look whether they stand still or are silent.
+const counters = { frozen: false, silent: false };
+function ownDevices() {
   const [sound] = media.getAudioTracks(), [picture] = media.getVideoTracks();
   return {
-    microphone: !sound || sound.readyState === 'ended' ? 'gone' : !sound.enabled ? 'off' : sound.muted ? 'stopped' : silent ? 'silent' : 'on',
-    camera: !picture ? cameraTrouble ?? 'off' : picture.readyState === 'ended' ? 'gone' : picture.muted ? 'stopped' : frozen ? 'frozen' : brightness(),
+    microphone: !sound || sound.readyState === 'ended' ? 'gone' : !sound.enabled ? 'off' : sound.muted ? 'stopped' : counters.silent ? 'silent' : 'on',
+    camera: !picture ? cameraTrouble ?? 'off' : picture.readyState === 'ended' ? 'gone' : picture.muted ? 'stopped' : counters.frozen ? 'frozen' : brightness(),
   };
 }
 
@@ -802,7 +804,8 @@ async function check() {
     if (!$('live').hidden) showValues(v);
     signs.picture_in = lately.stuck && signs.visible ? 'stuck' : 'moving';
     note({ ...values, loss_in: lately.loss, gaps: lately.gaps, way });
-    sign({ path: 'up', ...ownDevices(lately.frozen, lately.silent) });
+    Object.assign(counters, { frozen: lately.frozen, silent: lately.silent });
+    sign({ path: 'up', ...ownDevices() });
   }
   examine();
 }
@@ -824,6 +827,7 @@ async function reopenMicrophone() {
   }
   media.addTrack(fresh);
   observe(fresh);
+  counters.silent = false;
   await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire));
   sign(ownDevices());
   status();
@@ -1345,7 +1349,16 @@ function end(text, again) {
 
 // The values of the running call, shown under “More”; no address is in them.
 // Rates are means since the last call of this function. What a browser does not say is null.
-let counted = {}, latest;
+let counted = {}, latest, quiet = {};
+// Whether this microphone gives nothing but zeros, or nothing at all. The browser goes on counting
+// when another one takes over, so what was there at the first look does not count.
+function silence({ totalAudioEnergy: energy }) {
+  const [track] = media.getAudioTracks();
+  if (!track?.enabled || typeof energy !== 'number') return false;
+  const first = quiet.track !== track;
+  if (first) quiet = { track, energy };
+  return !first && energy === quiet.energy;
+}
 // Whoever asks within half a second gets the same values: two rates out of one moment would be wrong.
 function technical() {
   if (!latest || performance.now() - latest.at > 500) latest = { at: performance.now(), values: measure() };
@@ -1375,7 +1388,7 @@ async function measure() {
   const lately = {
     loss: known(since('lost') / (Math.max(since('lost'), 0) + since('came'))), gaps: known(since('made') / since('samples')),
     stuck: since('pictures') > 5 && since('decoded') === 0, frozen: since('taken') === 0,
-    silent: microphone.totalSamplesDuration > 0 && microphone.totalAudioEnergy === 0,
+    silent: silence(microphone),
   };
   counted = { at: now, sent, got, ...sums };
   const other = all.find(x => x.id === pair.remoteCandidateId) || {};
@@ -1465,6 +1478,8 @@ function status(problem) {
 function toggleSound() {
   const track = media.getAudioTracks()[0];
   track.enabled = !track.enabled;
+  quiet = {};
+  counters.silent = false;
   status();
 }
 
@@ -1481,6 +1496,7 @@ async function useCamera(wanted) {
   if (over) return fresh.stop();
   media.addTrack(fresh);
   observe(fresh);
+  counters.frozen = false;
   cameraFound = true;
 }
 
