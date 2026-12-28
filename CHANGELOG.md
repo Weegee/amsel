@@ -3,7 +3,9 @@
 ## Unreleased
 
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
+- In the window, the lock says that the call is encrypted from end to end, also against future quantum computers.
 - `--json`: new value `transport` in `stats`, which names what protects the connection.
+- Fixed: when the browser was quick, its first packet for the encryption was dropped, and connecting took at least 50 ms longer.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)
