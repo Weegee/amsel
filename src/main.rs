@@ -3,6 +3,7 @@
 
 mod debuglog;
 mod icons;
+mod logcmd;
 mod media;
 mod platform;
 mod sandbox;
@@ -89,6 +90,7 @@ const TEST: &str = "test";
 #[derive(Debug)]
 enum Task {
     Call(Options),
+    Log(logcmd::Options),
     /// No command at all: the short help.
     Nothing,
     Help,
@@ -149,6 +151,10 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         log_file: None,
     };
     let mut call = false;
+    let mut args = args.into_iter().peekable();
+    if args.next_if(|a| a == "log").is_some() {
+        return Ok(logcmd::arguments(args)?.map_or(Task::Help, Task::Log));
+    }
     let mut parser = lexopt::Parser::from_args(args);
     let value = |parser: &mut lexopt::Parser| parser.value().and_then(|v| v.string()).map_err(refused);
     while let Some(arg) = parser.next().map_err(refused)? {
@@ -229,7 +235,17 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
 }
 
 fn usage(s: &Style) -> String {
-    format!("{} {}{PROG} call --page=URL [{}]{}", gettext("Usage:"), s.code, gettext("OPTIONS"), s.off)
+    let call = gettext("Usage:");
+    let indent = call.chars().count();
+    format!(
+        "{call} {}{PROG} call --page=URL [{}]{}\n{:indent$} {}{PROG} log [show|open|delete]{}",
+        s.code,
+        gettext("OPTIONS"),
+        s.off,
+        "",
+        s.code,
+        s.off
+    )
 }
 
 fn hint() -> String {
@@ -266,7 +282,7 @@ fn help() {
     out(&format!("\n{}", gettext("Without --address the link names the addresses of this computer.")));
     out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
     out(&gettext("are sent, and what comes in is counted, not shown or played."));
-    out(&gettext("The debug log, without links and addresses, is in ~/.local/state/amsel/log/."));
+    out(&gettext("“amsel log” finds, shows and deletes the debug log; it holds no links."));
 }
 
 fn number(value: f64, digits: usize) -> String {
@@ -739,6 +755,7 @@ fn main() -> ExitCode {
             help();
             return ExitCode::SUCCESS;
         }
+        Ok(Task::Log(options)) => return logcmd::run(options),
         Ok(Task::Version) => {
             out(&format!("{PROG} {}", env!("CARGO_PKG_VERSION")));
             return ExitCode::SUCCESS;

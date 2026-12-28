@@ -477,6 +477,19 @@ impl Target {
     }
 }
 
+/// The files of the log with their sizes, oldest first: only plain files which hold a log.
+pub fn files(path: &Path, named: bool) -> Vec<(PathBuf, u64)> {
+    let numbered = (1..=BACKUPS).rev().map(|n| suffixed(path, &format!(".{n}")));
+    let numbered = numbered.filter(|_| !named);
+    numbered
+        .chain(std::iter::once(path.to_path_buf()))
+        .filter_map(|file| {
+            let info = fs::symlink_metadata(&file).ok().filter(|m| m.is_file())?;
+            empty_or_log(&file).then_some((file, info.len()))
+        })
+        .collect()
+}
+
 /// Removes lines older than the limit; an empty file is deleted.
 fn drop_old(path: &Path, now: SystemTime) {
     let cutoff = format!("{{\"ts\":\"{}", stamp(now - Duration::from_secs(MAX_AGE_DAYS * 86400)));

@@ -2,29 +2,23 @@
 
 `amsel` führt ein Debug-Log. Es ist ab Werk an und verlässt deinen Rechner nicht.
 
-Das Log liegt hier:
-
 ```sh
-ls ~/.local/state/amsel/log/
+amsel log          # wo es liegt und wie groß es ist
+amsel log show     # alles ausgeben, Ältestes zuerst
+amsel log open     # den Ordner öffnen
+amsel log delete   # fragt vorher; -y löscht sofort, -n sagt nur, was geschähe
 ```
 
+Es liegt in `~/.local/state/amsel/log/`, mit gesetztem `XDG_STATE_HOME` darunter.
 `amsel.log` enthält je Zeile einen JSON-Datensatz: was im Anruf geschah, wie gut er war und was scheiterte.
 Es wächst auf höchstens 5 Dateien zu 2 MiB, Einträge älter als 14 Tage werden beim Start gelöscht.
-Ist `XDG_STATE_HOME` gesetzt, liegt der Ordner darunter.
 
-## Ansehen oder löschen
-
-```sh
-less ~/.local/state/amsel/log/amsel.log
-```
-
-Zum Löschen den Ordner entfernen. Der nächste Start legt ihn neu an:
+Das Fenster hat dafür keinen Eintrag: Im Anruf schottet sich Amsel von anderen Programmen und Dateien ab.
+Zum Weitergeben alles in eine Datei schreiben:
 
 ```sh
-rm -r ~/.local/state/amsel/log
+amsel log show > amsel-debug.jsonl
 ```
-
-Das Fenster hat dafür keinen Eintrag: Amsel schottet sich von anderen Programmen und Dateien ab.
 
 ## Was nicht darin steht
 

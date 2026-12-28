@@ -2,29 +2,23 @@
 
 `amsel` writes a debug log. It is on by default and never leaves your computer.
 
-The log is here:
-
 ```sh
-ls ~/.local/state/amsel/log/
+amsel log          # where it is and how large
+amsel log show     # print all of it, oldest first
+amsel log open     # open its folder
+amsel log delete   # asks first; -y deletes at once, -n only says what it would do
 ```
 
+It is in `~/.local/state/amsel/log/`, or below `XDG_STATE_HOME` if that is set.
 `amsel.log` holds one JSON record per line: what happened in a call, how good it was and what failed.
 It grows to 5 files of 2 MiB at most, and entries older than 14 days are deleted at start.
-If `XDG_STATE_HOME` is set, the folder is below that.
 
-## Read or delete it
-
-```sh
-less ~/.local/state/amsel/log/amsel.log
-```
-
-To delete it, remove the folder. The next start makes a new one:
+The window has no entry for this: during a call Amsel shuts itself off from other programs and files.
+To pass the log on, write it into one file:
 
 ```sh
-rm -r ~/.local/state/amsel/log
+amsel log show > amsel-debug.jsonl
 ```
-
-The window has no entry for this: Amsel shuts itself off from other programs and files.
 
 ## What it leaves out
 
