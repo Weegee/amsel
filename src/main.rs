@@ -301,7 +301,10 @@ fn outside(reach: Reach, named: bool) -> Option<String> {
             "The relay does not answer. Your router has opened the port, so the call can work without it.",
         )),
         Reach { relay: None, router: None } if !named => Some(gettext(
-            "Your router has not opened the port. A guest outside your network may not get through; --relay helps.",
+            "The router has not opened the port, or a firewall on this computer hides its answer. A guest outside your network may not get through; --relay helps.",
+        )),
+        Reach { relay: None, router: Some(_) } => Some(gettext(
+            "Your router has opened the port. If your guest still does not get through, a firewall on this computer may block it; --relay helps.",
         )),
         _ => None,
     }

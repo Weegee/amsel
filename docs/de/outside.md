@@ -34,6 +34,7 @@ Antwortet der Vermittler nicht, sagt Amsel das. Willst du andere Ports nehmen, h
 
 | Wenn | Dann |
 |---|---|
+| Der Router hat den Port geöffnet, oder Amsel meldet das Gegenteil, obwohl er es sollte | Vielleicht steht die Firewall deines eigenen Rechners im Weg. Nimm einen Vermittler, oder öffne dort einen Port und rufe mit ihm an. Mit ufw: `sudo ufw allow 40000/udp`, dann `amsel call --page=URL --port=40000` |
 | Amsel meldet, dass der Vermittler nicht antwortet | Prüfe den Dienst und die Firewall des Servers |
 | Der Gast ist im Mobilfunk oder in einem Firmennetz und wartet vergeblich | Versucht ein anderes Netz: Manche geben jeder Verbindung einen anderen Port, dann hilft kein Vermittler dieser Art |
 | Die Seite sagt, der Link stamme aus einer älteren Fassung | Aktualisiere die Seite zusammen mit Amsel |

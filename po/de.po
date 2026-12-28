@@ -491,6 +491,47 @@ msgstr ""
 "Der Vermittler antwortet nicht. Dein Router hat den Port geöffnet, der Anruf kann also ohne ihn klappen."
 
 msgid ""
-"Your router has not opened the port. A guest outside your network may not get through; --relay helps."
+"The router has not opened the port, or a firewall on this computer hides its answer. A guest outside your network may not get through; --relay helps."
 msgstr ""
-"Dein Router hat den Port nicht geöffnet. Ein Gast außerhalb deines Netzes kommt vielleicht nicht durch; --relay hilft."
+"Der Router hat den Port nicht geöffnet, oder eine Firewall auf diesem Rechner hält seine Antwort auf. Ein Gast außerhalb deines Netzes kommt vielleicht nicht durch; --relay hilft."
+
+msgid ""
+"Your router has opened the port. If your guest still does not get through, a firewall on this computer may block it; --relay helps."
+msgstr ""
+"Dein Router hat den Port geöffnet. Kommt dein Gast trotzdem nicht durch, hält ihn vielleicht eine Firewall auf diesem Rechner auf; --relay hilft."
+
+msgid "Tell Amsel from where a guest calls, so that both reach each other through"
+msgstr "Amsel sagen, von wo ein Gast anruft, damit sich beide durch ihre Router"
+
+msgid "their routers. Picture and sound do not pass this relay, and it stores nothing."
+msgstr "erreichen. Bild und Ton laufen nicht hier durch, und gespeichert wird nichts."
+
+msgid "Use UDP port 3478 for programs and 40000 to 40099 for guests:"
+msgstr "UDP-Port 3478 für Programme und 40000 bis 40099 für Gäste nutzen:"
+
+msgid "Start a call which uses it:"
+msgstr "Einen Anruf darüber starten:"
+
+msgid "Listen on this UDP port for programs (default: 3478)"
+msgstr "Auf diesem UDP-Port auf Programme warten (Vorgabe: 3478)"
+
+msgid "Use these UDP ports for guests, one for each call"
+msgstr "Diese UDP-Ports für Gäste nutzen, je Anruf einen"
+
+msgid "(default: 40000-40099)"
+msgstr "(Vorgabe: 40000-40099)"
+
+msgid "--port needs a number from 1 to 65535, not “{}”."
+msgstr "--port braucht eine Zahl von 1 bis 65535, nicht „{}“."
+
+msgid "--guests needs two ports from 1024 on, such as 40000-40099, not “{}”."
+msgstr "--guests braucht zwei Ports ab 1024, etwa 40000-40099, nicht „{}“."
+
+msgid "--port={} is one of the ports for guests."
+msgstr "--port={} ist einer der Ports für Gäste."
+
+msgid "UDP port {} cannot be used: {}"
+msgstr "Der UDP-Port {} lässt sich nicht nutzen: {}"
+
+msgid "Waiting on UDP port {}, guests on {} to {}. Ctrl+C stops."
+msgstr "Warte auf UDP-Port {}, Gäste auf {} bis {}. Strg+C beendet."

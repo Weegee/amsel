@@ -10,7 +10,8 @@ description = "Connection, encryption and course of a call"
 publish = false
 
 [dependencies]
-amsel-relay = { path = "../relay" }
+# Only the messages it speaks, not its program.
+amsel-relay = { path = "../relay", default-features = false }
 anyhow = "1"
 aws-lc-rs = "1"
 base64 = "0.22"

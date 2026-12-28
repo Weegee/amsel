@@ -10,6 +10,10 @@ Without a case all of them run, side by side. Every case has computers of its ow
   home      both in one network, the program behind a firewall of its own, the relay outside
   pcp       the router of the program opens the port over PCP, no relay
   upnp      the same over UPnP
+  wall-relay
+            like pcp with a firewall on the computer of the program, and a relay
+  wall      the control: like upnp with that firewall and no relay; the program still has to hear
+            the router, but there must be no call
   closed    the control: no relay, and the router opens nothing, so there must be no call
   strict    the control: routers with another port for every target, for which there is no way
 
@@ -28,7 +32,9 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release"
-CASES = ("relay", "relay-v6", "home", "pcp", "upnp", "closed", "strict")
+CASES = ("relay", "relay-v6", "home", "pcp", "upnp", "wall-relay", "wall", "closed", "strict")
+# What the router of the program speaks, if anything.
+ROUTERS = {"pcp": "pcp", "upnp": "upnp", "wall-relay": "pcp", "wall": "upnp"}
 RELAY = {4: "203.0.113.2", 6: "2001:db8:ff::2"}
 
 # Lets answers in and nothing else; for the routers and for the program's own firewall.
@@ -184,11 +190,13 @@ def build(net, case):
         net.address(router, "in", f"192.168.{number}.1/24")
         net.address(node, "eth0", f"192.168.{number}.2/24")
         net.route(node, f"192.168.{number}.1")
-        if node == "host" and case in ("pcp", "upnp"):
+        if node == "host" and case in ROUTERS:
             net.rules(router, MINIUPNPD)
         else:
             how = "random" if case == "strict" else ""
             net.rules(router, NAT.format(outer="out", how=how) + "\n" + FIREWALL.format(outer="out"))
+    if case.startswith("wall"):
+        net.rules("host", FIREWALL.format(outer="eth0"))
 
 
 def listen(process):
@@ -210,12 +218,12 @@ def event(process, wanted, seconds):
 
 def call(net, case):
     """Returns the verdicts of one case as pairs of (passed, text)."""
-    relay = case not in ("pcp", "upnp", "closed")
+    relay, router = case not in ("pcp", "upnp", "wall", "closed"), ROUTERS.get(case)
     if relay:
         net.start("relay", str(TARGET / "amsel-relay"), stderr=subprocess.DEVNULL)
-    if case in ("pcp", "upnp"):
+    if router:
         config = tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False)
-        config.write(CONFIG.format(pcp="yes" if case == "pcp" else "no", upnp="yes" if case == "upnp" else "no"))
+        config.write(CONFIG.format(pcp="yes" if router == "pcp" else "no", upnp="yes" if router == "upnp" else "no"))
         config.close()
         net.start("rhost", "miniupnpd", "-d", "-f", config.name, "-P", f"{config.name}.pid",
                   stdout=subprocess.DEVNULL, stderr=open(ROOT / f"target/e2e/outside-{case}.log", "w"))
@@ -231,7 +239,6 @@ def call(net, case):
     if not link:
         return [(False, "the program prints a link")]
     verdicts = [(link["relay"] == (True if relay else None), f"the program tells of the relay: {link['relay']}")]
-    router = case if case in ("pcp", "upnp") else None
     verdicts.append((link["router"] == router, f"the program tells what the router did: {link['router']}"))
     net.start("guest", "python3", "-m", "http.server", "8080", "--bind", "127.0.0.1", "--directory", str(ROOT / "web"),
               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -239,7 +246,7 @@ def call(net, case):
     # The link goes through stdin, where no list of processes shows it.
     guest = net.start("guest", sys.executable, __file__, "--guest", stdin=subprocess.PIPE,
                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    possible = case not in ("closed", "strict")
+    possible = case not in ("wall", "closed", "strict")
     guest.stdin.write(json.dumps({"url": link["url"], "seconds": 20 if possible else 12}))
     guest.stdin.close()
     connected = event(program, "connected", 25 if possible else 12)

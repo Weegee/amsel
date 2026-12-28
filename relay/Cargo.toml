@@ -9,6 +9,17 @@ license = "GPL-3.0-or-later"
 description = "Tells Amsel from where a guest calls"
 publish = false
 
+[features]
+default = ["program"]
+# The program itself; amsel-core needs only the library.
+program = ["dep:gettext-rs", "dep:lexopt"]
+
+[[bin]]
+name = "amsel-relay"
+path = "src/main.rs"
+required-features = ["program"]
+
 [dependencies]
-lexopt = "0.3"
+gettext-rs = { version = "0.9", features = ["gettext-system"], optional = true }
+lexopt = { version = "0.3", optional = true }
 rustix = { version = "1", features = ["event"] }

@@ -36,6 +36,9 @@ fn find_by(router: Ipv4Addr, group: SocketAddrV4, end: Instant) -> Option<Contro
         // UDP may lose the question.
         if asked.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(400)) {
             socket.send_to(SEARCH.as_bytes(), group).ok()?;
+            // Also to the router alone, as UPnP 1.1 allows: a firewall on this computer lets an
+            // answer in only from where a question went to.
+            let _ = socket.send_to(SEARCH.as_bytes(), (router, group.port()));
             asked = Some(Instant::now());
         }
         socket.set_read_timeout(Some(Duration::from_millis(100))).ok()?;

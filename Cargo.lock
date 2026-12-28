@@ -70,6 +70,7 @@ dependencies = [
 name = "amsel-relay"
 version = "0.0.0"
 dependencies = [
+ "gettext-rs",
  "lexopt",
  "rustix",
 ]

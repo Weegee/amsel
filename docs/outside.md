@@ -34,6 +34,7 @@ Amsel says so if the relay does not answer. To use other ports than these, see `
 
 | If | Then |
 |---|---|
+| The router has opened the port, or Amsel says that it has not although it should | A firewall on your own computer may be in the way. Use a relay, or open one port there and call with it. With ufw: `sudo ufw allow 40000/udp`, then `amsel call --page=URL --port=40000` |
 | Amsel says that the relay does not answer | Check the service and the firewall of the server |
 | The guest is in a mobile or company network and waits in vain | Try another network: some give every connection another port, and no relay of this kind gets through |
 | The page says the link is from an older version | Update the page together with Amsel |

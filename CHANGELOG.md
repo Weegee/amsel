@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Amsel asks your router to open the port for the call (PCP, else UPnP), so that guests outside your network can join without `--address` and `--port`. With `--address` it does not ask.
+- Amsel asks your router to open the port for the call (PCP, else UPnP), so that guests outside your network can join without `--address` and `--port`. With `--address` it does not ask. If a firewall on your own computer lets nobody in, you still need `--relay` or a fixed `--port` opened there.
 - New: `--relay=HOST` uses a relay of your own, `amsel-relay`, where the router does not help. It only tells from where your guest calls; see `docs/outside.md`.
 - At home a call with a relay also works if the firewall of your computer lets nobody in.
 - Links have a new format: replace `web/index.html` together with the program. A link of an older version is refused with a message.
