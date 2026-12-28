@@ -16,7 +16,8 @@ use amsel_core::trouble::Timeline;
 /// How long either side waits for the other one.
 const PATIENCE: Duration = Duration::from_secs(5);
 
-fn folder() -> Option<PathBuf> {
+/// Where the sockets are, if the login has a folder for them.
+pub fn folder() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(|dir| PathBuf::from(dir).join("amsel"))
 }
 
@@ -55,9 +56,10 @@ fn open(folder: &Path) -> std::io::Result<UnixListener> {
     UnixListener::bind(socket)
 }
 
-/// Opens the socket, before the files are restricted. None means that this call has no report.
-pub fn prepare() -> Option<UnixListener> {
-    open(&folder()?).ok()
+/// Opens the socket, before the files are restricted. An error means that this call has no report;
+/// without a reason there is no folder for the socket.
+pub fn prepare() -> Result<UnixListener, Option<std::io::Error>> {
+    open(&folder().ok_or(None)?).map_err(Some)
 }
 
 /// Answers everyone who asks, on a thread of its own which starts after the files are restricted.

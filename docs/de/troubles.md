@@ -19,7 +19,10 @@ Beide Berichte eines Anrufs tragen unter `calls` denselben zufälligen Namen und
 
 1. Tippe auf „Mehr“.
 2. Öffne „Problem melden“. Du siehst den ganzen Bericht.
-3. Tippe auf „Bericht teilen“ oder „Bericht sichern“.
+3. Tippe auf „An mein Gegenüber senden“. Der Bericht geht durch den laufenden Anruf, verschlüsselt wie Bild und Ton.
+4. Ist der Anruf vorbei, tippe stattdessen auf „Bericht teilen“ oder „Bericht sichern“.
+
+Dein Gegenüber bekommt mit `amsel report` beide Berichte; der des Gastes steht unter `guest`.
 
 ## Was darin steht
 
@@ -28,3 +31,7 @@ Beide Berichte eines Anrufs tragen unter `calls` denselben zufälligen Namen und
 - Die Art von Browser, System und Netz, zum Beispiel „firefox“ oder „internet-v6“.
 
 Nie darin: Link, Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Von selbst wird nichts verschickt.
+
+## „XDG_RUNTIME_DIR ist nicht gesetzt“
+
+Ohne diese Variable deiner Anmeldung gibt es keinen Bericht. Starte Amsel vom Desktop oder aus einem Terminal deiner eigenen Anmeldung, nicht mit `sudo` oder `su`.

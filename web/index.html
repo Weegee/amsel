@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-WAhOPX3409vGb3vGdCmvjWJ15Hx89u5/8NeqIneQFOU=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-zi7xoTtKVLVhZg6G+wBPfCeIo6qTWU6TJuwyCygK2I4='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-HobUa0crxmGxJKMaE2hUrfPtJe0r/6cDca09S9Wl4KI=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-jfQufKfUKI1EA89wMrv3HvP17skP9t6uxTbR9loD/nE='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -142,7 +142,7 @@
   #live li { display: grid; grid-template-columns: 7em 1fr 5em; gap: .5em; align-items: center; }
   /* With a card the picture between both has to stay free, and with large text also all else. */
   body.told #live :is(ul, ol), body.tight :is(#pip, #top, #live) { display: none; }
-  #live :is(ul, ol), #history { padding: 0; list-style: none; }
+  #live :is(ul, ol), #history, #parts { padding: 0; list-style: none; }
   #live ul { margin: .4rem 0; font-variant-numeric: tabular-nums; }
   #live ol { border-top: 1px solid #fff3; padding-top: .4rem; }
   #live ol li, #history li { display: block; }
@@ -150,6 +150,13 @@
   body.crowded #pip { visibility: hidden; }
   #live svg { width: 5em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; }
   .good { color: #6fdc8c; } .warn { color: #ffd166; } .bad { color: #ff8f85; }
+  #parts li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  #parts li:last-child { border: 0; }
+  #parts p { padding-inline-start: 1.15em; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  /* On the light sheet the colours over the picture would be too pale. */
+  @media (prefers-color-scheme: light) { #panel .good { color: #146c2e; } #panel .warn { color: #7a5200; } #panel .bad { color: #b3261e; } }
+  #send, #share { margin-block-end: 8px; }
+  #panel #send { background: var(--main); color: var(--on-main); font-weight: 600; }
   #reportShown { max-height: 14rem; margin: .5rem 0; padding: .5rem; overflow: auto; border: 1px solid var(--line);
     border-radius: 8px; font-size: .8rem; white-space: pre-wrap; user-select: text; }
 
@@ -248,6 +255,10 @@
     </dl>
     </details>
     <details>
+    <summary data-t="parts"></summary>
+    <ul id="parts"></ul>
+    </details>
+    <details>
     <summary data-t="history"></summary>
     <ol id="history"></ol>
     </details>
@@ -255,7 +266,9 @@
     <summary data-t="report"></summary>
     <p data-t="reportText"></p>
     <pre id="reportShown" tabindex="0"></pre>
+    <button type="button" id="send" data-t="send"></button>
     <button type="button" id="share"></button>
+    <p id="sent" role="status"></p>
     </details>
   </div>
 </dialog>
@@ -296,8 +309,12 @@ const TEXTS = {
     solved: '✅ All is well again.', allWell: 'All is well', nothingHappened: 'Nothing has happened so far.',
     notHelped: 'That did not help', mode: 'View', standard: 'Standard', advanced: 'Advanced',
     history: 'What happened', report: 'Report a problem',
-    reportText: 'This is the whole report. It holds no link, key, check code, address, name, picture or sound. It stays on this device until you share it. Send it to the person who invited you.',
+    reportText: 'This is the whole report. It holds no link, key, check code, address, name, picture or sound. It stays on this device until you send or share it. Send it to the person who invited you.',
     share: 'Share the report', save: 'Save the report',
+    send: 'Send to the other side', sendingReport: 'Sending the report\u00a0…', sent: '✅ The other side has your report now.',
+    unsent: 'The report did not arrive. Pass it on with the button above.',
+    parts: 'All parts of the call', fine: 'fine', working: 'being repaired', adapted: 'adapted', faulty: 'trouble', off: 'off',
+    part: { camera: 'Camera', encoder: 'Encoder', network: 'Network', other: 'Other side', sound: 'Sound', keys: 'Keys' },
     sending: 'Sending', receiving: 'Receiving', pictureOut: 'Picture out', pictureIn: 'Picture in', gaps: 'Sound gaps',
     helps: 'helps', helpless: 'no help', tried: 'trying',
     do: { reconnect: 'connect anew', play: 'start the sound', 'reopen-microphone': 'open the microphone anew',
@@ -345,8 +362,12 @@ const TEXTS = {
     solved: '✅ Alles ist wieder gut.', allWell: 'Alles in Ordnung', nothingHappened: 'Bisher ist nichts passiert.',
     notHelped: 'Das hat nicht geholfen', mode: 'Ansicht', standard: 'Standard', advanced: 'Erweitert',
     history: 'Was passiert ist', report: 'Problem melden',
-    reportText: 'Das ist der ganze Bericht. Er enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Er bleibt auf diesem Gerät, bis du ihn teilst. Schick ihn der Person, die dich eingeladen hat.',
+    reportText: 'Das ist der ganze Bericht. Er enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Er bleibt auf diesem Gerät, bis du ihn sendest oder teilst. Schick ihn der Person, die dich eingeladen hat.',
     share: 'Bericht teilen', save: 'Bericht sichern',
+    send: 'An mein Gegenüber senden', sendingReport: 'Der Bericht wird gesendet\u00a0…', sent: '✅ Dein Gegenüber hat den Bericht jetzt.',
+    unsent: 'Der Bericht kam nicht an. Gib ihn mit dem Knopf darüber weiter.',
+    parts: 'Alle Teile des Anrufs', fine: 'in Ordnung', working: 'wird behoben', adapted: 'angepasst', faulty: 'gestört', off: 'aus',
+    part: { camera: 'Kamera', encoder: 'Kodierer', network: 'Netz', other: 'Gegenseite', sound: 'Ton', keys: 'Schlüssel' },
     sending: 'Senden', receiving: 'Empfang', pictureOut: 'Bild hin', pictureIn: 'Bild her', gaps: 'Tonlücken',
     helps: 'hilft', helpless: 'hilft nicht', tried: 'läuft',
     do: { reconnect: 'neu verbinden', play: 'Ton starten', 'reopen-microphone': 'Mikrofon neu öffnen',
@@ -636,6 +657,11 @@ class Doctor {
     return steps;
   }
 
+  // Everything which is wrong now, told or not.
+  found() {
+    return this.states.filter(s => s.found);
+  }
+
   // Everything the person should know of now, the most important first.
   told() {
     return this.states.filter(s => s.told).map(s => s.rule);
@@ -769,6 +795,40 @@ function showSteps(list, most) {
   if (!rows.length && list.id === 'history') list.append(Object.assign(document.createElement('li'), { textContent: T.nothingHappened }));
 }
 
+// Which part of the call a rule belongs to; the first one which fits.
+const PARTS = [['camera', /^camera-/], ['encoder', /^(device-busy|network-narrow)$/],
+  ['network', /^(offline|interrupted|loss|loss-out|delay)$/], ['other', /^picture-/], ['sound', /^(microphone|sound|speaker)-/], ['keys', /^keys-/]];
+// Every part from the own camera to the keys, whether it works and in which numbers.
+function showParts(v) {
+  const unit = (n, of) => Number.isFinite(n) ? `${n.toLocaleString(LANG, { maximumFractionDigits: 0 })}${of}` : null;
+  const share = n => Number.isFinite(n) ? `${(Math.round(n * 1000) / 10).toLocaleString(LANG)} %` : null;
+  const own = media.getVideoTracks()[0]?.getSettings() ?? {};
+  const facts = {
+    camera: [own.width && `${own.width}×${own.height}`, unit(own.frameRate, '/s')],
+    encoder: ['H.264', unit(v.height_out, 'p'), unit(v.fps_out, '/s'), unit(v.kbit_out, ' kbit/s')],
+    network: [{ local: T.local, 'internet-v4': `${T.internet}, IPv4`, 'internet-v6': `${T.internet}, IPv6` }[v.path], unit(v.rtt_ms, ' ms'),
+      v.lately.loss !== null && `${T.loss} ${share(v.lately.loss)}`],
+    other: ['H.264', unit(v.height_in, 'p'), unit(v.fps_in, '/s'), unit(v.kbit_in, ' kbit/s')],
+    sound: ['Opus', v.lately.gaps !== null && `${T.gaps} ${share(v.lately.gaps)}`],
+    keys: ['X25519 + ML-KEM-768', 'SFrame AES-256-GCM'],
+  };
+  const adapted = signs.limited_by === 'network' || signs.limited_by === 'computer';
+  $('parts').replaceChildren(...PARTS.map(([name, rules]) => {
+    const wrong = doctor.found().filter(s => rules.test(s.rule.id));
+    const [word, look] = wrong.some(s => s.told && s.rule.level !== 'hint') ? [T.faulty, 'bad']
+      : name === 'encoder' && adapted ? [T.adapted, 'warn'] : wrong.length ? [wrong.some(s => s.told) ? wrong[0].rule[LANG][0] : T.working, 'warn']
+      : name === 'camera' && signs.camera === 'off' || name === 'sound' && signs.microphone === 'off' ? [T.off, 'warn'] : [T.fine, 'good'];
+    const row = document.createElement('li'), title = document.createElement('strong'), state = document.createElement('span');
+    title.textContent = T.part[name];
+    state.className = look;
+    state.textContent = word;
+    const sign = Object.assign(document.createElement('span'), { className: look, textContent: '● ' });
+    sign.setAttribute('aria-hidden', 'true');
+    row.append(sign, title, ' ', state, Object.assign(document.createElement('p'), { textContent: facts[name].filter(Boolean).join(' · ') }));
+    return row;
+  }));
+}
+
 // Is the own picture black or dark? Sixteen by nine points are enough.
 function brightness() {
   const self = $('self'), canvas = brightness.canvas ??= Object.assign(document.createElement('canvas'), { width: 16, height: 9 });
@@ -857,7 +917,11 @@ const ATTEMPTS = {
     await devices();
   },
   'ask-keyframe': () => pc.worker.postMessage('keyframe'),
-  'restart-picture': () => reconnect(true),
+  // Without a word the program keeps a connection which is alive.
+  'restart-picture': async () => {
+    await tell(pc, [Uint8Array.of(2)]);
+    await reconnect(true);
+  },
 };
 
 // A track tells by itself when its device goes or the system switches it off.
@@ -930,7 +994,44 @@ function showMode() {
   }
 }
 
+// Tells the program something after the agreement. The first byte says what: 0 the last part of a
+// report, 1 an earlier one, 2 that a new connection follows although this one is alive.
+async function tell({ worker, channel }, parts) {
+  const sealed = await new Promise(done => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => done(data);
+    worker.postMessage({ parts }, [port2]);
+  });
+  if (!sealed.length) throw new Error('nothing sealed');
+  for (const part of sealed) channel.send(part);
+}
+
+// Sends the report to the program, encrypted like picture and sound with a key of its own, in parts
+// which every browser can send. The program answers with one byte once it has read all of them.
+async function sendReport() {
+  const { channel, confirmed } = pc;
+  if (!confirmed || broken || over) return false;
+  const text = utf8(JSON.stringify(makeReport())), parts = [];
+  // buildAnswer allows messages of 4096 bytes.
+  for (let at = 0; at < text.length; at += 4000) parts.push(concat([at + 4000 < text.length ? 1 : 0], text.subarray(at, at + 4000)));
+  const arrived = new Promise(done => {
+    channel.onmessage = ({ data }) => done(data.byteLength === 1);
+    setTimeout(done, 15000, false);
+  });
+  await tell(pc, parts);
+  return arrived;
+}
+
 function showReport() {
+  $('send').hidden = over || !pc?.confirmed;
+  $('sent').textContent = '';
+  $('send').onclick = async () => {
+    $('send').disabled = true;
+    $('sent').textContent = T.sendingReport;
+    const arrived = await sendReport().catch(error => console.warn(error));
+    $('sent').textContent = arrived ? T.sent : T.unsent;
+    $('send').disabled = false;
+  };
   const text = JSON.stringify(makeReport(), null, 1);
   $('reportShown').textContent = text;
   const file = new File([text], 'amsel-report.txt', { type: 'text/plain' });
@@ -1068,7 +1169,7 @@ async function finishHello(hello, answer, psk, prints) {
   const done = concat(last, await TLS.finished(traffic, concat(transcript, last)));
   const b = await TLS.export(exporter, 'EXPORTER-amsel code', concat(hello.nonce, told.slice(1122)));
   const digits = String((b[0] * 2 ** 24 + (b[1] << 16 | b[2] << 8 | b[3])) % 1e6).padStart(6, '0');
-  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video'].map(
+  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report'].map(
     async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-amsel ${name}`, []), kid)));
   const name = [...(await TLS.export(exporter, 'EXPORTER-amsel report', [])).slice(0, 8)]
     .map(x => x.toString(16).padStart(2, '0')).join('');
@@ -1211,8 +1312,11 @@ function frames() {
     }
   }
 
-  self.onmessage = ({ data }) => {
+  self.onmessage = ({ data, ports }) => {
     if (data === 'count') return self.postMessage({ ...count });
+    if (data.parts) {
+      return Promise.all(data.parts.map(part => seal(lanes[4], [], part))).catch(() => []).then(sealed => ports[0].postMessage(sealed));
+    }
     if (data === 'keyframe') return pictures?.sendKeyFrameRequest?.()?.catch(() => {});
     for (const lane of data) lanes[lane.kid] = { ...lane, next: 0, seen: new Set() };
   };
@@ -1446,6 +1550,7 @@ async function readValues() {
   put('delay', v.rtt_ms, ' ms');
   put('loss', v.loss_in === null ? null : Math.round(v.loss_in * 1000) / 10, ' %');
   if (!$('live').hidden) showValues(v);
+  showParts(v);
   $('path').textContent = v.path === null ? T.unknown : v.path === 'local' ? T.local : T.internet;
 }
 
@@ -1721,6 +1826,7 @@ const wire = peer => Promise.all([peer.senders[0].replaceTrack(media.getAudioTra
 function agree(peer, hello, prints) {
   const channel = peer.createDataChannel('keys', { negotiated: true, id: 0 });
   channel.binaryType = 'arraybuffer';
+  peer.channel = channel;
   channel.onopen = () => channel.send(hello.message);
   channel.onmessage = async ({ data }) => {
     channel.onmessage = null;

@@ -797,3 +797,18 @@ msgstr "Der Bericht enthält weder Link noch Schlüssel, Prüfcode, Adressen, Na
 
 msgid "Save a report of the running call, without link, keys or addresses:"
 msgstr "Einen Bericht des laufenden Anrufs sichern, ohne Link, Schlüssel und Adressen:"
+
+msgid "Your guest has sent a report. “amsel report” prints it together with yours while the call runs."
+msgstr "Dein Gast hat einen Bericht geschickt. „amsel report“ gibt ihn zusammen mit deinem aus, solange der Anruf läuft."
+
+msgid "The running call cannot be found: XDG_RUNTIME_DIR is not set."
+msgstr "Der laufende Anruf lässt sich nicht finden: XDG_RUNTIME_DIR ist nicht gesetzt."
+
+msgid "This call will have no report: XDG_RUNTIME_DIR is not set."
+msgstr "Zu diesem Anruf gibt es keinen Bericht: XDG_RUNTIME_DIR ist nicht gesetzt."
+
+msgid "This call will have no report: {}"
+msgstr "Zu diesem Anruf gibt es keinen Bericht: {}"
+
+msgid "Every login sets it. Start Amsel from your desktop or a terminal of your own login, not with sudo or su."
+msgstr "Jede Anmeldung setzt es. Starte Amsel vom Desktop oder aus einem Terminal deiner eigenen Anmeldung, nicht mit sudo oder su."

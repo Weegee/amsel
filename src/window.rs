@@ -23,7 +23,10 @@ use gtk::{cairo, gdk, glib, graphene, gsk};
 use crate::media::{self, Own};
 use crate::platform::{self, Desktop};
 use crate::sound::{Device, Sound};
-use crate::{Options, Printer, TEST, complain, fill, icons, locale_dir, report, sandbox, told};
+use crate::{
+    Options, Printer, TEST, complain, fill, guest_report, icons, locale_dir, open_report, report, sandbox,
+    told,
+};
 
 const APP: &str = "io.github.Weegee.Amsel";
 
@@ -115,6 +118,7 @@ impl Front for Relay {
                     tell(Notice::Toast(text));
                 }
             }
+            Event::GuestReport => tell(Notice::Toast(guest_report())),
             Event::CameraFailed(_) => tell(Notice::CameraFailed),
             Event::Refused(_) | Event::Stats(_) | Event::Expired => {}
         }
@@ -184,7 +188,7 @@ fn prepare_environment() {
 pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
     prepare_environment();
     let devices = video_devices();
-    let listener = report::prepare();
+    let listener = open_report();
     // Before any library starts a thread, which would keep the rights it was born with. The
     // connections to the desktop, to PipeWire and to the GPU are made right after.
     let restricted = sandbox::files(&sandbox::Needs {

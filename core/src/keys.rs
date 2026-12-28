@@ -110,6 +110,7 @@ pub struct Keys {
     pub guest_video: Bytes,
     pub host_audio: Bytes,
     pub host_video: Bytes,
+    pub guest_report: Bytes,
     /// Six digits both sides can read to each other.
     pub code: String,
     /// A random name of this connection, the same on both sides, so that their reports can be put
@@ -181,6 +182,7 @@ impl Exchange {
             guest_video: key("EXPORTER-amsel guest video"),
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
+            guest_report: key("EXPORTER-amsel guest report"),
             code: String::new(),
             name: name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
         };
@@ -275,6 +277,7 @@ pub mod guest {
             guest_video: key("EXPORTER-amsel guest video"),
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
+            guest_report: key("EXPORTER-amsel guest report"),
             code: code(&exporter, &hello.nonce, nonce),
             name: super::name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
         };
@@ -347,6 +350,7 @@ mod tests {
         let keys = exchange.confirm(&done).unwrap();
         let mut sound = crate::sframe::Sealer::new(&keys.guest_audio, crate::sframe::GUEST_AUDIO);
         let mut video = crate::sframe::Sealer::new(&keys.host_video, crate::sframe::HOST_VIDEO);
+        let mut part = crate::sframe::Sealer::new(&keys.guest_report, crate::sframe::GUEST_REPORT);
         let found = serde_json::json!({
             "hello_sha384": text(&SCHEDULE.hash(&hello.message)),
             "answer_sha384": text(&SCHEDULE.hash(&answer)),
@@ -358,6 +362,8 @@ mod tests {
             "guest_video": text(&keys.guest_video),
             "host_audio": text(&keys.host_audio),
             "host_video": text(&keys.host_video),
+            "guest_report": text(&keys.guest_report),
+            "sealed_part": text(&part.part(&given("sound")).unwrap()),
             "sealed_sound": text(&sound.sound(&given("sound")).unwrap()),
             "sealed_picture": text(&video.picture(&given("picture")).unwrap()),
         });
@@ -395,10 +401,12 @@ mod tests {
         let ours = exchange.confirm(&done).unwrap();
         assert_eq!(ours.code, theirs.code);
         assert_eq!(ours.name, theirs.name);
-        let all = |k: &Keys| [&k.guest_audio, &k.guest_video, &k.host_audio, &k.host_video].map(Vec::clone);
+        let all = |k: &Keys| {
+            [&k.guest_audio, &k.guest_video, &k.host_audio, &k.host_video, &k.guest_report].map(Vec::clone)
+        };
         assert_eq!(all(&ours), all(&theirs));
         let different: std::collections::HashSet<_> = all(&ours).into_iter().collect();
-        assert_eq!(different.len(), 4);
+        assert_eq!(different.len(), 5);
     }
 
     #[test]

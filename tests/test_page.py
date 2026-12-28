@@ -99,7 +99,7 @@ VECTORS = """async ([vectors, agreement]) => {
   found.agreement = {
     hello_sha384: await sha384(hello.message), answer_sha384: await sha384(answer), done: text(agreed.done),
     code: agreed.code, sealed_sound: text(await seal(lane(0), [], given.sound)),
-    sealed_picture: text(await sealPicture(lane(3), given.picture)),
+    sealed_picture: text(await sealPicture(lane(3), given.picture)), sealed_part: text(await seal(lane(4), [], given.sound)),
   };
 
   // Frames: every one comes back, and nothing changed, repeated or mirrored is accepted.

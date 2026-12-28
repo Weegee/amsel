@@ -254,6 +254,8 @@ pub struct Timeline {
     /// The moment both sides count from: when the connection stood.
     began: Option<Instant>,
     entries: VecDeque<(Instant, Vec<(&'static str, Value)>)>,
+    /// The report the guest has sent, cut down to what a report may hold.
+    guest: Option<Json>,
 }
 
 impl Timeline {
@@ -263,7 +265,7 @@ impl Timeline {
     /// A connection with this name stands.
     pub fn connected(&mut self, name: &str) {
         self.began.get_or_insert_with(Instant::now);
-        if name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit()) && self.calls.len() < 64 {
+        if is_name(name) && self.calls.len() < 64 {
             self.calls.push(name.to_owned());
         }
         self.note(&[("path", Value::Word("connected"))]);
@@ -296,6 +298,39 @@ impl Timeline {
         self.note(&values);
     }
 
+    /// Keeps a report of the guest, and nothing of it which is not on the list: a guest can send
+    /// whatever it likes. False if it is none.
+    pub fn guest_sent(&mut self, report: &[u8]) -> bool {
+        let Ok(sent) = serde_json::from_slice::<Json>(report) else { return false };
+        if sent["report"] != "amsel" || sent["side"] != "guest" {
+            return false;
+        }
+        let entries = list(&sent["timeline"]);
+        let timeline: Vec<Json> = entries[entries.len().saturating_sub(Self::MOST)..]
+            .iter()
+            .filter_map(|entry| {
+                let kept = entry.as_object()?.iter().filter(|(name, value)| match value {
+                    _ if *name == "at" => value.is_number(),
+                    Json::String(word) => known(name) && is_word(word),
+                    Json::Number(_) | Json::Bool(_) => known(name),
+                    _ => false,
+                });
+                Some(
+                    kept.map(|(name, value)| (name.clone(), value.clone()))
+                        .collect::<serde_json::Map<_, _>>(),
+                )
+            })
+            .map(Json::Object)
+            .collect();
+        let calls: Vec<&Json> =
+            list(&sent["calls"]).iter().filter(|c| c.as_str().is_some_and(is_name)).take(64).collect();
+        self.guest = Some(json!({
+            "report": "amsel", "format": 1, "side": "guest",
+            "calls": calls, "made": sent["made"].as_u64(), "timeline": timeline,
+        }));
+        true
+    }
+
     /// The report of the program. Everything in it is a number, a flag or a word of the list.
     pub fn report(&self, version: &str) -> Json {
         let began = self.began.or(self.entries.front().map(|(at, _)| *at)).unwrap_or_else(Instant::now);
@@ -317,15 +352,29 @@ impl Timeline {
             })
             .collect();
         let made = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        json!({
+        let mut report = json!({
             "report": "amsel", "format": 1, "side": "host", "version": version,
             "calls": self.calls, "made": made, "timeline": timeline,
-        })
+        });
+        if let Some(guest) = &self.guest {
+            report["guest"] = guest.clone();
+        }
+        report
     }
 }
 
-/// Whether a report may hold this value.
-fn allowed(name: &str, value: &Value) -> bool {
+/// Whether this is a random name of a connection.
+fn is_name(name: &str) -> bool {
+    name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Whether a report may hold a value with this name.
+fn known(name: &str) -> bool {
+    list(&LIST["values"]).iter().any(|v| v == name)
+}
+
+/// Whether a report may hold this word.
+fn is_word(word: &str) -> bool {
     static WORDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
         let list: &'static Json = &LIST;
         let words = self::list(&list["words"]).iter().filter_map(Json::as_str);
@@ -336,10 +385,14 @@ fn allowed(name: &str, value: &Value) -> bool {
         });
         words.chain(rules).collect()
     });
-    let known = list(&LIST["values"]).iter().any(|v| v == name);
-    known
+    WORDS.contains(&word)
+}
+
+/// Whether a report may hold this value.
+fn allowed(name: &str, value: &Value) -> bool {
+    known(name)
         && match value {
-            Value::Word(word) => WORDS.contains(word),
+            Value::Word(word) => is_word(word),
             Value::Number(n) => n.is_finite(),
             Value::Flag(_) => true,
         }
@@ -463,6 +516,34 @@ mod tests {
         let entries = list(&report["timeline"]);
         assert_eq!(entries.len(), 1 + 1 + MARKS.len() + 1 + 1, "{said}");
         assert_eq!(entries.last().unwrap()["do"], "reopen-camera");
+    }
+
+    #[test]
+    fn a_report_of_the_guest_is_cut_down_to_the_list() {
+        let mut timeline = Timeline::default();
+        for junk in [&b""[..], b"{", b"[]", b"{\"report\":\"amsel\"}", &[b'['; 5000], b"\xff\xfe"] {
+            assert!(!timeline.guest_sent(junk));
+        }
+        assert!(timeline.report("0.0.0").get("guest").is_none());
+        let mark = "\u{1b}[31mSECRET 192.0.2.7";
+        let mut entries = vec![
+            json!({"at": 1.5, "camera": "gone", "rtt_ms": 12, "online": true}),
+            json!({"at": mark, "camera": mark, mark: 1, "path": [mark], "step": {mark: mark}}),
+            json!(mark),
+        ];
+        let sent = |timeline: &[Json]| {
+            json!({"report": "amsel", "side": "guest", "format": mark, "calls": [mark, "0123456789abcdef"],
+                "made": 7, "timeline": timeline, mark: mark})
+            .to_string()
+        };
+        assert!(timeline.guest_sent(sent(&entries).as_bytes()));
+        let report = timeline.report("0.0.0");
+        assert!(!report.to_string().contains("SECRET"), "{report}");
+        assert_eq!(report["guest"]["timeline"], json!([entries[0], {}]));
+        assert_eq!(report["guest"]["calls"], json!(["0123456789abcdef"]));
+        entries.resize(2 * Timeline::MOST, json!({"rtt_ms": 1}));
+        assert!(timeline.guest_sent(sent(&entries).as_bytes()));
+        assert_eq!(list(&timeline.report("0.0.0")["guest"]["timeline"]).len(), Timeline::MOST);
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub const GUEST_AUDIO: u8 = 0;
 pub const GUEST_VIDEO: u8 = 1;
 pub const HOST_AUDIO: u8 = 2;
 pub const HOST_VIDEO: u8 = 3;
+/// The report a guest may send during the call.
+pub const GUEST_REPORT: u8 = 4;
 /// Clear bytes of the first slice: its header, the kind of slice and the parameter set it uses.
 const CLEAR: usize = 3;
 
@@ -119,6 +121,12 @@ impl Sealer {
         self.seal(&[], packet)
     }
 
+    /// One part of a report, which only a guest sends.
+    #[cfg(test)]
+    pub fn part(&mut self, plain: &[u8]) -> Result<Vec<u8>> {
+        self.seal(&[], plain)
+    }
+
     pub fn picture(&mut self, picture: &[u8]) -> Result<Vec<u8>> {
         let units = units(picture);
         let first = units.iter().position(is_slice).context("a picture without a slice")?;
@@ -178,6 +186,11 @@ impl Opener {
 
     pub fn sound(&mut self, packet: &[u8]) -> Result<Vec<u8>> {
         self.open(&[], packet)
+    }
+
+    /// One part of a report.
+    pub fn part(&mut self, sealed: &[u8]) -> Result<Vec<u8>> {
+        self.open(&[], sealed)
     }
 
     pub fn picture(&mut self, picture: &[u8]) -> Result<Vec<u8>> {

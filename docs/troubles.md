@@ -19,7 +19,10 @@ Both reports of one call carry the same random name under `calls`, so they can b
 
 1. Tap “More”.
 2. Open “Report a problem”. You see the whole report.
-3. Tap “Share the report” or “Save the report”.
+3. Tap “Send to the other side”. The report goes through the running call, encrypted like picture and sound.
+4. If the call is over, tap “Share the report” or “Save the report” instead.
+
+The other side gets both reports with `amsel report`; the one of the guest is under `guest`.
 
 ## What is in it
 
@@ -28,3 +31,7 @@ Both reports of one call carry the same random name under `calls`, so they can b
 - The kind of browser, system and network, for example “firefox” or “internet-v6”.
 
 Never in it: link, key, check code, address, name, picture or sound. Nothing is sent by itself.
+
+## “XDG_RUNTIME_DIR is not set”
+
+Without this variable of your login there is no report. Start Amsel from your desktop or a terminal of your own login, not with `sudo` or `su`.

@@ -65,7 +65,8 @@ def call(width, height):
     return f"""await preview();
       technical = async () => ({{ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4',
         kbit_out: 1500, height_out: 720, fps_out: 30, limited_by: 'none', lately: {{ loss: 0.004, gaps: 0.01 }} }});
-      pc = {{ code: '123 456', stream: other({width}, {height}), close() {{}}, worker: {{ terminate() {{}} }} }};
+      pc = {{ code: '123 456', stream: other({width}, {height}), close() {{}}, worker: {{ terminate() {{}} }}, confirmed: true,
+        senders: [{{ replaceTrack() {{}} }}, {{ replaceTrack() {{}} }}] }};
       show(); established(); since = performance.now() - 761000; tick();"""
 
 
@@ -81,6 +82,7 @@ BUILT = {
     "quiet": call(720, 1280) + QUIET, "quiet-muted": call(720, 1280) + "toggleSound();" + QUIET,
     "explain": call(720, 1280) + "describe($('mute'));", "camera-off": call(720, 1280) + "await toggleCamera();",
     "details": call(1280, 720) + "more(true); await readValues();",
+    "parts": call(720, 1280) + "signs.limited_by = 'network'; sign({ camera: 'gone' }); " + "examine(); more(true); await readValues(); $('parts').parentElement.open = true; $('parts').scrollIntoView();",
     "card": call(720, 1280) + "sign({ microphone: 'stopped' }); " + JUDGED,
     "card-camera": call(1280, 720) + "sign({ camera: 'blocked' }); " + JUDGED,
     "advanced": call(720, 1280) + ADVANCED, "advanced-card": call(720, 1280) + ADVANCED + "sign({ camera: 'black' }); " + JUDGED,

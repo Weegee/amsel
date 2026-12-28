@@ -71,6 +71,8 @@ pub enum Event<'a> {
         rule: &'static Rule,
         step: Step,
     },
+    /// The guest has sent its report, which belongs to the one of this call from now on.
+    GuestReport,
     /// This camera is in use or gone; the call goes on without its picture.
     CameraFailed(&'a str),
     Expired,
@@ -503,6 +505,7 @@ pub fn run<P: Platform>(
     let mut watch = Watch::new(&settings.timeline);
     watch.set("camera", if camera_on { "on" } else { "off" });
     let mut arrived = 0u64;
+    let mut reported: Option<Instant> = None;
     let mut choice = Choice::default();
     let mut gate = Gate::default();
     let mut restarts = Restarts::default();
@@ -604,6 +607,15 @@ pub fn run<P: Platform>(
                     host.want_keyframe();
                 }
                 Happening::Estimate(kbit) => estimate = Some(kbit),
+                // One in five seconds is enough, so that nobody can flood the person with them.
+                Happening::Report(text) => {
+                    let early = reported.is_some_and(|at| at.elapsed() < Duration::from_secs(5));
+                    if !early && watch.timeline().guest_sent(&text) {
+                        reported = Some(Instant::now());
+                        host.report_arrived();
+                        front.event(Event::GuestReport);
+                    }
+                }
                 Happening::Closed(how) => {
                     if how == End::Lost {
                         watch.set("path", "lost");
@@ -855,5 +867,112 @@ mod tests {
         assert_eq!(Cause::of(true, 0, 150), Cause::Network);
         assert_eq!(Cause::of(false, 119, 150), Cause::Computer);
         assert_eq!(Cause::of(false, 120, 150), Cause::None);
+    }
+
+    use crate::media::Received;
+
+    /// Counters as a sender and a receiver would have them.
+    struct Counted {
+        pictures: u64,
+    }
+
+    impl Sending for Counted {
+        fn microphone(&self) -> Option<Feed> {
+            None
+        }
+        fn preview(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn start(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn switch(&mut self, _: Source) -> Result<()> {
+            Ok(())
+        }
+        fn keyframe(&self) {}
+        fn ask_keyframe(&mut self) {}
+        fn answer_keyframes(&mut self) -> Option<Duration> {
+            None
+        }
+        fn adapt(&mut self, _: Option<u32>, _: Duration) {}
+        fn height(&self) -> i32 {
+            720
+        }
+        fn narrowed(&self) -> bool {
+            false
+        }
+        fn delivered(&self, _: f64) -> u64 {
+            0
+        }
+        fn encoder(&self) -> &'static str {
+            "x264enc"
+        }
+        fn error(&self) -> Option<anyhow::Error> {
+            None
+        }
+    }
+
+    impl Receiving for Counted {
+        fn push(&self, _: Kind, _: Frame, _: bool) {}
+        fn received(&self) -> Received {
+            Received { pictures: self.pictures, width: 1280, height: 720, samples: 0, peak: 0 }
+        }
+        fn restart(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn picture_memory(&self) -> Option<&'static str> {
+            None
+        }
+        fn decoder(&self) -> &'static str {
+            "avdec_h264"
+        }
+        fn error(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// What the rules make of the counters, five seconds after five seconds: the camera delivers
+    /// `delivered` pictures, `sent` of them leave the encoder, `arrived` come and `shown` are decoded.
+    fn found(delivered: u64, sent: u64, arrived: u64, shown: u64) -> Vec<(&'static str, Step)> {
+        let host = Host::new(&["127.0.0.1".parse().unwrap()], 0).unwrap();
+        let mut reports = Reports::new((0, 0), 0);
+        let mut doctor = Doctor::default();
+        let mut steps = Vec::new();
+        for n in 1..=12 {
+            reports.at = Instant::now() - Reports::EVERY;
+            let side = Counted { pictures: shown * n };
+            let (_, mut signs) =
+                reports.report((&host, &side, &side), (sent * n, delivered * n, arrived * n), None);
+            signs.insert("path", Value::Word("up"));
+            let judged = doctor.judge(Reports::EVERY * n as u32, &signs);
+            steps.extend(judged.into_iter().map(|(rule, step)| (rule.id.as_str(), step)));
+        }
+        steps
+    }
+
+    #[test]
+    fn counters_which_stand_still_become_troubles() {
+        assert_eq!(found(150, 150, 150, 150), []);
+        assert_eq!(found(0, 0, 0, 0), [], "no camera on either side");
+        let mut stopped = found(150, 0, 150, 150);
+        stopped.retain(|(id, _)| *id == "encoder-stuck");
+        assert_eq!(
+            stopped,
+            [
+                ("encoder-stuck", Step::Found),
+                ("encoder-stuck", Step::Try("keyframe")),
+                ("encoder-stuck", Step::Try("reopen-camera")),
+                ("encoder-stuck", Step::Try("reopen-camera")),
+                ("encoder-stuck", Step::Advise),
+            ]
+        );
+        let stuck = found(150, 150, 150, 0);
+        assert_eq!(
+            stuck[..2],
+            [("picture-stuck", Step::Found), ("picture-stuck", Step::Try("ask-keyframe"))]
+        );
+        assert_eq!(stuck.last(), Some(&("picture-stuck", Step::Advise)));
+        let busy = found(150, 60, 150, 150);
+        assert_eq!(busy, [("device-busy", Step::Found), ("device-busy", Step::Advise)]);
     }
 }

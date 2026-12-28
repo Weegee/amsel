@@ -296,6 +296,8 @@ pub enum Happening {
     Resumed,
     /// What the bandwidth estimation allows for video, in kbit/s.
     Estimate(u32),
+    /// The guest has sent its report. What is in it is not checked yet.
+    Report(Vec<u8>),
     Closed(End),
 }
 
@@ -388,7 +390,24 @@ struct Session {
     fingerprint: Vec<u8>,
     channel: ChannelId,
     keys: Agreement,
+    /// What has come of a report of the guest so far.
+    report: Vec<u8>,
 }
+
+/// What a guest says after the agreement.
+#[derive(PartialEq, Debug)]
+enum Told {
+    Report(Vec<u8>),
+    /// Its picture stands still and a new connection shall help, although this one is alive.
+    Renewal,
+}
+
+/// How long a guest which has said so may replace a connection which is alive.
+const RENEWAL: Duration = Duration::from_secs(10);
+/// More than the longest report a page can make.
+const REPORT: usize = 512 * 1024;
+/// Tells the guest that its report has arrived.
+const ARRIVED: [u8; 1] = [4];
 
 /// How far the key agreement of a session is. Pictures and sound need `Done`.
 enum Agreement {
@@ -403,6 +422,7 @@ struct Lanes {
     video_out: Sealer,
     audio_in: Opener,
     video_in: Opener,
+    report_in: Opener,
 }
 
 impl Lanes {
@@ -412,6 +432,7 @@ impl Lanes {
             video_out: Sealer::new(&keys.host_video, sframe::HOST_VIDEO),
             audio_in: Opener::new(&keys.guest_audio, sframe::GUEST_AUDIO),
             video_in: Opener::new(&keys.guest_video, sframe::GUEST_VIDEO),
+            report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
         }
     }
 }
@@ -419,6 +440,23 @@ impl Lanes {
 impl Session {
     fn lanes(&mut self) -> Option<&mut Lanes> {
         if let Agreement::Done(lanes) = &mut self.keys { Some(lanes) } else { None }
+    }
+
+    /// A message after the agreement. Its first byte says what it is: the last part of a report,
+    /// an earlier one, or that the guest is about to open a new connection.
+    fn told(&mut self, sealed: &[u8]) -> Option<Told> {
+        // Whatever cannot be opened is left aside: a call does not end for it.
+        let part = self.lanes()?.report_in.part(sealed).ok()?;
+        let (kind, text) = part.split_first()?;
+        if *kind == 2 {
+            return Some(Told::Renewal);
+        }
+        if self.report.len() + text.len() > REPORT {
+            self.report.clear();
+            return None;
+        }
+        self.report.extend(text);
+        (*kind == 0).then(|| Told::Report(std::mem::take(&mut self.report)))
     }
 
     fn secure(&self) -> bool {
@@ -463,6 +501,8 @@ pub struct Host {
     name: String,
     /// Whether anything at all has arrived at the port.
     reached: bool,
+    /// When the guest said that it opens a new connection.
+    renewal: Option<Instant>,
     provider: Arc<CryptoProvider>,
     certificate: DtlsCert,
     session: Option<Session>,
@@ -509,6 +549,7 @@ impl Host {
             code: String::new(),
             name: String::new(),
             reached: false,
+            renewal: None,
             provider,
             certificate,
             session: None,
@@ -606,6 +647,7 @@ impl Host {
             fingerprint: guest.fingerprint.clone(),
             channel,
             keys: Agreement::Waiting,
+            report: Vec::new(),
         })
     }
 
@@ -752,8 +794,10 @@ impl Host {
                 self.refuse(Reason::Busy, source, out);
                 return Ok(());
             }
-            // The guest itself: a new connection replaces one which has gone quiet.
-            let quiet = self.call.as_ref().is_some_and(|c| !c.closed && now >= c.heard + self.quiet);
+            // The guest itself: a new connection replaces one which has gone quiet or was given up.
+            let renewed = self.renewal.is_some_and(|at| now < at + RENEWAL);
+            let quiet =
+                self.call.as_ref().is_some_and(|c| !c.closed && (renewed || now >= c.heard + self.quiet));
             if !quiet || self.used.contains(&guest.local_ufrag) || self.used.len() >= RECONNECTS {
                 return Ok(());
             }
@@ -763,6 +807,7 @@ impl Host {
         // Numbers str0m cannot work with end this attempt, not the program.
         let Ok(session) = self.session(&guest, source, now) else { return Ok(()) };
         self.used.insert(guest.local_ufrag);
+        self.renewal = None;
         self.session = Some(session);
         self.feed(input, out)
     }
@@ -827,6 +872,13 @@ impl Host {
                     }
                 }
                 Output::Event(event) => match event {
+                    Event::ChannelData(message) if message.id == s.channel && s.secure() => {
+                        match s.told(&message.data) {
+                            Some(Told::Report(text)) => out.push(Happening::Report(text)),
+                            Some(Told::Renewal) => self.renewal = Some(Instant::now()),
+                            None => {}
+                        }
+                    }
                     Event::ChannelData(message) if message.id == s.channel => {
                         if self.agree(&message.data, out).is_err() {
                             // Only somebody with the secret gets here, and with the wrong keys.
@@ -941,6 +993,16 @@ impl Host {
         Ok(())
     }
 
+    /// Tells the guest that its report has arrived and could be read.
+    pub fn report_arrived(&mut self) {
+        let Some(s) = self.session.as_mut().filter(|s| s.secure()) else { return };
+        if let Some(mut channel) = s.rtc.channel(s.channel) {
+            // Without this word the page says that nothing has arrived.
+            let _ = channel.write(true, &ARRIVED);
+        }
+        self.next = Instant::now();
+    }
+
     /// Tells the guest that the call is over.
     pub fn hang_up(&mut self) {
         let Some(s) = &mut self.session else { return };
@@ -1016,6 +1078,9 @@ mod tests {
         /// Of both certificates, as this guest sees them.
         prints: [Vec<u8>; 2],
         lanes: Option<Lanes>,
+        report_out: Option<Sealer>,
+        /// Messages which came after the agreement.
+        told: Vec<Vec<u8>>,
         code: String,
     }
 
@@ -1117,6 +1182,8 @@ mod tests {
                 psk: host.invite.psk().into(),
                 prints: [remote.as_ref().into(), hash.as_ref().into()],
                 lanes: None,
+                report_out: None,
+                told: Vec::new(),
                 code: String::new(),
             }
         }
@@ -1157,6 +1224,7 @@ mod tests {
                         let _ = self.socket.send_to(&t.contents, t.destination);
                     }
                     Ok(Output::Event(Event::ChannelOpen(..))) => self.tell(&self.hello.message.clone()),
+                    Ok(Output::Event(Event::ChannelData(m))) if self.connected => self.told.push(m.data),
                     Ok(Output::Event(Event::ChannelData(m))) => {
                         let prints = [&self.prints[0][..], &self.prints[1]];
                         let Ok((keys, done)) = finish(&self.psk, prints, &self.hello, &m.data) else {
@@ -1168,7 +1236,10 @@ mod tests {
                             video_out: Sealer::new(&keys.guest_video, sframe::GUEST_VIDEO),
                             audio_in: Opener::new(&keys.host_audio, sframe::HOST_AUDIO),
                             video_in: Opener::new(&keys.host_video, sframe::HOST_VIDEO),
+                            // Nobody sends a report to a guest.
+                            report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
                         });
+                        self.report_out = Some(Sealer::new(&keys.guest_report, sframe::GUEST_REPORT));
                         self.code = keys.code;
                         self.connected = true;
                     }
@@ -1287,6 +1358,62 @@ mod tests {
             host.wait(&inbox, Duration::from_millis(20)).unwrap();
         }
         host.hang_up();
+    }
+
+    #[test]
+    fn a_report_arrives_whole_or_not_at_all() {
+        let mut host = host();
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+        let reports = |seen: &[Happening]| -> Vec<usize> {
+            seen.iter()
+                .filter_map(|h| if let Happening::Report(r) = h { Some(r.len()) } else { None })
+                .collect()
+        };
+        // Noise and a repeated part leave the call and the report alone. The parts are small, since
+        // str0m as a sender keeps only ten packets at a time.
+        let part = |guest: &mut TestGuest, more: u8, text: &[u8]| {
+            guest.report_out.as_mut().unwrap().part(&[&[more], text].concat()).unwrap()
+        };
+        let (first, last) = (part(&mut guest, 1, &[b'a'; 3000]), part(&mut guest, 0, b"end"));
+        for message in [b"noise", &first[..], &first, &last] {
+            guest.tell(message);
+        }
+        let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(5), |s, _| !reports(s).is_empty());
+        assert_eq!(reports(&seen), [3003]);
+        host.report_arrived();
+        run(&mut host, &mut [&mut guest], Duration::from_secs(5), |_, g| !g[0].told.is_empty());
+        assert_eq!(guest.told, [ARRIVED]);
+
+        for _ in 0..REPORT / 16_000 + 2 {
+            let sealed = part(&mut guest, 1, &[b'a'; 16_000]);
+            assert_eq!(host.session.as_mut().unwrap().told(&sealed), None);
+            assert!(host.session.as_ref().unwrap().report.len() <= REPORT, "it does not grow forever");
+        }
+        assert!(host.call.as_ref().is_some_and(|c| !c.closed));
+    }
+
+    #[test]
+    fn a_guest_which_says_so_may_replace_a_living_connection() {
+        let mut host = host();
+        let mut first = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut first);
+        let mut second = first.again(&host, "efgh");
+        let seen = run(&mut host, &mut [&mut first, &mut second], Duration::from_secs(1), |_, _| false);
+        assert!(!connected(&seen), "not without a word");
+
+        let word = first.report_out.as_mut().unwrap().part(&[2]).unwrap();
+        first.tell(&word);
+        run(&mut host, &mut [&mut first], Duration::from_millis(200), |_, _| false);
+        assert!(host.renewal.is_some());
+        // Somebody else gains nothing by it.
+        let mut other = TestGuest::new(&host, "ijkl", None);
+        let seen = run(&mut host, &mut [&mut first, &mut other], Duration::from_secs(1), |_, _| false);
+        assert!(!connected(&seen) && refusals(&seen) == [Reason::Busy]);
+        let mut third = first.again(&host, "mnop");
+        connect(&mut host, &mut third);
+        assert!(host.renewal.is_none(), "it holds for one connection");
+        assert!(host.call.as_ref().is_some_and(|c| !c.closed));
     }
 
     /// Chrome brings its half of the hybrid exchange along, Firefox waits to be asked for it, and

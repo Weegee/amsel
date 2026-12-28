@@ -31,21 +31,21 @@ Gleiches Urteil auf beiden Seiten: `Doctor::judge` in `core/src/trouble.rs` und 
 |---|---|---|
 | Kamera verboten, belegt, fehlt | `devices-*`, `camera-blocked`, `camera-busy`, `camera-none` | Anruf (`devices`, `troubles`), `tests/test_page.py` |
 | Kamera abgezogen, steht, schwarz, dunkel | `camera-gone`, `camera-frozen`, `camera-black`, `camera-dark` | Anruf |
-| Kamera vom System abgeschaltet | `camera-stopped` | Verlauf |
+| Kamera vom System abgeschaltet | `camera-stopped` | Anruf (`faults`) |
 | Mikrofon abgezogen, vom System abgeschaltet, stumm | `microphone-gone`, `microphone-stopped`, `microphone-silent` | Anruf (Gastseite), Verlauf (Programm) |
 | Autoplay gesperrt, Lautsprecher weg | `sound-blocked`, `speaker-gone` | Anruf |
-| Bild der Gegenseite steht, Dekodierer fällt aus | `picture-stuck`, `decoder-failed` | Verlauf |
-| Kodierer liefert nichts | `encoder-stuck` | Verlauf |
-| Netz weg oder gewechselt | `interrupted`, `offline`, `call-lost` | Anruf (`interrupted`); `offline` Verlauf |
-| Netz verliert Pakete, langsam, schmal | `loss`, `loss-out`, `sound-gaps`, `delay`, `network-narrow` | Anruf; `sound-gaps` Verlauf |
+| Bild der Gegenseite steht, Dekodierer fällt aus | `picture-stuck`, `decoder-failed` | Anruf (`faults`): falscher Schlüssel auf der Gastseite, unmögliche Bildgröße ans Programm. Im Programm `picture-stuck` nur aus Zählern (`counters_which_stand_still_become_troubles`) |
+| Kodierer liefert nichts | `encoder-stuck` | Aus Zählern (`counters_which_stand_still_become_troubles`); im Anruf nicht auslösbar, ohne einen Schalter dafür ins Programm zu bauen |
+| Netz weg oder gewechselt | `interrupted`, `offline`, `call-lost` | Anruf (`interrupted`, `faults`) |
+| Netz verliert Pakete, langsam, schmal | `loss`, `loss-out`, `sound-gaps`, `delay`, `network-narrow` | Anruf (`troubles`, `devices`, `faults`) |
 | Gegenseite nicht da, Router oder Firewall sperrt | `no-answer`, `nobody-heard` | Anruf (`unheard`) |
 | Link abgelaufen, benutzt, falsch kopiert, alt | `no-answer`, `link-broken`, `link-old` | `tests/test_page.py`, `tests/call.py` |
 | Browser zu alt, eingebauter Browser, unsichere Seite | `page-*` | `tests/test_page.py` |
-| Gerät überlastet oder heiß, Akku, kleines Bild | `device-busy`, `battery-low`, `picture-small` | Akku im Anruf, sonst Verlauf |
+| Gerät überlastet oder heiß, Akku, kleines Bild | `device-busy`, `battery-low`, `picture-small` | Anruf (`devices`, `faults`); Akku und Überlast meldet dabei ein nachgestellter Browser |
 | Schlüsselprüfung scheitert | `keys-refused`, nie übergangen | `tests/call.py`, `core/src/net.rs` |
 | Uhr falsch | keine Regel nötig: Gültigkeit läuft über die Zeit seit dem Start, nicht über die Uhr | `core/src/net.rs`, `since_boot` |
 
-`tests/call.py calm` prüft 30 Minuten ohne Fehlalarm auf beiden Seiten. Stand 2026-12-28 ist dieser Lauf noch nicht bis zum Ende durch (UNVERIFIED).
+`make check-troubles` löst die Störungen in Anrufen aus und gehört zu `make check`. `make check-calm` prüft 30 Minuten ohne Fehlalarm; am 2026-12-28 meldeten beide Seiten in 30 Minuten nichts.
 
 ## Bericht
 
@@ -54,6 +54,17 @@ Gleiches Urteil auf beiden Seiten: `Doctor::judge` in `core/src/trouble.rs` und 
 - `calls` nennt je Verbindung 8 zufällige Bytes aus den vereinbarten Schlüsseln (`EXPORTER-amsel report`). Beide Seiten haben sie, ohne sie zu senden. Rückschlüsse auf Schlüssel oder Prüfcode erlauben sie nicht.
 - `at` zählt auf beiden Seiten Sekunden ab dem Moment der ersten Verbindung.
 
+## Nachrichten nach der Schlüsselvereinbarung
+
+Der Gast darf im Datenkanal weitersprechen. Jede Nachricht ist wie ein Tonrahmen verschlüsselt, mit eigenem Schlüssel (`EXPORTER-amsel guest report`, Nummer 4). Das erste Byte sagt, was folgt:
+
+- `0`: letzter Teil eines Berichts, `1`: ein früherer. Teile zu 4000 Byte, zusammen höchstens 512 KiB. Ist er lesbar, antwortet das Programm mit einem Byte (`4`); ohne Antwort in 15 Sekunden sagt die Seite, dass er nicht ankam.
+- `2`: „Ich verbinde neu, obwohl diese Verbindung lebt.“ Zehn Sekunden lang nimmt das Programm dann eine neue Verbindung desselben Gastes an. Ohne dieses Wort konnte `restart-picture` nie wirken.
+
+`VERSION` bleibt 3: Ein Programm ohne diese Nachrichten überhört sie, und die Seite nennt den Bericht dann nicht angekommen.
+
+Vom Bericht des Gastes behält das Programm nur, was auf der Liste steht (`Timeline::guest_sent`).
+
 ## Umgesetzt aus der Kaltlesung
 
 Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die Karte „Die Kamera ist gesperrt“ nennt jetzt den Weg zur Freigabe, die Hilfe fürs iPhone ist kürzer, der Bericht nennt den Empfänger, und mit Karte steht oben der technische Grund statt derselben Meldung.
@@ -61,8 +72,7 @@ Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die K
 ## Offen
 
 - **Fenster:** Karte und Live-Werte erst nach dem Umbau ohne GTK.
-- **„An mein Gegenüber senden“:** Der Gast soll den Bericht verschlüsselt im Anruf schicken können. Dafür fehlt eine eigene Nachricht im Datenkanal, vermutlich mit neuer `VERSION` des Links.
-- **Erweitert, Entwurf A (Kette):** unter „Mehr“ fehlt sie noch; der Verlauf (C) steht dort.
+- **„An <Kontaktname> senden“:** Der Knopf heißt immer „An mein Gegenüber senden“, bis es Kontakte gibt und der Link einen Namen trägt.
 - **Programm:** erkennt schwarze und dunkle Bilder, einen Neustart von PipeWire und falsche Geräte nicht. Nach dem Neustart von PipeWire kann es wegen seiner eingeschränkten Rechte keine neue Verbindung öffnen.
 - **Echo und Übersteuern:** kommen mit der Sprachkette als weitere Regeln.
 - **iPhone:** noch auf keinem Gerät geprüft.

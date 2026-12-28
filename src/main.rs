@@ -288,6 +288,11 @@ fn path_name(path: &str) -> String {
     }
 }
 
+/// The guest has sent its report.
+pub fn guest_report() -> String {
+    gettext("Your guest has sent a report. “amsel report” prints it together with yours while the call runs.")
+}
+
 /// What the person has to know about a step. A trouble which ends the call is told by its error,
 /// and what Amsel repairs by itself needs no words.
 pub fn told(rule: &Rule, step: Step) -> Option<String> {
@@ -557,6 +562,10 @@ impl Front for Printer {
             }
             Event::Stats(stats) => self.stats(stats),
             Event::Trouble { rule, step } => self.trouble(rule, step),
+            Event::GuestReport => {
+                self.event_json(event_line("report"));
+                note(&guest_report());
+            }
             Event::CameraFailed(device) => complain(&platform::camera_failed(device), ""),
             Event::Expired => self.event_json(event_line("expired")),
         }
@@ -591,8 +600,35 @@ fn status(signal: &AtomicUsize) -> ExitCode {
     }
 }
 
+/// What helps where the folder for the sockets of running programs is unknown.
+fn no_folder() -> String {
+    gettext(
+        "Every login sets it. Start Amsel from your desktop or a terminal of your own login, not with sudo or su.",
+    )
+}
+
+/// Opens the way to the report of this call, or says why there will be none.
+fn open_report() -> Option<std::os::unix::net::UnixListener> {
+    match report::prepare() {
+        Ok(listener) => Some(listener),
+        Err(None) => {
+            note(&gettext("This call will have no report: XDG_RUNTIME_DIR is not set."));
+            note(&no_folder());
+            None
+        }
+        Err(Some(error)) => {
+            note(&fill(gettext("This call will have no report: {}"), &[&error.to_string()]));
+            None
+        }
+    }
+}
+
 /// Writes the report of the running call.
 fn print_report() -> ExitCode {
+    if report::folder().is_none() {
+        complain(&gettext("The running call cannot be found: XDG_RUNTIME_DIR is not set."), &no_folder());
+        return ExitCode::FAILURE;
+    }
     let Some(report) = report::fetch() else {
         complain(
             &gettext("No call is running."),
@@ -635,7 +671,7 @@ fn source(camera: Option<&str>) -> Source {
 /// A call for tests and scripts: the guest is taken at once, nothing is shown or played.
 fn without_window(options: &Options, signal: &AtomicUsize) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
-    let listener = report::prepare();
+    let listener = open_report();
     // Before GStreamer starts a thread, which would keep the rights it was born with.
     let restricted = sandbox::files(&sandbox::Needs {
         cameras: camera.map(PathBuf::from).into_iter().collect(),
