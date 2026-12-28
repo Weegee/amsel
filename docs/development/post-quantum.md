@@ -38,7 +38,7 @@ Der Ablauf ist der Schlüsselplan von TLS 1.3 (RFC 8446, 7.1) mit vereinbartem S
 
 ## Transport
 
-DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. Es schützt, was SFrame offen lässt: Auflösung, Art und Kopfdaten.
+DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. Es schützt, was SFrame offen lässt: Auflösung, Profil und Art der Bilder. Adressen, Zeiten und Größen der Pakete sieht das Netz in jedem Fall.
 
 | Browser | DTLS | Schlüsseltausch | SRTP |
 |---|---|---|---|
@@ -48,7 +48,7 @@ DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. E
 
 - Das Programm wählt immer das beste Verfahren, das der Browser anbietet. Bringt er seinen Anteil für X25519MLKEM768 nicht gleich mit, fragt es danach; das kostet einen Umlauf.
 - Was gilt, steht in `--json` unter `stats`, Feld `transport`.
-- Kein Paket des Handshakes ist größer als 1200 Byte, geprüft in `the_transport_is_as_safe_as_the_browser_allows`.
+- Kein Paket, das das Programm beim Verbinden schickt, ist größer als 1200 Byte, geprüft in `the_transport_is_as_safe_as_the_browser_allows`.
 - str0m 0.26 bringt dimpl 0.9 ohne ML-KEM mit. `core/src/dtls.rs` reicht ihm dimpl 0.10 über die Schnittstelle, die str0m für fremde Bibliotheken hat. Darin steckt keine Kryptografie, nur die Übersetzung zwischen beiden Fassungen.
 - AES-256-GCM steht an erster Stelle, ist aber nicht das einzige Angebot: Safari vor 17.4 kennt nur AES-128 mit SHA-1. Ohne dieses Angebot käme dort kein Anruf zustande. Der Inhalt bleibt auch dann mit AES-256-GCM von Ende zu Ende verschlüsselt.
 

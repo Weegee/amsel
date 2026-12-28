@@ -345,7 +345,7 @@ fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert)
     let mut config = RtcConfig::new()
         .set_crypto_provider(provider.clone())
         .set_dtls_cert(certificate.clone())
-        // 1.3 with ML-KEM where the browser has it, else 1.2. Picture and sound are safe either way.
+        // The newest the browser has, with ML-KEM if it can. Picture and sound are safe either way.
         .set_dtls_version(DtlsVersion::Auto)
         .clear_codecs()
         .set_extension_map(extensions)
@@ -1229,7 +1229,7 @@ mod tests {
     }
 
     /// Chrome brings its half of the hybrid exchange along, Firefox waits to be asked for it, and
-    /// Safari knows only the older ones. The keys of picture and sound do not depend on any of it.
+    /// an old one knows only DTLS 1.2. The keys of picture and sound do not depend on any of it.
     #[test]
     fn the_transport_is_as_safe_as_the_browser_allows() {
         for (version, group, agreed) in [

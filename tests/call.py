@@ -571,7 +571,7 @@ def transport(browser, entries, agreed):
         report("WARN", f"the transport is not safe against a quantum computer, WebKit does not offer it: {told}")
     else:
         check(safe, f"the transport is safe against a quantum computer: {told}")
-    # Chromium and WebKit tell it as well, Firefox only in part.
+    # Not every version of a browser tells it as well.
     seen = next((e for e in entries if e["type"] == "transport"), {})
     if "srtpCipher" in seen:
         check(seen["srtpCipher"] == agreed["cipher"], f"the browser names the same cipher: {seen['srtpCipher']}")
