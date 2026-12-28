@@ -334,7 +334,8 @@ def link_is_dead(guests, url, size):
     # The same port again, as a next call with a forwarded port would use it.
     page_url, fragment = url.split("#")
     data = base64.urlsafe_b64decode(fragment + "=" * (-len(fragment) % 4))
-    later = Amsel(page_url, size, port=int.from_bytes(data[65:67]))
+    # Behind the version, the secret, the fingerprint, and the kind and bytes of the IPv4 address.
+    later = Amsel(page_url, size, port=int.from_bytes(data[70:72]))
     try:
         later.link()
         page = guests.open(url)

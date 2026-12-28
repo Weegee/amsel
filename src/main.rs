@@ -258,7 +258,7 @@ fn help() {
     option("-p, --page=URL", gettext("Put this address of the guest page into the link"));
     option("-a, --address=ADDR", gettext("Put this IP address into the link; repeatable"));
     option("-P, --port=PORT", gettext("Listen on this UDP port, 1024 to 65535"));
-    option("-r, --relay=HOST[:PORT]", gettext("Let this relay tell from where the guest calls"));
+    option("-r, --relay=HOST", gettext("Let this relay tell from where the guest calls"));
     option("-s, --size=HEIGHT", gettext("Send pictures 540 or 720 high (default: 720)"));
     option("-c, --camera=DEVICE", gettext("Use this camera; “test” sends a test picture"));
     option("    --no-window", gettext("Run without a window, for tests and scripts"));

@@ -4,12 +4,14 @@
 
 Amsel bittet zuerst deinen Router, den Port für den Anruf zu öffnen. Macht er das nicht, hilft ein Vermittler: ein kleines Programm auf einem Rechner mit öffentlicher Adresse. Er sagt Amsel, von wo dein Gast anruft. Bild und Ton laufen nicht über ihn, und er speichert nichts.
 
+`URL` ist die Adresse mit https, unter der deine Gastseite liegt.
+
 ## Ohne Vermittler
 
-1. Erlaube deinem Rechner im Router, Ports selbst zu öffnen, falls der Router das verlangt (PCP oder UPnP).
+1. Öffne die Einstellungsseite deines Routers und suche nach „Portfreigabe“ oder „UPnP“. Gibt es einen Schalter, mit dem ein Gerät selbst Ports öffnen darf, schalte ihn für deinen Rechner ein.
 2. Starte den Anruf: `amsel call --page=URL`
 
-Meldet Amsel, dass der Router den Port nicht geöffnet hat, nimm einen Vermittler oder leite selbst einen UDP-Port weiter:
+Meldet Amsel, dass der Router den Port nicht geöffnet hat, nimm einen Vermittler oder leite selbst einen UDP-Port weiter. `203.0.113.7` steht für die öffentliche Adresse deines Routers, seine Einstellungsseite zeigt sie:
 
 ```sh
 amsel call --page=URL --address=203.0.113.7 --port=40000
@@ -22,11 +24,11 @@ Du brauchst einen Rechner mit fester öffentlicher Adresse, zum Beispiel einen k
 1. Baue ihn auf deinem Rechner im Ordner von Amsel: `make relay`
 2. Kopiere `target/release/amsel-relay` auf dem Server nach `/usr/local/bin/`.
 3. Kopiere `data/amsel-relay.service` dort nach `/etc/systemd/system/`.
-4. Öffne in der Firewall des Servers UDP 3478 und UDP 40000 bis 40099.
+4. Öffne in der Firewall des Servers UDP 3478 und UDP 40000 bis 40099, mit ufw: `sudo ufw allow 3478/udp && sudo ufw allow 40000:40099/udp`. Manche Anbieter haben eine zweite Firewall auf ihrer Webseite.
 5. Starte ihn: `sudo systemctl enable --now amsel-relay`
-6. Rufe darüber an: `amsel call --page=URL --relay=relay.example.org`
+6. Rufe darüber an, mit dem Namen oder der Adresse deines Servers: `amsel call --page=URL --relay=relay.example.org`
 
-Antwortet der Vermittler nicht, sagt Amsel das. `amsel-relay --help` nennt andere Ports.
+Antwortet der Vermittler nicht, sagt Amsel das. Willst du andere Ports nehmen, hilft `amsel-relay --help`.
 
 ## Wenn es trotzdem nicht klappt
 
