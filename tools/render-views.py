@@ -157,6 +157,11 @@ def built(browser, write):
                     if write and lang == "de" and scale == 100 and wanted:
                         name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
                         page.screenshot(path=BUILT_VIEWS / name)
+                    if state == "details":
+                        # The pictures show the list closed; its values are only measured when it is open.
+                        page.evaluate("document.querySelector('#panel details').open = true")
+                        faults += [f"built values {lang} {scheme} {size['width']} {scale} %: {f}"
+                                   for f in page.evaluate(MEASURE, 12)]
                     page.close()
                 context.close()
     return faults

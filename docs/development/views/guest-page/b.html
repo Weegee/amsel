@@ -34,7 +34,7 @@
   .four { grid-template-columns: 1fr 1fr; }
   .panel { border: 2px solid var(--line); border-radius: 1rem; padding: .75rem; display: flex;
            flex-direction: column; gap: .5rem; }
-  dl { display: grid; grid-template-columns: auto auto; gap: .25rem 1rem; }
+  dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, auto); gap: .25rem 1rem; overflow-wrap: anywhere; }
   dd { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 </head>

@@ -6,6 +6,8 @@ Gebaut nach der Wahl des Nutzers vom 2026-12-26: runde Knöpfe auf dem Bild, die
 tests/box.sh offline python3 tools/render-views.py
 ```
 
+`make check` misst ein zweites Mal mit Noto Sans als Schrift (`tests/noto.sh`): Sie läuft breiter, auf vielen Linux-Desktops ist sie Standard.
+
 | Start | Vorschau | Gespräch | Stumm | Erklärung | Mehr |
 |---|---|---|---|---|---|
 | ![Start](start-390.png) | ![Vorschau](ready-390.png) | ![Gespräch](call-390.png) | ![Stumm](muted-390.png) | ![Erklärung](explain-390.png) | ![Mehr](details-390.png) |
