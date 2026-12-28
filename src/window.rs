@@ -23,7 +23,7 @@ use gtk::{cairo, gdk, glib, graphene, gsk};
 use crate::media::{self, Own};
 use crate::platform::{self, Desktop};
 use crate::sound::{Device, Sound};
-use crate::{Options, Printer, TEST, advice, complain, fill, icons, locale_dir, sandbox};
+use crate::{Options, Printer, TEST, advice, complain, debuglog, fill, icons, locale_dir, sandbox};
 
 const APP: &str = "io.github.Weegee.Amsel";
 
@@ -178,7 +178,7 @@ fn prepare_environment() {
     }
 }
 
-pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
+pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
     prepare_environment();
     let devices = video_devices();
     // Before any library starts a thread, which would keep the rights it was born with. The
@@ -187,8 +187,11 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
         cameras: devices.clone(),
         translations: locale_dir(),
         window: true,
+        log: log.folder(),
     });
+    log.write_from_now_on();
     if gtk::init().is_err() {
+        tracing::error!(target: "amsel::window", "desktop.missing");
         complain(
             &gettext("No Wayland desktop was found."),
             &gettext("With --no-window a call runs without a window."),
@@ -203,6 +206,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
         .property("async", false)
         .build();
     let Ok(sink) = sink else {
+        tracing::error!(target: "amsel::window", error = "gtk4paintablesink", "gstreamer.missing");
         complain(
             &fill(gettext("GStreamer cannot find “{}”."), &["gtk4paintablesink"]),
             &fill(gettext("Check that the package {} is installed."), &["gst-plugin-gtk4"]),
@@ -228,7 +232,9 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>) -> ExitCode {
             }
             Err(e) => {
                 let what = gettext("Amsel cannot reach PipeWire, which carries the sound.");
-                complain(&what, &e.to_string());
+                let said = e.to_string();
+                tracing::error!(target: "amsel::window", error = said.as_str(), "pipewire.failed");
+                complain(&what, &said);
                 failing.set(true);
                 error_window(app, &what).present();
             }
@@ -498,6 +504,20 @@ struct Ui {
     // The introduction.
     dim: gtk::DrawingArea,
     card: gtk::Box,
+}
+
+/// What the person did, for the debug log. Device names are written only with redaction off.
+fn record(command: &Command) {
+    let (name, on, device) = match command {
+        Command::Accept => ("accept", None, None),
+        Command::HangUp => ("hangup", None, None),
+        Command::Microphone(on) => ("microphone", Some(*on), None),
+        Command::Camera(on) => ("camera", Some(*on), None),
+        Command::ChooseCamera(device) => ("camera.chosen", None, Some(device.as_str())),
+        Command::ChooseMicrophone(node) => ("microphone.chosen", None, node.as_deref()),
+        Command::ChooseSpeaker(node) => ("speaker.chosen", None, node.as_deref()),
+    };
+    tracing::info!(target: "amsel::window", reason = name, on, device, "command");
 }
 
 fn state_file(name: &str) -> Option<PathBuf> {
@@ -1114,6 +1134,7 @@ impl Ui {
     }
 
     fn send(&self, command: Command) {
+        record(&command);
         if let Some(post) = &*self.post.borrow() {
             post.send(Message::Command(command));
         }

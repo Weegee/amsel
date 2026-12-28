@@ -81,6 +81,18 @@ msgstr "Ohne Grafikeinheit kodieren und dekodieren"
 msgid "Print one JSON object per event"
 msgstr "Je Ereignis ein JSON-Objekt ausgeben"
 
+msgid "Debug log: debug, info (default), warning, error or off"
+msgstr "Debug-Log: debug, info (Vorgabe), warning, error, off"
+
+msgid "Write the debug log to this file"
+msgstr "Das Debug-Log in diese Datei schreiben"
+
+msgid "The debug log, without links and addresses, is in ~/.local/state/amsel/log/."
+msgstr "Das Debug-Log, ohne Links und Adressen, liegt in ~/.local/state/amsel/log/."
+
+msgid "--log-level needs debug, info, warning, error or off, not “{}”."
+msgstr "--log-level braucht debug, info, warning, error oder off, nicht „{}“."
+
 msgid "Show this help"
 msgstr "Diese Hilfe zeigen"
 

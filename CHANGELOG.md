@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`.
 - Guest page: can be added to the home screen as an app with its own icon. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
