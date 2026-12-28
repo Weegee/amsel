@@ -3,6 +3,24 @@
 Alle Zahlen: Steam Deck (AMD), Container, je drei Läufe, Mittel ± Standardabweichung. Sie gelten nicht für luna (Intel, lüfterlos).
 Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.json`.
 
+## 2026-12-28: Gastseite als Web-App (Basis 689f0e6)
+
+**Ergebnis:** Kein belegbarer Unterschied bei der Startzeit; der Testserver liefert mehr Daten aus.
+
+WebKit im Container, ein Skript außerhalb des Repositorys, je 20 Starts, zwei Durchgänge, Testserver mit `Cache-Control: max-age=600`. Auf dem Rechner liefen andere Aufträge.
+
+| Seite bis „Vorschau starten“ | vorher | nachher |
+|---|---|---|
+| Erster Besuch, ms (Median je Durchgang) | 146 und 140 | 124 und 145 |
+| Wiederholter Besuch, ms | 120 und 121 | 164 und 54 |
+| Erster Besuch, ausgeliefert | 1 Datei, 91 kB | 5 Dateien, 194 kB |
+| Wiederholter Besuch, ausgeliefert | nichts | 3 Dateien, 98 kB |
+
+- Die Seite kommt ein zweites Mal, weil der Service Worker sie für den Start ohne Netz ablegt und sie bei jedem Start zuerst im Netz sucht (sonst bliebe eine alte Fassung liegen).
+- Ob ein echter Webspeicher mit Komprimierung und `ETag` weniger überträgt, ist ungeprüft.
+- Die CPU-Zeit ließ sich so nicht messen, weil Prozesse während der Messung enden.
+- Start ohne Netz: läuft in WebKit und Chromium (`tests/test_page.py` nur Chromium). Auf einem iPhone ungeprüft.
+
 ## 2026-12-26: Verschlüsselung von Ende zu Ende (Basis 3159e6c)
 
 **Ergebnis:** Der Anruf leidet nicht spürbar: Die Verbindung steht im selben Netz etwa 6 ms später, die CPU des Programms bleibt in der Streuung.
