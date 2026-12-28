@@ -17,7 +17,8 @@ base64 = "0.22"
 dfn3_rs = "=0.1.2"
 # Newer than the one of str0m, for ML-KEM in DTLS 1.3; see src/dtls.rs.
 dimpl = { version = "0.10", default-features = false, features = ["aws-lc-rs"] }
-# RNNoise, for a device which cannot keep up with DeepFilterNet.
+# RNNoise, for a device which cannot keep up with DeepFilterNet. Its weights are older than
+# RNNoise 0.2, see docs/development/speech.md.
 nnnoiseless = { version = "0.5", default-features = false }
 rustix = { version = "1", features = ["event", "time"] }
 # The speech processing of WebRTC in Rust: echo canceller, high-pass filter, gain and limiter.
