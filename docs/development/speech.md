@@ -15,6 +15,7 @@ Das Mikrofon läuft in Blöcken von 10 ms durch, 48 kHz mono:
 
 - „Hintergrundgeräusche entfernen“ schaltet nur Schritt 2 ab.
 - **Ausweichen:** Kostet die Kette über zwei Fenster zu je 2 s meistens mehr als 1 ms je Block, übernimmt RNNoise (`nnnoiseless`), danach keine Entfernung. Das gilt bis zum Ende des Anrufs.
+- **Älteres RNNoise:** `nnnoiseless` 0.5.2 rechnet mit den Gewichten von RNNoise aus der Zeit vor Version 0.2 (April 2024). Messwerte und Hörvergleich gelten nur für dieses Modell. Grund: `nnnoiseless` ist reines Rust und baut ohne Weiteres auch für Android. RNNoise 0.2 ist C und lädt sein Modell erst beim Bauen aus dem Netz; die Bauten hier laufen ohne Netz. Sein Gewinn ist nicht gemessen.
 - **Wechsel ohne Knacken:** Die neue Stufe läuft 60 ms ungehört mit, dann blendet die alte aus und die neue ein.
 - **Schutz vor Verlust (FEC):** erst ab dem ersten verlorenen Paket, bis 10 s lang keines mehr fehlt. Der Schutz geht von denselben 64 kbit/s ab: Mit und ohne ihn sind die Pakete zusammen gleich groß.
 - **Gast im Browser:** Die Seite verlangt Echo-, Rausch- und Lautstärkeregelung des Browsers, dazu 64 kbit/s und FEC. Das Programm filtert den Ton des Gastes nicht noch einmal.
@@ -78,7 +79,7 @@ Ziel waren höchstens 10 % eines Kerns. Im ganzen Anruf nicht gemessen, auf eine
 
 ## Offen
 
-- **Hörvergleich:** sieben Duelle. `make listening` erzeugt sie in `target/listening/`, dann starten mit `claude-form target/listening/form.txt`. Die Regel für die Entscheidung steht oben im Formular, der Schlüssel in `target/listening-key.txt`.
+- **Hörvergleich:** sieben Duelle. `make listening` erzeugt sie in `target/listening/`, dann starten mit `claude-form target/listening/form.txt`. Die Regel für die Entscheidung steht oben im Formular, der Schlüssel in `target/listening-key.txt`. Ein ausgefülltes Formular überschreibt der Befehl nicht.
 - **Deep PLC**, das verlorene Pakete beim Empfänger ergänzt: GStreamers `opusdec` kann es nicht einschalten. Das geht erst mit einer eigenen Anbindung an libopus, siehe [core.md](core.md). DRED ebenso.
 - **RED im Browser des iPhones:** nicht geprüft, dafür braucht es ein iPhone. Bis dahin schützt FEC.
 - **FastEnhancer** nicht gemessen: Die Lizenz der Gewichte ist ungeklärt, ausgeliefert würde es nicht.
