@@ -1,6 +1,6 @@
 # Anforderungen und Stand
 
-Stand 2026-12-27.
+Stand 2026-12-28.
 
 **Ergebnis:** Der direkte Anruf per Link steht, mit Fenster, Bild und Ton. Klingeln, Vermittler, Kontakte und Echounterdrückung fehlen.
 
@@ -36,4 +36,4 @@ Stand 2026-12-27.
 | Hilfreiche Hinweise bei Fehlern | erfüllt | `tests/test_page.py`, Fehlertexte |
 | Wenig CPU, Speicher und Datenrate | teilweise | [measurements.md](measurements.md) |
 | Nebenbei andere Apps nutzen | teilweise | Am Telefon ungeprüft |
-| Durchgehend quantensicher verschlüsselt | teilweise | Bild und Ton ja, der Transport darunter noch nicht: [security.md](security.md#quantensicherheit) |
+| Durchgehend quantensicher verschlüsselt | teilweise | Bild und Ton ja, der Transport darunter in Chromium und Firefox, in Safari noch nicht: [security.md](security.md#quantensicherheit) |

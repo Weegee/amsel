@@ -18,7 +18,7 @@ use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 use rustix::time::{ClockId, clock_gettime};
 use str0m::bwe::{Bitrate, BweKind};
 use str0m::channel::{ChannelConfig, ChannelId};
-use str0m::config::{DtlsCert, Fingerprint};
+use str0m::config::{DtlsCert, DtlsVersion, Fingerprint};
 use str0m::crypto::CryptoProvider;
 use str0m::format::{Codec, FormatParams};
 use str0m::ice::IceCreds;
@@ -28,6 +28,7 @@ use str0m::rtp::{Extension, ExtensionMap};
 use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
 
 use crate::Trouble;
+use crate::dtls::{self, Transport};
 use crate::keys::{Exchange, Keys};
 use crate::link::{Guest, Invite, Refusal};
 use crate::media::{Frame, Kind};
@@ -152,6 +153,8 @@ pub struct Quality {
     pub sealed: u64,
     pub opened: u64,
     pub refused: u64,
+    /// How the packets below them are protected, once the handshake is done.
+    pub transport: Option<Transport>,
 }
 
 /// How the guest at `remote` is reached from a computer with these addresses.
@@ -342,6 +345,8 @@ fn config(guest: &Guest, provider: &Arc<CryptoProvider>, certificate: &DtlsCert)
     let mut config = RtcConfig::new()
         .set_crypto_provider(provider.clone())
         .set_dtls_cert(certificate.clone())
+        // 1.3 with ML-KEM where the browser has it, else 1.2. Picture and sound are safe either way.
+        .set_dtls_version(DtlsVersion::Auto)
         .clear_codecs()
         .set_extension_map(extensions)
         // The estimate before any feedback. A tenth of it is kept free, so that the picture starts
@@ -467,7 +472,7 @@ impl Host {
     pub fn new(addresses: &[IpAddr], port: u16) -> Result<Host> {
         let addresses = if addresses.is_empty() { own_addresses() } else { addresses.to_vec() };
         let sockets = bind(&addresses, port)?;
-        let provider = Arc::new(str0m::crypto::from_feature_flags());
+        let provider = Arc::new(dtls::provider());
         let certificate = provider.dtls_provider.generate_certificate().context("certificate")?;
         let hash = digest::digest(&digest::SHA256, &certificate.certificate);
         let invite = Invite::new(hash.as_ref().try_into().context("SHA-256")?)?;
@@ -767,7 +772,9 @@ impl Host {
             return Ok(());
         };
         loop {
-            match s.rtc.poll_output()? {
+            let (output, agreed) = dtls::watched(|| s.rtc.poll_output());
+            self.quality.transport = agreed.or(self.quality.transport);
+            match output? {
                 Output::Timeout(at) => {
                     self.next = at;
                     return Ok(());
@@ -953,6 +960,8 @@ mod tests {
         socket: UdpSocket,
         address: SocketAddr,
         connected: bool,
+        /// Of all packets which came in, in bytes.
+        largest: usize,
         got: Vec<(Mid, Vec<u8>)>,
         certificate: DtlsCert,
         /// The ICE name it asks for, which its first packet carries.
@@ -974,15 +983,28 @@ mod tests {
 
         fn at(ip: &str, host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
             let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
-            Self::with(certificate, ip, host, ufrag, named)
+            Self::with(certificate, ip, host, ufrag, named, DtlsVersion::Auto)
         }
 
         /// The same page with a new connection, as after a network change.
         fn again(&self, host: &Host, ufrag: &str) -> Self {
-            Self::with(self.certificate.clone(), LOCAL, host, ufrag, None)
+            Self::with(self.certificate.clone(), LOCAL, host, ufrag, None, DtlsVersion::Auto)
         }
 
-        fn with(certificate: DtlsCert, ip: &str, host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
+        /// A browser which begins the handshake in its own way.
+        fn speaking(version: DtlsVersion, host: &Host) -> Self {
+            let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
+            Self::with(certificate, LOCAL, host, "abcd", None, version)
+        }
+
+        fn with(
+            certificate: DtlsCert,
+            ip: &str,
+            host: &Host,
+            ufrag: &str,
+            named: Option<[u8; 32]>,
+            version: DtlsVersion,
+        ) -> Self {
             let socket = UdpSocket::bind((ip, 0)).unwrap();
             socket.set_nonblocking(true).unwrap();
             let address = socket.local_addr().unwrap();
@@ -1005,6 +1027,7 @@ mod tests {
             let (audio, video) = mids();
             let now = Instant::now();
             let mut rtc = config(&guest, &host.provider, &certificate)
+                .set_dtls_version(version)
                 .set_local_ice_credentials(IceCreds {
                     ufrag: guest.ufrag.clone(),
                     pass: guest.password.clone(),
@@ -1039,6 +1062,7 @@ mod tests {
                 socket,
                 address,
                 connected: false,
+                largest: 0,
                 got: Vec::new(),
                 certificate,
                 name: guest.local_ufrag,
@@ -1054,6 +1078,7 @@ mod tests {
         fn drive(&mut self) {
             let mut buf = [0u8; 2000];
             while let Ok((n, source)) = self.socket.recv_from(&mut buf) {
+                self.largest = self.largest.max(n);
                 let Ok(contents) = buf[..n].try_into() else { continue };
                 let packet = Receive { proto: Protocol::Udp, source, destination: self.address, contents };
                 let _ = self.rtc.handle_input(Input::Receive(Instant::now(), packet));
@@ -1201,6 +1226,27 @@ mod tests {
             host.wait(&inbox, Duration::from_millis(20)).unwrap();
         }
         host.hang_up();
+    }
+
+    /// Chrome brings its half of the hybrid exchange along, Firefox waits to be asked for it, and
+    /// Safari knows only the older ones. The keys of picture and sound do not depend on any of it.
+    #[test]
+    fn the_transport_is_as_safe_as_the_browser_allows() {
+        for (version, group, agreed) in [
+            (DtlsVersion::Dtls13, "X25519MLKEM768", "DTLS 1.3"),
+            (DtlsVersion::Auto, "X25519MLKEM768", "DTLS 1.3"),
+            (DtlsVersion::Dtls12, "X25519", "DTLS 1.2"),
+        ] {
+            let mut host = host();
+            assert_eq!(host.quality().transport, None);
+            let mut guest = TestGuest::speaking(version, &host);
+            connect(&mut host, &mut guest);
+            let expected = Transport { version: agreed, group, cipher: "SRTP_AEAD_AES_256_GCM" };
+            assert_eq!(host.quality().transport, Some(expected), "{version}");
+            assert_eq!(host.code(), guest.code);
+            // IPv6 guarantees 1280 bytes, of which 48 are headers.
+            assert!(guest.largest <= 1200, "a packet of {} bytes", guest.largest);
+        }
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # Quantensichere Verschlüsselung: Aufbau
 
-Stand 2026-12-26.
+Stand 2026-12-28.
 
-**Ergebnis:** Bild und Ton sind in jedem Browser von Ende zu Ende quantensicher verschlüsselt. Offen ist nur der Transport darunter: Er wird quantensicher, sobald str0m dimpl 0.10 nutzt.
+**Ergebnis:** Bild und Ton sind in jedem Browser von Ende zu Ende quantensicher verschlüsselt. Der Transport darunter ist es auch, außer in Safari: Safari bietet dafür noch kein Verfahren an.
 
 Was das schützt und was nicht, steht in [security.md](security.md).
 
@@ -36,6 +36,22 @@ Der Ablauf ist der Schlüsselplan von TLS 1.3 (RFC 8446, 7.1) mit vereinbartem S
 - Bild: Das ganze Bild steckt verschlüsselt in einer NAL-Einheit. Lesbar bleiben Kopien von SPS und PPS (Auflösung, Profil) und drei Byte Kopf, weil die Browser daran Pakete schneiden. Der Empfänger benutzt nur, was in der geprüften Hülle steckt.
 - Im Browser arbeitet ein Worker mit `RTCRtpScriptTransform`. Ohne Schlüssel lässt er nichts durch.
 
+## Transport
+
+DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. Es schützt, was SFrame offen lässt: Auflösung, Art und Kopfdaten.
+
+| Browser | DTLS | Schlüsseltausch | SRTP |
+|---|---|---|---|
+| Chromium | 1.3 | X25519MLKEM768 | AES-256-GCM |
+| Firefox | 1.3 | X25519MLKEM768 | AES-256-GCM |
+| WebKit für Linux | 1.3 | X25519, nicht quantensicher | AES-256-GCM |
+
+- Das Programm wählt immer das beste Verfahren, das der Browser anbietet. Bringt er seinen Anteil für X25519MLKEM768 nicht gleich mit, fragt es danach; das kostet einen Umlauf.
+- Was gilt, steht in `--json` unter `stats`, Feld `transport`.
+- Kein Paket des Handshakes ist größer als 1200 Byte, geprüft in `the_transport_is_as_safe_as_the_browser_allows`.
+- str0m 0.26 bringt dimpl 0.9 ohne ML-KEM mit. `core/src/dtls.rs` reicht ihm dimpl 0.10 über die Schnittstelle, die str0m für fremde Bibliotheken hat. Darin steckt keine Kryptografie, nur die Übersetzung zwischen beiden Fassungen.
+- AES-256-GCM steht an erster Stelle, ist aber nicht das einzige Angebot: Safari vor 17.4 kennt nur AES-128 mit SHA-1. Ohne dieses Angebot käme dort kein Anruf zustande. Der Inhalt bleibt auch dann mit AES-256-GCM von Ende zu Ende verschlüsselt.
+
 ## ML-KEM
 
 | Seite | Bibliothek | Prüfung |
@@ -54,7 +70,8 @@ Safari 17, Chrome 141, Firefox 130. Ältere bekommen eine Meldung und keinen Anr
 
 ## Offen
 
-- **DTLS 1.3 mit X25519MLKEM768.** Auslöser: sobald str0m dimpl 0.10 nutzt. Dann `Dtls13` einschalten, prüfen, dass jeder Browser den hybriden Tausch annimmt, und `tests/call.py` um die ausgehandelte Gruppe ergänzen.
+- **Transport in Safari.** Im Quelltext von WebKit hängt X25519MLKEM768 für DTLS an einem Schalter von libwebrtc (`WebRTC-EnableDtlsPqc`), den WebKit nicht setzt. Im Programm ist nichts zu tun: Sobald Safari das Verfahren anbietet, wird es benutzt. Auslöser: `tests/call.py webkit` meldet dann keine Warnung mehr.
+- **`core/src/dtls.rs` kürzen.** Auslöser: str0m nutzt selbst dimpl 0.10 oder neuer.
 - **iPhone.** Ein echter Anruf am 2026-12-26 lief rund 20 Minuten, die Schlüsselvereinbarung gelang also (abgeleitet). Offen sind der Vergleich des Prüfcodes und die Zähler `sealed`, `opened` und `refused` mit einem iPhone; Stand in `security.md`, „Nicht geprüft“.
 
 ## Quellen
@@ -66,5 +83,6 @@ Abruf 2026-12-26, RFC 9954 und RFC 10024 am 2026-12-28.
 - [RFC 9605: SFrame](https://www.rfc-editor.org/rfc/rfc9605.html)
 - [NIST ACVP-Server, Vektoren für ML-KEM](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files)
 - [mlkem-native 2.1.0](https://github.com/pq-code-package/mlkem-native/tree/4d69d6b0358e678e3a694ea1bb8404a41770f68e)
-- [dimpl CHANGELOG: X25519MLKEM768 ab 0.10.0](https://raw.githubusercontent.com/algesten/dimpl/HEAD/CHANGELOG.md), [str0m: dimpl 0.9.0](https://raw.githubusercontent.com/algesten/str0m/HEAD/Cargo.toml)
+- [dimpl CHANGELOG: X25519MLKEM768 ab 0.10.0](https://raw.githubusercontent.com/algesten/dimpl/HEAD/CHANGELOG.md), [str0m: dimpl 0.9.0](https://raw.githubusercontent.com/algesten/str0m/HEAD/Cargo.toml), beide am 2026-12-28
+- WebKit am 2026-12-28: [Gruppen für DTLS](https://github.com/WebKit/WebKit/blob/main/Source/ThirdParty/libwebrtc/Source/webrtc/rtc_base/ssl_stream_adapter.cc), [gesetzte Schalter](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/mediastream/libwebrtc/LibWebRTCProvider.cpp), AES-GCM [aus in Safari 17.0](https://github.com/WebKit/WebKit/blob/safari-7616-branch/Source/ThirdParty/libwebrtc/Source/webrtc/api/crypto/crypto_options.h) und [an ab 17.4](https://github.com/WebKit/WebKit/blob/safari-7618-branch/Source/ThirdParty/libwebrtc/Source/webrtc/api/crypto/crypto_options.h)
 - [RTCRtpScriptTransform](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/RTCRtpScriptTransform.json) und [X25519](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/SubtleCrypto.json) in den Browsern
