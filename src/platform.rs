@@ -55,7 +55,14 @@ pub fn run(
     signal: &AtomicUsize,
     front: &mut dyn Front,
 ) -> Result<Outcome> {
-    call::run(settings, &mut desktop, mail, signal, front).map_err(in_words)
+    call::run(settings, &mut desktop, mail, signal, front).map_err(|error| in_words(in_log(error)))
+}
+
+/// Notes why a call failed, before the words for the user, which may name their camera.
+pub fn in_log(error: anyhow::Error) -> anyhow::Error {
+    let said = format!("{error:#}");
+    tracing::error!(target: "amsel::call", error = said.as_str(), "call.failed");
+    error
 }
 
 pub fn camera_failed(device: &str) -> String {

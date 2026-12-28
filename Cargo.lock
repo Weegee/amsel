@@ -51,6 +51,7 @@ dependencies = [
  "seccompiler",
  "serde_json",
  "signal-hook",
+ "tracing",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amsel: one-to-one voice and video calls by link.
 
+mod debuglog;
 mod icons;
 mod media;
 mod platform;
@@ -78,6 +79,8 @@ struct Options {
     json: bool,
     stats: bool,
     window: bool,
+    log_level: Option<debuglog::Severity>,
+    log_file: Option<PathBuf>,
 }
 
 /// The name of `--camera` which means the moving test picture.
@@ -142,6 +145,8 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         json: false,
         stats: false,
         window: true,
+        log_level: None,
+        log_file: None,
     };
     let mut call = false;
     let mut parser = lexopt::Parser::from_args(args);
@@ -195,6 +200,15 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Long("json") => o.json = true,
             Long("stats") => o.stats = true,
             Long("no-window") => o.window = false,
+            Long("log-level") => {
+                let text = value(&mut parser)?;
+                o.log_level = debuglog::Severity::parse(&text);
+                if o.log_level.is_none() {
+                    let what = gettext("--log-level needs debug, info, warning, error or off, not “{}”.");
+                    return Err(fill(what, &[&without_secret(&text)]));
+                }
+            }
+            Long("log-file") => o.log_file = Some(parser.value().map_err(refused)?.into()),
             Short('h') | Long("help") => return Ok(Task::Help),
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
@@ -245,11 +259,14 @@ fn help() {
     option("    --software", gettext("Encode and decode without the GPU"));
     option("    --stats", gettext("Show delay, loss and rates every 5 seconds"));
     option("    --json", gettext("Print one JSON object per event"));
+    option("    --log-level=LEVEL", gettext("Debug log: debug, info (default), warning, error or off"));
+    option("    --log-file=FILE", gettext("Write the debug log to this file"));
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
     out(&format!("\n{}", gettext("Without --address the link names the addresses of this computer.")));
     out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
     out(&gettext("are sent, and what comes in is counted, not shown or played."));
+    out(&gettext("The debug log, without links and addresses, is in ~/.local/state/amsel/log/."));
 }
 
 fn number(value: f64, digits: usize) -> String {
@@ -374,6 +391,8 @@ pub struct Printer {
     json: bool,
     stats: bool,
     size: i32,
+    /// What the debug log said last about the pictures.
+    shape: Option<(i32, i32, &'static str, Option<&'static str>)>,
 }
 
 /// One JSON object with the name of an event alone.
@@ -400,6 +419,9 @@ impl Printer {
 
     /// Writes the summary of a finished call.
     pub fn ended(&self, outcome: &Outcome) {
+        if let Some(summary) = &outcome.summary {
+            record_end(summary);
+        }
         match &outcome.summary {
             Some(summary) if self.json => out(&summary_json(summary)),
             Some(summary) => print_summary(summary),
@@ -455,6 +477,7 @@ impl Printer {
 
 impl Front for Printer {
     fn event(&mut self, event: Event<'_>) {
+        self.record(&event);
         match event {
             Event::Link { url, sandbox } => {
                 if sandbox == "none" {
@@ -518,6 +541,94 @@ impl Front for Printer {
     }
 }
 
+// What the debug log is told. Never the link, the check code, an address or the name of a device.
+impl Printer {
+    fn record(&mut self, event: &Event<'_>) {
+        use tracing::{debug, info, warn};
+        match event {
+            Event::Link { sandbox, .. } => info!(target: "amsel::call", sandbox, "link.ready"),
+            Event::Refused(reason) => {
+                let reason = match reason {
+                    Reason::WrongSecret => "wrong-secret",
+                    Reason::Busy => "busy",
+                    Reason::Unconfirmed => "unconfirmed",
+                };
+                warn!(target: "amsel::call", reason, "guest.refused");
+            }
+            Event::Connected { milliseconds, first, .. } => {
+                info!(target: "amsel::call", ms = milliseconds, first, "connected");
+            }
+            Event::Ringing => info!(target: "amsel::call", "ringing"),
+            Event::Accepted => info!(target: "amsel::call", "accepted"),
+            Event::FirstFrame { milliseconds } => {
+                info!(target: "amsel::media", ms = milliseconds, "picture.first");
+            }
+            Event::Interrupted => warn!(target: "amsel::call", "interrupted"),
+            Event::Resumed => info!(target: "amsel::call", "resumed"),
+            Event::Stats(stats) => {
+                let q = &stats.quality;
+                let cause = stats.cause.word();
+                let shape = (stats.height_out, stats.height_in, cause, q.path);
+                if self.shape != Some(shape) {
+                    self.shape = Some(shape);
+                    info!(target: "amsel::media", height_out = stats.height_out,
+                        height_in = stats.height_in, cause, path = q.path, "media.changed");
+                }
+                // Kept in memory, written when an error follows.
+                debug!(target: "amsel::media",
+                    height_out = stats.height_out, fps_out = stats.fps_out,
+                    height_in = stats.height_in, fps_in = stats.fps_in,
+                    kbit_out = stats.kbit_out, kbit_in = stats.kbit_in, rtt_ms = q.rtt_ms,
+                    loss_out = q.loss_out.map(f64::from), loss_in = q.loss_in.map(f64::from),
+                    estimate_kbit = q.estimate_kbit, "stats");
+                debug!(target: "amsel::media",
+                    sealed = q.sealed, opened = q.opened, refused = q.refused, nacks = q.nacks,
+                    keyframes_asked = q.keyframes_asked, audio_delay_ms = stats.audio_delay_ms,
+                    picture_memory = stats.picture_memory, "stats.packets");
+            }
+            Event::Advice(cause) => info!(target: "amsel::media", cause = cause.word(), "quality"),
+            Event::CameraFailed(_) => warn!(target: "amsel::media", "camera.failed"),
+            Event::Expired => warn!(target: "amsel::call", "link.expired"),
+        }
+    }
+}
+
+fn record_end(s: &Summary) {
+    macro_rules! end {
+        ($level:ident) => {
+            tracing::$level!(target: "amsel::call",
+                reason = s.reason, seconds = s.seconds, sent = s.sent, decoded = s.decoded,
+                width = s.width, height = s.height, audio_ms = s.audio_ms, audio_peak = s.audio_peak,
+                kbit_out = s.kbit_out, kbit_in = s.kbit_in, encoder = s.encoder, decoder = s.decoder,
+                hardware = hardware(s), rtt_ms = s.rtt_ms, path = s.path,
+                cpu_ms = s.report.as_ref().map(|r| r.cpu_ms),
+                cpu_percent = s.report.as_ref().map(|r| r.cpu_percent), "call.end")
+        };
+    }
+    // A broken connection also brings what was only kept in memory into the file.
+    if s.reason == "lost" { end!(error) } else { end!(info) }
+}
+
+/// The debug log of this run; see docs/debug-log.md.
+fn start_log(o: &Options) -> debuglog::Log {
+    let env = |name: &str| std::env::var_os(name);
+    let Some(config) = debuglog::configure(o.log_level, o.log_file.clone(), env) else {
+        return debuglog::Log::default();
+    };
+    let log = debuglog::Log::open(config);
+    let _ = tracing::subscriber::set_global_default(log.subscriber());
+    debuglog::catch_panics(&log);
+    let camera = match o.camera.as_deref() {
+        None => "default",
+        Some(TEST) => "test",
+        Some(_) => "device",
+    };
+    tracing::info!(target: "amsel::app", window = o.window, software = o.software, height = o.size,
+        camera, named_port = o.port != 0, named_addresses = o.addresses.len(), json = o.json,
+        stats = o.stats, "run.settings");
+    log
+}
+
 /// Where the translations are looked for.
 fn locale_dir() -> Option<PathBuf> {
     std::env::var_os("TEXTDOMAINDIR")
@@ -549,10 +660,13 @@ fn status(signal: &AtomicUsize) -> ExitCode {
 /// Starts GStreamer and says what is missing.
 fn gstreamer_ready() -> Result<(), ExitCode> {
     if let Err(e) = gstreamer::init() {
+        let said = e.to_string();
+        tracing::error!(target: "amsel::app", error = said.as_str(), "gstreamer.failed");
         complain(&e.to_string(), "");
         return Err(ExitCode::FAILURE);
     }
     if let Some((name, package)) = media::missing() {
+        tracing::error!(target: "amsel::app", error = name, "gstreamer.missing");
         complain(
             &fill(gettext("GStreamer cannot find “{}”."), &[name]),
             &fill(gettext("Check that the package {} is installed."), &[package]),
@@ -570,14 +684,16 @@ fn source(camera: Option<&str>) -> Source {
 }
 
 /// A call for tests and scripts: the guest is taken at once, nothing is shown or played.
-fn without_window(options: &Options, signal: &AtomicUsize) -> ExitCode {
+fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
     // Before GStreamer starts a thread, which would keep the rights it was born with.
     let restricted = sandbox::files(&sandbox::Needs {
         cameras: camera.map(PathBuf::from).into_iter().collect(),
         translations: locale_dir(),
         window: false,
+        log: log.folder(),
     });
+    log.write_from_now_on();
     if let Err(status) = gstreamer_ready() {
         return status;
     }
@@ -610,7 +726,7 @@ impl Options {
     }
 
     fn printer(&self) -> Printer {
-        Printer { json: self.json, stats: self.stats, size: self.size }
+        Printer { json: self.json, stats: self.stats, size: self.size, shape: None }
     }
 }
 
@@ -642,7 +758,14 @@ fn main() -> ExitCode {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
     }
-    if options.window { window::run(options, signal) } else { without_window(&options, &signal) }
+    let log = start_log(&options);
+    let code = if options.window {
+        window::run(options, signal.clone(), &log)
+    } else {
+        without_window(&options, &signal, &log)
+    };
+    log.close(signal.load(Relaxed));
+    code
 }
 
 #[cfg(test)]
