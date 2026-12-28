@@ -41,17 +41,17 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 
 ## Fenster ohne GTK
 
-Gebaut ist das Fenster mit GTK 4. Es wird ersetzt; Vergleich und Begründung stehen in [konzept.md](konzept.md#fenster).
+Gebaut ist das Fenster mit GTK 4. Es wird durch ein eigenes Wayland-Fenster ersetzt; Vergleich und Begründung stehen in [konzept.md](konzept.md#fenster), die Werte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
 
-- Nutzen: weniger Prozessorzeit und Speicher, weniger Abhängigkeiten.
+- Nutzen: weniger Speicher und Abhängigkeiten. Weniger Prozessorzeit hat die Messung auf AMD nicht gezeigt.
 - Weg:
-  1. Versuch: nur die Anrufansicht, einmal als eigenes Wayland-Fenster und einmal mit Slint.
-  2. Beide im selben Anruf gegen das GTK-Fenster messen, auf luna und auf einem Rechner mit AMD: Prozessorzeit von Amsel und Compositor, Speicher, Aufwachvorgänge, Watt, Verzögerung, dazu die Zeilen eigenen Codes und die Zahl der Abhängigkeiten.
-  3. Liegen beide in der Streuung, gewinnt der Weg mit weniger eigenem Code. Sonst gewinnt der sparsamere.
+  1. Erledigt. Versuch: nur die Anrufansicht, einmal als eigenes Wayland-Fenster und einmal mit Slint.
+  2. Erledigt für AMD, der Laptop mit Intel fehlt. Beide im selben Anruf gegen das GTK-Fenster messen, auf einem Laptop mit Intel und auf einem Rechner mit AMD: Prozessorzeit von Amsel und Compositor, Speicher, Aufwachvorgänge, Watt, Verzögerung, dazu die Zeilen eigenen Codes und die Zahl der Abhängigkeiten.
+  3. Erledigt: das eigene Fenster gewinnt. Liegen beide in der Streuung, gewinnt der Weg mit weniger eigenem Code. Sonst gewinnt der sparsamere.
   4. Alle Ansichten übertragen, dann GTK und `gtk4paintablesink` entfernen.
 - Muss bleiben: Aussehen, Bedienung per Tastatur, hell und dunkel, 200 % Schriftgröße, die Rechte-Sperren und alle Prüfungen aus `tests/window.py`.
-- Aufwand: Versuch M, Umbau L.
-- Offen: Ein eigenes Fenster braucht eigene Lösungen für Menü, Fokus und gebrochene Skalierung.
+- Aufwand: Umbau L.
+- Offen: Ein eigenes Fenster braucht eigene Lösungen für Menü, Fokus und gebrochene Skalierung. Die Farben des Gastbilds weichen im Versuch ab.
 
 ## Linux-Programm sparsamer machen
 

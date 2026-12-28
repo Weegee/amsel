@@ -38,7 +38,7 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 
 Stand 2026-12-27. **Entscheidung des Nutzers:** Amsel baut nicht auf GTK auf. Das GTK-Fenster aus 0.5.0 bleibt, bis der Ersatz steht.
 
-**Vorschlag:** ein eigenes, dünnes Wayland-Fenster ohne Oberflächen-Bibliothek. Amsel zeichnet das Bild des Gastes nie selbst:
+**Gewählt am 2026-12-28 nach [Messung](measurements.md#fenster-wayland-slint-und-gtk):** ein eigenes, dünnes Wayland-Fenster ohne Oberflächen-Bibliothek. Amsel zeichnet das Bild des Gastes nie selbst:
 
 - **Bild:** Das dekodierte Bild bleibt im Grafikspeicher und geht auf einer eigenen Ebene (Subsurface) an den Compositor. Er wandelt und skaliert es, bei passender Hardware direkt in der Bildschirmausgabe. `waylandsink` aus GStreamer kann in ein fremdes Fenster zeichnen und nimmt dmabuf an.
 - **Knöpfe und Texte:** eigene, durchsichtige Ebene darüber. Amsel zeichnet sie neu, wenn sich dort etwas ändert, nicht mit jedem Bild. Sind sie ausgeblendet, zeichnet Amsel nichts.
@@ -49,8 +49,8 @@ Eine vollständig von der GPU gezeichnete Oberfläche ist nicht von selbst spars
 
 | Weg | Dafür | Dagegen | Urteil |
 |---|---|---|---|
-| **Eigenes Wayland-Fenster** | kein zweiter Bilddurchgang, wenigste Abhängigkeiten | Knöpfe, Menü, Fokus und Schriftgröße selbst bauen | Vorschlag |
-| Slint | Oberfläche in wenig Code, zeichnet auf GPU oder Prozessor, GPL-3.0 | viele Abhängigkeiten; eigene Ebene für das Bild ungeprüft | Rückfall |
+| **Eigenes Wayland-Fenster** | kein zweiter Bilddurchgang, wenigste Abhängigkeiten | Knöpfe, Menü, Fokus und Schriftgröße selbst bauen | gewählt |
+| Slint | Oberfläche in wenig Code, zeichnet auf GPU oder Prozessor, GPL-3.0 | viele Abhängigkeiten, mehr Speicher (gemessen) | Rückfall |
 | Qt Quick | passt zu Plasma | QML-Laufzeit und zweite Sprache neben Rust, eigener Bilddurchgang (abgeleitet) | nur, wenn beide scheitern |
 | egui | reines Rust, im Vergleich weniger Prozessorzeit als Slint | mehr Speicher als Slint, zeichnet bei jeder Änderung das ganze Fenster über die GPU neu | zurückgestellt |
 | iced | reines Rust | brauchte im Vergleich fast einen ganzen Kern | verworfen |
@@ -59,7 +59,7 @@ Was zu erwarten ist:
 
 - Im ersten echten Anruf auf luna entfielen 24 % der Prozessorzeit von Amsel auf das GTK-Fenster, bei vollen 30 Bildern 18 % (gemessen). Mehr ist in Amsel selbst durch ein anderes Fenster nicht zu holen. Bei vollen 30 Bildern ist die Kamerawandlung mit 33 % der größere Posten.
 - Auf luna setzt der Compositor das Bild weiter mit der GPU zusammen: KWin hat die eigenen Bildebenen für Intel am 2026-11-27 wieder abgeschaltet, und die Grafikeinheit von luna kann das Bildformat dort nicht (abgeleitet). Auf AMD ist mehr möglich.
-- Wie viel Strom und Speicher der Wechsel spart, hat niemand gemessen.
+- Auf AMD unter Sway spart der Wechsel Speicher, aber keine Prozessorzeit ([Messung](measurements.md#fenster-wayland-slint-und-gtk)). Auf dem Intel-Laptop und unter KWin hat das niemand gemessen.
 
 Quellen, abgerufen 2026-12-27: [waylandsink](https://gstreamer.freedesktop.org/documentation/waylandsink/index.html), [KWin zu Bildebenen](https://zamundaaa.github.io/wayland/2025/10/23/more-kms-offloading.html), [KWin schaltet sie für Intel ab](https://bugs.kde.org/show_bug.cgi?id=523237), [mpv `dmabuf-wayland`, derselbe Weg](https://github.com/mpv-player/mpv/blob/master/DOCS/man/vo.rst), [Zeichner von Slint](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/), [Vergleich von Slint, egui und iced](https://github.com/LuisAyuso/uibench) (eine Testanwendung, ein Rechner, ohne Video).
 

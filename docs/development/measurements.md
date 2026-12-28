@@ -24,6 +24,40 @@ Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.
 - Nur Verbinden, 16 Paare im Wechsel: Median vorher 34 ms, nachher 18 ms. Firefox, 8 Paare: 106 und 84 ms. Er wird nach seinem Anteil für ML-KEM gefragt, das kostet einen Umlauf.
 - Über das Internet ist das Verbinden nicht gemessen. Das Programm ist mit beiden Fassungen von dimpl rund 1 MB größer.
 
+## Fenster: Wayland, Slint und GTK
+
+2026-12-28, Basis df470d1. Versuch in [tools/window-trial](../../tools/window-trial/README.md), Einzelwerte in [evidence/window-trial.jsonl](evidence/window-trial.jsonl).
+
+**Ergebnis:** Das eigene Wayland-Fenster gewinnt gegen Slint: gleiche Prozessorzeit, weniger Speicher. Gegen GTK spart es Speicher, aber **keine Prozessorzeit**.
+
+Nur für diesen Abschnitt: Desktop mit AMD Ryzen 5 7500X3D und Radeon RX 6800 XT, Mesa 26.3.3, Linux 7.4. Container, unsichtbare Sitzung von Sway mit 1280×800, Chromium als Gast, 720p mit 30 Bildern in beide Richtungen. Sechs Runden je Fenster in wechselnder Reihenfolge, Mittel ± Standardabweichung. Zeitweise liefen andere Bauten; Abschnitte mit mehr als 32 % Last wurden wiederholt.
+
+| Kennzahl (CPU in % eines Kerns) | GTK | Wayland | Slint | Slint, eigenes Bild als Ebene |
+|---|---|---|---|---|
+| CPU Amsel und Compositor, Knöpfe sichtbar | 8,9 ± 1,0 | 8,8 ± 0,5 | 9,2 ± 0,3 | 9,2 ± 0,8 |
+| CPU Amsel und Compositor, ausgeblendet | 7,3 ± 0,8 | 8,7 ± 0,8 | 9,0 ± 0,6 | 8,8 ± 0,9 |
+| CPU Amsel allein, sichtbar | 8,2 ± 0,9 | 7,6 ± 0,4 | 8,2 ± 0,3 | 8,0 ± 0,6 |
+| CPU Amsel allein, ausgeblendet | 6,7 ± 0,7 | 7,5 ± 0,6 | 8,0 ± 0,5 | 7,7 ± 0,7 |
+| Speicher (PSS), MiB | 290 ± 12 | 178 ± 7 | 200 ± 7 | 194 ± 9 |
+| Grafikspeicher, MiB | 116 ± 3 | 60 ± 2 | 86 ± 1 | 83 ± 1 |
+| Aufwachen je s, Amsel und Compositor | 1725 ± 52 | 2111 ± 58 | 2189 ± 33 | 2126 ± 63 |
+| davon Hauptthread von Amsel | 248 ± 3 | 175 ± 3 | 227 ± 6 | 184 ± 5 |
+| Leistung der Grafikkarte, W | 27,0 ± 2,4 | 26,0 ± 3,6 | 26,7 ± 2,3 | 26,9 ± 2,4 |
+| Verzögerung bis zum Bildschirm, ms | 136 ± 5 | 129 ± 5 | 131 ± 2 | 129 ± 6 |
+| Eigener Code nur für diesen Weg, Zeilen | | 683 | 442 | 442 |
+| Abhängigkeiten des Programms, Crates | 200 | 213 | 454 | 454 |
+| Programmdatei, MB | 8,6 | 9,7 | 25,0 | 25,0 |
+
+Wayland und Slint teilen sich weitere 416 Zeilen. Das GTK-Fenster enthält alle Ansichten, seine Zeilen sind nicht vergleichbar.
+
+**Entscheidung: eigenes Wayland-Fenster.** Nach der [Regel](planned.md#fenster-ohne-gtk) gewinnt bei Werten in der Streuung der Weg mit weniger eigenem Code, sonst der sparsamere. Prozessorzeit, Watt und Verzögerung liegen in der Streuung, Speicher, Grafikspeicher und Aufwachen des Hauptthreads nicht. Zählte man nur Prozessorzeit und Watt, gewänne Slint.
+
+Was der Umbau beachten muss:
+
+- **Prozessorzeit:** Bei ausgeblendeten Knöpfen brauchen beide neuen Wege zusammen mit dem Compositor mehr als GTK. Vermutlich setzt Sway die Ebenen selbst zusammen (abgeleitet).
+- **Farben:** Das Rot des Testbilds (198, 40, 40) erscheint bei Wayland und Slint als (192, 9, 30), bei GTK als (197, 39, 40). Vermutlich deutet der Compositor die Farbmatrix des Bildes falsch (abgeleitet).
+- **Nicht gemessen:** der lüfterlose Laptop mit Intel, KWin, die Leistung des Prozessors.
+
 ## 2026-12-28: Kern als eigene Bibliothek (Basis 689f0e6)
 
 **Ergebnis:** Kein Rückschritt erkennbar: Vorher und nachher liegen in der Streuung.
