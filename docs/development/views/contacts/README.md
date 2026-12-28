@@ -1,6 +1,14 @@
 # Web-App: Kontakte, Koppeln, eingehender Anruf
 
-Stand 2026-12-28. Drei Entwürfe, noch keiner gewählt und keiner gebaut. Jedes Bild zeigt von links: Startbildschirm der Web-App, Kontakt hinzufügen, eingehender Anruf.
+Stand 2026-12-28. Gewählt ist eine Mischung, gebaut noch nichts:
+
+- Kontakte wie in C: Liste, ein Tipp öffnet das Blatt mit „Anrufen“, „Nur mit Ton anrufen“ und „Umbenennen oder entfernen“.
+- Hinzufügen wie in A: eigene Seite mit Kamera und Feld für den Link.
+- Eingehender Anruf wie in B: ganze Seite mit zwei runden Knöpfen.
+
+Wahl des Nutzers im Formular vom 2026-12-28, 22:03; ein Grund ist nicht vermerkt.
+
+Jedes Bild zeigt von links: Startbildschirm der Web-App, Kontakt hinzufügen, eingehender Anruf.
 
 - Wer: Menschen mit iPhone, die Amsel auf dem Startbildschirm haben und wenige feste Kontakte anrufen, mehrmals pro Woche.
 - Hauptaufgaben: jemanden anrufen; einen Anruf annehmen; einmalig jemanden hinzufügen.
@@ -10,10 +18,10 @@ Stand 2026-12-28. Drei Entwürfe, noch keiner gewählt und keiner gebaut. Jedes 
 
 | Variante | Aufbau | Wette |
 |---|---|---|
-| [A](variant-a.png), empfohlen | Liste mit Anrufknopf je Zeile, eigene Seiten für Koppeln und Annehmen | Ein Tipp ruft an, und man sieht, wer angerufen hat |
+| [A](variant-a.png), war empfohlen | Liste mit Anrufknopf je Zeile, eigene Seiten für Koppeln und Annehmen | Ein Tipp ruft an, und man sieht, wer angerufen hat |
 | [B](variant-b.png) | große Kacheln, Schritte beim Koppeln, runde Knöpfe beim Annehmen | Wenige Menschen, große Ziele; ein versehentlicher Tipp ruft an |
 | [C](variant-c.png) | Liste, alles Weitere in einem Blatt von unten | Zwei Tipps bis zum Anruf, dafür Platz für „Nur mit Ton“ und Umbenennen |
 
 Dunkel: [A](variant-a-dark.png), [B](variant-b-dark.png), [C](variant-c-dark.png). Quelle: [variants.html](variants.html), Variante hinter `#`.
 
-Vorhergesagte Wahl: A.
+Vorhergesagt war A.

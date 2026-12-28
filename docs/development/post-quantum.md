@@ -57,10 +57,11 @@ DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. E
 Web Push verschlüsselt Mitteilungen nur mit P-256 (RFC 8291). Deshalb steckt der Anruflink darin noch einmal verschlüsselt, mit Schlüsseln, die nur die beiden Kontakte haben. Gebaut sind beide Enden, das Koppeln fehlt.
 
 1. Beim Koppeln entsteht über eine Verbindung mit der Schlüsselvereinbarung von oben ein gemeinsames Geheimnis von 32 Byte. Geplant ist dafür der Exporter mit dem Namen `EXPORTER-amsel contact`.
-2. Daraus leitet HKDF-SHA256 eine Kennung des Kontakts und eine Kette ab. Jede Mitteilung bekommt einen eigenen Schlüssel für AES-256-GCM aus der Kette, danach rückt die Kette weiter und der alte Stand wird gelöscht.
+2. Daraus leitet HKDF-SHA256 eine Kennung des Kontakts und eine Kette ab. Jede Mitteilung bekommt einen eigenen Schlüssel für AES-256-GCM aus der Kette, danach rückt die Kette weiter und der alte Stand wird gelöscht. Beim Absender geschieht das vor jedem Senden, am Telefon erst beim Öffnen.
 3. Der Service Worker der Gastseite entschlüsselt. Eine geöffnete Mitteilung und alle älteren öffnen nichts mehr; bis zu 1000 verlorene dürfen dazwischen fehlen.
 
 - Nach dem Koppeln kommt nur noch symmetrische Kryptografie vor. Ein eigener ML-KEM-Schlüssel je Mitteilung wäre 1088 Byte groß und brächte nichts dazu.
+- Gestohlene Schlüssel des Absenders öffnen keine Mitteilung, die er schon gesendet hat. Gestohlene Schlüssel des Telefons öffnen keine bis zur zuletzt geöffneten, wohl aber alle danach, auch die nie angetippten. Der Anruflink darin gilt höchstens 60 Minuten.
 - Der Name des Anrufers steht nicht in der Mitteilung. Der Service Worker setzt ihn aus der eigenen Kontaktliste ein; gelingt das nicht, steht dort „Amsel“.
 - Eine Web-App hat nur ein Abonnement für Mitteilungen, und das ist an einen Absenderschlüssel gebunden (Push API, `subscribe`: ein anderer Schlüssel führt zu `InvalidStateError`). Ein Absenderschlüssel je Rechner ginge also nur mit einem einzigen Kontakt. Deshalb erzeugt das Telefon den Schlüssel und gibt ihn beim Koppeln weiter. Wer einen Kontakt entfernt, erneuert das Abonnement und teilt es den übrigen neu mit.
 - Beide Seiten prüfen dieselben Mitteilungen: `tests/vectors/ring.json`, unabhängig mit Node.js berechnet.

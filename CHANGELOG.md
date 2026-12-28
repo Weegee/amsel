@@ -2,22 +2,16 @@
 
 ## Unreleased
 
-- Window: the round buttons, the keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open. The picture of a call stays black, its buttons dark.
-- The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
-- In the window, the lock says that the call is encrypted from end to end, also against future quantum computers.
-- `--json`: new value `transport` in `stats`, which names what protects the connection.
-- Fixed: when the browser was quick, its first packet for the encryption was dropped, and connecting took at least 50 ms longer.
-- Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
-- Guest page: can be added to the home screen as an app with its own icon. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
-- New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`.
-- New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`, new command `amsel log` to show, open and delete it.
-- In dim light the camera no longer drops to a few pictures per second: below 15 its rate is held, the window says that there is little light, and it tries again when it gets brighter.
-- Help for people without technical knowledge under “More”, in the window and on the guest page, also without network. English and German; in the window also with H.
+- The connection itself is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names its protection as `transport` in `stats`. Safari does not offer that yet; picture and sound are safe from end to end there too, and the lock in the window says so.
+- Guest page: can be added to the home screen as an app. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
+- Help for people without technical knowledge under “More”, in the window (also with H) and on the guest page, also without network. A hint says how to get the buttons back each time they go; it can be switched off there.
 - “Check” next to the lock until the digits of the call were compared once; a tap or click shows them. In the window also with F2.
-- A hint says how to get the buttons back each time they go. It can be switched off under “More”.
-- A tap or click on the small picture exchanges the two pictures (window: also V).
-- Guest page: a sign on the own picture changes the camera during the call.
-- Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
+- A tap or click on the small picture exchanges the two pictures (window: also V). On the guest page a sign on the own picture changes the camera during the call.
+- Window: buttons, keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open.
+- In dim light the camera no longer drops to a few pictures per second: below 15 its rate is held, the window says that there is little light, and it tries again when it gets brighter.
+- New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. `amsel log` shows, opens and deletes it; off with `enabled=false` in `~/.config/amsel/amsel.conf`; options `--log-level` and `--log-file`.
+- Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
+- Fixed: connecting to a quick browser took at least 50 ms longer than needed, and on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)
 

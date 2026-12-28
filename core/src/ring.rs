@@ -13,8 +13,9 @@
 //! ```
 //!
 //! Every message has a key of its own: a chain gives the key and then the next chain, and the old
-//! one is forgotten. Whoever steals the keys of today cannot open the notifications of yesterday,
-//! and no message is accepted twice.
+//! one is forgotten. No message is accepted twice. Keys stolen from the sender open no message it
+//! has sent. The phone moves its chain on only when a message is opened: keys stolen there open
+//! none up to the last one opened, but every one after it, also those nobody tapped.
 
 use anyhow::{Context, Result, ensure};
 use aws_lc_rs::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};

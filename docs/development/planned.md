@@ -34,7 +34,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 ### Kontakte und Anruf per Mitteilung
 
 1. Erledigt: Mitteilung verschlüsseln und die Anfrage an den Push-Dienst bauen (`core/src/ring.rs`, `core/src/push.rs`), anzeigen und öffnen (`web/sw.js`). [Aufbau](post-quantum.md#anruf-per-mitteilung).
-2. Der Nutzer wählt den Aufbau der Kontaktliste ([Varianten](views/contacts/README.md)).
+2. Erledigt: Der Aufbau ist gewählt, Kontaktliste C, Hinzufügen A, eingehender Anruf B ([Bilder](views/contacts/README.md)).
 3. Koppeln über eine gewöhnliche Amsel-Verbindung: Der Rechner zeigt einen Link als QR-Code, die Web-App scannt ihn oder nimmt ihn eingefügt. Über den Datenkanal gehen Name, Adresse für Mitteilungen, Absenderschlüssel und der Link für die Gegenrichtung. So bleibt der Code klein und der Austausch quantensicher.
 4. Programm: Kontakte speichern, Anfrage per HTTPS senden, auf Anrufe der Web-App warten. Der Stand eines Kontakts wird gespeichert, bevor eine Mitteilung hinausgeht.
 5. Web-App: Liste, `navigator.storage.persist()`, Sichern und Wiederherstellen als verschlüsselte Datei.
