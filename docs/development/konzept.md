@@ -67,7 +67,7 @@ Der Kern des Anrufs (`src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an
 
 ## Was noch niemand gezeigt hat
 
-- Weg 2 ist mit Bild und Ton am Rechner belegt, siehe `report.md`; ein echtes iPhone fehlt noch.
+- Weg 2 ist mit Bild und Ton am Rechner belegt, siehe `report.md`. Mit einem echten iPhone lief am 2026-12-26 ein Anruf von rund 20 Minuten; die Prüfliste `call-test.md` ist noch offen.
 - Ob nativ weniger Strom braucht als der Browser, hat für deine Geräte niemand gemessen.
 - Ob ein Anruf in Safari weiterläuft, wenn das iPhone gesperrt wird, ist offen.
 

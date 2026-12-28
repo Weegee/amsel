@@ -64,6 +64,6 @@ Der Gast findet ihn unter „Mehr“, das Programm nennt ihn nach „Verbunden.�
 
 ## Nicht geprüft
 
-- Safari auf einem iPhone: Richtlinie, Verschlüsselung der Rahmen und Schlüsselvereinbarung. Geprüft ist WebKit für Linux mit eingeschalteter Funktion.
+- Safari auf einem iPhone, nur teilweise belegt: Am 2026-12-26 lief ein echter Anruf mit einem iPhone rund 20 Minuten ohne Abbruch, mit Bild und Ton zum Programm. Die Gastseite sendet erst nach bestätigter Schlüsselvereinbarung, Richtlinie und Vereinbarung liefen dort also (abgeleitet). Nicht festgehalten sind der Vergleich des Prüfcodes, die Zähler der verschlüsselten und abgewiesenen Rahmen, die Fassung von iOS und was am iPhone zu sehen und zu hören war. Vollständig geprüft ist nur WebKit für Linux mit eingeschalteter Funktion.
 - Echte Kamera mit eingeschränkten Rechten.
 - luna und das Steam Deck außerhalb des Containers.

@@ -55,14 +55,14 @@ Safari 17, Chrome 141, Firefox 130. Ältere bekommen eine Meldung und keinen Anr
 ## Offen
 
 - **DTLS 1.3 mit X25519MLKEM768.** Auslöser: sobald str0m dimpl 0.10 nutzt. Dann `Dtls13` einschalten, prüfen, dass jeder Browser den hybriden Tausch annimmt, und `tests/call.py` um die ausgehandelte Gruppe ergänzen.
-- **iPhone.** Safari ist ungeprüft; geprüft ist WebKit für Linux.
+- **iPhone.** Ein echter Anruf am 2026-12-26 lief rund 20 Minuten, die Schlüsselvereinbarung gelang also (abgeleitet). Offen sind der Vergleich des Prüfcodes und die Zähler `sealed`, `opened` und `refused` mit einem iPhone; Stand in `security.md`, „Nicht geprüft“.
 
 ## Quellen
 
-Abruf 2026-12-26.
+Abruf 2026-12-26, RFC 9954 und RFC 10024 am 2026-12-28.
 
 - [RFC 8446: TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html), [RFC 8448: Beispiele dazu](https://www.rfc-editor.org/rfc/rfc8448.html)
-- [X25519MLKEM768 für TLS](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/)
+- [RFC 9954: hybrider Schlüsseltausch in TLS 1.3](https://www.rfc-editor.org/rfc/rfc9954.html), [RFC 10024: die Gruppe X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html)
 - [RFC 9605: SFrame](https://www.rfc-editor.org/rfc/rfc9605.html)
 - [NIST ACVP-Server, Vektoren für ML-KEM](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files)
 - [mlkem-native 2.1.0](https://github.com/pq-code-package/mlkem-native/tree/4d69d6b0358e678e3a694ea1bb8404a41770f68e)
