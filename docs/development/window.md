@@ -25,7 +25,8 @@ Vom Fenster mit GTK unterscheidet sich:
 - Knöpfe erscheinen und verschwinden ohne Überblendung.
 - Das Menü unter „Mehr“ hat keine Spitze und bleibt im Fenster.
 - Getauscht hat das kleine Bild des Gastes eckige Kanten.
-- Die Fehlermeldung kopiert man mit Strg+C statt mit der Maus.
+- Die Fehlermeldung kopiert man mit Strg+C statt mit der Maus; das Fenster sagt es darunter.
+- Groß gezeigt vergrößert der Compositor das eigene Bild (320×180). Wie weich es wird, hängt von seinem Filter ab: Sway wiederholt bei ganzzahliger Skalierung die Pixel, bei gebrochener glättet es. Mit GTK war es immer weich. Den unscharfen Rand und das kleine eigene Bild zeichnet Amsel selbst in passender Größe.
 
 ## Offen
 

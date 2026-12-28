@@ -26,7 +26,7 @@ Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. D
 
 - Echo und Hintergrundgeräusche werden aus deinem Mikrofon entfernt. Hört dein Gast sich trotzdem selbst, trag Kopfhörer.
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
-- Im Anruf: M Mikrofon, C Kamera, F Vollbild, H Hilfe, F2 Prüfcode, V tauscht die zwei Bilder, Strg+W auflegen. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und schaltest das Entfernen der Geräusche ab.
+- Im Anruf: M Mikrofon, C Kamera, F Vollbild, H Hilfe, F2 Prüfcode, V tauscht die zwei Bilder, Strg+W auflegen. Geht etwas schief, kopiert Strg+C die Meldung. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und schaltest das Entfernen der Geräusche ab.
 - `amsel call --page=URL --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.
 - `amsel --help` nennt alle Optionen.
 

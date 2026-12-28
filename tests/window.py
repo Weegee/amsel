@@ -171,6 +171,9 @@ class Desktop:
         run(["wtype", "-s", "200", *args], self.env, check=True)
         time.sleep(0.4)
 
+    def clipboard(self):
+        return run(["wl-paste", "--no-newline"], self.env).stdout.decode()
+
     def shot(self, name):
         SHOTS.mkdir(parents=True, exist_ok=True)
         run(["grim", str(SHOTS / f"{name}.png")], self.env, check=True)
@@ -547,6 +550,7 @@ def by_hand(desktop, browser, page_url):
         desktop.keys("-k", "Escape")
         click(*on(suggested))
         desktop.shot("pointer-1-copied")
+        call.check(desktop.clipboard() == url, "a click copies the whole link")
         guests.open(url, PICTURE)
         call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask")
         time.sleep(1)
@@ -605,6 +609,8 @@ def failure(desktop, page_url, theme):
     try:
         time.sleep(3)
         desktop.shot(f"{theme}-12-error")
+        desktop.keys("-M", "ctrl", "c", "-m", "ctrl")
+        call.check("Port" in desktop.clipboard(), "Ctrl+C copies the message")
         desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
         call.check(amsel.exit(10) == 1, f"an error leaves status 1 ({amsel.process.poll()})")
     finally:

@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 use pangocairo::{cairo, pango};
 use svgtypes::{SimplePathSegment, SimplifyingPathParser};
 
-use crate::theme::{BLACK, Colour, Theme, WHITE, faint};
+use crate::theme::{BLACK, Colour, Theme, WHITE, faint, mix, rgb};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -347,6 +347,32 @@ fn colour(cr: &cairo::Context, [r, g, b, a]: Colour) {
     cr.set_source_rgba(r, g, b, a);
 }
 
+/// Draws a picture softly stretched over a place. BGRA with nothing to see through.
+pub fn stretched(cr: &cairo::Context, bgra: Vec<u8>, (width, height): (i32, i32), at: Rect) {
+    let format = cairo::Format::Rgb24;
+    if let Ok(picture) = cairo::ImageSurface::create_for_data(bgra, format, width, height, width * 4) {
+        let pattern = cairo::SurfacePattern::create(&picture);
+        // Over the edge the outermost pixels go on, or it would fade out there.
+        pattern.set_extend(cairo::Extend::Pad);
+        pattern.set_filter(cairo::Filter::Bilinear);
+        let (across, down) = (f64::from(width) / at.w, f64::from(height) / at.h);
+        pattern.set_matrix(cairo::Matrix::new(across, 0.0, 0.0, down, -at.x * across, -at.y * down));
+        if cr.set_source(&pattern).is_ok() {
+            let _ = cr.fill();
+        }
+    }
+}
+
+/// The own picture in its frame, on the same grey edge which the view has without a picture.
+pub fn framed(cr: &cairo::Context, bgra: Vec<u8>, size: (i32, i32), at: Rect) {
+    colour(cr, mix(rgb(0x15171b), WHITE, 0.55));
+    rounded(cr, &at, 12.0);
+    let _ = cr.fill();
+    let inner = at.grown(-2.0);
+    rounded(cr, &inner, 10.0);
+    stretched(cr, bgra, size, inner);
+}
+
 fn rounded(cr: &cairo::Context, at: &Rect, radius: f64) {
     let r = radius.clamp(0.0, at.w.min(at.h) / 2.0);
     let (right, bottom) = (at.x + at.w, at.y + at.h);
@@ -412,5 +438,38 @@ pub fn onto(
             draw(&cr);
         }
         surface.finish();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_own_picture_keeps_its_colours_in_a_grey_frame() {
+        for (width, height, scale) in [(324, 184, 1.0), (576, 324, 1.5)] {
+            let mut out = vec![0; (width * height * 4) as usize];
+            let at = Rect::new(0.0, 0.0, f64::from(width) / scale, f64::from(height) / scale);
+            onto(&mut out, (width, height), scale, (0, 0), |cr| {
+                framed(cr, [20, 10, 200, 255].repeat(320 * 180), (320, 180), at);
+            });
+            let pixel = |x: i32, y: i32| &out[((y * width + x) * 4) as usize..][..4];
+            assert_eq!(pixel(width / 2, height / 2), [20, 10, 200, 255]);
+            assert_eq!(pixel(0, 0), [0, 0, 0, 0]);
+            assert_eq!(pixel(0, height / 2), [152, 151, 150, 255]);
+        }
+    }
+
+    #[test]
+    fn a_small_picture_is_stretched_without_steps() {
+        let mut out = vec![0; 64 * 8 * 4];
+        let two: Vec<u8> = [[0, 0, 0, 255], [240, 240, 240, 255]].concat();
+        onto(&mut out, (64, 8), 1.0, (0, 0), |cr| {
+            cr.rectangle(0.0, 0.0, 64.0, 8.0);
+            stretched(cr, two, (2, 1), Rect::new(0.0, 0.0, 64.0, 8.0));
+        });
+        let row: Vec<i32> = out[..64 * 4].chunks_exact(4).map(|p| i32::from(p[0])).collect();
+        assert_eq!((row[0], row[63]), (0, 240));
+        assert!(row.windows(2).all(|two| (0..=10).contains(&(two[1] - two[0]))), "{row:?}");
     }
 }

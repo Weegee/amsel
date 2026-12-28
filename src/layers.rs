@@ -21,7 +21,7 @@ use wayland_protocols::wp::idle_inhibit::zv1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 
 use crate::media::MissingElement;
-use crate::paint::Rect;
+use crate::paint::{Rect, onto, stretched};
 use crate::view::contain;
 
 /// None of the events here matters: sizes come from the window, buffers look after themselves.
@@ -195,40 +195,6 @@ impl Layers {
     }
 }
 
-/// The own picture: RGBA in, rounded with a light border out.
-pub fn rounded(from: &[u8], (w, h): (i32, i32), to: &mut [u8], (width, height): (i32, i32)) {
-    const RADIUS: f32 = 12.0;
-    const BORDER: f32 = 2.0;
-    let (half_w, half_h) = (width as f32 / 2.0, height as f32 / 2.0);
-    let edge = ((width - w) / 2, (height - h) / 2);
-    for (y, row) in (0..height).zip(to.chunks_exact_mut(width as usize * 4)) {
-        let from_y = (y - edge.1).clamp(0, h - 1);
-        // Away from the corners and the border the pixels only change their order.
-        let plain = if (12..height - 12).contains(&y) { 2..width - 2 } else { 12..width - 12 };
-        if (2..height - 2).contains(&y) {
-            let first = ((from_y * w + plain.start - edge.0) * 4) as usize;
-            let inner = &mut row[plain.start as usize * 4..plain.end as usize * 4];
-            for (out, p) in inner.chunks_exact_mut(4).zip(from[first..].chunks_exact(4)) {
-                out.copy_from_slice(&[p[2], p[1], p[0], 255]);
-            }
-        }
-        for (x, out) in (0..width).zip(row.chunks_exact_mut(4)) {
-            if plain.contains(&x) && (2..height - 2).contains(&y) {
-                continue;
-            }
-            let at = ((from_y * w + (x - edge.0).clamp(0, w - 1)) * 4) as usize;
-            let (r, g, b) = (from[at], from[at + 1], from[at + 2]);
-            let dx = ((x as f32 + 0.5 - half_w).abs() - (half_w - RADIUS)).max(0.0);
-            let dy = ((y as f32 + 0.5 - half_h).abs() - (half_h - RADIUS)).max(0.0);
-            let inside = RADIUS - dx.hypot(dy);
-            let cover = (inside + 0.5).clamp(0.0, 1.0);
-            let border = (BORDER - inside + 0.5).clamp(0.0, 1.0) * 0.55;
-            let mix = |c: u8| ((f32::from(c) * (1.0 - border) + 255.0 * border) * cover) as u8;
-            out.copy_from_slice(&[mix(b), mix(g), mix(r), (255.0 * cover) as u8]);
-        }
-    }
-}
-
 /// Side of the small copy of the picture of the guest.
 const SMALL: i32 = 96;
 
@@ -340,7 +306,7 @@ impl Video {
     }
 
     /// Fills the bars with the small copy, blurred and dark.
-    pub fn fill(&mut self, layers: &mut Layers, small: &[u8], window: (i32, i32)) -> Result<()> {
+    pub fn fill(&mut self, layers: &mut Layers, small: &[u8], window: (i32, i32), scale: f64) -> Result<()> {
         let from = blurred(small, SMALL as usize);
         // The copy is square; the picture's own shape decides which part covers the window.
         let (w, h) = self.size().unwrap_or((1, 1));
@@ -349,12 +315,27 @@ impl Video {
         let (across, down) = if shape < screen { (1.0, shape / screen) } else { (screen / shape, 1.0) };
         let side = f64::from(SMALL);
         let part = (side * (1.0 - across) / 2.0, side * (1.0 - down) / 2.0, side * across, side * down);
-        let spread = Spread { pixels: (SMALL, SMALL), on_screen: window, part: Some(part), solid: Some(0) };
+        let soft: Vec<u8> = from
+            .chunks_exact(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255].map(|v| (v * 115 / 255) as u8))
+            .collect();
+        // Stretched here and not by the compositor, which may only repeat the pixels. Half of what the
+        // screen can show is enough for something this soft, once a second.
+        let half = |side: i32| (f64::from(side) * scale / 2.0).round().max(1.0) as i32;
+        let pixels = (half(window.0), half(window.1));
+        let spread = Spread { pixels, on_screen: window, part: None, solid: Some(0) };
         layers.show(&mut self.backdrop, spread, |to| {
-            for (to, from) in to.chunks_exact_mut(4).zip(from.chunks_exact(3)) {
-                let dark = |v: u32| (v * 115 / 255) as u8;
-                to.copy_from_slice(&[dark(from[0]), dark(from[1]), dark(from[2]), 255]);
-            }
+            onto(to, pixels, 1.0, (0, 0), |cr| {
+                let (width, height) = (f64::from(pixels.0), f64::from(pixels.1));
+                let whole = Rect::new(
+                    -part.0 * width / part.2,
+                    -part.1 * height / part.3,
+                    side * width / part.2,
+                    side * height / part.3,
+                );
+                cr.rectangle(0.0, 0.0, width, height);
+                stretched(cr, soft, (SMALL, SMALL), whole);
+            });
         })?;
         self.filled = true;
         Ok(())
@@ -399,18 +380,6 @@ fn blurred(small: &[u8], side: usize) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_own_picture_keeps_its_colours_and_loses_its_corners() {
-        let (from, to) = ((320, 180), (324, 184));
-        let red: Vec<u8> = [200, 10, 20, 255].repeat(320 * 180);
-        let mut out = vec![0; 324 * 184 * 4];
-        rounded(&red, from, &mut out, to);
-        let at = |x: usize, y: usize| &out[(y * 324 + x) * 4..][..4];
-        assert_eq!(at(160, 90), [20, 10, 200, 255]);
-        assert_eq!(at(0, 0), [0, 0, 0, 0]);
-        assert!(at(0, 90)[0] > 100, "the border is light");
-    }
 
     #[test]
     fn a_blur_keeps_an_even_picture() {
