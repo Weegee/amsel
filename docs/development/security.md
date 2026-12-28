@@ -54,7 +54,8 @@ Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm 
 | Erstes Paket | HMAC-SHA256 mit 256 Bit Schlüssel | Signatur ja (abgeleitet), Inhalt nicht geheim | `core/src/link.rs` | Fingerabdruck und Kennungen sind sichtbar |
 | Link | 256 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `core/src/link.rs` | Wer den Link liest, solange er gilt, kommt vor dem Gast hinein. Ein später gelesener Link öffnet keinen aufgezeichneten Anruf (abgeleitet: ML-KEM und X25519 sind je Anruf neu) |
 | Gastseite | HTTPS des Webspeichers; GitHub Pages handelt X25519MLKEM768 aus | Schlüsseltausch ja, Signaturen nein | `openssl s_client`, 2026-12-26 | Zertifikate sind klassisch signiert; das wird erst mit einem Quantenrechner während der Übertragung angreifbar |
-| Vermittler, Aktualisierungen | gibt es nicht | entfällt | | |
+| Aktualisierungen | Amsel lädt selbst nichts nach; das Paket für Arch Linux prüft pacman mit GnuPG | nein, klassisch signiert (abgeleitet) | `packaging/arch/PKGBUILD` | Wer die Signatur mit einem Quantenrechner fälscht, kann ein verändertes Programm unterschieben. Vergangene Anrufe legt das nicht offen. Auslöser: pacman kann quantensichere Signaturen prüfen |
+| Vermittler | gibt es nicht | entfällt | | |
 
 ## Prüfcode
 
@@ -66,5 +67,6 @@ Der Gast findet ihn unter „Mehr“, das Programm nennt ihn nach „Verbunden.�
 ## Nicht geprüft
 
 - Safari auf einem iPhone, nur teilweise belegt: Am 2026-12-26 lief ein echter Anruf mit einem iPhone rund 20 Minuten ohne Abbruch, mit Bild und Ton zum Programm. Die Gastseite sendet erst nach bestätigter Schlüsselvereinbarung, Richtlinie und Vereinbarung liefen dort also (abgeleitet). Nicht festgehalten sind der Vergleich des Prüfcodes, die Zähler der verschlüsselten und abgewiesenen Rahmen, die Fassung von iOS und was am iPhone zu sehen und zu hören war. Vollständig geprüft ist nur WebKit für Linux mit eingeschalteter Funktion.
+- Der Transport am iPhone: Dass er klassisch ist, steht im Quelltext von WebKit; auf einem Gerät gemessen ist es nicht. Was dort gilt, zeigt `--json` unter `stats`, Feld `transport`.
 - Echte Kamera mit eingeschränkten Rechten.
 - luna und das Steam Deck außerhalb des Containers.
