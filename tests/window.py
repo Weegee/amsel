@@ -56,6 +56,32 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 };"""
 
 
+# Behind the buttons of a call, the hardest case for their contrast.
+WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
+
+# Colours of our own, as KDE writes them for GTK: background, text, accent, error.
+SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
+           "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
+
+
+def rgb(colour):
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def mix(first, second, share):
+    """As `mix()` in GTK's CSS."""
+    return tuple(round(a + (b - a) * share) for a, b in zip(rgb(first), rgb(second)))
+
+
+def contrast(first, second):
+    """By WCAG 2, from 1 to 21."""
+    def light(colour):
+        linear = [c / 3294.6 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in colour]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    low, high = sorted((light(first), light(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
 def start(args, log, env):
     return subprocess.Popen(args, stdout=(RUN / log).open("w"), stderr=subprocess.STDOUT, env=env)
 
@@ -85,6 +111,10 @@ class Desktop:
         (config / "gtk-4.0/settings.ini").write_text(
             "[Settings]\ngtk-theme-name=Breeze\ngtk-font-name=Noto Sans 10\n"
             f"gtk-application-prefer-dark-theme={'true' if theme == 'dark' else 'false'}\n")
+        self.config = config
+        if theme == "scheme":
+            (config / "gtk-4.0/gtk.css").write_text("@import 'colors.css';\n")
+            self.scheme("rose")
         for old in [*RUN.glob("wayland-*"), *RUN.glob("pipewire-*")]:
             old.unlink()
         self.env = {**os.environ, "XDG_RUNTIME_DIR": str(RUN), "XDG_CONFIG_HOME": str(config),
@@ -143,12 +173,27 @@ class Desktop:
         SHOTS.mkdir(parents=True, exist_ok=True)
         run(["grim", str(SHOTS / f"{name}.png")], self.env, check=True)
 
-    def pixel(self, x, y):
+    def scheme(self, name):
+        names = ("theme_bg_color", "theme_fg_color", "theme_selected_bg_color", "error_color")
+        (self.config / "gtk-4.0/colors.css").write_text(
+            "".join(f"@define-color {n}_breeze {c};\n" for n, c in zip(names, SCHEMES[name])))
+
+    def image(self):
         image = run(["grim", "-t", "ppm", "-"], self.env, check=True).stdout
         _, size, _, pixels = image.split(b"\n", 3)
-        width = int(size.split()[0])
+        return int(size.split()[0]), pixels
+
+    def pixel(self, x, y, image=None):
+        width, pixels = image or self.image()
         at = (y * width + x) * 3
         return tuple(pixels[at:at + 3])
+
+    def find(self, colour, image=None):
+        """Where the screen shows this colour."""
+        width, pixels = image or self.image()
+        r, g, b = colour
+        return [(at // 3 % width, at // 3 // width) for at in range(0, len(pixels), 3)
+                if abs(pixels[at] - r) <= 3 and abs(pixels[at + 1] - g) <= 3 and abs(pixels[at + 2] - b) <= 3]
 
     def heard(self, seconds=1.5):
         """The loudest sample which came out of the virtual speaker."""
@@ -296,6 +341,75 @@ def whole_call(desktop, browser, page_url, theme, measure):
         (call.OUT / f"window-{theme}.log").write_text("\n".join(errors) + "\n")
 
 
+def middle_of(points):
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+
+
+def own_colours(desktop, browser, page_url):
+    """The window wears the colours of the desktop and takes a change of them while it runs."""
+    amsel = amsel_for(desktop, page_url)
+    guests = call.Guests(browser, {"browser": "chromium", "size": 720})
+    try:
+        url = amsel.link()
+        time.sleep(1.5)
+        desktop.keys("-k", "Escape")
+        page = guests.open(url, WHITE)
+        call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask")
+        page.wait_for_timeout(2000)
+        for number, name in enumerate(SCHEMES, 1):
+            background, text, accent, error = SCHEMES[name]
+            if number > 1:
+                desktop.scheme(name)
+            circle = mix(background, text, 0.14)
+            wait_for(f"the round buttons take the colours of the scheme {name}",
+                     lambda: len(desktop.find(circle)) > 4000, 10)
+            desktop.shot(f"scheme-{number}-accept")
+            call.check(desktop.pixel(30, 30) == rgb(background), f"the background takes them too ({name})")
+
+        desktop.keys("-M", "ctrl", "-k", "Return", "-m", "ctrl")
+        call.check(amsel.event("first-frame", 10) is not None, "a picture of the guest is decoded")
+        page.wait_for_timeout(2500)
+        desktop.keys("m")
+        # The window has the focus, and shows it, only while there is a keyboard: this one stays.
+        keyboard = subprocess.Popen(["wtype", "-s", "200", "-k", "Tab", "-s", "8000"], env=desktop.env)
+        time.sleep(1)
+        desktop.shot("scheme-3-call")
+        image = desktop.image()
+        keyboard.wait(20)
+        off = desktop.find(mix("#ffffff", error, 0.3), image)
+        call.check(len(off) > 1500, f"a switched off button wears the error colour ({len(off)} pixels)")
+        ring = desktop.find(rgb(accent), image)
+        call.check(len(ring) > 200, f"the keyboard focus wears the accent ({len(ring)} pixels)")
+        if off and ring:
+            # The ring between its edges, at the top, where it would be cut off first.
+            x, top = middle_of(ring)[0], min(p[1] for p in ring)
+            edges = [desktop.pixel(x, y, image) for y in range(top - 3, top + 7)]
+            call.check(any(max(p) < 40 for p in edges[:4]) and any(min(p) > 220 for p in edges[4:]),
+                       "a black and a white edge lie around the focus ring")
+            microphone = middle_of(off)
+            # The buttons are 84 wide and 18 apart.
+            camera = (microphone[0] + 102, microphone[1])
+            for what, (x, y), pick in (("camera", camera, max), ("microphone off", microphone, min)):
+                disc = desktop.pixel(x, y - 22, image)
+                icon = pick((desktop.pixel(x + i, y + j, image) for i in range(-8, 9) for j in range(-8, 9)),
+                            key=sum)
+                around = desktop.pixel(x - 40, y, image)
+                call.check(contrast(icon, disc) >= 3,
+                           f"MEASURED over a white picture, {what}: icon to button {contrast(icon, disc):.1f}:1, "
+                           f"button to picture {contrast(disc, around):.1f}:1")
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        call.check(amsel.event("ended", 10) is not None, "Ctrl+W hangs up")
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        call.check(amsel.exit(10) == 0, f"the window closes with status 0 ({amsel.process.poll()})")
+    finally:
+        if amsel.process.poll() is None:
+            desktop.shot("scheme-failure")
+        amsel.stop()
+        errors = [call.private(line.strip()) for line in amsel.errors]
+        (call.OUT / "window-scheme.log").write_text("\n".join(errors) + "\n")
+
+
 def failure(desktop, page_url, theme):
     """A port which is taken shows the view for errors."""
     taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -313,7 +427,7 @@ def failure(desktop, page_url, theme):
 
 def main(arguments):
     measure = 0
-    themes = ["light", "dark"]
+    themes = ["light", "dark", "scheme"]
     if "--software" in arguments:
         call.SOFTWARE = True
     if "--measure" in arguments:
@@ -336,9 +450,12 @@ def main(arguments):
             desktop = None
             try:
                 desktop = Desktop(theme)
-                whole_call(desktop, browser, page_url, theme, measure)
-                if not measure:
-                    failure(desktop, page_url, theme)
+                if theme == "scheme":
+                    own_colours(desktop, browser, page_url)
+                else:
+                    whole_call(desktop, browser, page_url, theme, measure)
+                    if not measure:
+                        failure(desktop, page_url, theme)
             except call.Stop:
                 pass
             except (Error, subprocess.SubprocessError) as error:
