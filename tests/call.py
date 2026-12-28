@@ -3,8 +3,8 @@
 """Real calls between `amsel call` and a browser without a window.
 
 Usage: tests/call.py [--runs N] [--plain] [--software] CASE...
-CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away), troubles
-and devices (devices and network fail one by one), unheard (no guest for two minutes), calm (30
+CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away), troubles,
+devices and faults (devices, pictures and network fail one by one), unheard (no guest for two minutes), calm (30
 minutes without a trouble) or one of
 narrow-1000, narrow-600, narrow-300, loss-5, loss-10, jitter (a bad network towards the browser) or
 loss-10-up (towards the program). With --runs the call is repeated and
@@ -18,6 +18,7 @@ Links are secrets and are never printed or written.
 
 import base64
 import collections
+import contextlib
 import functools
 import http.server
 import ipaddress
@@ -65,6 +66,7 @@ CASES = {
     "interrupted": {"browser": "chromium", "size": 540},
     "troubles": {"browser": "chromium", "size": 540},
     "devices": {"browser": "chromium", "size": 540},
+    "faults": {"browser": "chromium", "size": 540},
     "unheard": {"browser": "chromium", "size": 540},
     "calm": {"browser": "chromium", "size": 720},
 }
@@ -378,6 +380,7 @@ def caller_hangs_up(guests, url_page, size):
         if not until(page, mark(page, "connected"), 15) or not amsel.event("connected", 5):
             check(False, "connected for the hang-up of the program")
             raise Stop
+        check(page.evaluate("sendReport()") is True and bool(amsel.seen("report")), "this browser can send its report to the program")
         amsel.process.send_signal(signal.SIGINT)
         over = until(page, "document.querySelector('#leave').hidden"
                      " && [...media.getTracks()].every(t => t.readyState === 'ended')", 5)
@@ -475,6 +478,7 @@ navigator.mediaDevices.getUserMedia = async wanted => {
   if (wanted.video && video) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
     const c = canvas.getContext('2d');
+    if (video === 'small') [canvas.width, canvas.height] = [320, 180];
     c.fillStyle = { black: '#000', dark: '#151515' }[video] ?? '#888';
     if (video !== 'still') setInterval(() => c.fillRect(0, 0, 640, 360), 50);
     else c.fillRect(0, 0, 640, 360);
@@ -487,6 +491,38 @@ const start = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function () {
   return window.failing.play ? Promise.reject(new DOMException('test', 'NotAllowedError')) : start.call(this);
 };"""
+# Values and keys which the test can spoil: `failing.limit` is what the browser says it is limited by
+# (nothing in the container makes a real one say so),
+# and `spoil()` gives the worker a wrong key, so that pictures (3) or sound (2) arrive and cannot be used.
+SPOILED = FAILING + """
+const values = RTCPeerConnection.prototype.getStats;
+RTCPeerConnection.prototype.getStats = async function (...args) {
+  const found = await values.apply(this, args);
+  if (!window.failing.limit) return found;
+  // The test sound of the program is mostly silence, a person who speaks is not.
+  const spoiled = { 'outbound-rtp': { qualityLimitationReason: window.failing.limit }, 'inbound-rtp': { silentConcealedSamples: 0 } };
+  return new Map([...found].map(([id, v]) => [id, { ...v, ...spoiled[v.type] }]));
+};
+const post = Worker.prototype.postMessage;
+Worker.prototype.postMessage = function (message, ...more) {
+  if (Array.isArray(message) && message.length > 1) this.lanes = message;
+  return post.call(this, message, ...more);
+};
+// Pictures of 16384 by 16384 points, encrypted as they should be, which no decoder takes.
+const JUNK = Uint8Array.from('000000016742c03eda0010000080190000000168ce3c80000000016588841112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e'.match(/../g), x => parseInt(x, 16));
+window.Blob = class extends Blob {
+  constructor(parts, options) {
+    super(parts.map(p => typeof p !== 'string' ? p : p.replace('await seal(lane, clear, data)', 'await seal(lane, clear, self.junk ?? data)')
+      .replace("if (data === 'count')", "if (data.junk) return self.junk = data.junk;\\n    if (data === 'count')")), options);
+  }
+};
+window.junk = () => pc.worker.postMessage({ junk: JUNK });
+window.spoil = (worker, kid) => worker.postMessage([{ ...worker.lanes[kid], key: worker.lanes[kid ^ 1].key }]);"""
+STOP = """kind => {
+  const track = media.getTracks().find(t => t.kind === kind);
+  Object.defineProperty(track, 'muted', { value: true });
+  track.dispatchEvent(new Event('mute'));
+}"""
 UNPLUG = """kind => {
   const track = media.getTracks().find(t => t.kind === kind);
   track.stop();
@@ -504,23 +540,37 @@ def steps(page):
     return page.evaluate("timeline.filter(e => e.trouble).map(e => [e.trouble, e.step, e.do ?? e.helped ?? ''].join(' ').trim())")
 
 
+@contextlib.contextmanager
+def runtime_folder():
+    """The folder for sockets, which a desktop gives every program and the container does not have."""
+    with tempfile.TemporaryDirectory() as folder:
+        os.environ["XDG_RUNTIME_DIR"] = folder
+        try:
+            yield
+        finally:
+            del os.environ["XDG_RUNTIME_DIR"]
+
+
 def reports(page, amsel, url):
     """Both reports belong together and hold nothing private."""
     asked = subprocess.run([PROGRAM, "report"], capture_output=True, text=True, timeout=20)
     if not check(asked.returncode == 0, "“amsel report” gives the report of the running call"):
-        return
+        return None
     ours, theirs = json.loads(asked.stdout), page.evaluate("makeReport()")
     check(len(set(ours["calls"]) & set(theirs["calls"])) > 0, "both reports carry the same name of the call")
-    starts = [next(e["at"] for e in r["timeline"] if e.get("path") == "connected") for r in (ours, theirs)]
-    check(starts == [0, 0], "both reports count from the same moment")
+    # Both write down their values every five seconds. The beginning itself is gone after ten minutes.
+    ends = [r["timeline"][-1]["at"] for r in (ours, theirs)]
+    check(abs(ends[0] - ends[1]) < 8, f"both reports count from the same moment, their last entries are at {ends} s")
     secrets = [url.split("#")[1][:20], amsel.seen("code")[-1]["code"], *ADDRESSES,
                *page.evaluate("media.getTracks().map(t => t.label).filter(Boolean)")]
     for side, text in (("program", json.dumps(ours)), ("page", json.dumps(theirs))):
         held = PRIVATE.search(text)
         check(not held and not any(s in text for s in secrets), f"the report of the {side} holds nothing private")
     (OUT / f"{case_name}.reports.json").write_text(json.dumps([ours, theirs], indent=1) + "\n")
+    return ours
 
 
+@runtime_folder()
 def calm(guests, page_url, minutes=30):
     """A call without a trouble, in which nothing may be reported."""
     amsel = Amsel(page_url, 720)
@@ -538,10 +588,11 @@ def calm(guests, page_url, minutes=30):
         amsel.stop()
 
 
+@runtime_folder()
 def troubles(guests, page_url):
     """Devices and network fail one by one: found, repaired, or told with the right advice."""
-    folder = tempfile.TemporaryDirectory()
-    os.environ["XDG_RUNTIME_DIR"] = folder.name
+    lost = subprocess.run([PROGRAM, "report"], capture_output=True, text=True, timeout=20, env={"LC_ALL": "C.UTF-8"})
+    check(lost.returncode == 1 and "XDG_RUNTIME_DIR is not set" in lost.stderr, "a report which cannot be looked for says why")
     none = subprocess.run([PROGRAM, "report"], capture_output=True, text=True, timeout=20)
     check(none.returncode == 1 and not none.stdout and "No call is running." in none.stderr, "without a call there is no report")
     amsel = Amsel(page_url, 540, port=PORT)
@@ -594,12 +645,21 @@ def troubles(guests, page_url):
         page.select_option("#mode", "advanced")
         page.click("#close")
         check(bool(until(page, "document.querySelectorAll('#liveValues li').length === 7", 5)), "“Advanced” shows the values over the picture")
-        reports(page, amsel, url)
+        press(page, "#more")
+        page.evaluate("$('report').open = true")
+        page.click("#send")
+        check(bool(until(page, "$('sent').textContent.includes('has your report now')", 15)) and len(amsel.seen("report")) == 1,
+              f"“Send to the other side” brings the report to the program: {page.text_content('#sent')}")
+        check(page.locator("#parts li").count() == 6 and "trouble" not in page.text_content("#parts"),
+              f"“All parts of the call”: {page.locator('#parts').inner_text()!r}" if page.is_visible("#parts") else "“All parts of the call” names six parts")
+        page.click("#close")
+        both = reports(page, amsel, url)
+        check(both and both["guest"]["calls"] == both["calls"] and len(both["guest"]["timeline"]) > 20,
+              "“amsel report” holds the report of the guest as well")
         page.context.close()
     finally:
         network("net_back 2>/dev/null || true")
         amsel.stop()
-        folder.cleanup()
 
 
 def unheard(_guests, page_url):
@@ -633,11 +693,7 @@ def devices(guests, page_url):
         page.evaluate("() => { failing.video = 'dark'; return ATTEMPTS['reopen-camera'](); }")
         network(f"net_limit {PORT} down delay 700ms limit 2000")
 
-        page.evaluate("""() => {
-          const [track] = media.getAudioTracks();
-          Object.defineProperty(track, 'muted', { value: true });
-          track.dispatchEvent(new Event('mute'));
-        }""")
+        page.evaluate(STOP, "audio")
         check(bool(until(page, "timeline.some(e => e.trouble === 'microphone-stopped' && e.helped === 'reopen-microphone')", 25)),
               "a microphone the system has switched off is opened anew")
         page.evaluate("() => { Object.defineProperty($('remote'), 'sinkId', { value: 'unplugged', configurable: true }); }")
@@ -650,6 +706,55 @@ def devices(guests, page_url):
         check(bool(until(page, "document.getElementById('card').hidden", 10)), "the card goes with the trouble")
         for rule in ("camera-dark", "delay"):
             check(bool(advised(rule)), f"{rule} is told")
+        page.context.close()
+    finally:
+        network("net_back 2>/dev/null || true")
+        amsel.stop()
+
+
+def faults(guests, page_url):
+    """Pictures, sound and network which go wrong in ways neither `troubles` nor `devices` has."""
+    step = lambda rule, how: f"timeline.some(e => e.trouble === '{rule}' && {how})"
+    advised = lambda rule, time=45: until(page, step(rule, "e.step === 'advise'"), time)
+    told = lambda rule: any(e["id"] == rule and e["step"] == "advise" for e in amsel.seen("trouble"))
+    amsel = Amsel(page_url, 540, port=PORT)
+    try:
+        page = guests.open(amsel.link(), SPOILED)
+        if not check(bool(until(page, mark(page, "connected"), 15) and amsel.event("connected", 5)), "connected"):
+            raise Stop
+        page.wait_for_timeout(6000)
+        page.evaluate(STOP, "video")
+        check(bool(until(page, step("camera-stopped", "e.helped === 'reopen-camera'"), 25)),
+              "a camera the system has switched off is opened anew")
+
+        page.evaluate("spoil(pc.worker, 3)")
+        healed = until(page, step("picture-stuck", "e.step === 'over'"), 60)
+        check(bool(healed) and pictures_go_on(page), f"a picture which stands still comes back {steps(page)[-6:]}")
+        check(page.is_hidden("#card") and not amsel.seen("ended"), "nobody has to do anything for it")
+
+        page.evaluate("() => { failing.limit = 'cpu'; failing.video = 'small'; ATTEMPTS['reopen-camera'](); spoil(pc.worker, 2); }")
+        check(bool(card(page, "The sound breaks up.", 40)),
+              f"sound which breaks up is told {page.evaluate('timeline.map(e => e.gaps).filter(n => n > 0.05)')}")
+        check(bool(advised("device-busy")), "a device which is too busy is told")
+        end = time.monotonic() + 45
+        while time.monotonic() < end and not told("picture-small"):
+            page.wait_for_timeout(200)
+        check(told("picture-small"), "the program tells that the picture of the guest is small")
+        page.evaluate("() => { failing = {}; ATTEMPTS['reopen-camera'](); pc.worker.postMessage([pc.worker.lanes[2]]); }")
+        check(bool(until(page, "document.getElementById('card').hidden && !doctor.told().length", 40)), "all of that goes again")
+
+        page.context.set_offline(True)
+        network(f"net_out {PORT}")
+        check(bool(card(page, "You are not connected to the internet.", 15)), "a device without a network says so")
+        network("net_back")
+        page.context.set_offline(False)
+        check(bool(until(page, "!broken && document.getElementById('card').hidden", 30)) and pictures_go_on(page),
+              f"with the network the call comes back by itself {page.evaluate('doctor.told().map(r => r.id)')}")
+
+        page.evaluate("junk()")
+        status = amsel.exit(60)
+        check(status == 1 and told("decoder-failed") and any("cannot be decoded" in line for line in amsel.errors),
+              f"pictures nobody can decode end the call after five new starts {[(e['id'], e['step']) for e in amsel.seen('trouble')[-3:]]}")
         page.context.close()
     finally:
         network("net_back 2>/dev/null || true")
@@ -947,6 +1052,9 @@ def summarize(file, runs):
     file.write_text(json.dumps({"runs": runs, "summary": summary}, indent=2) + "\n")
 
 
+TROUBLES = {"troubles": troubles, "devices": devices, "faults": faults, "unheard": unheard, "calm": calm}
+
+
 def plain_call(guests, case, page_url):
     """A call without --json, measured from outside."""
     amsel = Amsel(page_url, case["size"], plain=True)
@@ -984,8 +1092,8 @@ def run(playwright, name, page_url, runs=1, plain=False):
         if name == "interrupted":
             interrupted(guests, page_url)
             return
-        if name in ("troubles", "devices", "unheard", "calm"):
-            {"troubles": troubles, "devices": devices, "unheard": unheard, "calm": calm}[name](guests, page_url)
+        if name in TROUBLES:
+            TROUBLES[name](guests, page_url)
             return
         if name in BAD_NETWORKS:
             summarize(OUT / f"{name}.runs.json", [bad_network(guests, name, page_url) for _ in range(runs)])

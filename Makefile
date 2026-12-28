@@ -25,7 +25,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs -
 
-.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
+.PHONY: build install uninstall check check-unit check-text check-call check-window check-troubles check-calm check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -53,7 +53,7 @@ uninstall:
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-deps check-unit check-text check-call check-window check-browsers
+check: check-deps check-unit check-text check-call check-window check-troubles check-browsers
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
 check-deps:
@@ -100,8 +100,21 @@ check-call: check-text
 check-window: check-call
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/window.py'
 
+# Devices, pictures and network fail one by one. Nothing is measured, so three run side by side.
+TROUBLES = troubles devices faults interrupted unheard
+check-troubles: check-window
+	$(MAKE) -j3 $(TROUBLES:%=check-trouble-%)
+
+$(TROUBLES:%=check-trouble-%): check-trouble-%:
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
+
+# Not part of check: half an hour in which no trouble may be reported. Run it after a change to the rules.
+check-calm:
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py calm'
+
 # Not measured, so these two may run side by side.
-check-browsers: check-window
+check-browsers: check-troubles
 	$(MAKE) -j2 check-firefox check-webkit
 
 check-firefox check-webkit: check-%:
