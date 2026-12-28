@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- Android: a first test app for Android 14 and later, as an APK at the release. It creates links, opens them, and makes the call with picture and sound. It has no help, no “More” and no exchange of the two pictures yet.
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names its protection as `transport` in `stats`. Safari does not offer that yet; picture and sound are safe from end to end there too, and the lock in the window says so.
 - Guest page: can be added to the home screen as an app. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - Help for people without technical knowledge under “More”, in the window (also with H) and on the guest page, also without network. A hint says how to get the buttons back each time they go; it can be switched off there.
@@ -11,8 +10,9 @@
 - Window: buttons, keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open.
 - In dim light the camera no longer drops to a few pictures per second: below 15 its rate is held, the window says that there is little light, and it tries again when it gets brighter.
 - New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. `amsel log` shows, opens and deletes it; off with `enabled=false` in `~/.config/amsel/amsel.conf`; options `--log-level` and `--log-file`.
-- Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
+- Android: a first test app for Android 14 and later, as an APK at the release. It creates links, opens them, and makes the call with picture and sound. It has no help, no “More” and no exchange of the two pictures yet.
 - Fixed: connecting to a quick browser took at least 50 ms longer than needed, and on a very small screen with large text the own picture could reach beyond the top edge.
+- Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
 
 ## 0.5.0 (2026-12-26)
 

@@ -10,7 +10,7 @@ mod camera;
 mod codec;
 #[cfg(target_os = "android")]
 mod egl;
-#[cfg_attr(not(target_os = "android"), expect(dead_code, reason = "only tested here"))]
+#[cfg_attr(all(not(target_os = "android"), not(test)), expect(dead_code, reason = "only tested here"))]
 mod opus;
 #[cfg(target_os = "android")]
 mod receiving;

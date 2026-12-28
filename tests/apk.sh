@@ -16,6 +16,8 @@ manifest=(--manifest-path android/native/Cargo.toml --locked "-j$jobs")
 
 build() {
     cargo fmt --manifest-path android/native/Cargo.toml --check
+    # The sound codec needs no phone: its tests run on this computer.
+    RUSTFLAGS="-D warnings" cargo test "${manifest[@]}" --release --target "$(rustc --print host-tuple)"
     cargo ndk "${abis[@]}" clippy "${manifest[@]}" --release -- -D warnings
     cargo ndk "${abis[@]}" -o "$PWD/$out/jniLibs" build "${manifest[@]}" --release
     # Android 15 and later may use memory pages of 16 KiB, and then loads nothing less aligned.

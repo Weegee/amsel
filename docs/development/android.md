@@ -6,7 +6,7 @@ Stand 2026-12-28.
 
 ## Bauen und prüfen
 
-- `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle) und prüft mit Lint. Das APK ist nicht signiert und liegt unter `target/android/app/outputs/apk/release/`.
+- `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle), lässt die Tests von Opus auf dem Rechner laufen und prüft mit Lint. Das APK ist nicht signiert und liegt unter `target/android/app/outputs/apk/release/`.
 - `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach zwei Anrufe (`tests/app_call.py`): Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite. Der Test tippt auf die Knöpfe wie ein Mensch. Bilder unter `target/android/`.
 - Emulator und Gegenseite laufen in zwei Containern mit einem gemeinsamen Netz ohne Ausgang (`tests/app-call.sh`).
 - Testbild und Testton gibt es nur im Debug-APK (`android/app/src/debug/`).
