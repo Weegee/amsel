@@ -25,7 +25,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/logcmd.rs src/main.rs src/platform.rs src/sheet.rs src/window.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android apk check-apk fuzz page mlkem measure pot install-files dist
+.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -122,6 +122,16 @@ measure:
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py --runs 3 chromium-540 chromium-720 && \
 		python3 tests/call.py --plain --runs 3 chromium-540'
+
+# Sound pairs for the blind comparison of the noise removal, in target/listening/. Fetches 171 MB once.
+RECORDINGS = https://datashare.ed.ac.uk/server/api/core/bitstreams
+listening:
+	$(BOX) online sh -c 'set -e; cargo fetch --locked; mkdir -p target/recordings; cd target/recordings; \
+		test -e noisy.zip || { curl -fsSLo part $(RECORDINGS)/13c1bfbf-14a6-41db-9b41-8f7310f01ad5/content; mv part noisy.zip; }; \
+		test -e logs.zip || { curl -fsSLo part $(RECORDINGS)/11185dc8-9cf1-405b-b858-35bd6a04aedd/content; mv part logs.zip; }'
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) -p amsel-core --example speech
+	$(BOX) offline python3 tools/listening-test.py target/box/target/release/examples/speech \
+		target/recordings/noisy.zip target/recordings/logs.zip target/listening
 
 # After a change to web/mlkem/ or to mlkem-native in tests/Containerfile; then “make page”.
 mlkem:
