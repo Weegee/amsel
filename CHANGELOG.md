@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
+
 ## 0.5.0 (2026-12-26)
 
 - `amsel call` opens a window: you see and hear your guest, and your microphone goes out. You accept the call before anything is sent.

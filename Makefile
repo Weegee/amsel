@@ -78,7 +78,7 @@ check-text: check-unit
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
-	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh
+	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 
@@ -87,6 +87,7 @@ check-call: check-text
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
 	$(BOX) offline python3 tests/test_page.py
 	$(BOX) offline python3 tools/render-views.py --check
+	$(BOX) offline tests/noto.sh python3 tools/render-views.py --check
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
 # A call through the window, on a screen and with sound devices which do not exist.
