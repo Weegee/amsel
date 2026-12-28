@@ -1430,6 +1430,9 @@ mod tests {
             }
         })
         .unwrap();
+        // Changed while stopped: a source which is just starting can miss the new wave and keep the
+        // ticks, which are mostly silence.
+        sender.audio.set_state(gst::State::Null).unwrap();
         sender.audio.by_name("send-tone").unwrap().set_property_from_str("wave", wave);
         sender.audio.by_name("send-opus").unwrap().set_property("dtx", dtx);
         sender.start().unwrap();
