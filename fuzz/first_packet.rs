@@ -2,7 +2,7 @@
 //! The first packet of a stranger: never a guest, never a panic.
 #![no_main]
 
-#[path = "../src/link.rs"]
+#[path = "../core/src/link.rs"]
 #[allow(dead_code)]
 mod link;
 

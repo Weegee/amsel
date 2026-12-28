@@ -15,7 +15,7 @@ use pw::properties::properties;
 use pw::spa;
 use pw::spa::pod::Pod;
 
-use crate::call::{Audio, Play, Record};
+use amsel_core::media::{Audio, Play, Record};
 
 /// A microphone or a speaker the person can choose. The name is shown on screen only.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -69,7 +69,7 @@ impl Sound {
     }
 }
 
-impl Audio for Arc<Sound> {
+impl Audio for Sound {
     /// Opens microphone and speaker; an empty choice means the one of the system.
     fn start(&self, record: Record, play: Play, microphone: Option<String>, speaker: Option<String>) {
         let _ = self.commands.send(Command::Start { record, play, microphone, speaker });

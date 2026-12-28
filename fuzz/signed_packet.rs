@@ -2,7 +2,7 @@
 //! What comes after the signature: any numbers a guest with the link could tell, never a panic.
 #![no_main]
 
-#[path = "../src/link.rs"]
+#[path = "../core/src/link.rs"]
 #[allow(dead_code)]
 mod link;
 

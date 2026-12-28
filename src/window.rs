@@ -11,15 +11,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
+use amsel_core::call::{Command, Commands, Event, Front, Message};
+use amsel_core::media::Source;
+use amsel_core::net::{End, mailbox};
 use gettextrs::gettext;
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib, graphene, gsk};
 
-use crate::call::{self, Command, Commands, Event, Front, Message};
-use crate::media::{self, Outputs, Own, Source};
-use crate::net::{End, mailbox};
+use crate::media::{self, Own};
+use crate::platform::{self, Desktop};
 use crate::sound::{Device, Sound};
 use crate::{Options, Printer, TEST, advice, complain, fill, icons, locale_dir, sandbox};
 
@@ -1084,13 +1086,15 @@ impl Ui {
                 });
             }
         };
-        let devices = call::Devices {
-            outputs: Outputs { picture: Some(sink), sound: None },
+        let desktop = Desktop {
+            software: options.software,
+            picture: Some(sink),
             own: Some(Arc::new(show)),
-            audio: Some(Box::new(self.sound.clone())),
+            audio: Some(self.sound.clone()),
+            restricted,
         };
         let thread = std::thread::Builder::new().name("call".into()).spawn(move || {
-            let result = call::run(&settings, devices, (post, inbox), &signal, restricted, &mut relay);
+            let result = platform::run(&settings, desktop, (post, inbox), &signal, &mut relay);
             let ended = match result {
                 Ok(outcome) => {
                     relay.0.ended(&outcome);

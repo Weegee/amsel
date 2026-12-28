@@ -1,5 +1,5 @@
 {
- "about": "One key agreement with fixed numbers; none of them was ever used in a call. src/keys.rs and tests/test_page.py read it.",
+ "about": "One key agreement with fixed numbers; none of them was ever used in a call. core/src/keys.rs and tests/test_page.py read it.",
  "given": {
   "psk": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
   "host_print": "1111111111111111111111111111111111111111111111111111111111111111",

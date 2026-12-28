@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! One call from the link to the end. It knows nothing about the screen: what happens goes to a
-//! `Front`, what the person wants comes in as a `Command`, and the desktop gives it the sinks
-//! for pictures and sound. Another front end, such as an Android app, uses the same.
+//! `Front`, what the person wants comes in as a `Command`, and the device it runs on is a
+//! `Platform`. The program for Linux and an app for Android use the same.
 
 use std::collections::VecDeque;
 use std::net::IpAddr;
@@ -10,14 +10,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use gettextrs::gettext;
 
+use crate::Trouble;
 use crate::measure::{Report, Snapshot};
-use crate::media::{self, Frame, Kind, Outputs, Receiver, Sender, ShowOwn, Source, Voice};
+use crate::media::{
+    Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
+};
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Chain, Echo, Untouched};
-use crate::{fill, sandbox, without_secret};
 
 /// What the person wants.
 #[derive(Debug, Clone)]
@@ -40,18 +41,6 @@ pub enum Message {
 
 pub type Commands = Post<Message>;
 pub type Mail = Inbox<Message>;
-
-/// Takes the sound of the microphone, fills the sound of the speaker: 48 kHz mono.
-pub type Record = Box<dyn FnMut(&[i16]) + Send>;
-pub type Play = Box<dyn FnMut(&mut [i16]) + Send>;
-
-/// The microphone and speaker of this computer.
-pub trait Audio {
-    fn start(&self, record: Record, play: Play, microphone: Option<String>, speaker: Option<String>);
-    fn choose_microphone(&self, node: Option<String>);
-    fn choose_speaker(&self, node: Option<String>);
-    fn stop(&self);
-}
 
 /// What the call tells.
 pub enum Event<'a> {
@@ -78,7 +67,7 @@ pub enum Event<'a> {
     Stats(&'a Stats),
     /// Why less is sent than was chosen, told now.
     Advice(Cause),
-    /// The camera is in use or gone; the call goes on without its picture.
+    /// This camera is in use or gone; the call goes on without its picture.
     CameraFailed(&'a str),
     Expired,
 }
@@ -93,20 +82,10 @@ pub struct Settings {
     pub addresses: Vec<IpAddr>,
     pub port: u16,
     pub size: i32,
-    pub software: bool,
     /// The camera, the test picture or nothing.
     pub source: Source,
     /// Ask before picture and sound go out.
     pub ask: bool,
-}
-
-/// What this computer gives the call: without any of it, test signals are sent and what comes is
-/// only counted.
-#[derive(Default)]
-pub struct Devices {
-    pub outputs: Outputs,
-    pub own: Option<ShowOwn>,
-    pub audio: Option<Box<dyn Audio + Send>>,
 }
 
 /// Values of the running call, every five seconds.
@@ -224,7 +203,7 @@ impl Reports {
 
     fn report(
         &mut self,
-        (host, sender, receiver): (&Host, &Sender, &Receiver),
+        (host, sender, receiver): (&Host, &impl Sending, &impl Receiving),
         (sent, delivered): (u64, u64),
         audio_delay_ms: Option<u64>,
     ) -> (Stats, Option<Cause>) {
@@ -286,13 +265,6 @@ pub struct Summary {
     pub path: Option<&'static str>,
 }
 
-impl Summary {
-    /// Whether both encoding and decoding ran on the GPU.
-    pub fn hardware(&self) -> bool {
-        self.encoder.starts_with("va") && self.decoder.starts_with("va")
-    }
-}
-
 /// How a call ended.
 pub struct Outcome {
     /// None if nothing was ever sent.
@@ -332,7 +304,7 @@ impl Sounds {
     }
 
     /// What the decoder does with its sound.
-    fn hear(&self) -> media::Hear {
+    fn hear(&self) -> Hear {
         let (ring, to_sender) = (self.ring.clone(), self.to_sender.clone());
         Arc::new(move |sound, stream| {
             let time = stream.saturating_add_signed(to_sender.load(Relaxed));
@@ -349,7 +321,7 @@ impl Sounds {
     }
 
     /// Opens microphone and speaker: the microphone into `microphone`, the speaker from the buffer.
-    fn open(&self, audio: &dyn Audio, microphone: Option<media::Microphone>, choice: &Choice) {
+    fn open(&self, audio: &dyn Audio, microphone: Option<Feed>, choice: &Choice) {
         let echo = Arc::new(Mutex::new(Echo::default()));
         let (heard, muted) = (echo.clone(), self.muted.clone());
         let (mut blocks, mut chain) = (Blocks::default(), Untouched);
@@ -361,7 +333,7 @@ impl Sounds {
                 if muted.load(Relaxed) {
                     block.fill(0);
                 }
-                microphone.push(block);
+                microphone(block);
             });
         });
         let (ring, target, to_sender, sync) =
@@ -403,77 +375,52 @@ struct Choice {
     speaker: Option<String>,
 }
 
-fn camera_failed_text(device: &str) -> String {
-    format!(
-        "{}\n{}",
-        fill(gettext("The camera {} cannot be opened."), &[&without_secret(device)]),
-        gettext("Check that no other program uses it, or name another one with --camera.")
-    )
-}
-
-pub fn camera_failed(device: &str) -> anyhow::Error {
-    anyhow::anyhow!(camera_failed_text(device))
-}
-
-/// Says it in the user's words where the camera is the cause.
+/// Names the camera where it is the cause.
 fn sender_failed(error: anyhow::Error, source: &Source) -> anyhow::Error {
     match source {
-        Source::Camera(device) if error.is::<media::NoCamera>() => camera_failed(device),
+        Source::Camera(device) if error.is::<NoCamera>() => Trouble::Camera(device.clone()).into(),
         _ => error,
     }
 }
 
-fn missing_element(e: &anyhow::Error) -> Option<anyhow::Error> {
-    let media::MissingElement(name, package) = e.downcast_ref()?;
-    Some(anyhow::anyhow!(
-        "{}\n{}",
-        fill(gettext("GStreamer cannot find “{}”."), &[name]),
-        fill(gettext("Check that the package {} is installed."), &[package])
-    ))
-}
-
 /// Runs one call until someone ends it, a command ends it or a signal arrives.
-pub fn run(
+pub fn run<P: Platform>(
     settings: &Settings,
-    devices: Devices,
+    platform: &mut P,
     mail: (Commands, Mail),
     signal: &AtomicUsize,
-    mut restricted: &'static str,
     front: &mut dyn Front,
 ) -> Result<Outcome> {
     let (post, inbox) = mail;
-    let Devices { mut outputs, own, audio } = devices;
-    let sounds = audio.as_ref().map(|_| Sounds::new());
-    let mut sounds = sounds;
-    outputs.sound = sounds.as_ref().map(Sounds::hear);
+    let mut sounds = platform.audio().map(|_| Sounds::new());
     let mut host = Host::new(&settings.addresses, settings.port)?;
-    let mut receiver = Receiver::new(settings.software, outputs)?;
-    let voice = if audio.is_some() { Voice::Fed } else { Voice::Tone };
-    let new_sender = |source: &Source, post: Commands, own: Option<ShowOwn>| {
-        Sender::new(source, voice, settings.size, settings.software, own, move |kind, frame| {
+    let mut receiver = platform.receiver(sounds.as_ref().map(Sounds::hear))?;
+    let voice = if sounds.is_some() { Voice::Fed } else { Voice::Tone };
+    let mut new_sender = |source: &Source| {
+        let post = post.clone();
+        let deliver = Box::new(move |kind, frame| {
             post.send(Message::Frame(kind, frame));
-        })
+        });
+        platform.sender(source, voice, settings.size, deliver)
     };
     let mut source = settings.source.clone();
     let mut camera_on = source != Source::Black;
-    let mut sender = match new_sender(&source, post.clone(), own.clone()) {
+    let mut sender = match new_sender(&source) {
         Ok(sender) => sender,
-        Err(e) if settings.ask && e.is::<media::NoCamera>() => {
+        Err(e) if settings.ask && e.is::<NoCamera>() => {
             if let Source::Camera(device) = &source {
-                front.event(Event::CameraFailed(&camera_failed_text(device)));
+                front.event(Event::CameraFailed(device));
             }
             camera_on = false;
-            new_sender(&Source::Black, post.clone(), own)?
+            new_sender(&Source::Black)?
         }
-        Err(e) => return Err(missing_element(&e).unwrap_or_else(|| sender_failed(e, &source))),
+        Err(e) => return Err(sender_failed(e, &source)),
     };
     // Everything that needs a program or a new connection is open by now.
-    // Without the second part there is a way around the first one.
-    if sandbox::calls().is_err() {
-        restricted = "none";
-    }
+    let sandbox = platform.restrict();
+    let audio = platform.audio();
     let url = format!("{}#{}", settings.page, host.fragment());
-    front.event(Event::Link { url: &url, sandbox: restricted });
+    front.event(Event::Link { url: &url, sandbox });
 
     let mut choice = Choice::default();
     let mut gate = Gate::default();
@@ -510,7 +457,7 @@ pub fn run(
                     if settings.ask {
                         if let Err(e) = sender.preview() {
                             let Source::Camera(device) = &source else { return Err(e) };
-                            front.event(Event::CameraFailed(&camera_failed_text(device)));
+                            front.event(Event::CameraFailed(device));
                             camera_on = false;
                             sender.switch(Source::Black)?;
                         }
@@ -558,8 +505,7 @@ pub fn run(
                 Happening::Closed(how) => end = Some(how),
                 Happening::Expired => {
                     front.event(Event::Expired);
-                    let what = gettext("Nobody joined within 60 minutes, so the link has expired.");
-                    bail!("{what}\n{}", gettext("Start the call again to get a new link."));
+                    bail!(Trouble::Expired);
                 }
             }
         }
@@ -596,13 +542,13 @@ pub fn run(
                 }
                 Command::ChooseMicrophone(node) => {
                     choice.microphone = node.clone();
-                    if let Some(audio) = audio.as_ref().filter(|_| connected.is_some()) {
+                    if let Some(audio) = audio.filter(|_| connected.is_some()) {
                         audio.choose_microphone(node);
                     }
                 }
                 Command::ChooseSpeaker(node) => {
                     choice.speaker = node.clone();
-                    if let Some(audio) = audio.as_ref().filter(|_| connected.is_some()) {
+                    if let Some(audio) = audio.filter(|_| connected.is_some()) {
                         audio.choose_speaker(node);
                     }
                 }
@@ -612,8 +558,8 @@ pub fn run(
             sender.start().map_err(|e| sender_failed(e, &source))?;
             connected = Some((Snapshot::now(0, 0), Instant::now()));
             reports = Reports::new(host.traffic(), sender.delivered(0.0));
-            if let (Some(audio), Some(sounds)) = (&audio, &sounds) {
-                sounds.open(&**audio, sender.microphone(), &choice);
+            if let (Some(audio), Some(sounds)) = (audio, &sounds) {
+                sounds.open(audio, sender.microphone(), &choice);
             }
             gate.lost();
             if settings.ask {
@@ -642,10 +588,10 @@ pub fn run(
         }
         if let Some(e) = sender.error() {
             if settings.ask
-                && e.is::<media::NoCamera>()
+                && e.is::<NoCamera>()
                 && let Source::Camera(device) = &source
             {
-                front.event(Event::CameraFailed(&camera_failed_text(device)));
+                front.event(Event::CameraFailed(device));
                 camera_on = false;
                 sender.switch(Source::Black)?;
             } else {
@@ -655,8 +601,7 @@ pub fn run(
         // What the guest sends can upset the decoder; a fresh one carries on.
         if let Some(e) = receiver.error() {
             if !restarts.allow(Instant::now()) {
-                let text = gettext("The picture of the guest cannot be decoded.");
-                bail!("{text} {}\n{e}", gettext("Try again with --software."));
+                bail!(Trouble::Decoder(e));
             }
             receiver.restart()?;
             gate.lost();
@@ -683,13 +628,13 @@ pub fn run(
         }
     }
 
-    if let Some(audio) = &audio {
+    if let Some(audio) = audio {
         audio.stop();
     }
     let Some((from, at)) = connected else {
         host.hang_up();
         if end.is_some() && !rang {
-            bail!(gettext("The guest left before the connection was complete."));
+            bail!(Trouble::LeftEarly);
         }
         return Ok(Outcome { summary: None, end, rang });
     };
@@ -732,12 +677,12 @@ pub fn run(
 }
 
 /// Changes the source of the picture; a camera which cannot be opened leaves it off.
-fn switch(sender: &mut Sender, source: Source, on: &mut bool, front: &mut dyn Front) -> Result<()> {
+fn switch(sender: &mut impl Sending, source: Source, on: &mut bool, front: &mut dyn Front) -> Result<()> {
     match (sender.switch(source.clone()), source) {
         (Ok(()), _) => Ok(()),
-        (Err(e), Source::Camera(device)) if e.is::<media::NoCamera>() => {
+        (Err(e), Source::Camera(device)) if e.is::<NoCamera>() => {
             *on = false;
-            front.event(Event::CameraFailed(&camera_failed_text(&device)));
+            front.event(Event::CameraFailed(&device));
             Ok(())
         }
         (Err(e), _) => Err(e),

@@ -5,7 +5,7 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # Release date of this version, so that the tarball does not depend on the day it is built.
 RELEASED = $(shell sed -n 's/^\#\# $(VERSION) (\(.*\))$$/\1/p' CHANGELOG.md)
 # What the release tarball holds. Not packaging/: its PKGBUILD pins the hash of this tarball.
-DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md data po src tests/vectors web
+DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data po src tests/vectors web
 BINDIR = $(PREFIX)/bin
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
@@ -23,7 +23,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/main.rs src/net.rs src/call.rs src/window.rs
+	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs
 
 .PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps fuzz page mlkem measure pot install-files dist
 
@@ -76,7 +76,7 @@ check-unit:
 check-text: check-unit
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
-	$(BOX) offline cargo fmt --check
+	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
 	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po

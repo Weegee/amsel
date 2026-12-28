@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Checks that the guest page and src/link.rs agree byte for byte.
+"""Checks that the guest page and core/src/link.rs agree byte for byte.
 
 Needs Playwright with Chromium, see tests/Containerfile. Exit: 0 all passed, 1 a failure,
 3 nothing failed but the browser could not run.
@@ -16,7 +16,7 @@ import threading
 from playwright.sync_api import Error, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# The same three values are in the tests of src/link.rs.
+# The same three values are in the tests of core/src/link.rs.
 FRAGMENT = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
 PASSWORD = "aZ7JVHXZLAvDH6Q1M2vcZf3D"
 UFRAG = "amsel3IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrMullPXM+EHeIosDkabcdefghijklmnopqrstuvwx"

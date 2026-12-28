@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amsel: one-to-one voice and video calls by link.
 
-mod call;
 mod icons;
-mod keys;
-mod link;
-mod measure;
 mod media;
-mod net;
-mod playout;
+mod platform;
 mod sandbox;
-mod sframe;
 mod sound;
-mod speech;
 mod window;
 
 use std::collections::BTreeMap;
@@ -24,13 +17,14 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
+use amsel_core::call::{self, Cause, Event, Front, Outcome, Summary};
+use amsel_core::media::Source;
+use amsel_core::net::{Reason, mailbox};
 use anyhow::Result;
 use gettextrs::{LocaleCategory, gettext, pgettext};
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
 
-use crate::call::{Cause, Event, Front, Outcome, Summary};
-use crate::media::Source;
-use crate::net::{Reason, mailbox};
+use crate::platform::Desktop;
 
 const PROG: &str = "amsel";
 
@@ -292,6 +286,11 @@ fn round(value: f64) -> f64 {
     (value * 1000.0).round() / 1000.0
 }
 
+/// Whether both encoding and decoding ran on the GPU.
+fn hardware(summary: &Summary) -> bool {
+    summary.encoder.starts_with("va") && summary.decoder.starts_with("va")
+}
+
 fn summary_json(summary: &Summary) -> String {
     let mut line = serde_json::json!({
         "event": "ended",
@@ -307,7 +306,7 @@ fn summary_json(summary: &Summary) -> String {
         "kbit_in": round(summary.kbit_in),
         "encoder": summary.encoder,
         "decoder": summary.decoder,
-        "hardware": summary.hardware(),
+        "hardware": hardware(summary),
         "rtt_ms": summary.rtt_ms.map(round),
         "loss_out": summary.loss_out.map(round),
         "loss_in": summary.loss_in.map(round),
@@ -513,7 +512,7 @@ impl Front for Printer {
             }
             Event::Stats(stats) => self.stats(stats),
             Event::Advice(cause) => note(&advice(cause, self.size)),
-            Event::CameraFailed(text) => complain(text, ""),
+            Event::CameraFailed(device) => complain(&platform::camera_failed(device), ""),
             Event::Expired => self.event_json(event_line("expired")),
         }
     }
@@ -583,9 +582,9 @@ fn without_window(options: &Options, signal: &AtomicUsize) -> ExitCode {
         return status;
     }
     let settings = options.settings(source(options.camera.as_deref()), false);
+    let desktop = Desktop { software: options.software, restricted, ..Default::default() };
     let mut printer = options.printer();
-    let outcome = mailbox()
-        .and_then(|mail| call::run(&settings, Default::default(), mail, signal, restricted, &mut printer));
+    let outcome = mailbox().and_then(|mail| platform::run(&settings, desktop, mail, signal, &mut printer));
     match outcome {
         Ok(outcome) => {
             printer.ended(&outcome);
@@ -605,7 +604,6 @@ impl Options {
             addresses: self.addresses.clone(),
             port: self.port,
             size: self.size,
-            software: self.software,
             source,
             ask,
         }
@@ -728,7 +726,6 @@ mod tests {
             let message = parse(args).unwrap_err();
             assert!(!message.contains("SECRETSECRET"), "{args:?}: {message}");
         }
-        assert!(!call::camera_failed(LINK).to_string().contains("SECRETSECRET"));
     }
 
     /// Limits hold for the whole process and cannot be raised again, so each case gets its own.

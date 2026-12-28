@@ -14,7 +14,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail, ensure};
 use aws_lc_rs::digest;
-use gettextrs::gettext;
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 use rustix::time::{ClockId, clock_gettime};
 use str0m::bwe::{Bitrate, BweKind};
@@ -28,6 +27,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::rtp::{Extension, ExtensionMap};
 use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
 
+use crate::Trouble;
 use crate::keys::{Exchange, Keys};
 use crate::link::{Guest, Invite, Refusal};
 use crate::media::{Frame, Kind};
@@ -214,10 +214,8 @@ fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>>
                 Ok(true)
             }
             Err(e) if e.kind() == ErrorKind::AddrNotAvailable => Ok(false),
-            Err(e) if e.kind() == ErrorKind::AddrInUse => Err(anyhow::anyhow!(gettext(
-                "Another program already uses this UDP port. Start Amsel with another --port, or without it.",
-            ))),
-            Err(e) => Err(e).context(gettext("The UDP port cannot be opened")),
+            Err(e) if e.kind() == ErrorKind::AddrInUse => Err(Trouble::PortInUse.into()),
+            Err(e) => Err(e).context(Trouble::Port),
         }
     };
     let mut elsewhere = Vec::new();
@@ -232,7 +230,7 @@ fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>>
         }
     }
     if sockets.is_empty() {
-        bail!(gettext("This computer has no address a guest could reach. Name one with --address."));
+        bail!(Trouble::NoAddress);
     }
     Ok(sockets)
 }

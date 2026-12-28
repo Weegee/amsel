@@ -303,7 +303,7 @@ mod tests {
     }
 
     fn vectors() -> serde_json::Value {
-        serde_json::from_str(include_str!("../tests/vectors/ml-kem-768.json")).unwrap()
+        serde_json::from_str(include_str!("../../tests/vectors/ml-kem-768.json")).unwrap()
     }
 
     fn text(bytes: &[u8]) -> String {
@@ -315,7 +315,7 @@ mod tests {
     #[test]
     fn the_agreement_fits_the_vector_shared_with_the_page() {
         let file: serde_json::Value =
-            serde_json::from_str(include_str!("../tests/vectors/agreement.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/vectors/agreement.json")).unwrap();
         let given = |name: &str| hex(file["given"][name].as_str().unwrap());
         let nonce = |name: &str| <[u8; NONCE]>::try_from(given(name)).unwrap();
         let private = |name: &str| PrivateKey::from_private_key(&X25519, &given(name)).unwrap();
@@ -432,5 +432,38 @@ mod tests {
         assert!(Exchange::answer(&PSK, PRINTS, &answer).is_err());
         assert!(guest::finish(&PSK, PRINTS, &hello, &hello.message).is_err());
         assert!(exchange.confirm(&answer).is_err());
+    }
+
+    /// Not a check: cargo test --release -p amsel-core -- --ignored --nocapture what_encryption
+    /// `OPENSSL_ia32cap=~0x200000200000000:~0x0` takes AES-NI and PCLMUL away, for comparison.
+    #[test]
+    #[ignore = "measures, see docs/development/measurements.md"]
+    fn what_encryption_costs() {
+        let each = |rounds: u32, work: &mut dyn FnMut()| {
+            let mut runs = [0.0f64; 5].map(|_| {
+                let start = std::time::Instant::now();
+                (0..rounds).for_each(|_| work());
+                start.elapsed().as_secs_f64() * 1e6 / f64::from(rounds)
+            });
+            runs.sort_by(f64::total_cmp);
+            runs
+        };
+        let tell = |what: &str, r: [f64; 5]| println!("{what}: {:.2} µs ({:.2} to {:.2})", r[2], r[0], r[4]);
+        let mut picture = vec![0, 0, 0, 1, 0x65];
+        picture.extend((0..6000u32).map(|n| (n * 151 % 251) as u8 | 1));
+        let mut sealer = crate::sframe::Sealer::new(&[7; 32], crate::sframe::HOST_VIDEO);
+        let mut opener = crate::sframe::Opener::new(&[7; 32], crate::sframe::HOST_VIDEO);
+        let both = each(4000, &mut || {
+            let sealed = sealer.picture(&picture).unwrap();
+            assert_eq!(opener.picture(&sealed).unwrap().len(), picture.len());
+        });
+        tell("a picture of 6 KB, encrypted and decrypted", both);
+        let key = DecapsulationKey::generate(&ML_KEM_768).unwrap();
+        let public = key.encapsulation_key().unwrap();
+        let kem = each(1000, &mut || {
+            let (ciphertext, _) = public.encapsulate().unwrap();
+            key.decapsulate(ciphertext).unwrap();
+        });
+        tell("ML-KEM-768, one key packed and unpacked", kem);
     }
 }

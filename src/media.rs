@@ -6,6 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use amsel_core::media::{
+    Feed, Frame, Hear, Kind, NoCamera, Received, Receiving, Sending, Source, Voice, sound_nanoseconds,
+};
+use amsel_core::rate::{Keyframes, Rate};
 use anyhow::{Context, Result, anyhow, bail};
 use gst::prelude::*;
 use gstreamer as gst;
@@ -13,180 +17,8 @@ use gstreamer_app as gst_app;
 use gstreamer_video as gst_video;
 
 pub const FPS: u64 = 30;
-/// Video bitrate in kbit/s before the bandwidth estimate says otherwise.
-const KBIT: u32 = 600;
-const KBIT_MIN: u32 = 150;
-
-/// Video bitrate in kbit/s and picture height from the narrowest network upwards. A narrow one
-/// gets less sharpness first; the pictures per second stay.
-const STEPS: [(u32, i32); 8] =
-    [(150, 270), (240, 360), (330, 360), (450, 360), (600, 540), (800, 540), (1100, 720), (1500, 720)];
-
-/// The step the encoder runs at, chosen from the bandwidth estimate and from what the encoder
-/// really produces: the one of AMD runs about a tenth above the bitrate it is told.
-struct Rate {
-    /// Number of steps allowed for the chosen picture height.
-    steps: usize,
-    step: usize,
-    estimate: Option<u32>,
-    changed: Option<Instant>,
-    /// Since when the estimate has room for the next step.
-    room: Option<Instant>,
-    /// Until the first step down, the estimate is still finding the width of the network.
-    dropped: bool,
-    /// What the encoder is told, as a share of the step.
-    factor: f64,
-    /// Bytes encoded at the start of the stretch now measured.
-    measure: Option<(Instant, u64)>,
-}
-
-impl Rate {
-    /// Time after a change before the next one down and before the output is measured.
-    const DOWN: Duration = Duration::from_secs(1);
-    const SETTLE: Duration = Duration::from_secs(3);
-    const MEASURE: Duration = Duration::from_secs(4);
-    /// Time the estimate has to have room before a step up.
-    const UP: Duration = Duration::from_secs(5);
-
-    fn new(height: i32) -> Self {
-        let steps = STEPS.iter().filter(|(k, h)| *h <= height && *k <= max_kbit(height)).count();
-        let step = STEPS.iter().position(|&(k, _)| k == KBIT).unwrap_or(0).min(steps - 1);
-        let (estimate, changed, room, dropped, factor, measure) = (None, None, None, false, 1.0, None);
-        Rate { steps, step, estimate, changed, room, dropped, factor, measure }
-    }
-
-    fn kbit(&self) -> u32 {
-        ((f64::from(STEPS[self.step].0) * self.factor) as u32).max(KBIT_MIN)
-    }
-
-    /// The largest allowed step the estimate has room for.
-    fn fitting(&self, estimate: u32) -> usize {
-        STEPS[..self.steps].iter().rposition(|&(k, _)| k <= estimate).unwrap_or(0)
-    }
-
-    /// Takes the newest estimate, the bytes encoded so far and whether pictures are being held
-    /// back from the encoder. Returns the bitrate and height to set when either changes.
-    fn next(&mut self, estimate: Option<u32>, bytes: u64, held: bool, now: Instant) -> Option<(u32, i32)> {
-        self.estimate = estimate.or(self.estimate);
-        let before = (self.kbit(), STEPS[self.step].1);
-        let step_kbit = STEPS[self.step].0;
-        let since = |d: Duration| self.changed.is_none_or(|t| now >= t + d);
-        let settled = since(Self::SETTLE);
-        if let Some(estimate) = self.estimate {
-            let down = estimate < step_kbit && self.step > 0;
-            if down && (since(Self::DOWN) || estimate * 10 < step_kbit * 6) {
-                self.step = self.fitting(estimate);
-                self.dropped = true;
-                self.changed = Some(now);
-                self.room = None;
-            } else if self.step + 1 < self.steps && estimate * 100 >= STEPS[self.step + 1].0 * 105 {
-                let waited = now >= *self.room.get_or_insert(now) + Self::UP;
-                if waited || (!self.dropped && since(Self::DOWN)) {
-                    self.step += 1;
-                    self.changed = Some(now);
-                    self.room = None;
-                }
-            } else {
-                self.room = None;
-            }
-        }
-        // With pictures held back the encoder delivers less than it would: nothing to learn from.
-        if self.changed == Some(now) || held {
-            self.measure = None;
-        } else if settled {
-            let (from, then) = *self.measure.get_or_insert((now, bytes));
-            // The first look is a short one: until then the encoder overshoots unchecked.
-            let stretch = if self.factor < 1.0 { Self::MEASURE } else { Self::MEASURE / 2 };
-            if now >= from + stretch {
-                let real = (bytes - then) as f64 * 8.0 / 1000.0 / (now - from).as_secs_f64();
-                let wanted = f64::from(STEPS[self.step].0);
-                // Headers and sound come on top, so the pictures aim a little below the step. Far
-                // below, something is given back; not sooner, as each change costs a full picture.
-                // At the smallest bitrate a lower factor changes nothing and would only be paid
-                // for on the way up.
-                let over = real > wanted * 1.02 && self.kbit() > KBIT_MIN;
-                if over || (self.factor < 1.0 && real < wanted * 0.9) {
-                    self.factor = (self.factor * wanted * 0.96 / real).clamp(0.6, 1.0);
-                    self.changed = Some(now);
-                }
-                self.measure = None;
-            }
-        }
-        let after = (self.kbit(), STEPS[self.step].1);
-        (after != before).then_some(after)
-    }
-}
-
-/// Requests for a full picture: the first is answered at once, further ones within GAP are kept
-/// and answered together. A full picture is several times the size of another one, so a guest
-/// must not get one for each request.
-#[derive(Default)]
-struct Keyframes {
-    forced: Option<Instant>,
-    pending: bool,
-}
-
-impl Keyframes {
-    const GAP: Duration = Duration::from_millis(300);
-
-    /// Takes a request. True if a full picture is to be made now.
-    fn ask(&mut self, now: Instant) -> bool {
-        self.pending = true;
-        self.due(now)
-    }
-
-    /// True if a kept request has waited long enough.
-    fn due(&mut self, now: Instant) -> bool {
-        let due = self.pending && self.forced.is_none_or(|t| now >= t + Self::GAP);
-        if due {
-            self.forced = Some(now);
-            self.pending = false;
-        }
-        due
-    }
-
-    /// The encoder made a full picture by itself, which answers a kept request.
-    fn delivered(&mut self) {
-        self.pending = false;
-    }
-
-    /// Time until the kept request is due.
-    fn wait(&self, now: Instant) -> Option<Duration> {
-        let forced = self.forced.filter(|_| self.pending)?;
-        Some((forced + Self::GAP).saturating_duration_since(now))
-    }
-}
-
-/// One encoded picture (H.264 access unit, Annex B) or one Opus packet.
-#[derive(Clone)]
-pub struct Frame {
-    pub data: Arc<[u8]>,
-    /// Nanoseconds since the start of the stream.
-    pub pts: u64,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind {
-    Audio,
-    Video,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Source {
-    /// A moving test picture.
-    Test,
-    Camera(String),
-    /// The camera is off: a black picture, seldom.
-    Black,
-}
-
 /// Pictures per second of the black picture.
 const BLACK_FPS: u64 = 5;
-
-/// Largest video bitrate in kbit/s for a picture height.
-pub fn max_kbit(height: i32) -> u32 {
-    if height >= 720 { 1500 } else { 800 }
-}
 
 fn size(height: i32) -> (i32, i32) {
     (height * 16 / 9, height)
@@ -227,18 +59,6 @@ impl std::fmt::Display for MissingElement {
 }
 
 impl std::error::Error for MissingElement {}
-
-/// The camera could not be opened.
-#[derive(Debug)]
-pub struct NoCamera;
-
-impl std::fmt::Display for NoCamera {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the camera cannot be opened")
-    }
-}
-
-impl std::error::Error for NoCamera {}
 
 /// Whether this is a camera which can deliver pictures.
 pub fn is_camera(device: &str) -> bool {
@@ -397,15 +217,6 @@ fn test_clip((w, h): (i32, i32), frames: usize) -> Result<Vec<gst::Buffer>> {
         bail!("no test picture");
     }
     Ok(clip)
-}
-
-/// Where the sound to send comes from.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Voice {
-    /// A test tone, ticking.
-    Tone,
-    /// Pushed in with `Microphone::push`.
-    Fed,
 }
 
 /// The own picture, for the window: RGBA, mirrored as in a mirror.
@@ -697,19 +508,19 @@ impl Sender {
         set_state(&sender.audio, gst::State::Paused)?;
         Ok(sender)
     }
+}
 
-    /// Where the sound of the microphone goes; None with the test tone.
-    pub fn microphone(&self) -> Option<Microphone> {
-        self.microphone.clone()
+impl Sending for Sender {
+    fn microphone(&self) -> Option<Feed> {
+        let microphone = self.microphone.clone()?;
+        Some(Box::new(move |sound| microphone.push(sound)))
     }
 
-    /// Runs the camera for the own picture only; nothing is sent yet.
-    pub fn preview(&mut self) -> Result<()> {
+    fn preview(&mut self) -> Result<()> {
         self.picture.play()
     }
 
-    /// Pictures and sound leave from now on.
-    pub fn start(&mut self) -> Result<()> {
+    fn start(&mut self) -> Result<()> {
         self.shared.sending.store(true, Relaxed);
         self.started = true;
         self.picture.play()?;
@@ -718,8 +529,7 @@ impl Sender {
         Ok(())
     }
 
-    /// Changes the source of the picture: another camera, or black with the camera off and closed.
-    pub fn switch(&mut self, source: Source) -> Result<()> {
+    fn switch(&mut self, source: Source) -> Result<()> {
         if source == self.source {
             return Ok(());
         }
@@ -730,7 +540,7 @@ impl Sender {
         let picture = Picture::new(&source, self.height, self.hardware, self.rate.kbit(), &self.shared);
         let result = picture.and_then(|mut picture| {
             // The picture now sent may be smaller than the chosen one.
-            set_size(&picture.pipeline, self.hardware, STEPS[self.rate.step].1);
+            set_size(&picture.pipeline, self.hardware, self.rate.height());
             if running {
                 picture.play()?;
             }
@@ -748,14 +558,13 @@ impl Sender {
         result
     }
 
-    pub fn keyframe(&self) {
+    fn keyframe(&self) {
         if let Some(enc) = self.picture.pipeline.by_name("send-enc") {
             enc.send_event(gst_video::UpstreamForceKeyUnitEvent::builder().all_headers(true).build());
         }
     }
 
-    /// Answers a request for a full picture, at once or a little later.
-    pub fn ask_keyframe(&mut self) {
+    fn ask_keyframe(&mut self) {
         // Only a full picture made from now on answers this request.
         self.shared.keyframed.store(false, Relaxed);
         if self.keyframes.ask(Instant::now()) {
@@ -763,9 +572,7 @@ impl Sender {
         }
     }
 
-    /// Makes the full picture which is due, and says how long the next one still has to wait.
-    /// Call it often.
-    pub fn answer_keyframes(&mut self) -> Option<Duration> {
+    fn answer_keyframes(&mut self) -> Option<Duration> {
         if self.shared.keyframed.swap(false, Relaxed) {
             self.keyframes.delivered();
         }
@@ -776,12 +583,10 @@ impl Sender {
         self.keyframes.wait(now)
     }
 
-    /// Fits bitrate and picture size to the network: `estimate` in kbit/s, when there is a new one,
-    /// and how long the oldest unsent packet has been waiting. Call it often.
-    pub fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
+    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
         let full = backlog > Duration::from_millis(200);
         self.shared.full.store(full, Relaxed);
-        let before = STEPS[self.rate.step].1;
+        let before = self.rate.height();
         let bytes = self.shared.bytes.load(Relaxed);
         // The black picture tells nothing about what the encoder makes.
         let held = full || self.source == Source::Black;
@@ -796,19 +601,15 @@ impl Sender {
         }
     }
 
-    /// Height of the pictures now sent.
-    pub fn height(&self) -> i32 {
-        STEPS[self.rate.step].1
+    fn height(&self) -> i32 {
+        self.rate.height()
     }
 
-    /// Whether the network allows less than the chosen picture size at its full bitrate.
-    pub fn narrowed(&self) -> bool {
-        let full = STEPS[self.rate.steps - 1].0;
-        self.rate.step + 1 < self.rate.steps && self.rate.estimate.is_some_and(|e| e < full)
+    fn narrowed(&self) -> bool {
+        self.rate.narrowed()
     }
 
-    /// Pictures the source has delivered in `seconds` since the call began.
-    pub fn delivered(&self, seconds: f64) -> u64 {
+    fn delivered(&self, seconds: f64) -> u64 {
         match self.source {
             Source::Camera(_) => self.shared.taken.load(Relaxed),
             Source::Test => (seconds * FPS as f64) as u64,
@@ -817,11 +618,11 @@ impl Sender {
         }
     }
 
-    pub fn encoder(&self) -> &'static str {
+    fn encoder(&self) -> &'static str {
         self.encoder
     }
 
-    pub fn error(&self) -> Option<anyhow::Error> {
+    fn error(&self) -> Option<anyhow::Error> {
         bus_error(&self.picture.pipeline).or_else(|| bus_error(&self.audio))
     }
 }
@@ -862,34 +663,6 @@ fn on_frame(sink: &gst_app::AppSink, kind: Kind, deliver: impl Fn(Kind, Frame) +
     );
 }
 
-/// The length of the sound in an Opus packet, from its first bytes (RFC 6716, section 3.1).
-fn sound_nanoseconds(packet: &[u8]) -> u64 {
-    let Some(&toc) = packet.first() else { return 0 };
-    let config = usize::from(toc >> 3);
-    let microseconds = match config {
-        0..=11 => [10_000, 20_000, 40_000, 60_000][config % 4],
-        12..=15 => [10_000, 20_000][config % 2],
-        _ => [2_500, 5_000, 10_000, 20_000][config % 4],
-    };
-    let frames = match toc & 3 {
-        0 => 1,
-        1 | 2 => 2,
-        _ => u64::from(packet.get(1).map_or(0, |b| b & 63)),
-    };
-    frames * microseconds * 1000
-}
-
-/// What has arrived and was decoded so far.
-pub struct Received {
-    pub pictures: u64,
-    pub width: i32,
-    pub height: i32,
-    /// Audio samples per channel.
-    pub samples: u64,
-    /// Loudest sample, 0 to 32768.
-    pub peak: u16,
-}
-
 /// What arrived and was decoded, kept over a restart of the pipeline.
 #[derive(Default, Clone)]
 struct Counters {
@@ -902,9 +675,6 @@ struct Sound {
     samples: AtomicU64,
     peak: AtomicU16,
 }
-
-/// Takes decoded sound, 48 kHz mono, and the time of its first sample in the guest's stream.
-pub type Hear = Arc<dyn Fn(&[i16], u64) + Send + Sync>;
 
 /// Where the decoded pictures and sound go. Without them they are only counted.
 #[derive(Default, Clone)]
@@ -931,14 +701,6 @@ pub struct Receiver {
 impl Receiver {
     pub fn new(software: bool, outputs: Outputs) -> Result<Self> {
         Self::counting(software, outputs, Counters::default())
-    }
-
-    /// Replaces the pipeline after an error with a new one; the counters carry on.
-    pub fn restart(&mut self) -> Result<()> {
-        let outputs = self.outputs.clone();
-        self.release();
-        *self = Self::counting(self.software, outputs, self.counted.clone())?;
-        Ok(())
     }
 
     /// Stops the pipeline and takes the window's sink out of it, so that it can be used again.
@@ -1023,9 +785,17 @@ impl Receiver {
             next_sound: AtomicU64::new(0),
         })
     }
+}
 
-    /// `contiguous` says that no packet of this kind is missing before this one.
-    pub fn push(&self, kind: Kind, frame: Frame, contiguous: bool) {
+impl Receiving for Receiver {
+    fn restart(&mut self) -> Result<()> {
+        let outputs = self.outputs.clone();
+        self.release();
+        *self = Self::counting(self.software, outputs, self.counted.clone())?;
+        Ok(())
+    }
+
+    fn push(&self, kind: Kind, frame: Frame, contiguous: bool) {
         if kind == Kind::Audio {
             let end = frame.pts + sound_nanoseconds(&frame.data);
             let expected = self.next_sound.swap(end, Relaxed);
@@ -1050,7 +820,7 @@ impl Receiver {
         let _ = src.push_buffer(buffer);
     }
 
-    pub fn received(&self) -> Received {
+    fn received(&self) -> Received {
         let caps = self.pipeline.by_name("recv-dec").and_then(|e| e.static_pad("src")?.current_caps());
         let side = |name| caps.as_ref().and_then(|c| c.structure(0)?.get::<i32>(name).ok()).unwrap_or(0);
         Received {
@@ -1062,8 +832,7 @@ impl Receiver {
         }
     }
 
-    /// The kind of memory the pictures reach the window in: "dmabuf" means without a copy.
-    pub fn picture_memory(&self) -> Option<&'static str> {
+    fn picture_memory(&self) -> Option<&'static str> {
         let caps = self.outputs.picture.as_ref()?.static_pad("sink")?.current_caps()?;
         let features = caps.features(0)?;
         Some(if features.contains("memory:DMABuf") {
@@ -1075,11 +844,11 @@ impl Receiver {
         })
     }
 
-    pub fn decoder(&self) -> &'static str {
+    fn decoder(&self) -> &'static str {
         self.decoder
     }
 
-    pub fn error(&self) -> Option<String> {
+    fn error(&self) -> Option<String> {
         let mut failed = self.failed.lock().unwrap_or_else(|e| e.into_inner());
         if failed.is_none() {
             *failed = bus_error(&self.pipeline).map(|e| e.to_string());
@@ -1097,6 +866,7 @@ impl Drop for Receiver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amsel_core::rate::{KBIT_MIN, max_kbit};
 
     const SIZE: (i32, i32) = (960, 540);
 
@@ -1292,99 +1062,6 @@ mod tests {
             sender.adapt(Some(99999), Duration::ZERO);
         }
         assert!(bitrate(&sender) <= max_kbit(540));
-    }
-
-    #[test]
-    fn a_rate_follows_a_drop_at_once() {
-        let (mut rate, t) = (Rate::new(720), Instant::now());
-        assert_eq!(rate.next(Some(1500), 0, false, t), Some((800, 540)));
-        assert_eq!(rate.next(None, 0, false, t + Rate::DOWN), Some((1100, 720)));
-        assert_eq!(rate.next(Some(1600), 0, false, t + Rate::DOWN * 2), Some((1500, 720)));
-        assert_eq!(rate.next(Some(300), 0, false, t + Rate::DOWN * 2), Some((240, 360)));
-        assert_eq!(rate.next(Some(10), 0, false, t + Rate::DOWN * 2), Some((150, 270)));
-    }
-
-    #[test]
-    fn a_rate_at_a_border_changes_at_most_once_in_five_seconds() {
-        let (mut rate, t) = (Rate::new(720), Instant::now());
-        rate.next(Some(700), 0, false, t);
-        rate.next(Some(500), 0, false, t + Rate::DOWN);
-        let mut changes = 0;
-        for n in 0..100u64 {
-            let estimate = if n % 2 == 0 { 700 } else { 620 };
-            let at = t + Rate::DOWN + Duration::from_millis(n * 100);
-            changes += usize::from(rate.next(Some(estimate), 0, false, at).is_some());
-        }
-        assert!(changes <= 2, "{changes} changes in ten seconds");
-    }
-
-    #[test]
-    fn a_rate_corrects_an_encoder_which_overshoots() {
-        let (mut rate, t) = (Rate::new(540), Instant::now());
-        rate.next(Some(900), 0, false, t);
-        assert_eq!(rate.kbit(), 800);
-        // Five times what was asked for, again and again.
-        let mut bytes = 0;
-        for n in 1..300u64 {
-            bytes += 500_000 / 10;
-            rate.next(None, bytes, false, t + Duration::from_millis(n * 100));
-        }
-        assert_eq!(rate.factor, 0.6);
-        assert_eq!(rate.kbit(), 480);
-    }
-
-    #[test]
-    fn a_rate_keeps_its_factor_at_the_smallest_step() {
-        let (mut rate, t) = (Rate::new(540), Instant::now());
-        rate.next(Some(10), 0, false, t);
-        // 182 kbit/s, as the encoder of AMD delivers when told 150.
-        let mut bytes = 0;
-        for n in 1..600u64 {
-            bytes += 2275;
-            rate.next(None, bytes, false, t + Duration::from_millis(n * 100));
-        }
-        assert_eq!((rate.step, rate.factor), (0, 1.0));
-    }
-
-    #[test]
-    fn a_rate_ignores_a_stretch_with_pictures_held_back() {
-        let (mut rate, t) = (Rate::new(540), Instant::now());
-        rate.next(Some(900), 0, false, t);
-        // Far too much, but pictures are held back in every stretch.
-        let mut bytes = 0;
-        for n in 1..300u64 {
-            bytes += 500_000 / 10;
-            rate.next(None, bytes, n % 15 == 0, t + Duration::from_millis(n * 100));
-        }
-        assert_eq!(rate.factor, 1.0);
-    }
-
-    #[test]
-    fn a_rate_never_exceeds_the_chosen_height() {
-        for (height, most) in [(540, (800, 540)), (720, (1500, 720))] {
-            let (mut rate, t) = (Rate::new(height), Instant::now());
-            for n in 0..20u64 {
-                rate.next(Some(100_000), 0, false, t + Duration::from_secs(n * 6));
-            }
-            assert_eq!((rate.kbit(), STEPS[rate.step].1), most);
-        }
-    }
-
-    #[test]
-    fn keyframes_are_answered_at_once_but_not_in_a_row() {
-        let (mut keyframes, t) = (Keyframes::default(), Instant::now());
-        let ms = |n| t + Duration::from_millis(n);
-        assert!(keyframes.ask(ms(0)));
-        assert!(!keyframes.ask(ms(10)));
-        assert!(!keyframes.ask(ms(20)));
-        assert_eq!(keyframes.wait(ms(20)), Some(Duration::from_millis(280)));
-        assert!(!keyframes.due(ms(299)));
-        assert!(keyframes.due(ms(300)));
-        assert!(!keyframes.due(ms(700)));
-        assert!(keyframes.ask(ms(700)));
-        assert!(!keyframes.ask(ms(750)));
-        keyframes.delivered();
-        assert!(!keyframes.due(ms(2000)));
     }
 
     #[test]
