@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-wrxgYhSRWtTdgTJhJEUtHF8gltNaG65C+RL/uf2gX0o=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-GFSMkjBUq8BJ7xPtwr7yzc1qH/3Fig7AVQ1sAM5orMs=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -301,6 +301,9 @@ const TEXTS = {
     ended: 'The call has ended. For another call, ask for a new link.',
     failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
     link: 'This link is incomplete. Copy it again in full.',
+    calls: '{name} is calling you.',
+    late: '{name} called you at {time}. If nobody is there any more, ask for a new call.',
+    ring: 'This notification no longer opens a call. Ask for a new call.',
     old: 'This link comes from an older version of Amsel. Ask for a new link.',
     secure: 'The browser allows camera and microphone only on a secure page (https).',
     codec: 'This browser does not offer H.264 video.',
@@ -375,6 +378,9 @@ const TEXTS = {
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
     link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
+    calls: '{name} ruft dich an.',
+    late: '{name} hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
+    ring: 'Diese Mitteilung öffnet keinen Anruf mehr. Bitte um einen neuen Anruf.',
     old: 'Der Link stammt von einer älteren Fassung von Amsel. Bitte um einen neuen Link.',
     secure: 'Der Browser erlaubt Kamera und Mikrofon nur auf einer sicheren Seite (https).',
     codec: 'Dieser Browser bietet kein H.264-Video an.',
@@ -611,6 +617,8 @@ const utf8 = text => new TextEncoder().encode(text);
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=+$/, '');
 
 const VERSION = 3;
+// After this time, in ms, the page says when a notification was sent: the caller may be gone.
+const LATE = 120000;
 // ML-KEM-768 for browsers without their own: mlkem-native 2.1.0 as WebAssembly, see web/mlkem/.
 // mlkem-native: Copyright (c) The mlkem-native project authors, used under the ISC licence:
 // Permission to use, copy, modify, and/or distribute this software for any purpose with or without
@@ -1693,6 +1701,10 @@ window.addEventListener('hashchange', () => {
   if (started && !over) newLink = true;
   else location.reload();
 });
+// The same for the call in a notification which was tapped while the app is open.
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  if (data?.fragment) location.hash = data.fragment;
+});
 window.addEventListener('online', () => { if (connected && !over) reconnect(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || over) return;
@@ -1705,16 +1717,43 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
 // Another page around this one could trick the guest into joining.
 const problem = window.top !== window ? T.framed : !isSecureContext ? T.secure
   : !navigator.mediaDevices ? T.unsupported : !window.RTCRtpScriptTransform ? T.outdated : '';
-let unreadable = '';
-if (location.hash.length > 1) {
-  try {
-    readLink(location.hash.slice(1));
-  } catch (error) {
-    unreadable = error.message === 'old' ? T.old : T.link;
-  }
+
+// The call in a notification, opened by the service worker, which holds the keys of the contacts.
+async function answerRing(ring) {
+  const { port1, port2 } = new MessageChannel();
+  const call = await new Promise(resolve => {
+    port1.onmessage = ({ data }) => resolve(data);
+    navigator.serviceWorker.ready.then(({ active }) => active.postMessage({ ring }, [port2]));
+    setTimeout(resolve, 10000, null); // Without a service worker there is no answer.
+  });
+  // Without the message in the address, a reload opens the same call again.
+  history.replaceState(null, '', call ? `#${call.link}` : location.pathname + location.search);
+  if (!call) return '';
+  const at = new Date(call.time * 1000);
+  // The name comes last and from a function: it may hold “{time}” or “$”.
+  return (Date.now() - at < LATE ? T.calls : T.late)
+    .replace('{time}', at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }))
+    .replace('{name}', () => call.name);
 }
-say(unreadable || problem || (location.hash.length > 1 ? T.start : T.paste));
-view(problem ? 'over' : unreadable || location.hash.length <= 1 ? 'link' : 'start');
-if (window.top === window && isSecureContext) keepOffline();
+
+async function begin() {
+  const offline = window.top === window && isSecureContext;
+  if (offline) keepOffline();
+  let words = '', unreadable = '';
+  if (location.hash.startsWith('#ring=') && !problem) {
+    words = await answerRing(location.hash.slice(6)).catch(() => '');
+    if (!words) unreadable = T.ring;
+  }
+  if (location.hash.length > 1) {
+    try {
+      readLink(location.hash.slice(1));
+    } catch (error) {
+      unreadable ||= error.message === 'old' ? T.old : T.link;
+    }
+  }
+  say(unreadable || problem || words || (location.hash.length > 1 ? T.start : T.paste));
+  view(problem ? 'over' : unreadable || location.hash.length <= 1 ? 'link' : 'start');
+}
+begin();
 </script>
 </html>

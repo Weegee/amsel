@@ -31,6 +31,17 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 - Stand 2026-12-28: gebaut, auf keinem iPhone geprüft (Schritt 4 der [Prüfliste](call-test.md)).
 - Offen: Läuft der Ton bei gesperrtem Bildschirm weiter? Links aus Messengern öffnen in Safari statt in der Web-App.
 
+### Kontakte und Anruf per Mitteilung
+
+1. Erledigt: Mitteilung verschlüsseln und die Anfrage an den Push-Dienst bauen (`core/src/ring.rs`, `core/src/push.rs`), anzeigen und öffnen (`web/sw.js`). [Aufbau](post-quantum.md#anruf-per-mitteilung).
+2. Der Nutzer wählt den Aufbau der Kontaktliste ([Varianten](views/contacts/README.md)).
+3. Koppeln über eine gewöhnliche Amsel-Verbindung: Der Rechner zeigt einen Link als QR-Code, die Web-App scannt ihn oder nimmt ihn eingefügt. Über den Datenkanal gehen Name, Adresse für Mitteilungen, Absenderschlüssel und der Link für die Gegenrichtung. So bleibt der Code klein und der Austausch quantensicher.
+4. Programm: Kontakte speichern, Anfrage per HTTPS senden, auf Anrufe der Web-App warten. Der Stand eines Kontakts wird gespeichert, bevor eine Mitteilung hinausgeht.
+5. Web-App: Liste, `navigator.storage.persist()`, Sichern und Wiederherstellen als verschlüsselte Datei.
+6. Versuch gegen ein echtes iPhone.
+
+Vorher zu klären: eine eigene Domain für die Gastseite. Bei github.io teilen sich alle Seiten des Kontos den Speicher und damit die Schlüssel der Kontakte.
+
 ## Eigene App für Android
 
 - Nutzen: Du rufst vom Telefon aus an und nimmst dort an, mit wenig Akkuverbrauch.

@@ -52,6 +52,19 @@ DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. E
 - str0m 0.26 bringt dimpl 0.9 ohne ML-KEM mit. `core/src/dtls.rs` reicht ihm dimpl 0.10 über die Schnittstelle, die str0m für fremde Bibliotheken hat. Darin steckt keine Kryptografie, nur die Übersetzung zwischen beiden Fassungen.
 - AES-256-GCM steht an erster Stelle, ist aber nicht das einzige Angebot: Safari vor 17.4 kennt nur AES-128 mit SHA-1. Ohne dieses Angebot käme dort kein Anruf zustande. Der Inhalt bleibt auch dann mit AES-256-GCM von Ende zu Ende verschlüsselt.
 
+## Anruf per Mitteilung
+
+Web Push verschlüsselt Mitteilungen nur mit P-256 (RFC 8291). Deshalb steckt der Anruflink darin noch einmal verschlüsselt, mit Schlüsseln, die nur die beiden Kontakte haben. Gebaut sind beide Enden, das Koppeln fehlt.
+
+1. Beim Koppeln entsteht über eine Verbindung mit der Schlüsselvereinbarung von oben ein gemeinsames Geheimnis von 32 Byte. Geplant ist dafür der Exporter mit dem Namen `EXPORTER-amsel contact`.
+2. Daraus leitet HKDF-SHA256 eine Kennung des Kontakts und eine Kette ab. Jede Mitteilung bekommt einen eigenen Schlüssel für AES-256-GCM aus der Kette, danach rückt die Kette weiter und der alte Stand wird gelöscht.
+3. Der Service Worker der Gastseite entschlüsselt. Eine geöffnete Mitteilung und alle älteren öffnen nichts mehr; bis zu 1000 verlorene dürfen dazwischen fehlen.
+
+- Nach dem Koppeln kommt nur noch symmetrische Kryptografie vor. Ein eigener ML-KEM-Schlüssel je Mitteilung wäre 1088 Byte groß und brächte nichts dazu.
+- Der Name des Anrufers steht nicht in der Mitteilung. Der Service Worker setzt ihn aus der eigenen Kontaktliste ein; gelingt das nicht, steht dort „Amsel“.
+- Eine Web-App hat nur ein Abonnement für Mitteilungen, und das ist an einen Absenderschlüssel gebunden (Push API, `subscribe`: ein anderer Schlüssel führt zu `InvalidStateError`). Ein Absenderschlüssel je Rechner ginge also nur mit einem einzigen Kontakt. Deshalb erzeugt das Telefon den Schlüssel und gibt ihn beim Koppeln weiter. Wer einen Kontakt entfernt, erneuert das Abonnement und teilt es den übrigen neu mit.
+- Beide Seiten prüfen dieselben Mitteilungen: `tests/vectors/ring.json`, unabhängig mit Node.js berechnet.
+
 ## ML-KEM
 
 | Seite | Bibliothek | Prüfung |
@@ -74,12 +87,15 @@ Safari 17, Chrome 141, Firefox 130. Ältere bekommen eine Meldung und keinen Anr
 - **`core/src/dtls.rs` kürzen.** Auslöser: str0m nutzt selbst dimpl 0.10 oder neuer.
 - **iPhone.** Ein echter Anruf am 2026-12-26 lief rund 20 Minuten, die Schlüsselvereinbarung gelang also (abgeleitet). Offen sind der Vergleich des Prüfcodes und die Zähler `sealed`, `opened` und `refused` mit einem iPhone; Stand in `security.md`, „Nicht geprüft“.
 
+- **Mitteilung an ein echtes iPhone.** Kein Teil davon ist an Apple geschickt worden. Auslöser: Das Koppeln ist gebaut.
+
 ## Quellen
 
 Abruf 2026-12-26, RFC 9954 und RFC 10024 am 2026-12-28.
 
 - [RFC 8446: TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html), [RFC 8448: Beispiele dazu](https://www.rfc-editor.org/rfc/rfc8448.html)
 - [RFC 9954: hybrider Schlüsseltausch in TLS 1.3](https://www.rfc-editor.org/rfc/rfc9954.html), [RFC 10024: die Gruppe X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html)
+- [RFC 8291: Verschlüsselung von Web Push](https://www.rfc-editor.org/rfc/rfc8291.html), [RFC 8292: VAPID](https://www.rfc-editor.org/rfc/rfc8292.html), [Push API](https://www.w3.org/TR/push-api/) und [Declarative Web Push](https://webkit.org/blog/16535/meet-declarative-web-push/), die letzten beiden am 2026-12-28
 - [RFC 9605: SFrame](https://www.rfc-editor.org/rfc/rfc9605.html)
 - [NIST ACVP-Server, Vektoren für ML-KEM](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files)
 - [mlkem-native 2.1.0](https://github.com/pq-code-package/mlkem-native/tree/4d69d6b0358e678e3a694ea1bb8404a41770f68e)

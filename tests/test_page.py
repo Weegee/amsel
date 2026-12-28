@@ -634,6 +634,90 @@ def installable(browser):
     context.close()
 
 
+RING_USED = "This notification no longer opens a call. Ask for a new call."
+# A contact as the page keeps it; chain and number are those of tests/vectors/ring.json.
+CONTACT = """async ring => {
+  const hex = text => Uint8Array.from(text.match(/../g), x => parseInt(x, 16));
+  await contacts('readwrite', store => store.put(
+    { contact: ring.contact, chain: hex(ring.chain), number: 0, name: 'Anna <b>' }));
+}"""
+
+
+def ringing(browser):
+    """A call by notification: the messages of core/src/ring.rs, shown and opened by the service worker."""
+    ring = json.loads((ROOT / "tests/vectors/ring.json").read_text())
+    sealed = [m["sealed"] for m in ring["messages"]]
+    url, stop = serve()
+    origin = url.rsplit("/", 1)[0]
+    context = browser.new_context(locale="en-US")
+    page = context.new_page()
+    registrations = []
+    session = context.new_cdp_session(page)
+    session.on("ServiceWorker.workerRegistrationUpdated", lambda e: registrations.extend(e["registrations"]))
+    session.send("ServiceWorker.enable")
+    page.goto(url)
+    comes(page, "!!navigator.serviceWorker.controller", 10000)
+    worker = context.service_workers[0]
+
+    # This browser never allows notifications, so the worker only notes what it would show.
+    worker.evaluate("""() => { registration.showNotification = async (title, { body, data }) => {
+      self.shown.push([title, body, data]); }; }""")
+
+    def push(data):
+        """Title, text and address of every notification a message leads to."""
+        worker.evaluate("() => { self.shown = []; }")
+        session.send("ServiceWorker.deliverPushMessage", {
+            "origin": origin, "registrationId": registrations[0]["registrationId"], "data": data})
+        for _ in range(50):
+            page.wait_for_timeout(100)
+            if shown := worker.evaluate("self.shown"):
+                return shown
+        return []
+
+    def message(text):
+        return json.dumps({"web_push": 8030, "notification": {
+            "title": "Amsel", "body": "", "navigate": f"https://example.org/#{text}"}})
+
+    def stored():
+        return worker.evaluate("""async ([id]) => (await contacts('readonly', (store, found) => {
+          const request = store.get(id);
+          request.onsuccess = () => found(request.result);
+        })).number""", [ring["contact"]])
+
+    incoming = "Incoming call. Tap to open it."
+    check(push(message(sealed[0])) == [["Amsel", incoming, f"{origin}/#{sealed[0]}"]],
+          "a call of somebody unknown is shown without a name")
+    check(push("no JSON") == [["Amsel", incoming, f"{origin}/"]], "a message of another kind opens nothing but the page")
+    worker.evaluate(CONTACT, ring)
+    check(push(message(sealed[1])) == [["Anna <b>", incoming, f"{origin}/#{sealed[1]}"]] and stored() == 0,
+          "a call of a contact is shown with the name and stays closed until the tap")
+
+    # The time of the vectors is long past or still to come, so the clock is set to it.
+    def opens(n, seconds, fragment=None):
+        other = context.new_page()
+        other.clock.install(time=ring["messages"][n]["time"] + seconds)
+        other.goto(f"{url}#{fragment or sealed[n]}")
+        other.locator("#state:not(:empty)").wait_for()
+        found = other.text_content("#state"), other.url.partition("#")[2], other.is_visible("#preview")
+        other.close()
+        return found
+
+    changed = sealed[1][:-3] + ("A" if sealed[1][-3] != "A" else "B") + sealed[1][-2:]
+    check(opens(1, 5, changed) == (RING_USED, "", False) and stored() == 0, "a changed message opens nothing")
+    check(opens(1, 5) == ("Anna <b> is calling you.", ring["link"], True) and stored() == 2,
+          "a notification opens the call, also after one was lost")
+    check(opens(1, 5) == (RING_USED, "", False) and opens(0, 5) == (RING_USED, "", False),
+          "neither the same message nor an older one opens a call again")
+    text, _, offered = opens(2, 600)
+    check(text.startswith("Anna <b> called you at ") and offered, "a late notification says when the call was")
+    page.evaluate("window.same = true")
+    worker.evaluate("address => show(address).catch(() => {})", f"{origin}/#{sealed[3]}")
+    check(says(page, "Anna <b> called you at ") or says(page, "Anna <b> is calling you."),
+          "a tap opens the call in the app which is already open")
+    context.close()
+    stop()
+
+
 def pasting(browser, url):
     context = browser.new_context(locale="en-US", service_workers="block")
     page = context.new_page()
@@ -786,6 +870,7 @@ def main():
         standalone(browser, url)
         lost_microphone(browser, url)
         installable(browser)
+        ringing(browser)
         browser.close()
     server.shutdown()
     return 1 if failed else 0
