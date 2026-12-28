@@ -11,7 +11,7 @@ Stand 2026-12-27.
 | Zuerst direkt ohne Server | erfüllt | `tests/call.py`, „the browser only knows the addresses of the link and no ICE server“ |
 | Danach eigener Heimserver, dann öffentliche Vermittler | geplant | [planned.md](planned.md) |
 | Bild und Ton laufen direkt | erfüllt | keine ICE-Server; `tests/call.py` |
-| Link für einen Anruf, höchstens 1 Stunde | erfüllt | `src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` |
+| Link für einen Anruf, höchstens 1 Stunde | erfüllt | `core/src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` |
 | Klingeln und Annehmen, vorher sieht der Gast nichts | teilweise | Fenster fragt „Annehmen?“, `tests/window.py`; es klingelt nicht, und die Gastseite zeigt schon „verbunden“ |
 | Vergleichscode hinter einem Schloss | erfüllt | Gastseite unter „Mehr“, Programm beim Annehmen und unter „Mehr“; `tests/call.py`, „page and program show the same check code“ |
 | Die Gegenseite darf die Internetadresse sehen | erfüllt | Adresse steht im Link |

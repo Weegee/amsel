@@ -1,0 +1,32 @@
+# Der Kern und was ein Gerät dazu liefert
+
+Stand 2026-12-28.
+
+**Ergebnis:** `core/` (`amsel-core`) ist auf jedem Gerät gleich und kennt weder GStreamer noch Fenster, Ton-Server oder Sprache. Es lässt sich für Android auf ARM übersetzen, und seine Tests laufen dort im Emulator des Prozessors.
+
+| Im Kern | Im Programm für Linux |
+|---|---|
+| Link, Verbindung, Verschlüsselung (`link`, `net`, `keys`, `sframe`) | Kamera, Kodierer, Dekodierer, Opus (`src/media.rs`, GStreamer) |
+| Tonpuffer, Gleichlauf von Bild und Ton, Naht für die Sprachkette (`playout`, `speech`) | Mikrofon und Lautsprecher (`src/sound.rs`, PipeWire) |
+| Datenrate, Bildgröße, Vollbilder (`rate`) | Fenster, Befehlszeile, Übersetzungen |
+| Ablauf eines Anrufs, Messwerte (`call`, `measure`) | Landlock und seccomp (`src/sandbox.rs`) |
+
+## Die Naht
+
+- `media::Platform` nennt alles, was ein Gerät liefert. Für Linux steht es in `src/platform.rs`.
+- Der Kern sieht nie ein rohes Bild. Kamera zu Kodierer und Dekodierer zu Anzeige bleiben Sache des Geräts, also im Grafikspeicher.
+- `Platform::restrict` läuft einmal, wenn alles offen ist und bevor der Link bekannt wird. Das Programm gibt dort seine Rechte ab.
+- Der Kern meldet Fehler als `Trouble` und Ereignisse als `call::Event`. Die Worte dafür wählt das Programm.
+
+## Prüfen
+
+- `make check` prüft Kern und Programm für Linux.
+- `make check-android` nach jeder Änderung in `core/`: übersetzt mit dem NDK (nur im Container), prüft die Ausrichtung auf Speicherseiten von 16 KiB und lässt die Tests des Kerns auf einem nachgebildeten ARM-Prozessor laufen. Ein Android-System ist nicht dabei.
+
+## Offen
+
+- **Opus** steckt noch in GStreamer. Für Android braucht der Kern eine eigene Anbindung an libopus; ob das Linux-Programm sie auch nutzt, entscheidet eine Messung.
+- **Eigene Adressen:** `net::own_addresses` liest `/proc/net/if_inet6`. Auf Android ist das für Apps vermutlich gesperrt (nicht geprüft); die App gibt die Adressen dann über `Settings::addresses` vor.
+- **iOS:** nicht übersetzt. An Linux und Android hängen im Kern nur `eventfd` und die Uhr seit dem Start (`net.rs`) sowie `/proc` (`net.rs`, `measure.rs`).
+
+Der Plan für die App steht in [android.md](android.md).

@@ -63,7 +63,7 @@ Was zu erwarten ist:
 
 Quellen, abgerufen 2026-12-27: [waylandsink](https://gstreamer.freedesktop.org/documentation/waylandsink/index.html), [KWin zu Bildebenen](https://zamundaaa.github.io/wayland/2025/10/23/more-kms-offloading.html), [KWin schaltet sie für Intel ab](https://bugs.kde.org/show_bug.cgi?id=523237), [mpv `dmabuf-wayland`, derselbe Weg](https://github.com/mpv-player/mpv/blob/master/DOCS/man/vo.rst), [Zeichner von Slint](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/), [Vergleich von Slint, egui und iced](https://github.com/LuisAyuso/uibench) (eine Testanwendung, ein Rechner, ohne Video).
 
-Der Kern des Anrufs (`src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse. Deshalb lässt sich das Fenster tauschen, ohne den Anruf zu ändern; die spätere Android-App nutzt den Kern ebenso. Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `src/speech.rs` ist die Naht für Echounterdrückung und Entrauschen.
+Der Kern des Anrufs (`core/src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse. Deshalb lässt sich das Fenster tauschen, ohne den Anruf zu ändern; die spätere Android-App nutzt den Kern ebenso, siehe [core.md](core.md). Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `core/src/speech.rs` ist die Naht für Echounterdrückung und Entrauschen.
 
 ## Was noch niemand gezeigt hat
 

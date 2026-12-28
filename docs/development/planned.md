@@ -18,7 +18,7 @@ Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
 ## Sprachkette
 
 - Nutzen: Anrufe ohne Kopfhörer, weniger Störgeräusche.
-- Weg: Echounterdrückung und Entrauschen an der Naht `src/speech.rs`.
+- Weg: Echounterdrückung und Entrauschen an der Naht `core/src/speech.rs`.
 - Aufwand: M.
 
 ## Web-App für das iPhone
@@ -35,7 +35,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 - Nutzen: Du rufst vom Telefon aus an und nimmst dort an, mit wenig Akkuverbrauch.
 - Weg: native App auf dem gemeinsamen Rust-Kern; Kamera, Kodierer und Ton direkt über Android, Kotlin für Oberfläche, Rechte und Anrufdienst.
 - Vorgabe: so schlank und schnell wie möglich. Größe, Startzeit, Prozessorzeit, Akku und Verzögerung werden gemessen.
-- Aufwand: L. Zuerst den Kern vom Linux-Programm trennen und für Android übersetzen.
+- Aufwand: L. Der Kern ist getrennt und übersetzt für Android ([core.md](core.md)); die Schritte stehen in [android.md](android.md).
 - Offen: Zielwerte und das Aussehen der App.
 
 ## Fenster ohne GTK

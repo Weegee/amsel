@@ -3,6 +3,33 @@
 Alle Zahlen: Steam Deck (AMD), Container, je drei Läufe, Mittel ± Standardabweichung. Sie gelten nicht für luna (Intel, lüfterlos).
 Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.json`.
 
+## 2026-12-28: Kern als eigene Bibliothek (Basis 689f0e6)
+
+**Ergebnis:** Der getrennte Kern kostet nichts, was sich messen ließe. Jede Kennzahl von Belang bleibt in der Streuung.
+
+540p mit `--json`, je vier Läufe zu etwa 31 s, abwechselnd in wechselnder Reihenfolge:
+
+| Kennzahl | vorher | nachher | nachher, volle Optimierung beim Binden |
+|---|---|---|---|
+| CPU, % eines Kerns | 8,8 ± 0,6 | 9,0 ± 0,7 | 8,9 ± 0,5 |
+| CPU je Bild, ms | 3,03 ± 0,20 | 3,09 ± 0,22 | 3,05 ± 0,16 |
+
+- Unterschiede unter etwa 0,7 Prozentpunkten kann diese Messung nicht zeigen. Drei Paare in fester Reihenfolge ergaben nachher 2 % mehr, der Wechsel der Reihenfolge nicht.
+- Volle Optimierung (`lto = "fat"`, eine Einheit) bringt nichts und verlängert den Bau um Minuten. Es bleibt bei `thin`.
+- `make measure` vorher und nachher: Datenrate, Speicher, Aufwachvorgänge und Verbindungszeit bei 540p und 720p in der Streuung. Außerhalb lagen dort Dekodierer der GPU bei 540p (2,4 ± 0,0 und 3,4 ± 0,9 %) und Rate vom Browser bei 720p (536,9 ± 0,2 und 538,7 ± 1,3 kbit/s); beide Wege sind unverändert.
+
+### Verschlüsselung mit den Befehlen des Prozessors
+
+**Ergebnis:** Das Programm wählt die Befehle beim Start selbst, ohne Bau für einen festen Prozessor. Dasselbe Programm ist mit ihnen 2- bis 3-mal so schnell.
+
+| Median aus fünf Reihen, µs | alle Befehle | ohne AES-Befehle | ohne jede Erweiterung |
+|---|---|---|---|
+| Bild von 6 KB ver- und entschlüsseln | 40 | 81 | 130 |
+| ML-KEM-768, ein Schlüssel hin und zurück | 51 | 43 | 91 |
+
+Bei 30 Bildern je Sekunde sind das rund 0,1 % eines Kerns. Hier ist nichts mehr zu holen. Warum ML-KEM ohne AES-Befehle etwas schneller war, ist nicht untersucht.
+Nachmessen: `what_encryption_costs` in `core/src/keys.rs`. Auf ARM nicht gemessen, der Emulator sagt nichts über die Zeit.
+
 ## 2026-12-26: Verschlüsselung von Ende zu Ende (Basis 3159e6c)
 
 **Ergebnis:** Der Anruf leidet nicht spürbar: Die Verbindung steht im selben Netz etwa 6 ms später, die CPU des Programms bleibt in der Streuung.
