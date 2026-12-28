@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package de.wg.amsel
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.util.AttributeSet
+import android.view.Gravity
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** A round button of the call with its name below, as on the guest page. */
+class Tool(context: Context, attributes: AttributeSet?) : LinearLayout(context, attributes) {
+    private val icon: ImageView
+    private val name: TextView
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        isClickable = true
+        isFocusable = true
+        inflate(context, R.layout.tool, this)
+        icon = findViewById(R.id.tool_icon)
+        name = findViewById(R.id.tool_name)
+    }
+
+    fun set(drawable: Int, text: Int, back: Int = R.color.tool, ink: Int = android.R.color.white) {
+        icon.setImageResource(drawable)
+        icon.backgroundTintList = ColorStateList.valueOf(context.getColor(back))
+        icon.imageTintList = ColorStateList.valueOf(context.getColor(ink))
+        name.setText(text)
+        contentDescription = context.getText(text)
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = Button::class.java.name
+    }
+}

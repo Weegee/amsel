@@ -3,20 +3,23 @@
 # Run a command inside the build and test container.
 #   tests/box.sh online COMMAND...    with a network, to fetch crates
 #   tests/box.sh offline COMMAND...   without any network, for the tests
+#   tests/box.sh beside:NAME COMMAND...   in the network of the container NAME, see AMSEL_BOX_NAME
 # AMSEL_BOX=android takes the container which builds the core for Android, AMSEL_BOX=apk the one
 # which builds the Android app and starts it in an emulator.
 set -euo pipefail
 
 usage() {
-    echo "Usage: tests/box.sh online|offline COMMAND..." >&2
+    echo "Usage: tests/box.sh online|offline|beside:NAME COMMAND..." >&2
     exit 2
 }
 [[ $# -ge 2 ]] || usage
 case $1 in
 online) net=() ;;
 offline) net=(--network none --cap-add NET_ADMIN --cap-add NET_RAW) ;;
+beside:?*) net=(--network "container:${1#beside:}" --cap-add NET_ADMIN --cap-add NET_RAW) ;;
 *) usage ;;
 esac
+[[ -n ${AMSEL_BOX_NAME:-} ]] && net+=(--name "$AMSEL_BOX_NAME")
 shift
 
 command -v podman >/dev/null || {

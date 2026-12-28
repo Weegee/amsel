@@ -4,4 +4,16 @@
     <!-- The two colours of data/amsel.svg. -->
     <color name="icon_background">#ff91af</color>
     <color name="icon_ink">#1c1b1f</color>
+    <!-- The colours of the guest page. -->
+    <color name="page">#ffffff</color>
+    <color name="ink">#16181d</color>
+    <color name="soft">#eef0f3</color>
+    <color name="line">#767b85</color>
+    <color name="main">#0a5bc4</color>
+    <color name="on_main">#ffffff</color>
+    <color name="picture">#111318</color>
+    <color name="tool">#b81b1d22</color>
+    <color name="off">#f9c6c0</color>
+    <color name="on_off">#8a1109</color>
+    <color name="hang_up">#d92d20</color>
 </resources>

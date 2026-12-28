@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The library the Android app loads: the core and a thin JNI layer. A workspace of its own, so that
-# the desktop program and its tarball do not see it. Built by `make apk`.
+# The library the Android app loads: the core, picture and sound of the device, and a thin JNI
+# layer. A workspace of its own, so that the desktop program and its tarball do not see it. Built by
+# `make apk`.
 [package]
 name = "amsel-native"
 version = "0.0.0"
@@ -16,6 +17,16 @@ crate-type = ["cdylib"]
 [dependencies]
 amsel-core = { path = "../../core" }
 anyhow = "1"
+jni = { version = "0.21", default-features = false }
+libc = "0.2"
+
+# The parts of Android, so that the codec of the sound can be tested on any computer.
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false, features = ["media", "audio", "api-level-33"] }
+ndk-sys = "0.6"
+
+[dependencies.opusic-sys]
+version = "0.5"
 
 [profile.release]
 lto = "thin"

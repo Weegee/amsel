@@ -18,6 +18,12 @@ Stand 2026-12-28.
 - `Platform::restrict` läuft einmal, wenn alles offen ist und bevor der Link bekannt wird. Das Programm gibt dort seine Rechte ab.
 - Der Kern meldet Fehler als `Trouble` und Ereignisse als `call::Event`. Die Worte dafür wählt das Programm.
 
+## Gastgeber und Gast
+
+- Ohne `Settings::join` erzeugt der Kern einen Link und wartet (`Host::new`). Mit einem gelesenen Link (`link::Link::read`) ist er der Gast und klopft an (`Host::join`).
+- Der Gast bekommt zuerst `Event::Ready` und sieht nur sich. Erst `Command::Accept` stellt die Verbindung her.
+- Bisher nutzt nur die App die Rolle des Gastes; das Programm für Linux hat dafür noch keinen Befehl.
+
 ## Prüfen
 
 - `make check` prüft Kern und Programm für Linux.
@@ -25,8 +31,8 @@ Stand 2026-12-28.
 
 ## Offen
 
-- **Opus** steckt noch in GStreamer. Für Android braucht der Kern eine eigene Anbindung an libopus; ob das Linux-Programm sie auch nutzt, entscheidet eine Messung.
-- **Eigene Adressen:** `net::own_addresses` liest `/proc/net/if_inet6`. Auf Android ist das für Apps vermutlich gesperrt (nicht geprüft); die App gibt die Adressen dann über `Settings::addresses` vor.
+- **Opus** steckt für Linux in GStreamer, für Android in `android/native/src/opus.rs`. Ob das Linux-Programm die eigene Anbindung auch nutzt, entscheidet eine Messung; dann zieht sie in den Kern.
+- **Eigene Adressen:** Wo `/proc/net/if_inet6` nicht lesbar ist, nimmt `net::own_addresses` die IPv6-Adresse, über die das Gerät hinausgeht.
 - **iOS:** nicht übersetzt. An Linux und Android hängen im Kern nur `eventfd` und die Uhr seit dem Start (`net.rs`) sowie `/proc` (`net.rs`, `measure.rs`).
 
 Der Plan für die App steht in [android.md](android.md).

@@ -3,7 +3,7 @@
 # Build the Android app (make apk) and start it in an emulator (make check-apk). Runs in the
 # container of tests/Containerfile.apk.
 #   tests/apk.sh build   with a network the first time
-#   tests/apk.sh test    without a network, needs /dev/kvm
+#   tests/apk.sh test    without a network, needs /dev/kvm; started by tests/app-call.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -94,13 +94,28 @@ run_test() {
     adb install "$signed" >/dev/null
     adb logcat -c
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
-    shows "Self-test passed (link format 3)." screen-en
+    shows "Create link" screen-en
     adb shell cmd uimode night yes >/dev/null
     adb shell cmd locale set-app-locales de.wg.amsel --locales de-DE
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
-    shows "Selbsttest bestanden (Linkformat 3)." screen-de-dark
-    adb emu kill >/dev/null 2>&1 || true
+    shows "Link erzeugen" screen-de-dark
+    # What a messenger hands over; this link is cut off.
+    adb shell am start -W -a android.intent.action.SEND -t text/plain -n de.wg.amsel/.MainActivity \
+        --es android.intent.extra.TEXT https://example.org/#AAAA >/dev/null
+    shows "Der Link ist unvollständig." screen-de-incomplete
     echo "PASS     apk: the app starts on Android $(sed -n 's/.*targetSdk = //p' android/app/build.gradle.kts) and the core answers"
+
+    # The calls: tests/app_call.py taps through them from the container next to this one.
+    adb uninstall de.wg.amsel >/dev/null
+    adb install -g "$out/app/outputs/apk/debug/app-debug.apk" >/dev/null
+    adb shell cmd uimode night no >/dev/null
+    adb emu redir add udp:40000:40000 >/dev/null
+    cp "$(command -v adb)" "$out/adb"
+    adb logcat -c
+    touch "$out/calls.ready"
+    timeout 480 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
+    adb logcat -d -b crash,main '*:W' >"$out/calls.log" || true
+    adb emu kill >/dev/null 2>&1 || true
 }
 
 case ${1:-} in

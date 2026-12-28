@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The colours of the guest page. -->
+    <color name="page">#111318</color>
+    <color name="ink">#f1f2f4</color>
+    <color name="soft">#23262e</color>
+    <color name="line">#8b909b</color>
+    <color name="main">#a9ccff</color>
+    <color name="on_main">#06213f</color>
+</resources>

@@ -1,16 +1,378 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package de.wg.amsel
 
+import android.Manifest.permission.ACCESS_LOCAL_NETWORK
+import android.Manifest.permission.CAMERA
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.text.format.DateUtils
+import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+import android.view.accessibility.AccessibilityManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
+import de.wg.amsel.Call.Stage
 
 class MainActivity : Activity() {
+    private lateinit var root: View
+    private lateinit var other: SurfaceView
+    private lateinit var own: SurfaceView
+    private lateinit var stack: View
+    private lateinit var top: View
+    private lateinit var field: EditText
+    private val listener: () -> Unit = ::draw
+    private val hide = Runnable { showButtons(false) }
+    private val tick = object : Runnable {
+        override fun run() {
+            val seconds = (SystemClock.elapsedRealtime() - Call.since) / 1000
+            findViewById<TextView>(R.id.clock).text = DateUtils.formatElapsedTime(seconds)
+            root.postDelayed(this, 1000)
+        }
+    }
+
+    /** What is wrong with what the person typed or allowed; 0 for nothing. */
+    private var problem = 0
+
+    /** The link to join once the permissions are there; empty for a new one. */
+    private var wanted = ""
+    private var drawn: Stage? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
-        val format = Core.selfTest()
-        findViewById<TextView>(R.id.status).text =
-            if (format > 0) getString(R.string.self_test_passed, format) else getString(R.string.self_test_failed)
+        root = findViewById(R.id.root)
+        other = findViewById(R.id.other)
+        own = findViewById(R.id.own)
+        stack = findViewById(R.id.stack)
+        top = findViewById(R.id.top)
+        field = findViewById(R.id.link)
+        own.setZOrderMediaOverlay(true)
+        other.holder.addCallback(Picture(false))
+        own.holder.addCallback(Picture(true))
+        root.setOnApplyWindowInsetsListener { _, insets -> fit(insets) }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post(::place) }
+
+        on(R.id.call) { if (Call.stage == Stage.TALKING) showButtons(stack.visibility != View.VISIBLE) }
+        on(R.id.microphone) { Call.switchMicrophone() }
+        on(R.id.camera) { Call.switchCamera() }
+        on(R.id.flip) { Call.flip() }
+        on(R.id.hang_up) { Call.hangUp() }
+        on(R.id.accept) { Call.accept(this) }
+        on(R.id.decline) { Call.hangUp() }
+        on(R.id.check) { compare() }
+        on(R.id.first) { first() }
+        on(R.id.second) { if (Call.stage == Stage.WAITING) copy() else settings() }
+        on(R.id.third) { Call.hangUp() }
+        on(R.id.open) { join(field.text.toString()) }
+        field.setOnEditorActionListener { _, _, _ ->
+            join(field.text.toString())
+            true
+        }
+        if (Core.selfTest() < 0) problem = R.string.self_test_failed
+        if (savedInstanceState == null) opened(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        turned()
+        Call.listen(listener)
+    }
+
+    override fun onStop() {
+        Call.forget(listener)
+        root.removeCallbacks(tick)
+        root.removeCallbacks(hide)
+        drawn = null
+        super.onStop()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        turned()
+    }
+
+    private fun turned() = Core.turn(display.rotation * 90)
+
+    private fun on(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener { action() }
+
+    /** A link tapped in another app, or a text with one shared from there. */
+    private fun opened(intent: Intent) {
+        val text = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        join(text)
+    }
+
+    private fun join(text: String) {
+        if (Call.stage.running) {
+            AlertDialog.Builder(this).setMessage(R.string.call_is_running)
+                .setPositiveButton(R.string.close, null).show()
+            return
+        }
+        Call.close()
+        // A messenger may send words around the link.
+        val link = Regex("\\S+#\\S+").find(text)?.value ?: text.trim()
+        problem = when (Core.check(link)) {
+            0 -> 0
+            2 -> R.string.link_other_version
+            else -> R.string.link_incomplete
+        }
+        if (problem == 0) begin(link) else draw()
+    }
+
+    private fun first() {
+        when (Call.stage) {
+            Stage.WAITING -> {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Call.link)
+                startActivity(Intent.createChooser(send, null))
+            }
+            Stage.OVER -> Call.close()
+            Stage.START -> begin("")
+            else -> {}
+        }
+    }
+
+    private fun begin(link: String) {
+        problem = 0
+        wanted = link
+        val needed = mutableListOf(CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS)
+        // From Android 17 on, without it a call in the same Wi-Fi finds no way.
+        if (Build.VERSION.SDK_INT >= 37) needed += ACCESS_LOCAL_NETWORK
+        val missing = needed.filterNot(::may)
+        if (missing.isEmpty()) go() else requestPermissions(missing.toTypedArray(), 0)
+    }
+
+    private fun may(permission: String) = checkSelfPermission(permission) == PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        // Empty when the question was interrupted, for example by turning the device.
+        if (results.isNotEmpty()) go()
+    }
+
+    private fun go() {
+        val link = wanted
+        wanted = ""
+        if (!may(RECORD_AUDIO)) {
+            problem = R.string.microphone_blocked
+            return draw()
+        }
+        field.setText("")
+        Call.start(this, link, may(CAMERA))
+    }
+
+    private fun settings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    }
+
+    /** The system confirms it on the screen by itself, and is told not to show the link there. */
+    private fun copy() {
+        val clip = ClipData.newPlainText(getString(R.string.link), Call.link)
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
+    private fun compare() {
+        if (Call.code.isEmpty()) return
+        AlertDialog.Builder(this).setTitle(R.string.check_code)
+            .setMessage(Call.code + "\n\n" + getString(R.string.check_text))
+            .setPositiveButton(R.string.checked) { _, _ -> Call.checked = true }
+            .setNegativeButton(R.string.close, null)
+            .show()
+    }
+
+    /** Shows the state of the call. */
+    private fun draw() {
+        val stage = Call.stage
+        val pictures = stage in setOf(Stage.READY, Stage.CONNECTING, Stage.RINGING, Stage.TALKING)
+        show(R.id.call, pictures)
+        show(R.id.page, !pictures)
+        if (stage.running) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
+        val light = if (!pictures && resources.getBoolean(R.bool.light_bars)) LIGHT_BARS else 0
+        window.insetsController?.setSystemBarsAppearance(light, LIGHT_BARS)
+        if (pictures) drawCall(stage) else drawPage(stage)
+        if (stage != drawn) {
+            drawn = stage
+            root.removeCallbacks(tick)
+            if (stage == Stage.TALKING) tick.run()
+            showButtons(true)
+        }
+        place()
+    }
+
+    private fun drawPage(stage: Stage) {
+        val start = stage == Stage.START
+        set(R.id.title, if (stage == Stage.WAITING) R.string.waiting else R.string.app_name)
+        set(
+            R.id.text, when {
+                stage == Stage.WAITING -> R.string.waiting_text
+                stage == Stage.PREPARING -> R.string.preparing
+                stage == Stage.OVER -> Call.notice
+                problem != 0 -> problem
+                else -> R.string.create_text
+            }
+        )
+        show(R.id.first, stage != Stage.PREPARING)
+        set(
+            R.id.first, when (stage) {
+                Stage.WAITING -> R.string.share_link
+                Stage.OVER -> R.string.done
+                else -> R.string.create_link
+            }
+        )
+        val blocked = start && problem == R.string.microphone_blocked
+        show(R.id.second, stage == Stage.WAITING || blocked)
+        set(R.id.second, if (blocked) R.string.open_settings else R.string.copy_link)
+        show(R.id.third, stage == Stage.WAITING || stage == Stage.PREPARING)
+        show(R.id.paste, start)
+    }
+
+    private fun drawCall(stage: Stage) {
+        val talking = stage == Stage.TALKING
+        val ringing = stage == Stage.RINGING
+        val state = when {
+            ringing -> R.string.accept_question
+            Call.notice != 0 -> Call.notice
+            stage == Stage.CONNECTING -> R.string.connecting
+            stage == Stage.READY -> if (Call.camera) R.string.ready else R.string.ready_no_camera
+            Call.width == 0 -> R.string.waiting_for_picture
+            !Call.microphone -> R.string.microphone_is_off
+            !Call.camera -> R.string.camera_is_off
+            else -> 0
+        }
+        show(R.id.state, state != 0)
+        if (state != 0) set(R.id.state, state)
+        show(R.id.explain, ringing)
+        show(R.id.accept, ringing || stage == Stage.READY)
+        set(R.id.accept, if (ringing) R.string.accept else R.string.join)
+        show(R.id.decline, ringing)
+        show(R.id.other, talking)
+        show(R.id.own, Call.camera)
+
+        val microphone = findViewById<Tool>(R.id.microphone)
+        if (Call.microphone) microphone.set(R.drawable.ic_microphone, R.string.microphone)
+        else microphone.set(R.drawable.ic_microphone_off, R.string.microphone_off, R.color.off, R.color.on_off)
+        val camera = findViewById<Tool>(R.id.camera)
+        if (Call.camera) camera.set(R.drawable.ic_camera, R.string.camera)
+        else camera.set(R.drawable.ic_camera_off, R.string.camera_off, R.color.off, R.color.on_off)
+        findViewById<Tool>(R.id.flip).set(R.drawable.ic_flip, R.string.flip)
+        findViewById<Tool>(R.id.hang_up).set(R.drawable.ic_hang_up, R.string.hang_up, R.color.hang_up)
+        show(R.id.flip, Call.cameras.size > 1)
+        show(R.id.hang_up, !ringing)
+
+        val check = findViewById<Button>(R.id.check)
+        check.text = if (Call.checked) "" else getText(R.string.check)
+        check.contentDescription = getText(if (Call.checked) R.string.encrypted else R.string.check)
+    }
+
+    /** The buttons of a talk go after a while, unless a screen reader or a notice needs them. */
+    private fun showButtons(shown: Boolean) {
+        val talking = Call.stage == Stage.TALKING
+        val reader = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        val stay = shown || reader || Call.notice != 0 || Call.width == 0
+        stack.visibility = if (stay || !talking) View.VISIBLE else View.INVISIBLE
+        top.visibility = if (talking && stay) View.VISIBLE else View.INVISIBLE
+        root.removeCallbacks(hide)
+        if (talking && stay && !reader) root.postDelayed(hide, 4000)
+    }
+
+    /** The own picture is large until the talk begins; the other one keeps its shape. */
+    private fun place() {
+        val (width, height) = root.width to root.height
+        if (width == 0) return
+        val density = resources.displayMetrics.density
+        if (Call.stage == Stage.TALKING) {
+            val short = (minOf(width, height) * 0.28f).toInt()
+            val long = short * 16 / 9
+            val margin = (14 * density).toInt()
+            val upright = height >= width
+            resize(own, if (upright) short else long, if (upright) long else short, margin, margin + stack.height)
+        } else {
+            resize(own, width, height, 0, 0)
+        }
+        if (Call.width > 0) {
+            // Fills the screen if both have the same direction, and is whole if they do not.
+            val across = width.toFloat() / Call.width
+            val along = height.toFloat() / Call.height
+            val same = (width > height) == (Call.width > Call.height)
+            val scale = if (same) maxOf(across, along) else minOf(across, along)
+            resize(other, (Call.width * scale).toInt(), (Call.height * scale).toInt(), 0, 0)
+        }
+    }
+
+    private fun resize(view: View, width: Int, height: Int, end: Int, bottom: Int) {
+        val old = view.layoutParams as FrameLayout.LayoutParams
+        if (old.width == width && old.height == height && old.marginEnd == end && old.bottomMargin == bottom) return
+        view.layoutParams = FrameLayout.LayoutParams(width, height, old.gravity).apply {
+            marginEnd = end
+            bottomMargin = bottom
+        }
+    }
+
+    private fun fit(insets: WindowInsets): WindowInsets {
+        val bars = insets.getInsets(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+        )
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        findViewById<View>(R.id.page).setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        stack.setPadding(bars.left + dp(16), dp(40), bars.right + dp(16), bars.bottom + dp(16))
+        (top.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.TOP or Gravity.START
+            setMargins(bars.left + dp(8), bars.top + dp(8), bars.right + dp(8), 0)
+        }
+        top.requestLayout()
+        return WindowInsets.CONSUMED
+    }
+
+    private fun show(id: Int, shown: Boolean) {
+        findViewById<View>(id).visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
+    private fun set(id: Int, text: Int) {
+        val view = findViewById<TextView>(id)
+        // An unchanged sentence is not read out again.
+        if (view.text.toString() != getString(text)) view.setText(text)
+    }
+
+    /** Gives the surface of a view to the core as long as it exists. */
+    private class Picture(private val own: Boolean) : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {}
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+            Core.show(own, holder.surface)
+        override fun surfaceDestroyed(holder: SurfaceHolder) = Core.show(own, null)
+    }
+
+    private companion object {
+        const val LIGHT_BARS = APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS
     }
 }

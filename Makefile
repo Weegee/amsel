@@ -68,9 +68,12 @@ check-android:
 apk:
 	AMSEL_BOX=apk $(BOX) online env JOBS=$(JOBS) tests/apk.sh build
 
-# Not part of check. Builds, then starts the app in an emulator, which needs /dev/kvm.
+# Not part of check. Builds, then starts the app in an emulator, which needs /dev/kvm, and makes
+# calls with the program and a browser.
 check-apk: apk
-	AMSEL_BOX=apk $(BOX) offline tests/apk.sh test
+	$(BOX) online cargo fetch --locked
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
+	tests/app-call.sh
 
 # Not part of check. Finds are kept in target/fuzz/ and never committed.
 fuzz:
@@ -91,7 +94,7 @@ check-text: check-unit
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
-	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/apk.sh tools/sign-apk.sh tests/net.sh tests/deps.sh tests/noto.sh
+	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/apk.sh tests/app-call.sh tools/sign-apk.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 

@@ -1,39 +1,242 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Two layers: the call with its pictures, and above it a page of text and buttons before and after. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:fitsSystemWindows="true">
+    tools:ignore="MergeRootFrame">
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/call"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:layout_height="match_parent"
+        android:background="@color/picture"
+        android:visibility="gone">
 
-        <TextView
+        <SurfaceView
+            android:id="@+id/other"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
+        <SurfaceView
+            android:id="@+id/own"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="bottom|end" />
+
+        <LinearLayout
+            android:id="@+id/top"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:accessibilityHeading="true"
-            android:text="@string/app_name"
-            android:textAppearance="@android:style/TextAppearance.DeviceDefault.Large" />
+            android:layout_gravity="top|start"
+            android:layout_margin="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
+            <Button
+                android:id="@+id/check"
+                style="@style/Pill"
+                android:background="@drawable/pill_dark"
+                android:drawableStart="@drawable/ic_lock"
+                android:drawablePadding="6dp"
+                android:text="@string/check"
+                android:textColor="#ffffff" />
+
+            <TextView
+                android:id="@+id/clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:fontFeatureSettings="tnum"
+                android:shadowColor="#000000"
+                android:shadowRadius="4"
+                android:textColor="#ffffff"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/stack"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/shade"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="40dp"
+            android:paddingBottom="16dp">
+
+            <TextView
+                android:id="@+id/state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center"
+                android:textColor="#ffffff"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/explain"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="@string/accept_text"
+                android:textColor="#ffffff"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:id="@+id/tools"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <de.wg.amsel.Tool
+                    android:id="@+id/microphone"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content" />
+
+                <de.wg.amsel.Tool
+                    android:id="@+id/camera"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content" />
+
+                <de.wg.amsel.Tool
+                    android:id="@+id/flip"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content" />
+
+                <de.wg.amsel.Tool
+                    android:id="@+id/hang_up"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/accept"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_main"
+                android:textColor="@color/on_main" />
+
+            <Button
+                android:id="@+id/decline"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_dark"
+                android:text="@string/decline"
+                android:textColor="#ffffff" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@+id/page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/page"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="@string/early_version"
-            android:textAppearance="@android:style/TextAppearance.DeviceDefault.Medium" />
+            android:orientation="vertical"
+            android:padding="20dp">
 
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:textAppearance="@android:style/TextAppearance.DeviceDefault.Small" />
-    </LinearLayout>
-</ScrollView>
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:gravity="center"
+                android:textColor="@color/ink"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center"
+                android:textColor="@color/ink"
+                android:textSize="17sp" />
+
+            <Button
+                android:id="@+id/first"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_main"
+                android:textColor="@color/on_main" />
+
+            <Button
+                android:id="@+id/second"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_soft"
+                android:textColor="@color/ink" />
+
+            <Button
+                android:id="@+id/third"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_soft"
+                android:text="@string/cancel"
+                android:textColor="@color/ink" />
+
+            <LinearLayout
+                android:id="@+id/paste"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:labelFor="@id/link"
+                    android:text="@string/paste_text"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+
+                <!-- A link is a secret: nothing keeps or learns it. -->
+                <EditText
+                    android:id="@+id/link"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/field"
+                    android:imeOptions="actionGo|flagNoPersonalizedLearning"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri|textNoSuggestions"
+                    android:maxWidth="360dp"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:saveEnabled="false"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+
+                <Button
+                    android:id="@+id/open"
+                    style="@style/Pill.Wide"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/open_link"
+                    android:textColor="@color/ink" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:text="@string/will_ask"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>
