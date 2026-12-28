@@ -167,8 +167,9 @@ class Desktop:
         self.processes.append(start(["pw-play", "--target", "mic-feed", str(tone)], "tone.log", self.env))
 
     def keys(self, *args):
-        # The new keyboard of each call needs a moment, or its keys are read with the old layout.
-        run(["wtype", "-s", "200", *args], self.env, check=True)
+        # The new keyboard of each call needs a moment, or its keys are read with the old layout. On a
+        # busy machine the program may take long to ask for it, and a key before that is lost.
+        run(["wtype", "-s", "600", *args], self.env, check=True)
         time.sleep(0.4)
 
     def clipboard(self):
@@ -444,8 +445,8 @@ def own_colours(desktop, browser, page_url):
         page.wait_for_timeout(2500)
         desktop.keys("m")
         # The window has the focus, and shows it, only while there is a keyboard: this one stays.
-        keyboard = subprocess.Popen(["wtype", "-s", "200", "-k", "Tab", "-s", "8000"], env=desktop.env)
-        time.sleep(1)
+        keyboard = subprocess.Popen(["wtype", "-s", "600", "-k", "Tab", "-s", "8000"], env=desktop.env)
+        time.sleep(1.4)
         desktop.shot("scheme-3-call")
         image = desktop.image()
         keyboard.wait(20)
