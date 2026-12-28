@@ -8,6 +8,7 @@ mod sandbox;
 mod sound;
 mod window;
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
@@ -20,6 +21,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use amsel_core::call::{self, Cause, Event, Front, Outcome, Summary};
 use amsel_core::media::Source;
 use amsel_core::net::{Reason, mailbox};
+use amsel_core::ways::{Reach, Scout};
 use anyhow::Result;
 use gettextrs::{LocaleCategory, gettext, pgettext};
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
@@ -72,6 +74,8 @@ struct Options {
     page: String,
     addresses: Vec<IpAddr>,
     port: u16,
+    relay: Option<String>,
+    scout: RefCell<Option<Scout>>,
     size: i32,
     camera: Option<String>,
     software: bool,
@@ -136,6 +140,8 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         page: String::new(),
         addresses: Vec::new(),
         port: 0,
+        relay: None,
+        scout: RefCell::new(None),
         size: 720,
         camera: None,
         software: false,
@@ -176,6 +182,15 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
                         return Err(fill(what, &[&without_secret(&text)]));
                     }
                 }
+            }
+            Short('r') | Long("relay") => {
+                let text = value(&mut parser)?;
+                let good = |c: char| c.is_ascii_alphanumeric() || ".-:[]".contains(c);
+                if text.is_empty() || !text.chars().all(good) {
+                    let what = gettext("--relay needs a name or an IP address, not “{}”.");
+                    return Err(fill(what, &[&without_secret(&text)]));
+                }
+                o.relay = Some(text);
             }
             Short('s') | Long("size") => {
                 let text = value(&mut parser)?;
@@ -228,9 +243,13 @@ fn help() {
     let option = |name: &str, what: String| out(&format!("  {}{name:<22}{} {what}", s.code, s.off));
     out(&format!("{}\n", usage(&s)));
     out(&gettext("Call someone who opens a link in a browser. Audio and video go directly"));
-    out(&format!("{}\n", gettext("to this computer; no server takes part.")));
+    out(&format!("{}\n", gettext("to this computer, never through a server.")));
     out(&format!("{}{}{}", s.bold, gettext("Examples"), s.off));
     example(gettext("Print a link and wait for one guest:"), "amsel call --page=https://example.org/amsel/");
+    example(
+        gettext("Reach a guest outside your network through your own relay:"),
+        "amsel call --page=URL --relay=relay.example.org",
+    );
     example(
         gettext("Offer the public address of the router and a forwarded port:"),
         "amsel call --page=URL --address=203.0.113.7 --port=40000",
@@ -239,6 +258,7 @@ fn help() {
     option("-p, --page=URL", gettext("Put this address of the guest page into the link"));
     option("-a, --address=ADDR", gettext("Put this IP address into the link; repeatable"));
     option("-P, --port=PORT", gettext("Listen on this UDP port, 1024 to 65535"));
+    option("-r, --relay=HOST[:PORT]", gettext("Let this relay tell from where the guest calls"));
     option("-s, --size=HEIGHT", gettext("Send pictures 540 or 720 high (default: 720)"));
     option("-c, --camera=DEVICE", gettext("Use this camera; “test” sends a test picture"));
     option("    --no-window", gettext("Run without a window, for tests and scripts"));
@@ -247,7 +267,11 @@ fn help() {
     option("    --json", gettext("Print one JSON object per event"));
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
-    out(&format!("\n{}", gettext("Without --address the link names the addresses of this computer.")));
+    out(&format!(
+        "\n{}",
+        gettext("Without --address the link names the addresses of this computer, and Amsel asks")
+    ));
+    out(&gettext("the router to open the port for this call."));
     out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
     out(&gettext("are sent, and what comes in is counted, not shown or played."));
 }
@@ -263,6 +287,23 @@ fn path_name(path: &str) -> String {
         "local" => gettext("in the local network"),
         "internet-v4" => gettext("direct over the internet (IPv4)"),
         _ => gettext("direct over the internet (IPv6)"),
+    }
+}
+
+/// What to know about guests outside the own network, if there is something. `named` means that
+/// the user has given the addresses.
+fn outside(reach: Reach, named: bool) -> Option<String> {
+    match reach {
+        Reach { relay: Some(false), router: None } => Some(gettext(
+            "The relay does not answer. A guest outside your network may not get through. Check --relay and your connection.",
+        )),
+        Reach { relay: Some(false), .. } => Some(gettext(
+            "The relay does not answer. Your router has opened the port, so the call can work without it.",
+        )),
+        Reach { relay: None, router: None } if !named => Some(gettext(
+            "Your router has not opened the port. A guest outside your network may not get through; --relay helps.",
+        )),
+        _ => None,
     }
 }
 
@@ -374,6 +415,8 @@ pub struct Printer {
     json: bool,
     stats: bool,
     size: i32,
+    /// Whether the user has named the addresses for the link.
+    addresses: bool,
 }
 
 /// One JSON object with the name of an event alone.
@@ -456,14 +499,19 @@ impl Printer {
 impl Front for Printer {
     fn event(&mut self, event: Event<'_>) {
         match event {
-            Event::Link { url, sandbox } => {
+            Event::Link { url, sandbox, reach } => {
                 if sandbox == "none" {
                     note(&gettext("This kernel cannot restrict what the program may access."));
                 }
                 if self.json {
-                    out(&serde_json::json!({"event": "link", "url": url, "sandbox": sandbox}).to_string());
+                    out(&serde_json::json!({"event": "link", "url": url, "sandbox": sandbox,
+                        "router": reach.router, "relay": reach.relay})
+                    .to_string());
                 } else {
                     out(url);
+                }
+                if let Some(text) = outside(reach, self.addresses) {
+                    note(&text);
                 }
                 note(&gettext(
                     "Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops.",
@@ -603,6 +651,7 @@ impl Options {
             page: self.page.clone(),
             addresses: self.addresses.clone(),
             port: self.port,
+            scout: RefCell::new(self.scout.take()),
             size: self.size,
             source,
             ask,
@@ -610,7 +659,7 @@ impl Options {
     }
 
     fn printer(&self) -> Printer {
-        Printer { json: self.json, stats: self.stats, size: self.size }
+        Printer { json: self.json, stats: self.stats, size: self.size, addresses: !self.addresses.is_empty() }
     }
 }
 
@@ -642,6 +691,11 @@ fn main() -> ExitCode {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
     }
+    // Before the program gives up the right to use TCP. Whoever names addresses has opened the port.
+    let router = options.addresses.is_empty();
+    if router || options.relay.is_some() {
+        options.scout.replace(Some(Scout::start(options.relay.clone(), router)));
+    }
     if options.window { window::run(options, signal) } else { without_window(&options, &signal) }
 }
 
@@ -662,6 +716,7 @@ mod tests {
             "192.0.2.1",
             "--address=2001:db8::1",
             "--port=40000",
+            "--relay=relay.example.org:3478",
             "--size=540",
             "-c",
             "/dev/video0",
@@ -674,6 +729,7 @@ mod tests {
         assert_eq!(o.addresses.len(), 2);
         assert!(o.port == 40000 && o.size == 540 && o.software && o.json);
         assert_eq!(o.camera.as_deref(), Some("/dev/video0"));
+        assert_eq!(o.relay.as_deref(), Some("relay.example.org:3478"));
         assert!(o.window);
         assert!(matches!(source(Some("test")), Source::Test));
         assert!(matches!(parse(&[]), Ok(Task::Nothing)));
@@ -691,6 +747,8 @@ mod tests {
             &["call", page, "--port=80"],
             &["call", page, "--address=nowhere"],
             &["call", page, "--address=0.0.0.0"],
+            &["call", page, "--relay="],
+            &["call", page, "--relay=https://relay.example.org/"],
             &["call", page, "--nope"],
             &["link"],
         ] {
@@ -722,6 +780,7 @@ mod tests {
             &["call", "--size", LINK],
             &["call", "--port", LINK],
             &["call", "--address", LINK],
+            &["call", "--relay", LINK],
         ] {
             let message = parse(args).unwrap_err();
             assert!(!message.contains("SECRETSECRET"), "{args:?}: {message}");

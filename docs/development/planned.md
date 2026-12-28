@@ -1,8 +1,8 @@
 # Geplant, nicht gebaut
 
-Stand 2026-12-27.
+Stand 2026-12-28.
 
-**Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Alles mit Vermittler, Kontakten und Verschieben braucht einen Dienst, der Nachrichten weitergibt.
+**Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Der eigene Vermittler ist gebaut, läuft aber noch nirgends. Kontakte und Verschieben brauchen einen Dienst, der Nachrichten weitergibt.
 
 Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nicht gemessen.
 
@@ -67,13 +67,15 @@ Gebaut ist das Fenster mit GTK 4. Es wird ersetzt; Vergleich und Begründung ste
 - Aufwand: L. Android-App, Hintergrunddienst und ein Weg, der die Geräte erreicht.
 - Stand der Belege: nur teilweise belegt, nicht auf Geräten geprüft. Quellen: [UnifiedPush für Android](https://unifiedpush.org/developers/spec/android/), [Vollbild-Grenzen in Android](https://source.android.com/docs/core/permissions/fsi-limits), [Mitteilungs-Portal](https://raw.githubusercontent.com/flatpak/xdg-desktop-portal/HEAD/data/org.freedesktop.portal.Notification.xml), [Apple zu Web-Push](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers).
 
-## Dreistufiger Verbindungsaufbau
+## Wege von außen
 
-- Nutzen: Anrufe klappen auch hinter Routern ohne offenen Port.
-- Weg: 1. direkt mit den Adressen aus dem Link (bis 3 s), 2. eigener Heimserver (bis 5 s), 3. öffentliche Vermittler, mehrere zugleich. Sie geben nur verschlüsselte Verbindungsdaten weiter; Bild und Ton laufen direkt.
-- Aufwand: L. Vermittler, Format im Link, Verschlüsselung der Daten, Tests mit NAT.
-- Offen: Welche öffentlichen Vermittler, und zu welchen Bedingungen? Ohne TURN scheitern manche Netze weiter.
-- Sicherheit: Ein Vermittler erfährt beide Internetadressen, Zeitpunkt und Größe der Nachrichten, nicht den Inhalt.
+Gebaut sind PCP, UPnP und der eigene Vermittler `amsel-relay`, siehe [outside.md](../de/outside.md). `tests/outside.py` ruft mit Chromium durch nachgebaute Router und Firewalls an.
+
+- Offen: Es läuft noch kein Vermittler. Ein Server mit öffentlicher Adresse kostet Geld, den mietet nur der Nutzer. Danach kommt sein Name als Vorgabe ins Programm.
+- Offen: Probe an echten Routern, im Mobilfunk und mit einem iPhone.
+- Offen: Hinweis im Fenster, wenn weder Router noch Vermittler helfen; heute steht er nur im Terminal.
+- Grenze: Netze, die jeder Verbindung einen anderen Port geben, bräuchten eine Weiterleitung für Bild und Ton (TURN). Die gibt es nur auf Entscheidung des Nutzers.
+- Fremde öffentliche Vermittler sind nicht nötig und nicht geplant.
 
 ## Kontakte mit einem Tipp
 
@@ -108,7 +110,7 @@ Vom Nutzer festgelegt, 2026-12-27.
 1. Web-App für das iPhone: zuerst alles, was ohne Server geht, dann die Prüfung auf einem echten iPhone.
 2. Gemeinsamer Kern in Rust, danach die App für Android.
 3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf.
-4. Sprachkette, Klingelton und „Es klingelt“, Vermittler, Kontakte, Verschieben.
+4. Sprachkette, Klingelton und „Es klingelt“, Kontakte, Verschieben.
 5. Abschluss-Audit über Android-App, Web-App und Linux-Programm: Leistung, Auslastung, Bild und Ton, Bedienung, Verschlüsselung.
 
 Quantensicherer Transport kommt dazu, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).

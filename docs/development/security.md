@@ -1,6 +1,6 @@
 # Sicherheit: Wer angreifen könnte und was schützt
 
-Stand 2026-12-26.
+Stand 2026-12-28.
 
 **Ergebnis:** Bild und Ton sind von Ende zu Ende quantensicher verschlüsselt, in jedem Browser und ohne Schalter. Ohne das Geheimnis des Links kommt niemand in einen Anruf. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
 
@@ -34,6 +34,10 @@ Stand 2026-12-26.
 | Geheimnis in Ausgabe, Protokoll oder Speicherabbild | Meldungen schneiden ab `#` ab, Grenze für Speicherabbilder 1 Byte (hält auch ein Absturzprogramm in `core_pattern` ab, am Kernelcode belegt), Ist die harte Grenze schon 0, ist der Prozess stattdessen nicht abbildbar. Schlüssel nur im Speicher und mit dem Prozess weg | `src/main.rs`, `without_secret`, `no_core_dump`; Tests `messages_never_repeat_a_secret`, `no_core_dump_is_written` | Der Link steht auf stdout, im Messenger und im Browserverlauf des Gastes |
 | Foto oder Aufnahme des Bildschirms zeigt den Link | Das Fenster zeigt nur die Adresse der Seite, den geheimen Teil nimmt „Link kopieren“ mit | `src/window.rs`, `shown` | Die Zwischenablage kann jedes Programm der Sitzung lesen; `--no-window` und die Ausgabe im Terminal zeigen den ganzen Link |
 | Seite verrät den Link weiter | Der Teil nach `#` geht nie an den Server, kein Referrer, nichts wird nachgeladen | `web/index.html`, `referrer`; `tests/test_page.py` | Erweiterungen im Browser sehen den Link |
+| Vermittler ist böswillig oder übernommen | Das Programm glaubt nur Paketen, die mit dem Schlüssel des Links versiegelt sind; der Vermittler kennt den Link nicht | `core/src/net.rs`, `seen`; `core/src/ways.rs` | Er sieht beide Adressen, kann den Anruf verhindern und das Programm höchstens 8 falsche Adressen je Verbindung anpingen lassen |
+| Fremder missbraucht den Vermittler | Ein Port nur gegen ein Cookie, das an die eigene Adresse ging; keine Antwort länger als die Frage; nur STUN-Fragen gehen durch, 20 je Sekunde, nie etwas zum Gast; 8 Anrufe je Adresse | `relay/src/lib.rs`; Tests `a_port_needs_the_cookie_of_the_address`, `nothing_but_first_packets_passes`, `ports_are_limited_and_come_back` | Wer viele Adressen hat, kann alle Ports belegen |
+| Offener Port am Router | Nur dieser eine UDP-Port zu diesem Rechner; PCP verfällt nach höchstens 2 Stunden, UPnP nach 4; Router, die nur für immer öffnen, bleiben zu | `core/src/ways.rs`, `core/src/upnp.rs`; Test `a_router_may_refuse` | Nach dem Anruf bleibt der Port bis zum Ablauf offen; dahinter hört dann niemand mehr |
+| Falscher Router im Heimnetz antwortet auf UPnP | Nur die Adresse des Standardwegs zählt, Antworten sind in Länge und Zeit begrenzt; UPnP endet, bevor der Link bekannt ist | `core/src/upnp.rs`; Test `only_the_router_is_believed` | Wer den Router fälscht, sieht ohnehin allen Verkehr |
 | IP-Adresse ablesen | keiner, so gewollt | `core/src/link.rs`, `fragment` | Beide Seiten und jeder mit dem Link sehen die Adresse |
 | Lücke in einer Abhängigkeit | `make check` prüft bekannte Lücken, Lizenzen und Quellen; `make fuzz` testet fremde Eingaben | `tests/deps.sh`, `deny.toml`, `fuzz/first_packet.rs` | Unbekannte Lücken; GStreamer und Systembibliotheken prüft das nicht |
 
@@ -50,10 +54,11 @@ Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm 
 | Inhalt von Bild und Ton, Ende zu Ende | SFrame (RFC 9605) mit AES-256-GCM; Schlüssel aus X25519MLKEM768 und 256 Bit Geheimnis | ja | `core/src/keys.rs`, `core/src/sframe.rs`; `tests/vectors/`; `tests/call.py` in Chromium, Firefox und WebKit | keine bekannt, solange Gastseite und Link echt sind |
 | Transport darunter (DTLS-SRTP) | DTLS 1.2 mit ECDHE; SRTP mit AES-256-GCM | nein | `tests/call.py`, „the transport uses“; dimpl 0.9.0 kennt kein ML-KEM | Wer später DTLS bricht, sieht Auflösung, Größe, Art und Zeit der Bilder, nicht den Inhalt. Auslöser: sobald str0m dimpl 0.10 nutzt, DTLS 1.3 mit X25519MLKEM768 einschalten |
 | Datenkanal | trägt nur die drei Nachrichten der Schlüsselvereinbarung | ja | `core/src/keys.rs` | öffentliche Schlüssel sind lesbar, das ist so vorgesehen |
-| Erstes Paket | HMAC-SHA256 mit 256 Bit Schlüssel | Signatur ja (abgeleitet), Inhalt nicht geheim | `core/src/link.rs` | Fingerabdruck und Kennungen sind sichtbar |
+| Erstes Paket | AES-256-CTR, Siegel und Startwert aus HMAC-SHA256 (12 Byte), Schlüssel aus dem Link | ja (abgeleitet) | `core/src/link.rs`; Test `the_name_shows_nothing_of_the_guest` | Der kurze ICE-Name des Browsers ist sichtbar; die Bauart ist nicht extern geprüft |
 | Link | 256 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `core/src/link.rs` | Wer den Link liest, solange er gilt, kommt vor dem Gast hinein. Ein später gelesener Link öffnet keinen aufgezeichneten Anruf (abgeleitet: ML-KEM und X25519 sind je Anruf neu) |
 | Gastseite | HTTPS des Webspeichers; GitHub Pages handelt X25519MLKEM768 aus | Schlüsseltausch ja, Signaturen nein | `openssl s_client`, 2026-12-26 | Zertifikate sind klassisch signiert; das wird erst mit einem Quantenrechner während der Übertragung angreifbar |
-| Vermittler, Aktualisierungen | gibt es nicht | entfällt | | |
+| Vermittler (nur mit `--relay`) | reicht das versiegelte erste Paket weiter | Inhalt ja (abgeleitet) | `core/src/link.rs`, `seal`; `relay/src/lib.rs` | Er erfährt beide Adressen und den Zeitpunkt; die Nachrichten zwischen Programm und Vermittler sind sonst nicht verschlüsselt |
+| Aktualisierungen | gibt es nicht | entfällt | | |
 
 ## Prüfcode
 

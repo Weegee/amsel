@@ -3,17 +3,20 @@
 # Run a command inside the build and test container.
 #   tests/box.sh online COMMAND...    with a network, to fetch crates
 #   tests/box.sh offline COMMAND...   without any network, for the tests
+#   tests/box.sh networks COMMAND...  the same, and may make networks of its own inside
 # AMSEL_BOX=android takes the container which builds the core for Android.
 set -euo pipefail
 
 usage() {
-    echo "Usage: tests/box.sh online|offline COMMAND..." >&2
+    echo "Usage: tests/box.sh online|offline|networks COMMAND..." >&2
     exit 2
 }
 [[ $# -ge 2 ]] || usage
 case $1 in
 online) net=() ;;
 offline) net=(--network none --cap-add NET_ADMIN --cap-add NET_RAW) ;;
+# Without root outside, these rights and settings reach the namespaces of the container alone.
+networks) net=(--network none --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN --security-opt unmask=/proc/sys) ;;
 *) usage ;;
 esac
 shift

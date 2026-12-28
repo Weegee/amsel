@@ -13,7 +13,7 @@ Vorbereitung: Gastseite unter https bereitstellen, dann `amsel call --page=URL -
 | 3 | 3 | Während des Anrufs WLAN ausschalten und innerhalb von 30 s wieder ein | „Verbindung unterbrochen“, dann weiter | Sekunden bis zum Bild |
 | 4 | 2 | Bildschirm sperren, nach 10 s entsperren | Anruf läuft weiter oder verbindet neu | Was passiert |
 | 5 | 4 | Link aus WhatsApp und aus Signal öffnen | Seite öffnet in Safari oder sagt, was zu tun ist | App und Verhalten |
-| 6 | 4 | iPhone über Mobilfunk, mit `--address` und Weiterleitung | Verbunden, Bild und Ton kommen an (Zahlen am Ende) | Zeile von `--stats` |
+| 6 | 4 | iPhone über Mobilfunk, ohne `--address`, mit `--relay`, sobald ein Vermittler läuft | Verbunden, Bild und Ton kommen an (Zahlen am Ende) | Zeile von `--stats` |
 | 7 | 3 | Lüfterloser Rechner: `--camera=/dev/video0`, 2 Minuten | Volles Bild, keine Meldung „zu beschäftigt“ | CPU, Datenrate zum Browser |
 | 8 | 2 | Dort das Licht dimmen | Weniger Bilder, kaum Rauschen | Bilder/s aus `--stats` |
 | 9 | 3 | Dort im Akkubetrieb 3 Minuten | Kein auffälliger Verbrauch | Prozent vorher und nachher |

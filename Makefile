@@ -5,7 +5,7 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # Release date of this version, so that the tarball does not depend on the day it is built.
 RELEASED = $(shell sed -n 's/^\#\# $(VERSION) (\(.*\))$$/\1/p' CHANGELOG.md)
 # What the release tarball holds. Not packaging/: its PKGBUILD pins the hash of this tarball.
-DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data po src tests/vectors web
+DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data po relay src tests/vectors web
 BINDIR = $(PREFIX)/bin
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
@@ -25,10 +25,14 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
+.PHONY: build relay install uninstall check check-unit check-text check-call check-outside check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
+
+# The program for a computer with a public address, see docs/outside.md.
+relay:
+	$(CARGO) build --release --locked -j$(JOBS) -p amsel-relay
 
 install: build install-files
 
@@ -53,7 +57,7 @@ uninstall:
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-deps check-unit check-text check-call check-window check-browsers
+check: check-deps check-unit check-text check-call check-outside check-window check-browsers
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
 check-deps:
@@ -76,13 +80,13 @@ fuzz:
 
 check-unit:
 	$(BOX) online cargo fetch --locked
-	$(BOX) offline cargo test --release --locked --offline -j$(JOBS)
+	$(BOX) offline cargo test --release --locked --offline -j$(JOBS) --workspace
 
 check-text: check-unit
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
-	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
+	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --workspace --all-targets -- -D warnings
 	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
@@ -95,8 +99,13 @@ check-call: check-text
 	$(BOX) offline tests/noto.sh python3 tools/render-views.py --check
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
+# Calls through firewalls and routers, in networks which exist only inside the container.
+check-outside: check-call
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) --workspace
+	$(BOX) networks python3 tests/outside.py
+
 # A call through the window, on a screen and with sound devices which do not exist.
-check-window: check-call
+check-window: check-outside
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/window.py'
 
 # Not measured, so these two may run side by side.

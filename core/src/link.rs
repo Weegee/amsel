@@ -2,22 +2,25 @@
 //! What the link carries, and the check of a guest's first packet.
 //!
 //! The guest cannot answer over a second channel. It packs what the native side has to know (its
-//! certificate fingerprint, payload types, SSRCs) into the ICE username of its first STUN packet
-//! and signs it with a key from the link.
+//! certificate fingerprint, payload types, SSRCs) into the ICE username of its first STUN packet,
+//! sealed with keys from the link. Whoever hands this packet on or sees it learns nothing of it.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr, SocketAddrV4};
 
 use anyhow::{Context, Result};
+use aws_lc_rs::cipher::{AES_256, DecryptingKey, DecryptionContext, UnboundCipherKey};
+use aws_lc_rs::iv::FixedLength;
 use aws_lc_rs::{constant_time::verify_slices_are_equal, hkdf, hmac, rand};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD as ICE, URL_SAFE_NO_PAD as URL};
 use str0m::ice::StunMessage;
 
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 /// Every username fragment of a guest starts with this.
-const PREFIX: &str = "amsel3";
-/// Length of the signed part in Base64: 48 bytes of data, 12 bytes of signature.
-const SIGNED: usize = 80;
+const PREFIX: &str = "amsel4";
+/// Bytes of the seal, and of what is always behind it.
+const SEAL: usize = 12;
+const DATA: usize = 54;
 /// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
 const USERNAME_MAX: usize = 128;
 
@@ -27,6 +30,7 @@ pub struct Invite {
     fingerprint: [u8; 32],
     password: String,
     key: hmac::Key,
+    cover: [u8; 32],
     psk: [u8; 32],
 }
 
@@ -47,6 +51,8 @@ pub struct Guest {
     pub audio_ssrc: u32,
     pub video_ssrc: u32,
     pub rtx_ssrc: Option<u32>,
+    /// Where it is in its own network, if the browser tells.
+    pub local: Option<SocketAddrV4>,
 }
 
 /// Why a packet did not come from an invited guest.
@@ -73,9 +79,16 @@ impl Invite {
             prk.expand(&[info], hkdf::HKDF_SHA256).and_then(|okm| okm.fill(&mut out)).expect("HKDF length");
             out
         };
-        let password = ICE.encode(&derive(b"amsel 3 ice")[..18]);
-        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"amsel 3 guest"));
-        Invite { secret, fingerprint, password, key, psk: derive(b"amsel 3 keys") }
+        let password = ICE.encode(&derive(b"amsel 4 ice")[..18]);
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &derive(b"amsel 4 guest"));
+        Invite {
+            secret,
+            fingerprint,
+            password,
+            key,
+            cover: derive(b"amsel 4 cover"),
+            psk: derive(b"amsel 4 keys"),
+        }
     }
 
     /// The ICE password of the native side.
@@ -89,13 +102,12 @@ impl Invite {
     }
 
     /// The part of the link after `#`.
-    pub fn fragment(&self, port: u16, addresses: &[IpAddr]) -> String {
+    pub fn fragment(&self, addresses: &[SocketAddr]) -> String {
         let mut b = vec![VERSION];
         b.extend(self.secret);
         b.extend(self.fingerprint);
-        b.extend(port.to_be_bytes());
         for address in addresses {
-            match address {
+            match address.ip() {
                 IpAddr::V4(a) => {
                     b.push(4);
                     b.extend(a.octets());
@@ -105,6 +117,7 @@ impl Invite {
                     b.extend(a.octets());
                 }
             }
+            b.extend(address.port().to_be_bytes());
         }
         URL.encode(b)
     }
@@ -117,9 +130,28 @@ impl Invite {
         for ssrc in [guest.audio_ssrc, guest.video_ssrc, guest.rtx_ssrc.unwrap_or(0)] {
             data.extend(ssrc.to_be_bytes());
         }
-        let text = [&data[..], guest.ufrag.as_bytes(), b":", guest.password.as_bytes()].concat();
-        data.extend(&hmac::sign(&self.key, &text).as_ref()[..12]);
-        format!("{PREFIX}{}{}", ICE.encode(data), guest.password)
+        data.extend(guest.local.map_or([0; 4], |a| a.ip().octets()));
+        data.extend(guest.local.map_or(0, |a| a.port()).to_be_bytes());
+        data.extend(raw_password(&guest.password).expect("a password as browsers make it"));
+        let seal = self.seal(&data, &guest.ufrag);
+        // In this mode both directions are the same.
+        self.uncover(&seal, &mut data);
+        format!("{PREFIX}{}", ICE.encode([&seal[..], &data].concat()))
+    }
+
+    /// The seal is worked out from everything the guest tells, and is the start of the key stream
+    /// as well: the same name twice shows only that it is the same.
+    fn seal(&self, data: &[u8], ufrag: &str) -> [u8; SEAL] {
+        let text = [&[data.len() as u8][..], data, ufrag.as_bytes()].concat();
+        *hmac::sign(&self.key, &text).as_ref().first_chunk().expect("HMAC-SHA256 has 32 bytes")
+    }
+
+    fn uncover(&self, seal: &[u8; SEAL], data: &mut [u8]) {
+        let mut iv = [0; 16];
+        iv[..SEAL].copy_from_slice(seal);
+        let key = UnboundCipherKey::new(&AES_256, &self.cover).expect("32 bytes");
+        let context = DecryptionContext::Iv128(FixedLength::from(iv));
+        DecryptingKey::ctr(key).and_then(|k| k.decrypt(data, context).map(|_| ())).expect("AES-CTR");
     }
 
     /// Checks the first packet of a guest.
@@ -139,12 +171,12 @@ impl Invite {
     }
 
     fn read(&self, local: &str, remote: &str) -> Option<Guest> {
-        let (signed, password) = local.strip_prefix(PREFIX)?.split_at_checked(SIGNED)?;
-        let b = ICE.decode(signed).ok()?;
-        let (data, signature) = b.split_at_checked(48)?;
-        let text = [data, remote.as_bytes(), b":", password.as_bytes()].concat();
-        let expected = hmac::sign(&self.key, &text);
-        verify_slices_are_equal(&expected.as_ref()[..12], signature).ok()?;
+        let b = ICE.decode(local.strip_prefix(PREFIX)?).ok()?;
+        let (seal, covered) = b.split_first_chunk()?;
+        let mut data = covered.to_vec();
+        self.uncover(seal, &mut data);
+        verify_slices_are_equal(&self.seal(&data, remote), seal).ok()?;
+        let password = text_password(data.get(DATA..)?)?;
         let number = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
         let some = |n: u32| (n != 0).then_some(n);
         // Extension ids above 14 need another header form, and no browser uses them here.
@@ -157,7 +189,7 @@ impl Invite {
         Some(Guest {
             local_ufrag: local.into(),
             ufrag: remote.into(),
-            password: password.into(),
+            password,
             fingerprint: data[..32].into(),
             opus: data[32],
             h264: data[33],
@@ -167,7 +199,29 @@ impl Invite {
             audio_ssrc: some(number(36))?,
             video_ssrc: some(number(40))?,
             rtx_ssrc: some(number(44)),
+            local: Some(u16::from_be_bytes([data[52], data[53]]))
+                .filter(|port| *port != 0)
+                .map(|port| SocketAddrV4::new([data[48], data[49], data[50], data[51]].into(), port)),
         })
+    }
+}
+
+/// The password of the guest's browser without the letters it is written in, since the name has no
+/// room for them: Chromium and WebKit write 18 bytes in Base64, Firefox 16 in hexadecimal.
+#[cfg(any(test, fuzzing))]
+fn raw_password(text: &str) -> Option<Vec<u8>> {
+    if text.len() == 24 {
+        return ICE.decode(text).ok();
+    }
+    let byte = |at: usize| u8::from_str_radix(text.get(at..at + 2)?, 16).ok();
+    (text.len() == 32).then(|| (0..16).map(|i| byte(2 * i)).collect())?
+}
+
+fn text_password(raw: &[u8]) -> Option<String> {
+    match raw.len() {
+        18 => Some(ICE.encode(raw)),
+        16 => Some(raw.iter().map(|b| format!("{b:02x}")).collect()),
+        _ => None,
     }
 }
 
@@ -199,9 +253,9 @@ pub mod tests {
     use super::*;
 
     // The same values are in tests/test_page.py: both sides have to agree byte for byte.
-    const FRAGMENT: &str = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE";
-    const PASSWORD: &str = "aZ7JVHXZLAvDH6Q1M2vcZf3D";
-    const UFRAG: &str = "amsel3IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrMullPXM+EHeIosDkabcdefghijklmnopqrstuvwx";
+    const FRAGMENT: &str = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQ";
+    const PASSWORD: &str = "bu4PdA0J2Pk9jFpdigLbpFaJ";
+    const UFRAG: &str = "amsel4rjL7VNHVpkp3j6XzbbDC3F47syw4GZiPJrTSKOj/4VfHKb+CBKW0gYIrLFSVJCO8kjMjtP6Qyzz0MI73OxBOZEw6wjoKb7UOfNnducJM85iXG3GA";
 
     fn invite() -> Invite {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
@@ -209,8 +263,8 @@ pub mod tests {
 
     #[test]
     fn link_and_password_match_the_page() {
-        let addresses = ["192.0.2.1".parse().unwrap(), "2001:db8::1".parse().unwrap()];
-        assert_eq!(invite().fragment(40000, &addresses), FRAGMENT);
+        let addresses = ["192.0.2.1:40000".parse().unwrap(), "[2001:db8::1]:40001".parse().unwrap()];
+        assert_eq!(invite().fragment(&addresses), FRAGMENT);
         assert_eq!(invite().password(), PASSWORD);
     }
 
@@ -222,6 +276,29 @@ pub mod tests {
         assert_eq!((guest.opus, guest.h264, guest.rtx), (111, 108, Some(109)));
         assert_eq!((guest.mid_ext, guest.twcc_ext), (4, 3));
         assert_eq!((guest.audio_ssrc, guest.video_ssrc, guest.rtx_ssrc), (1001, 1002, Some(1003)));
+        assert_eq!(guest.local, Some("192.0.2.7:50000".parse().unwrap()));
+    }
+
+    #[test]
+    fn both_kinds_of_passwords_fit() {
+        let i = invite();
+        let mut guest = i.check(&request(&format!("{UFRAG}:abcd"), PASSWORD)).unwrap();
+        for (ufrag, password) in
+            [("abcd", "ab+/efghijklmnopqrstuvwx"), ("12345678", "00112233445566778899aabbccddeeff")]
+        {
+            (guest.ufrag, guest.password, guest.local) = (ufrag.into(), password.into(), None);
+            guest.local_ufrag = i.pack(&guest);
+            let name = format!("{}:{ufrag}", guest.local_ufrag);
+            assert!(name.len() <= USERNAME_MAX, "{} characters", name.len());
+            assert_eq!(i.check(&request(&name, PASSWORD)), Ok(guest.clone()));
+        }
+    }
+
+    #[test]
+    fn the_name_shows_nothing_of_the_guest() {
+        let name = ICE.decode(&UFRAG[6..]).unwrap();
+        assert!(!name.windows(4).any(|w| w == [0x22; 4]), "the fingerprint can be read");
+        assert!(!UFRAG.contains("abcdefgh"), "the password can be read");
     }
 
     #[test]
@@ -232,14 +309,17 @@ pub mod tests {
         assert_eq!(i.check(&request("other:abcd", PASSWORD)), Err(Refusal::Noise));
         assert_eq!(i.check(&request(&good, "another password of 24 c")), Err(Refusal::WrongSecret));
         // The right ICE password, but someone else's fingerprint, name or password.
-        let changed = good.replacen("IiIi", "IiIj", 1);
+        let changed = {
+            let last = good.len() - 6;
+            let other = if &good[last..=last] == "A" { "B" } else { "A" };
+            format!("{}{other}{}", &good[..last], &good[last + 1..])
+        };
         assert_eq!(i.check(&request(&changed, PASSWORD)), Err(Refusal::WrongSecret));
         assert_eq!(i.check(&request(&format!("{UFRAG}:abce"), PASSWORD)), Err(Refusal::WrongSecret));
         assert_eq!(i.check(&request(&format!("{UFRAG}y:abcd"), PASSWORD)), Err(Refusal::WrongSecret));
-        assert_eq!(i.check(&request("amsel3:abcd", PASSWORD)), Err(Refusal::WrongSecret));
-        // Chromium and WebKit use 24 characters for the password and 4 for the name, Firefox 32 and 8.
-        assert!(fits(&"x".repeat(6 + SIGNED + 32), "12345678"));
-        assert!(!fits(&"x".repeat(6 + SIGNED + 34), "12345678"));
+        assert_eq!(i.check(&request("amsel4:abcd", PASSWORD)), Err(Refusal::WrongSecret));
+        assert!(fits(&"x".repeat(119), "12345678"));
+        assert!(!fits(&"x".repeat(120), "12345678"));
     }
 
     #[test]

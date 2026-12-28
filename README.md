@@ -32,13 +32,7 @@ A window opens with the link. Send it to your guest with any messenger. The gues
 
 ## No connection
 
-The link carries the addresses of your computer. Outside your own network your guest cannot reach them. Forward a UDP port in your router and give both:
-
-```sh
-amsel call --page=URL --address=203.0.113.7 --port=40000
-```
-
-Some mobile and company networks still block the call. There is no relay.
+Amsel asks your router to open the port. If a guest outside your network still does not get through, a relay of your own helps, see [Call someone outside your network](docs/outside.md). Some mobile and company networks block the call even then.
 
 ## More
 

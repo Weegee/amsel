@@ -3,6 +3,7 @@
 //! `Front`, what the person wants comes in as a `Command`, and the device it runs on is a
 //! `Platform`. The program for Linux and an app for Android use the same.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -19,6 +20,7 @@ use crate::media::{
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Chain, Echo, Untouched};
+use crate::ways::{Reach, Scout};
 
 /// What the person wants.
 #[derive(Debug, Clone)]
@@ -47,6 +49,8 @@ pub enum Event<'a> {
     Link {
         url: &'a str,
         sandbox: &'static str,
+        /// How a guest from outside can come in.
+        reach: Reach,
     },
     Refused(Reason),
     /// A guest is there. `code` is the check code of this connection; `first` is false after an
@@ -81,6 +85,8 @@ pub struct Settings {
     pub page: String,
     pub addresses: Vec<IpAddr>,
     pub port: u16,
+    /// Looks for ways for a guest from outside; taken by the call.
+    pub scout: RefCell<Option<Scout>>,
     pub size: i32,
     /// The camera, the test picture or nothing.
     pub source: Source,
@@ -416,11 +422,14 @@ pub fn run<P: Platform>(
         }
         Err(e) => return Err(sender_failed(e, &source)),
     };
+    if let Some(scout) = settings.scout.take() {
+        host.open_ways(scout)?;
+    }
     // Everything that needs a program or a new connection is open by now.
     let sandbox = platform.restrict();
     let audio = platform.audio();
     let url = format!("{}#{}", settings.page, host.fragment());
-    front.event(Event::Link { url: &url, sandbox });
+    front.event(Event::Link { url: &url, sandbox, reach: host.reach() });
 
     let mut choice = Choice::default();
     let mut gate = Gate::default();

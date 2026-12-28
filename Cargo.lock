@@ -57,12 +57,21 @@ dependencies = [
 name = "amsel-core"
 version = "0.0.0"
 dependencies = [
+ "amsel-relay",
  "anyhow",
  "aws-lc-rs",
  "base64",
  "rustix",
  "serde_json",
  "str0m",
+]
+
+[[package]]
+name = "amsel-relay"
+version = "0.0.0"
+dependencies = [
+ "lexopt",
+ "rustix",
 ]
 
 [[package]]

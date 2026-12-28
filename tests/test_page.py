@@ -17,21 +17,23 @@ from playwright.sync_api import Error, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The same three values are in the tests of core/src/link.rs.
-FRAGMENT = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
-PASSWORD = "aZ7JVHXZLAvDH6Q1M2vcZf3D"
-UFRAG = "amsel3IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJvbG1DAAAD6QAAA+oAAAPrMullPXM+EHeIosDkabcdefghijklmnopqrstuvwx"
+FRAGMENT = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQ"
+PASSWORD = "bu4PdA0J2Pk9jFpdigLbpFaJ"
+UFRAG = "amsel4rjL7VNHVpkp3j6XzbbDC3F47syw4GZiPJrTSKOj/4VfHKb+CBKW0gYIrLFSVJCO8kjMjtP6Qyzz0MI73OxBOZEw6wjoKb7UOfNnducJM85iXG3GA"
 INCOMPLETE = "This link is incomplete. Copy it again in full."
 FRAMED = "Open this link in its own tab to join."
 # From before the secret had 256 bits, and from before the labels of the keys changed.
 OLD_FRAGMENT = "AQ" + 73 * "A"
 SECOND_FRAGMENT = "Ag" + 73 * "A"
+THIRD_FRAGMENT = "Aw" + 100 * "A"
 OLD = "This link comes from an older version of Amsel. Ask for a new link."
 OUTDATED = "This browser cannot encrypt the call from end to end."
 
 PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));
   return packOffer({fingerprint: Array(32).fill(0x22), opus: 111, h264: 108, rtx: 109, mid: 4, twcc: 3,
-    ssrcs: [1001, 1002, 1003], ufrag: 'abcd', password: 'abcdefghijklmnopqrstuvwx'}, keys.guest);
+    ssrcs: [1001, 1002, 1003], ufrag: 'abcd', password: 'abcdefghijklmnopqrstuvwx',
+    local: {ip: '192.0.2.7', port: 50000}}, keys);
 }"""
 
 VECTORS = """async ([vectors, agreement]) => {
@@ -530,8 +532,8 @@ def main():
         page.on("request", lambda r: requests.append(r.url.split("#")[0]))
         page.goto(f"{url}#{FRAGMENT}")
         link = page.evaluate("([f]) => readLink(f)", [FRAGMENT])
-        check(link["port"] == 40000, "the page reads the port from the link")
-        check(link["addresses"] == ["192.0.2.1", "2001:db8:0:0:0:0:0:1"], "the page reads the addresses")
+        check(link["addresses"] == [{"ip": "192.0.2.1", "port": 40000}, {"ip": "2001:db8:0:0:0:0:0:1", "port": 40001}],
+              "the page reads the addresses and their ports")
         password = page.evaluate("async ([f]) => (await deriveKeys(readLink(f))).password", [FRAGMENT])
         check(password == PASSWORD, "page and program derive the same ICE password")
         check(page.evaluate(PACK, [FRAGMENT]) == UFRAG, "page and program pack the same ICE username")
@@ -539,7 +541,8 @@ def main():
         encryption(page)
         for name, part, says_so in (("no fragment", "", INCOMPLETE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
                                     ("a link of version 1", "#" + OLD_FRAGMENT, OLD),
-                                    ("a link of version 2", "#" + SECOND_FRAGMENT, OLD)):
+                                    ("a link of version 2", "#" + SECOND_FRAGMENT, OLD),
+                                    ("a link of version 3", "#" + THIRD_FRAGMENT, OLD)):
             other = context.new_page()
             other.goto(url + part)
             ok = other.is_hidden("#preview") and other.text_content("#state") == says_so

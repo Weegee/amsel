@@ -28,6 +28,6 @@ signal-hook = "0.4"
 lto = "thin"
 
 [workspace]
-members = ["core"]
+members = ["core", "relay"]
 # Whoever builds or tests the program, such as the Arch package, does the same with the core.
 default-members = [".", "core"]

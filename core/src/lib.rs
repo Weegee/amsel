@@ -14,6 +14,8 @@ mod playout;
 pub mod rate;
 mod sframe;
 mod speech;
+mod upnp;
+pub mod ways;
 
 /// Why a call could not begin or go on, for the program to say in the user's words.
 #[derive(Clone, PartialEq, Eq, Debug)]

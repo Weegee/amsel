@@ -45,8 +45,8 @@ msgstr "„{} --help“ zeigt die Optionen."
 msgid "Call someone who opens a link in a browser. Audio and video go directly"
 msgstr "Jemanden anrufen, der einen Link im Browser öffnet. Bild und Ton gehen"
 
-msgid "to this computer; no server takes part."
-msgstr "direkt an diesen Rechner; kein Server ist beteiligt."
+msgid "to this computer, never through a server."
+msgstr "direkt an diesen Rechner, nie über einen Server."
 
 msgid "Examples"
 msgstr "Beispiele"
@@ -87,8 +87,8 @@ msgstr "Diese Hilfe zeigen"
 msgid "Show the version"
 msgstr "Die Version zeigen"
 
-msgid "Without --address the link names the addresses of this computer."
-msgstr "Ohne --address nennt der Link die Adressen dieses Rechners."
+msgid "Without --address the link names the addresses of this computer, and Amsel asks"
+msgstr "Ohne --address nennt der Link die Adressen dieses Rechners, und Amsel bittet"
 
 msgid "Without --camera a moving test picture and a test tone are sent."
 msgstr "Ohne --camera werden ein bewegtes Testbild und ein Testton gesendet."
@@ -467,3 +467,30 @@ msgstr "Weiter"
 
 msgid "Done"
 msgstr "Fertig"
+
+msgid "the router to open the port for this call."
+msgstr "den Router, den Port für diesen Anruf zu öffnen."
+
+msgid "--relay needs a name or an IP address, not “{}”."
+msgstr "--relay braucht einen Namen oder eine IP-Adresse, nicht „{}“."
+
+msgid "Reach a guest outside your network through your own relay:"
+msgstr "Einen Gast außerhalb deines Netzes über deinen Vermittler erreichen:"
+
+msgid "Let this relay tell from where the guest calls"
+msgstr "Diesen Vermittler sagen lassen, von wo der Gast anruft"
+
+msgid ""
+"The relay does not answer. A guest outside your network may not get through. Check --relay and your connection."
+msgstr ""
+"Der Vermittler antwortet nicht. Ein Gast außerhalb deines Netzes kommt vielleicht nicht durch. Prüfe --relay und deine Verbindung."
+
+msgid ""
+"The relay does not answer. Your router has opened the port, so the call can work without it."
+msgstr ""
+"Der Vermittler antwortet nicht. Dein Router hat den Port geöffnet, der Anruf kann also ohne ihn klappen."
+
+msgid ""
+"Your router has not opened the port. A guest outside your network may not get through; --relay helps."
+msgstr ""
+"Dein Router hat den Port nicht geöffnet. Ein Gast außerhalb deines Netzes kommt vielleicht nicht durch; --relay hilft."

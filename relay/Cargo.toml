@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The relay for a computer with a public address, and what it speaks with the program.
+[package]
+name = "amsel-relay"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "GPL-3.0-or-later"
+description = "Tells Amsel from where a guest calls"
+publish = false
+
+[dependencies]
+lexopt = "0.3"
+rustix = { version = "1", features = ["event"] }

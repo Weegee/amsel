@@ -2,14 +2,14 @@
 
 Stand 2026-12-27.
 
-**Ergebnis:** Der direkte Anruf per Link steht, mit Fenster, Bild und Ton. Klingeln, Vermittler, Kontakte und Echounterdrückung fehlen.
+**Ergebnis:** Der direkte Anruf per Link steht, mit Fenster, Bild und Ton. Der Weg von außen ist gebaut, aber es läuft noch kein Vermittler. Klingeln, Kontakte und Echounterdrückung fehlen.
 
 | Anforderung | Stand | Beleg oder Lücke |
 |---|---|---|
 | Alle kommen zurecht, auch ohne Technikwissen | teilweise | Gastseite hat je Schritt einen Hauptknopf; das Programm startet als Befehl im Terminal, dann Fenster mit Einführung |
-| Meist zu Hause, manchmal unterwegs | teilweise | Nur direkter Weg; Mobilfunk ungeprüft |
+| Meist zu Hause, manchmal unterwegs | teilweise | Router öffnet den Port (PCP, UPnP) oder ein eigener Vermittler hilft; `tests/outside.py`. Echte Router und Mobilfunk ungeprüft |
 | Zuerst direkt ohne Server | erfüllt | `tests/call.py`, „the browser only knows the addresses of the link and no ICE server“ |
-| Danach eigener Heimserver, dann öffentliche Vermittler | geplant | [planned.md](planned.md) |
+| Danach eigener Heimserver, dann öffentliche Vermittler | teilweise | `amsel-relay` ist gebaut und läuft noch nirgends; [planned.md](planned.md#wege-von-außen) |
 | Bild und Ton laufen direkt | erfüllt | keine ICE-Server; `tests/call.py` |
 | Link für einen Anruf, höchstens 1 Stunde | erfüllt | `core/src/net.rs`, `VALID`; Test `an_expired_link_admits_nobody` |
 | Klingeln und Annehmen, vorher sieht der Gast nichts | teilweise | Fenster fragt „Annehmen?“, `tests/window.py`; es klingelt nicht, und die Gastseite zeigt schon „verbunden“ |
