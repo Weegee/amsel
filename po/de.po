@@ -87,9 +87,6 @@ msgstr "Debug-Log: debug, info (Vorgabe), warning, error, off"
 msgid "Write the debug log to this file"
 msgstr "Das Debug-Log in diese Datei schreiben"
 
-msgid "The debug log, without links and addresses, is in ~/.local/state/amsel/log/."
-msgstr "Das Debug-Log, ohne Links und Adressen, liegt in ~/.local/state/amsel/log/."
-
 msgid "--log-level needs debug, info, warning, error or off, not “{}”."
 msgstr "--log-level braucht debug, info, warning, error oder off, nicht „{}“."
 
@@ -479,3 +476,62 @@ msgstr "Weiter"
 
 msgid "Done"
 msgstr "Fertig"
+
+msgid "“amsel log” finds, shows and deletes the debug log; it holds no links."
+msgstr "„amsel log“ findet, zeigt und löscht das Debug-Log; Links stehen keine darin."
+
+msgid "“amsel log” knows show, open and delete, not “{}”."
+msgstr "„amsel log“ kennt show, open und delete, nicht „{}“."
+
+msgid "--yes and --dry-run belong to “amsel log delete”."
+msgstr "--yes und --dry-run gehören zu „amsel log delete“."
+
+msgid "Debug log: {} KiB in {}"
+msgstr "Debug-Log: {} KiB in {}"
+
+msgid "Read it"
+msgstr "Lesen"
+
+msgid "Open its folder"
+msgstr "Den Ordner öffnen"
+
+msgid "Delete it"
+msgstr "Löschen"
+
+msgid "Would delete the debug log in {} ({} KiB)."
+msgstr "Würde das Debug-Log in {} löschen ({} KiB)."
+
+msgid "Without a terminal, deleting needs -y/--yes."
+msgstr "Ohne Terminal braucht das Löschen -y/--yes."
+
+msgid "Delete the debug log in {} ({} KiB)? [y/N]"
+msgstr "Das Debug-Log in {} löschen ({} KiB)? [j/N]"
+
+msgid "Nothing was deleted."
+msgstr "Nichts wurde gelöscht."
+
+msgid "{} cannot be deleted: {}"
+msgstr "{} lässt sich nicht löschen: {}"
+
+msgid "Deleted the debug log in {} ({} KiB)."
+msgstr "Debug-Log in {} gelöscht ({} KiB)."
+
+msgid "There is no home folder, so there is no debug log."
+msgstr "Ohne Home-Ordner gibt es kein Debug-Log."
+
+msgid "There is no debug log in {}."
+msgstr "In {} liegt kein Debug-Log."
+
+msgid "The folder {} cannot be opened."
+msgstr "Der Ordner {} lässt sich nicht öffnen."
+
+msgid "Check that xdg-open is installed."
+msgstr "Prüfe, ob xdg-open installiert ist."
+
+msgctxt "answer"
+msgid "y"
+msgstr "j"
+
+msgctxt "answer"
+msgid "yes"
+msgstr "ja"
