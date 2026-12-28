@@ -244,7 +244,11 @@ pub struct Video {
 
 impl Video {
     /// `tell` gets the small copy, BGRA.
-    pub fn new(layers: &Layers, software: bool, tell: impl Fn(Vec<u8>) + Send + Sync + 'static) -> Result<Self> {
+    pub fn new(
+        layers: &Layers,
+        software: bool,
+        tell: impl Fn(Vec<u8>) + Send + Sync + 'static,
+    ) -> Result<Self> {
         for name in ["waylandsink", "videorate"] {
             if gst::ElementFactory::find(name).is_none() {
                 let package = if name == "waylandsink" { "gst-plugins-bad" } else { "gst-plugins-base" };
@@ -345,8 +349,7 @@ impl Video {
         let (across, down) = if shape < screen { (1.0, shape / screen) } else { (screen / shape, 1.0) };
         let side = f64::from(SMALL);
         let part = (side * (1.0 - across) / 2.0, side * (1.0 - down) / 2.0, side * across, side * down);
-        let spread =
-            Spread { pixels: (SMALL, SMALL), on_screen: window, part: Some(part), solid: Some(0) };
+        let spread = Spread { pixels: (SMALL, SMALL), on_screen: window, part: Some(part), solid: Some(0) };
         layers.show(&mut self.backdrop, spread, |to| {
             for (to, from) in to.chunks_exact_mut(4).zip(from.chunks_exact(3)) {
                 let dark = |v: u32| (v * 115 / 255) as u8;

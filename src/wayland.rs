@@ -151,7 +151,7 @@ impl Wayland {
             layers: Layers::new(connection.clone(), window.wl_surface().clone())?,
             connection: connection.clone(),
             window,
-            fraction: fraction,
+            fraction,
             seat: None,
             keyboard: None,
             pointer: None,
@@ -409,7 +409,13 @@ impl SeatHandler for App {
                 let shm = wayland.shm.wl_shm();
                 wayland.pointer = wayland
                     .seats
-                    .get_pointer_with_theme::<App, SurfaceData<()>>(hand, &seat, shm, surface, ThemeSpec::System)
+                    .get_pointer_with_theme::<App, SurfaceData<()>>(
+                        hand,
+                        &seat,
+                        shm,
+                        surface,
+                        ThemeSpec::System,
+                    )
                     .ok();
             }
             Capability::Touch if wayland.touch.is_none() => {

@@ -18,7 +18,7 @@ Stand 2026-12-28.
 | Vorschau, dann Wahl mit oder ohne Bild | erfüllt | [Gastseite](views/guest-page/README.md); `tests/test_page.py` |
 | Schlechtes Netz: erst Schärfe senken, Ton geht vor | erfüllt | `tests/call.py`, `narrow-1000`, `narrow-600`, `narrow-300` |
 | Eigenes natives Programm für Linux, schnell und sparsam | teilweise | Rust-Programm mit Fenster steht; Verbrauch: [measurements.md](measurements.md) |
-| Fenster ohne GTK | geplant | Heute GTK 4; [planned.md](planned.md#fenster-ohne-gtk) |
+| Fenster ohne GTK | erfüllt | Direkt auf Wayland gezeichnet; [window.md](window.md) |
 | Eigene native App für Android, schlank und schnell | geplant | [planned.md](planned.md) |
 | Telefon (Android) und zwei Linux-Rechner klingeln | geplant | Das Telefon kann heute nur als Gast im Browser |
 | Anruf zwischen Telefon und Rechner verschieben | geplant | |

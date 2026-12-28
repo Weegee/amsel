@@ -26,7 +26,7 @@ Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.
 
 ## Fenster: Wayland, Slint und GTK
 
-2026-12-28, Basis df470d1. Versuch in [tools/window-trial](../../tools/window-trial/README.md), Einzelwerte in [evidence/window-trial.jsonl](evidence/window-trial.jsonl).
+2026-12-28, Basis df470d1. Der Versuch lag in `tools/window-trial` (bis Commit dd11283), Einzelwerte in [evidence/window-trial.jsonl](evidence/window-trial.jsonl).
 
 **Ergebnis:** Das eigene Wayland-Fenster gewinnt gegen Slint: gleiche Prozessorzeit, weniger Speicher. Gegen GTK spart es Speicher, aber **keine Prozessorzeit**.
 

@@ -102,18 +102,45 @@ impl Text {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
-    Box { at: Rect, radius: f64, fill: Colour, border: Option<(f64, Colour)> },
+    Box {
+        at: Rect,
+        radius: f64,
+        fill: Colour,
+        border: Option<(f64, Colour)>,
+    },
     /// The soft shadow of a card.
-    Shadow { at: Rect, radius: f64 },
+    Shadow {
+        at: Rect,
+        radius: f64,
+    },
     /// Dark below, clear above.
     Shade(Rect),
-    Text { x: f64, y: f64, text: Text },
-    Icon { at: Rect, path: &'static str, colour: Colour },
+    Text {
+        x: f64,
+        y: f64,
+        text: Text,
+    },
+    Icon {
+        at: Rect,
+        path: &'static str,
+        colour: Colour,
+    },
     /// Around a round button which has the keyboard; with edges it stands out from any picture.
-    Ring { at: Rect, colour: Colour, edges: bool },
-    Line { points: Vec<(f64, f64)>, width: f64, colour: Colour },
+    Ring {
+        at: Rect,
+        colour: Colour,
+        edges: bool,
+    },
+    Line {
+        points: Vec<(f64, f64)>,
+        width: f64,
+        colour: Colour,
+    },
     /// Darkens everything so far but this place.
-    Dim { at: Rect, hole: Option<Rect> },
+    Dim {
+        at: Rect,
+        hole: Option<Rect>,
+    },
     /// Only what lies inside is drawn, until `Unclip`.
     Clip(Rect),
     Unclip,

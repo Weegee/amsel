@@ -36,7 +36,7 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 
 ## Fenster
 
-Stand 2026-12-27. **Entscheidung des Nutzers:** Amsel baut nicht auf GTK auf. Das GTK-Fenster aus 0.5.0 bleibt, bis der Ersatz steht.
+Stand 2026-12-27. **Entscheidung des Nutzers:** Amsel baut nicht auf GTK auf. Der Ersatz steht seit 2026-12-28, siehe [window.md](window.md).
 
 **Gewählt am 2026-12-28 nach [Messung](measurements.md#fenster-wayland-slint-und-gtk):** ein eigenes, dünnes Wayland-Fenster ohne Oberflächen-Bibliothek. Amsel zeichnet das Bild des Gastes nie selbst:
 
@@ -73,6 +73,6 @@ Der Kern des Anrufs (`core/src/call.rs`) kennt das Fenster nicht: Er nimmt Befeh
 
 ## Nächster Schritt
 
-Das Fenster steht. Als Nächstes prüfst du es mit Laptop und iPhone. Danach lohnen sich Sprachkette, ein Fenster ohne GTK, Android und Klingeln.
+Das Fenster steht. Als Nächstes prüfst du es mit Laptop und iPhone. Danach lohnen sich Sprachkette, Android und Klingeln.
 
 Belege: Ordner `evidence/`

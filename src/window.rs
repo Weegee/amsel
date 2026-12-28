@@ -542,8 +542,7 @@ impl App {
                     None => gettext("You hung up."),
                 };
                 let seconds = ended.seconds.filter(|_| accepted);
-                self.model.duration =
-                    seconds.map(|s| fill(gettext("Duration {}"), &[&minutes(s as u64)]));
+                self.model.duration = seconds.map(|s| fill(gettext("Duration {}"), &[&minutes(s as u64)]));
                 self.model.view = View::Ended;
                 // Stopped by a signal while still waiting.
                 self.done = ended.end.is_none() && !ended.rang;
@@ -619,7 +618,8 @@ impl App {
         self.dirty = true;
         // The small one lies above the strip with the buttons, the large one below it.
         let layers = &self.wayland.layers;
-        if let [Some(strip), Some(own)] = [Part::Strip, Part::Own].map(|p| self.surfaces[p as usize].as_ref()) {
+        if let [Some(strip), Some(own)] = [Part::Strip, Part::Own].map(|p| self.surfaces[p as usize].as_ref())
+        {
             layers.restack(own, !self.model.swapped, strip);
             layers.restack(&self.video.host, self.model.swapped, strip);
         }
@@ -784,7 +784,10 @@ impl App {
                 moved = true;
             }
             let same = |(old, drawn): &&(Panel, f64)| {
-                *drawn == scale && old.items == panel.items && old.flat == panel.flat && old.live == panel.live
+                *drawn == scale
+                    && old.items == panel.items
+                    && old.flat == panel.flat
+                    && old.live == panel.live
             };
             if old.filter(same).is_none() {
                 if panel.live {

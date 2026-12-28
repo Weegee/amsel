@@ -2,6 +2,8 @@
 
 Stand 2026-12-26. Gewählt hat der Nutzer die Variante „am Rechner“ der Anrufansicht in sieben Blindvergleichen (claude-post zyqqjm, Bild `final-8-computer.png`). Neue Varianten gab es deshalb nicht.
 
+Seit 2026-12-28 zeichnet Amsel das Fenster ohne GTK. Das Aussehen ist das gewählte geblieben; Abweichungen stehen in [window.md](../../window.md#abweichungen).
+
 `built-*.png` sind das gebaute Fenster bei 1280×800, hell und dunkel, aus `tests/window.py`: Statt zweier Menschen sieht man Testbilder, der Link ist ein Testlink ohne geheimen Teil.
 
 ## Umgesetzt
