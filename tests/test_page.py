@@ -582,6 +582,13 @@ def standalone(browser, url):
     context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, service_workers="block")
     context.add_init_script(SEEN_TOUR + "Object.defineProperty(Navigator.prototype, 'standalone', {get: () => true});")
     page = in_call(context, url)
+    page.evaluate("""() => {
+      window.locks = [];
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+        request: async kind => { window.locks.push(kind); return { release: async () => {} }; } } });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    check(comes(page, "window.locks.join() === 'screen'"), "after unlocking the screen is kept awake again")
     check(page.evaluate("""(() => { const style = getComputedStyle(document.body);
             return [style.touchAction, style.userSelect, style.overscrollBehaviorY].join(); })()""")
           == "pan-x pan-y,none,none", "started from the home screen nothing zooms, pulls or gets marked")
@@ -601,6 +608,43 @@ def standalone(browser, url):
     check(not page.evaluate(SOUND), "a microphone which was off stays off")
     page.evaluate("end(T.ended)")
     check(page.is_visible("#link") and page.is_visible("#open"), "after the call the app offers to paste the next link")
+    context.close()
+
+
+# A microphone which cannot be had a second time; the camera still can.
+NO_MIC = """() => {
+  const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = wanted => wanted.audio
+    ? Promise.reject(new DOMException('text of the browser', 'NotReadableError')) : real(wanted);
+}"""
+# Stops both tracks, as iOS may do, and comes back to the front.
+LOCKED = """() => {
+  window.before = media.getVideoTracks()[0].id;
+  media.getTracks().forEach(track => track.stop());
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
+
+
+def lost_microphone(browser, url):
+    """The camera comes back without the microphone, and the words fit the view."""
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, service_workers="block")
+    context.add_init_script(SEEN_TOUR)
+    back = ("media.getVideoTracks().length === 1 && media.getVideoTracks()[0].readyState === 'live' "
+            "&& media.getVideoTracks()[0].id !== window.before")
+    for view, words in (("ready", "Close this page and open the link again."), ("call", "Hang up and ask for a new link.")):
+        if view == "call":
+            page = in_call(context, url)
+        else:
+            page = context.new_page()
+            page.goto(f"{url}#{FRAGMENT}")
+            page.click("#preview")
+            page.locator("#join:visible").wait_for()
+        page.evaluate(NO_MIC)
+        page.evaluate(LOCKED)
+        check(comes(page, back, 5000), f"{view}: without a new microphone the camera comes back all the same")
+        check(says(page, f"The microphone could not be switched on again. {words}"),
+              f"{view}: the lost microphone is named with what helps there")
+        page.close()
     context.close()
 
 
@@ -664,6 +708,7 @@ def main():
         call_view(browser, url)
         pasting(browser, url)
         standalone(browser, url)
+        lost_microphone(browser, url)
         installable(browser)
         browser.close()
     server.shutdown()
