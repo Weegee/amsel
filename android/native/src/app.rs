@@ -178,6 +178,7 @@ fn run(wish: &Wish) -> Result<String> {
         source,
         join,
         ask: true,
+        remove_noise: true,
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,

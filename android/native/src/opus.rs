@@ -3,6 +3,7 @@
 
 use std::ptr::NonNull;
 
+use amsel_core::rate::{SPEECH_KBIT, Speech};
 use anyhow::{Result, ensure};
 use opusic_sys as sys;
 
@@ -10,7 +11,6 @@ use opusic_sys as sys;
 pub const PACKET: usize = 960;
 /// The longest packet Opus knows, 120 ms.
 const LONGEST: usize = 5760;
-const BITRATE: i32 = 32_000;
 /// A longer gap is better left silent.
 const BRIDGED: u64 = 200_000_000;
 
@@ -29,18 +29,27 @@ impl Encoder {
         // SAFETY: a valid rate and channel count; the state is checked below.
         let state = unsafe { sys::opus_encoder_create(48_000, 1, sys::OPUS_APPLICATION_VOIP, &mut error) };
         let state = NonNull::new(state).filter(|_| error == sys::OPUS_OK);
-        let encoder = Encoder(state.ok_or_else(|| anyhow::anyhow!("opus encoder: {error}"))?);
-        for (request, value) in [
-            (sys::OPUS_SET_BITRATE_REQUEST, BITRATE),
-            (sys::OPUS_SET_SIGNAL_REQUEST, sys::OPUS_SIGNAL_VOICE),
-            (sys::OPUS_SET_INBAND_FEC_REQUEST, 1),
-            (sys::OPUS_SET_PACKET_LOSS_PERC_REQUEST, 5),
-        ] {
-            // SAFETY: each of these takes one int.
-            let status = unsafe { sys::opus_encoder_ctl(encoder.0.as_ptr(), request, value) };
-            ensure!(status == sys::OPUS_OK, "opus setting {request}: {status}");
+        let mut encoder = Encoder(state.ok_or_else(|| anyhow::anyhow!("opus encoder: {error}"))?);
+        for (request, value) in
+            [(sys::OPUS_SET_SIGNAL_REQUEST, sys::OPUS_SIGNAL_VOICE), (sys::OPUS_SET_INBAND_FEC_REQUEST, 1)]
+        {
+            encoder.set(request, value)?;
         }
+        encoder.fit(Speech { kbit: SPEECH_KBIT, loss: 0 })?;
         Ok(encoder)
+    }
+
+    /// Fits bitrate and protection against loss to the network.
+    pub fn fit(&mut self, speech: Speech) -> Result<()> {
+        self.set(sys::OPUS_SET_BITRATE_REQUEST, speech.kbit as i32 * 1000)?;
+        self.set(sys::OPUS_SET_PACKET_LOSS_PERC_REQUEST, speech.loss as i32)
+    }
+
+    fn set(&mut self, request: i32, value: i32) -> Result<()> {
+        // SAFETY: each request used here takes one int.
+        let status = unsafe { sys::opus_encoder_ctl(self.0.as_ptr(), request, value) };
+        ensure!(status == sys::OPUS_OK, "opus setting {request}: {status}");
+        Ok(())
     }
 
     pub fn encode(&mut self, sound: &[i16; PACKET]) -> Result<Vec<u8>> {
@@ -150,9 +159,10 @@ mod tests {
 
     const STEP: u64 = 20_000_000;
 
-    /// A tone, soft before the packet `loud`.
+    /// A tone, soft before the packet `loud`, on a network which loses packets.
     fn packets(count: usize, loud: usize) -> Vec<Vec<u8>> {
         let mut encoder = Encoder::new().unwrap();
+        encoder.fit(Speech { kbit: SPEECH_KBIT, loss: 5 }).unwrap();
         let tone = |i: usize| {
             let height = if i < loud * PACKET { 300.0 } else { 8000.0 };
             (height * (i as f64 * 440.0 * std::f64::consts::TAU / 48_000.0).sin()) as i16

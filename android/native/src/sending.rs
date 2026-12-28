@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use amsel_core::media::{Deliver, Feed, Frame, Kind, NoCamera, Sending, Source};
-use amsel_core::rate::{Keyframes, Rate};
+use amsel_core::rate::{Keyframes, Rate, Speech, SpeechRate};
 use anyhow::{Context, Result, anyhow};
 use ndk::native_window::NativeWindow;
 
@@ -66,6 +66,8 @@ struct Shared {
     keyframed: AtomicBool,
     /// Pictures the camera has made.
     taken: AtomicU64,
+    /// What the encoder of the speech is to change next.
+    speech: Mutex<Option<Speech>>,
     failed: Mutex<Option<anyhow::Error>>,
 }
 
@@ -312,6 +314,10 @@ fn speak(inlet: &Inlet<Vec<i16>>, shared: &Shared, sending: &AtomicBool) -> Resu
     let mut encoder = opus::Encoder::new()?;
     let (mut waiting, mut next) = (Vec::new(), 0u64);
     while let Ok(sound) = inlet.recv() {
+        let changed = held(&shared.speech).take();
+        if let Some(speech) = changed {
+            encoder.fit(speech)?;
+        }
         let length = |samples: usize| samples as u64 * 1_000_000_000 / 48_000;
         waiting.extend(sound);
         // Counted by samples, so that the sound is one piece; taken again after a gap or a drift.
@@ -340,6 +346,7 @@ pub struct Sender {
     sending: Arc<AtomicBool>,
     sound: Outlet<Vec<i16>>,
     rate: Rate,
+    speech: SpeechRate,
     keyframes: Keyframes,
     thread: Option<JoinHandle<()>>,
 }
@@ -353,6 +360,7 @@ impl Sender {
             full: AtomicBool::new(false),
             keyframed: AtomicBool::new(false),
             taken: AtomicU64::new(0),
+            speech: Mutex::new(None),
             failed: Mutex::new(None),
         });
         let rate = Rate::new(height);
@@ -397,8 +405,9 @@ impl Sender {
         })?;
         ready.recv().context("graphics")??;
         *held(&own.orders) = Some(orders.clone());
-        let (source, keyframes, thread) = (source.clone(), Keyframes::default(), Some(thread));
-        Ok(Sender { orders, shared, own, source, sending, sound, rate, keyframes, thread })
+        let (speech, keyframes) = (SpeechRate::default(), Keyframes::default());
+        let (source, thread) = (source.clone(), Some(thread));
+        Ok(Sender { orders, shared, own, source, sending, sound, rate, speech, keyframes, thread })
     }
 
     /// Has the picture thread do something and waits for how it went.
@@ -458,7 +467,10 @@ impl Sending for Sender {
         self.keyframes.wait(now)
     }
 
-    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
+    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration, loss: Option<f32>) {
+        if let Some(speech) = self.speech.fit(estimate, loss, Instant::now()) {
+            *held(&self.shared.speech) = Some(speech);
+        }
         let full = backlog > Duration::from_millis(200);
         self.shared.full.store(full, Relaxed);
         // The black picture tells nothing about what the encoder makes.
