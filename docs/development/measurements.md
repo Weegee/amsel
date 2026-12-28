@@ -34,20 +34,21 @@ Nachmessen: `what_encryption_costs` in `core/src/keys.rs`. Auf ARM nicht gemesse
 
 ## 2026-12-28: Gastseite als Web-App (Basis 689f0e6)
 
-**Ergebnis:** Kein belegbarer Unterschied bei der Startzeit; der Testserver liefert mehr Daten aus.
+**Ergebnis:** Der Start kostet etwas mehr: rund 10 ms länger, beim ersten Besuch rund 70 ms mehr CPU-Zeit und doppelt so viele Daten.
 
-WebKit im Container, ein Skript außerhalb des Repositorys, je 20 Starts, zwei Durchgänge, Testserver mit `Cache-Control: max-age=600`. Auf dem Rechner liefen andere Aufträge.
+WebKit im Container, ein Skript außerhalb des Repositorys, je 40 Paare, vorher und nachher abwechselnd in zufälliger Folge, Testserver mit `Cache-Control: max-age=600`. CPU-Zeit: alle Prozesse im Container vom Aufruf bis 1 s nach dem Start, mit dem Messwerkzeug selbst; nur der Unterschied zählt.
 
-| Seite bis „Vorschau starten“ | vorher | nachher |
-|---|---|---|
-| Erster Besuch, ms (Median je Durchgang) | 146 und 140 | 124 und 145 |
-| Wiederholter Besuch, ms | 120 und 121 | 164 und 54 |
-| Erster Besuch, ausgeliefert | 1 Datei, 91 kB | 5 Dateien, 194 kB |
-| Wiederholter Besuch, ausgeliefert | nichts | 3 Dateien, 98 kB |
+| Seite bis „Vorschau starten“, Median | vorher | nachher | Unterschied je Paar, Mittel ± Standardfehler |
+|---|---|---|---|
+| Erster Besuch, ms | 54 | 63 | +10 ± 1 |
+| Erster Besuch, CPU-Zeit ms | 220 | 290 | +77 ± 9 |
+| Erster Besuch, ausgeliefert kB | 91 | 195 | +105 |
+| Wiederholter Besuch, ms | 43 | 53 | +8 ± 5 (nicht belegt) |
+| Wiederholter Besuch, CPU-Zeit ms | 120 | 140 | +15 ± 4 |
+| Wiederholter Besuch, ausgeliefert kB | 0 | 99 | +99 |
 
 - Die Seite kommt ein zweites Mal, weil der Service Worker sie für den Start ohne Netz ablegt und sie bei jedem Start zuerst im Netz sucht (sonst bliebe eine alte Fassung liegen).
 - Ob ein echter Webspeicher mit Komprimierung und `ETag` weniger überträgt, ist ungeprüft.
-- Die CPU-Zeit ließ sich so nicht messen, weil Prozesse während der Messung enden.
 - Start ohne Netz: läuft in WebKit und Chromium (`tests/test_page.py` nur Chromium). Auf einem iPhone ungeprüft.
 
 ## 2026-12-26: Verschlüsselung von Ende zu Ende (Basis 3159e6c)
