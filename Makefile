@@ -25,7 +25,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps fuzz page mlkem measure pot install-files dist
+.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -59,6 +59,11 @@ check: check-deps check-unit check-text check-call check-window check-browsers
 check-deps:
 	$(BOX) online tests/deps.sh
 
+# Not part of check, for its own container of 5 GB. Run it after every change in core/.
+check-android:
+	AMSEL_BOX=android $(BOX) online cargo fetch --locked
+	AMSEL_BOX=android $(BOX) offline env JOBS=$(JOBS) tests/android.sh
+
 # Not part of check. Finds are kept in target/fuzz/ and never committed.
 fuzz:
 	$(BOX) online cargo fetch --locked --manifest-path fuzz/Cargo.toml
@@ -78,7 +83,7 @@ check-text: check-unit
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
-	$(BOX) offline shellcheck tests/box.sh tests/net.sh tests/deps.sh tests/noto.sh
+	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 

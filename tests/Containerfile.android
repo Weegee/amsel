@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the core for Android: Rust, the NDK, and an emulator of the processor for its tests.
+FROM docker.io/library/rust:1.93.1-slim-trixie
+RUN rustup target add aarch64-linux-android && rustup component add clippy
+RUN apt-get update && apt-get install -y --no-install-recommends curl unzip cmake make qemu-user \
+ && rm -rf /var/lib/apt/lists/*
+# Google publishes only SHA-1 (5107f898313790e449e87eee2183d9a20602dee9); this sum was taken from the
+# file with that one.
+RUN curl -fsSLo /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r30-linux.zip \
+ && echo "7b8e9e73a08e8bbca01084bf462d189853400efaabaf439ee3a96370a4c354e776a7bed32f8f9dd87e422b31783dbb39338a12457147691a2d3b1b1e611e2e22  /tmp/ndk.zip" \
+    | sha512sum -c - \
+ && unzip -q /tmp/ndk.zip -d /opt && mv /opt/android-ndk-* /opt/ndk && rm /tmp/ndk.zip
+# Android 12 (API 31): the first with the calls to choose the device for the sound of a call.
+ENV NDK=/opt/ndk/toolchains/llvm/prebuilt/linux-x86_64 ANDROID_NDK_ROOT=/opt/ndk
+ENV CC_aarch64_linux_android=$NDK/bin/aarch64-linux-android31-clang \
+    CXX_aarch64_linux_android=$NDK/bin/aarch64-linux-android31-clang++ \
+    AR_aarch64_linux_android=$NDK/bin/llvm-ar \
+    CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK/bin/aarch64-linux-android31-clang \
+    CARGO_TARGET_AARCH64_LINUX_ANDROID_RUNNER=qemu-aarch64
