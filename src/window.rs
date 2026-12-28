@@ -842,6 +842,9 @@ impl Ui {
         let menu_code = gtk::Label::new(None);
         menu_code.set_xalign(0.0);
         let menu_camera = chooser();
+        // Before the menu is ever shown: a list which goes insensitive while the menu opens takes
+        // the keyboard with it, and Tab then walks the buttons behind the menu.
+        menu_camera.set_sensitive(!cameras.is_empty());
         let menu_microphone = chooser();
         let menu_speaker = chooser();
         let lists = gtk::Grid::new();
@@ -861,6 +864,7 @@ impl Ui {
         }
         menu.append(&lists);
         let menu_noise = gtk::CheckButton::with_label(&gettext("Remove background noise"));
+        menu_noise.set_widget_name("noise");
         menu.append(&menu_noise);
         let menu_always = gtk::CheckButton::with_label(&gettext("Always show the buttons"));
         menu.append(&menu_always);
@@ -987,6 +991,9 @@ impl Ui {
         ui.connect_menu();
         ui.connect_sheet(&help);
         ui.connect_input();
+        if options.json && options.stats {
+            ui.report_focus(options.printer());
+        }
         ui.move_controls(false);
         ui.place_own();
         ui.show_toggles();
@@ -1118,6 +1125,19 @@ impl Ui {
                     false => std::fs::write(file, b""),
                 };
             }
+        });
+    }
+
+    /// With `--json --stats`: says where the keyboard is each time it moves.
+    fn report_focus(&self, printer: Printer) {
+        let Some(popover) = self.more.button.popover() else { return };
+        self.window.connect_focus_widget_notify(move |window| {
+            let focus = gtk::prelude::GtkWindowExt::focus(window);
+            let menu = focus.as_ref().is_some_and(|w| w.is_ancestor(&popover));
+            let widget = focus.map(|w| w.widget_name().to_string());
+            printer.event_json(
+                serde_json::json!({"event": "focus", "menu": menu, "widget": widget}).to_string(),
+            );
         });
     }
 
@@ -1602,7 +1622,6 @@ impl Ui {
             cameras.push(&instead);
         }
         fill_list(&self.menu_camera, &cameras, chosen);
-        self.menu_camera.set_sensitive(!self.cameras.is_empty());
         for (list, now, before) in [
             (&self.menu_microphone, &devices.microphones, &before.0),
             (&self.menu_speaker, &devices.speakers, &before.1),

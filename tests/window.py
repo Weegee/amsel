@@ -282,12 +282,29 @@ def whole_call(desktop, browser, page_url, theme, measure):
         call.check(frames > 30, f"the program's picture arrives at the guest ({frames} pictures in 2 s)")
         # To the noise removal a steady tone is noise, so the tone shows both states of the setting.
         removed = gain(page, "audio", "totalAudioEnergy")
+        def focus():
+            return (amsel.seen("focus") or [{}])[-1]
+
+        def menu_open():
+            # The menu is grey; without it these two places show the red of the guest.
+            return all(abs(p[0] - p[1]) < 25 for p in (desktop.pixel(SIZE[0] // 2 - 150, row) for row in (400, 600)))
+
         desktop.keys("-k", "F10")
         time.sleep(0.6)
         desktop.shot(f"{theme}-10-more")
-        desktop.keys(*["-k", "Tab"] * 5, "-k", "space")
+        call.check(menu_open(), "F10 opens the menu")
+        call.check(focus().get("menu") is True, "the menu opens with the keyboard on one of its entries")
+        # Not by a count of Tabs, which every new button or entry would change.
+        for _ in range(20):
+            if focus().get("widget") == "noise":
+                break
+            desktop.keys("-k", "Tab")
+        call.check(focus().get("widget") == "noise", "Tab reaches the noise removal in the menu")
+        desktop.keys("-k", "space")
+        call.check((RUN / f"state-{theme}/amsel/keep-noise").exists(), "space switches the noise removal off")
         desktop.keys("-k", "Escape")
         page.wait_for_timeout(1000)
+        call.check(not menu_open(), "Escape closes the menu")
         loud = gain(page, "audio", "totalAudioEnergy")
         call.check(loud > 0.01, f"with the noise removal off the microphone tone arrives at the browser (energy {loud:.4f})")
         call.check(removed < loud / 5, f"before, the noise removal took the tone out (energy {removed:.4f})")
