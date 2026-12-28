@@ -24,6 +24,34 @@ Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.
 - Nur Verbinden, 16 Paare im Wechsel: Median vorher 34 ms, nachher 18 ms. Firefox, 8 Paare: 106 und 84 ms. Er wird nach seinem Anteil für ML-KEM gefragt, das kostet einen Umlauf.
 - Über das Internet ist das Verbinden nicht gemessen. Das Programm ist mit beiden Fassungen von dimpl rund 1 MB größer.
 
+## Fenster ohne GTK: vorher und nachher
+
+2026-12-28, vorher dd11283 (GTK), nachher das eigene Wayland-Fenster mit allen Ansichten. Aufbau und Rechner wie im Abschnitt darunter, Einzelwerte in [evidence/window-rebuild.jsonl](evidence/window-rebuild.jsonl).
+
+**Ergebnis:** Das neue Fenster braucht etwa 30 % weniger Speicher und halb so viel Grafikspeicher. Weniger Prozessorzeit zeigt die Messung nicht.
+
+**Prozessorzeit nur vorläufig:** Andere Bauten belegten den Rechner zu 75 bis 90 %. Das trifft beide Fenster, macht Prozessorzeit und Watt aber unsicher. Vier Runden, abwechselnd, Mittel ± Standardabweichung:
+
+| Kennzahl | Knöpfe | vorher | nachher |
+|---|---|---|---|
+| Speicher (PSS), MiB | sichtbar | 237 ± 50 | 164 ± 4 |
+| | ausgeblendet | 232 ± 59 | 169 ± 8 |
+| Grafikspeicher, MiB | beides | 118 ± 2 | 59 ± 0 |
+| Aufwachen je s, Amsel | sichtbar | 1484 ± 15 | 1669 ± 16 |
+| | ausgeblendet | 1370 ± 10 | 1654 ± 2 |
+| davon Hauptthread | sichtbar | 246 ± 2 | 187 ± 7 |
+| | ausgeblendet | 195 ± 2 | 179 ± 1 |
+| Aufwachen je s, Compositor | ausgeblendet | 185 ± 2 | 371 ± 1 |
+| CPU Amsel, % eines Kerns | sichtbar | 12,3 ± 1,5 | 11,4 ± 1,5 |
+| | ausgeblendet | 10,8 ± 1,2 | 11,6 ± 0,3 |
+| CPU Compositor, % eines Kerns | sichtbar | 1,2 ± 0,2 | 2,2 ± 0,4 |
+| | ausgeblendet | 1,2 ± 0,2 | 2,2 ± 0,1 |
+| Verzögerung bis zum Bildschirm, ms | | 138 ± 7 | 127 ± 6 |
+
+- Programmdatei: 9,9 MB vorher, 11,6 MB nachher. Pakete in `Cargo.lock`: 234 vorher, 254 nachher; dafür entfallen GTK 4 und `gst-plugin-gtk4` als Systempakete.
+- Der Compositor arbeitet mehr, weil er das Bild des Gastes jetzt selbst wandelt und einsetzt (abgeleitet).
+- Nicht gemessen: ein ruhiger Rechner, ein Laptop mit Intel, KWin, ein echter Bildschirm.
+
 ## Fenster: Wayland, Slint und GTK
 
 2026-12-28, Basis df470d1. Der Versuch lag in `tools/window-trial` (bis Commit dd11283), Einzelwerte in [evidence/window-trial.jsonl](evidence/window-trial.jsonl).

@@ -924,6 +924,7 @@ fn card(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     stack.buttons(buttons, 8.0, Align::End);
     let tall = stack.y;
     let top = (window.h - 40.0 - 20.0 - tall).max(24.0).round();
+    scene.needs.1 = scene.needs.1.max(tall + 84.0);
     stack.shift(0.0, top);
     let body = Rect::new(stack.x - 20.0, top - 20.0, wide + 40.0, tall + 40.0);
     scene.panels.push(boxed(stack, body, 14.0));
@@ -954,6 +955,7 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
             stack.buttons(vec![close(Id::CloseSheet)], 0.0, Align::End);
             let tall = stack.y;
             let top = ((window.h - tall) / 2.0).round().max(24.0);
+            scene.needs.1 = scene.needs.1.max(tall + 48.0);
             stack.shift(0.0, top);
             (top, tall)
         }
@@ -1106,4 +1108,105 @@ fn tip(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         Item::Text { x: at.x + 8.0, y: at.y + 6.0, text },
     ];
     scene.panels.push(panel(Part::Tip, at, items, Vec::new()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Theme;
+
+    fn model(view: View) -> Model {
+        Model {
+            view,
+            url: "http://localhost/#x".into(),
+            copied: false,
+            code: "123456".into(),
+            checked: false,
+            microphone: false,
+            camera: true,
+            offers_camera: true,
+            own_picture: true,
+            cameras: Vec::new(),
+            chosen: 0,
+            microphones: Vec::new(),
+            speakers: Vec::new(),
+            microphone_node: None,
+            speaker_node: None,
+            accepted: None,
+            picture: true,
+            video: Some((720, 1280)),
+            interrupted: false,
+            toast: None,
+            dim_light: false,
+            swapped: false,
+            corner: 3,
+            always: false,
+            hint: true,
+            chrome: true,
+            peek: false,
+            menu: false,
+            list: None,
+            sheet: None,
+            step: 0,
+            focus: None,
+            focus_visible: false,
+            hover: None,
+            pressed: None,
+            tip: None,
+            scroll: [0.0; 2],
+            reason: "The connection was lost.".into(),
+            duration: None,
+            error: "Another program uses this port.".into(),
+        }
+    }
+
+    #[test]
+    fn every_button_is_within_the_least_window_also_with_large_letters() {
+        for font in ["Sans 10", "Sans 20"] {
+            let pen = Pen::new(Theme { font: font.into(), ..Theme::default() });
+            for view in [View::Wait, View::Ring, View::Call, View::Ended, View::Error] {
+                let mut model = model(view);
+                for open in 0..7 {
+                    model.step = open.max(3) - 3;
+                    model.menu = open == 1 && matches!(view, View::Ring | View::Call);
+                    model.sheet = match open {
+                        2 => Some(Sheet::Code),
+                        3 => Some(Sheet::Help),
+                        _ => None,
+                    };
+                    let needs = scene(&model, &pen, (480, 360)).needs;
+                    let size = (needs.0.ceil().max(480.0), needs.1.ceil().max(360.0));
+                    let window = Rect::new(-0.5, -0.5, size.0 + 1.0, size.1 + 1.0);
+                    let scene = scene(&model, &pen, (size.0 as i32, size.1 as i32));
+                    let top = scene.panels.last().expect("something is shown");
+                    let scrolls = scene.scroll[0] > 0.0;
+                    for control in scene.panels.iter().flat_map(|p| &p.controls) {
+                        let (at, end) =
+                            (control.at, (control.at.x + control.at.w, control.at.y + control.at.h));
+                        let inside = window.contains((at.x, at.y)) && window.contains(end);
+                        let below = scrolls && top.controls.contains(control);
+                        assert!(
+                            inside || below,
+                            "{:?} in {view:?}, {font}, {open}: {at:?} of {size:?}",
+                            control.id
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_sheet_keeps_the_keyboard_to_itself() {
+        let pen = Pen::new(Theme::default());
+        let mut model = model(View::Call);
+        assert!(scene(&model, &pen, (960, 640)).reachable().contains(&Id::HangUp));
+        model.sheet = Some(Sheet::Code);
+        assert_eq!(scene(&model, &pen, (960, 640)).reachable(), [Id::Checked, Id::CloseSheet]);
+    }
+
+    #[test]
+    fn the_secret_part_of_a_link_is_not_shown() {
+        assert_eq!(shown("https://example.org/a#secret"), "https://example.org/a#…");
+    }
 }
