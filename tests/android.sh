@@ -14,7 +14,7 @@ core=(-p amsel-core --release --locked --offline "-j$jobs" --target "$target")
 # As in an app: a program which loads the C library of the device.
 build() {
     cargo clippy "${core[@]}" --all-targets --target-dir target/box/android -- -D warnings
-    cargo test "${core[@]}" --no-run --message-format=json --target-dir target/box/android |
+    cargo test "${core[@]}" --lib --no-run --message-format=json --target-dir target/box/android |
         sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' >target/android-program
     program=$(cat target/android-program)
     "$readelf" -hW "$program" | grep -q 'Machine: *AArch64'

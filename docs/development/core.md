@@ -7,7 +7,7 @@ Stand 2026-12-28.
 | Im Kern | Im Programm für Linux |
 |---|---|
 | Link, Verbindung, Verschlüsselung (`link`, `net`, `dtls`, `keys`, `sframe`) | Kamera, Kodierer, Dekodierer, Opus (`src/media.rs`, GStreamer) |
-| Tonpuffer, Gleichlauf von Bild und Ton, Naht für die Sprachkette (`playout`, `speech`) | Mikrofon und Lautsprecher (`src/sound.rs`, PipeWire) |
+| Tonpuffer, Gleichlauf von Bild und Ton, Sprachkette (`playout`, `speech`) | Mikrofon und Lautsprecher (`src/sound.rs`, PipeWire) |
 | Datenrate, Bildgröße, Vollbilder (`rate`) | Fenster, Befehlszeile, Übersetzungen |
 | Ablauf eines Anrufs, Messwerte (`call`, `measure`) | Landlock und seccomp (`src/sandbox.rs`) |
 

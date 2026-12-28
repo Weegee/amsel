@@ -280,8 +280,17 @@ def whole_call(desktop, browser, page_url, theme, measure):
         call.check(0 < sum(bar) < 300, f"the bars beside it are filled with a dark picture ({bar})")
         frames = gain(page, "video", "framesDecoded", 2)
         call.check(frames > 30, f"the program's picture arrives at the guest ({frames} pictures in 2 s)")
+        # To the noise removal a steady tone is noise, so the tone shows both states of the setting.
+        removed = gain(page, "audio", "totalAudioEnergy")
+        desktop.keys("-k", "F10")
+        time.sleep(0.6)
+        desktop.shot(f"{theme}-10-more")
+        desktop.keys(*["-k", "Tab"] * 5, "-k", "space")
+        desktop.keys("-k", "Escape")
+        page.wait_for_timeout(1000)
         loud = gain(page, "audio", "totalAudioEnergy")
-        call.check(loud > 0.01, f"the microphone tone arrives at the browser (energy {loud:.4f})")
+        call.check(loud > 0.01, f"with the noise removal off the microphone tone arrives at the browser (energy {loud:.4f})")
+        call.check(removed < loud / 5, f"before, the noise removal took the tone out (energy {removed:.4f})")
         peak = desktop.heard()
         call.check(peak > 1000, f"the guest's sound arrives at the speaker (peak {peak})")
         tree = run(["swaymsg", "-t", "get_tree"], desktop.env).stdout
@@ -330,11 +339,6 @@ def whole_call(desktop, browser, page_url, theme, measure):
         desktop.keys("-k", "Return")
         time.sleep(0.6)
         desktop.shot(f"{theme}-9c-checked")
-
-        desktop.keys("-k", "F10")
-        time.sleep(0.6)
-        desktop.shot(f"{theme}-10-more")
-        desktop.keys("-k", "Escape")
 
         # A key wakes the buttons; the hint stands from four seconds to seven and a half after it.
         desktop.keys("-k", "Shift_L")

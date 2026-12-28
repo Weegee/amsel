@@ -384,6 +384,9 @@ msgstr "Lautsprecher"
 msgid "Always show the buttons"
 msgstr "Knöpfe immer zeigen"
 
+msgid "Remove background noise"
+msgstr "Hintergrundgeräusche entfernen"
+
 msgid "Full screen (F11)"
 msgstr "Vollbild (F11)"
 

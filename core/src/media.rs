@@ -114,8 +114,9 @@ pub trait Sending {
     /// Called often.
     fn answer_keyframes(&mut self) -> Option<Duration>;
     /// Fits bitrate and picture size to the network: `estimate` in kbit/s, when there is a new one,
-    /// and how long the oldest unsent packet has been waiting. Called often.
-    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration);
+    /// how long the oldest unsent packet has been waiting, and the share of the packets the guest
+    /// lost last, 0 to 1. Called often.
+    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration, loss: Option<f32>);
     /// Height of the pictures now sent.
     fn height(&self) -> i32;
     /// Whether the network allows less than the chosen picture size at its full bitrate.

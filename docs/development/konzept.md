@@ -31,7 +31,7 @@ Weg 1 enthält Weg 2: Das Programm versucht es zuerst ganz ohne Vermittler. Die 
 - **Android:** eigene native App, so schlank wie möglich: derselbe Rust-Kern für die Verbindung, dazu Androids Kamera, Hardware-Kodierer und Echounterdrückung direkt. Kotlin bleibt auf Oberfläche, Rechte und Anrufdienst beschränkt.
 - **iPhone:** keine native App. Gäste kommen über Safari, eine Web-App für den Startbildschirm ist geplant.
 - **Bild:** H.264 in Hardware als sichere Grundlage, AV1 oder HEVC, wo beide Geräte es in Hardware können. Start mit 540p bis 720p bei 400 bis 1.500 kbit/s, das sind je Richtung 0,2 bis 0,7 GB in der Stunde.
-- **Ton:** Opus mit 16 bis 20 kbit/s.
+- **Ton:** Opus mit 64 kbit/s, bei engem Netz 24, siehe [speech.md](speech.md).
 - **Wechsel zwischen Handy und PC:** Das zweite Gerät tritt kurz dazu, dann legt das erste auf.
 
 ## Fenster
@@ -63,7 +63,7 @@ Was zu erwarten ist:
 
 Quellen, abgerufen 2026-12-27: [waylandsink](https://gstreamer.freedesktop.org/documentation/waylandsink/index.html), [KWin zu Bildebenen](https://zamundaaa.github.io/wayland/2025/10/23/more-kms-offloading.html), [KWin schaltet sie für Intel ab](https://bugs.kde.org/show_bug.cgi?id=523237), [mpv `dmabuf-wayland`, derselbe Weg](https://github.com/mpv-player/mpv/blob/master/DOCS/man/vo.rst), [Zeichner von Slint](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/), [Vergleich von Slint, egui und iced](https://github.com/LuisAyuso/uibench) (eine Testanwendung, ein Rechner, ohne Video).
 
-Der Kern des Anrufs (`core/src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse. Deshalb lässt sich das Fenster tauschen, ohne den Anruf zu ändern; die spätere Android-App nutzt den Kern ebenso, siehe [core.md](core.md). Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `core/src/speech.rs` ist die Naht für Echounterdrückung und Entrauschen.
+Der Kern des Anrufs (`core/src/call.rs`) kennt das Fenster nicht: Er nimmt Befehle an und meldet Ereignisse. Deshalb lässt sich das Fenster tauschen, ohne den Anruf zu ändern; die spätere Android-App nutzt den Kern ebenso, siehe [core.md](core.md). Der Ton läuft über die PipeWire-Bibliothek, 48 kHz mono in Blöcken von 10 ms; `core/src/speech.rs` entfernt Echo und Rauschen, siehe [speech.md](speech.md).
 
 ## Was noch niemand gezeigt hat
 

@@ -15,12 +15,6 @@ Gebaut ist das Annehmen: Das Fenster fragt, vorher geht nichts hinaus.
 - Aufwand: S.
 - Offen: Wie lange klingelt es?
 
-## Sprachkette
-
-- Nutzen: Anrufe ohne Kopfhörer, weniger Störgeräusche.
-- Weg: Echounterdrückung und Entrauschen an der Naht `core/src/speech.rs`.
-- Aufwand: M.
-
 ## Web-App für das iPhone
 
 Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkonto läuft ihre Signatur nach sieben Tagen ab, und Updates brauchen einen Tipp.

@@ -556,6 +556,7 @@ struct Ui {
     menu_speaker: gtk::DropDown,
     menu_always: gtk::CheckButton,
     menu_hint: gtk::CheckButton,
+    menu_noise: gtk::CheckButton,
     /// Set while the lists are filled, which selects too.
     filling: Cell<bool>,
     // Ended and failed.
@@ -577,6 +578,7 @@ fn record(command: &Command) {
         Command::ChooseCamera(device) => ("camera.chosen", None, Some(device.as_str())),
         Command::ChooseMicrophone(node) => ("microphone.chosen", None, node.as_deref()),
         Command::ChooseSpeaker(node) => ("speaker.chosen", None, node.as_deref()),
+        Command::RemoveNoise(on) => ("noise.removal", Some(*on), None),
     };
     tracing::info!(target: "amsel::window", reason = name, on, device, "command");
 }
@@ -858,6 +860,8 @@ impl Ui {
             lists.attach(widget, 1, at, 1, 1);
         }
         menu.append(&lists);
+        let menu_noise = gtk::CheckButton::with_label(&gettext("Remove background noise"));
+        menu.append(&menu_noise);
         let menu_always = gtk::CheckButton::with_label(&gettext("Always show the buttons"));
         menu.append(&menu_always);
         let menu_hint = gtk::CheckButton::with_label(&gettext("Show a hint when the buttons go"));
@@ -893,6 +897,8 @@ impl Ui {
         menu_always.set_active(always);
         let hint = !state_file("no-hint").is_some_and(|f| f.exists());
         menu_hint.set_active(hint);
+        // On unless the person switched it off; the file marks that.
+        menu_noise.set_active(!state_file("keep-noise").is_some_and(|f| f.exists()));
         let chosen = options
             .camera
             .as_deref()
@@ -969,6 +975,7 @@ impl Ui {
             menu_speaker,
             menu_always,
             menu_hint,
+            menu_noise,
             filling: Cell::new(false),
             ended_reason,
             ended_time,
@@ -1025,6 +1032,17 @@ impl Ui {
     }
 
     fn connect_menu(self: &Rc<Self>) {
+        let ui = Rc::downgrade(self);
+        self.menu_noise.connect_toggled(move |check| {
+            let Some(ui) = ui.upgrade() else { return };
+            if let Some(file) = state_file("keep-noise") {
+                let _ = match check.is_active() {
+                    true => std::fs::remove_file(file),
+                    false => std::fs::write(file, b""),
+                };
+            }
+            ui.send(Command::RemoveNoise(check.is_active()));
+        });
         let ui = Rc::downgrade(self);
         self.menu_always.connect_toggled(move |check| {
             let Some(ui) = ui.upgrade() else { return };
@@ -1222,7 +1240,8 @@ impl Ui {
                 None => Source::Black,
             },
         };
-        let settings = options.settings(source, true);
+        let mut settings = options.settings(source, true);
+        settings.remove_noise = self.menu_noise.is_active();
         let mut relay = Relay(options.printer());
         // One own picture at a time on its way to the window; more would only queue up.
         let busy = Arc::new(AtomicBool::new(false));
