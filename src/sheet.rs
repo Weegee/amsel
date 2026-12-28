@@ -1,30 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The sheet over the window: the check code of the call, or the help. The call goes on behind it.
+//! What the window explains: the help and the introduction.
 
 use gettextrs::gettext;
-use gtk::prelude::*;
 
-pub struct Sheet {
-    pub card: gtk::Box,
-    title: gtk::Label,
-    code: gtk::Box,
-    pub digits: gtk::Label,
-    pub checked: gtk::Button,
-    help: gtk::ScrolledWindow,
-    pub close: gtk::Button,
-}
+use crate::icons;
 
-/// A line of running text, wrapped and aligned at the start.
-fn words(content: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(content));
-    label.set_wrap(true);
-    label.set_max_width_chars(48);
-    label.set_xalign(0.0);
-    label
-}
+pub const STEPS: usize = 3;
 
 /// What a person without any knowledge of the technology needs to know.
-fn help() -> [(String, String); 10] {
+pub fn help() -> [(String, String); 10] {
     [
         (
             gettext("What is this?"),
@@ -87,63 +71,25 @@ fn help() -> [(String, String); 10] {
     ]
 }
 
-impl Sheet {
-    pub fn new() -> Sheet {
-        let card = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        card.add_css_class("card");
-        card.set_halign(gtk::Align::Center);
-        card.set_margin_top(24);
-        card.set_margin_bottom(24);
-        card.set_visible(false);
-        let title = words("");
-        title.add_css_class("title");
-        card.append(&title);
-
-        let code = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        let digits = gtk::Label::new(None);
-        digits.add_css_class("digits");
-        code.append(&digits);
-        code.append(&words(&gettext(
-            "Read the digits to each other. If they are the same on both sides, nobody listens in on the way. If they differ, hang up.",
-        )));
-        let checked = gtk::Button::with_label(&gettext("Checked, the digits match"));
-        checked.add_css_class("suggested-action");
-        code.append(&checked);
-        card.append(&code);
-
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        for (heading, body) in help() {
-            let heading = words(&heading);
-            heading.add_css_class("heading");
-            heading.set_margin_top(10);
-            text.append(&heading);
-            text.append(&words(&body));
-        }
-        let scroll = gtk::ScrolledWindow::new();
-        scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroll.set_vexpand(true);
-        scroll.set_size_request(440, 200);
-        scroll.set_child(Some(&text));
-        card.append(&scroll);
-
-        let close = gtk::Button::with_label(&gettext("Close"));
-        close.set_halign(gtk::Align::End);
-        card.append(&close);
-        Sheet { card, title, code, digits, checked, help: scroll, close }
-    }
-
-    /// Shows the check code, or else the help.
-    pub fn show(&self, code: bool) {
-        self.title.set_text(&if code { gettext("Check code") } else { gettext("Help") });
-        self.code.set_visible(code);
-        self.help.set_visible(!code);
-        self.card.set_valign(if code { gtk::Align::Center } else { gtk::Align::Fill });
-        self.card.set_visible(true);
-        let first = if code { &self.checked } else { &self.close };
-        first.grab_focus();
-    }
-
-    pub fn hide(&self) {
-        self.card.set_visible(false);
+/// The introduction: title, words and what is shown below them, for the steps from 1 to `STEPS`.
+pub fn step(number: usize) -> (String, String, &'static [&'static str]) {
+    match number {
+        1 => (
+            gettext("Send the link"),
+            gettext("Copy it and send it to one person. They open it in a browser; nothing to install."),
+            &[],
+        ),
+        2 => (
+            gettext("Buttons in the call"),
+            gettext("They hide after four seconds. Move the mouse or press a key and they are back."),
+            &[icons::MIC, icons::VIDEOCAM, icons::MORE_HORIZ, icons::CALL_END],
+        ),
+        _ => (
+            gettext("Check and help"),
+            gettext(
+                "Click “Check” next to the lock and compare the digits with your guest. Under “More” you find the help, camera, microphone and speaker.",
+            ),
+            &[icons::MORE_HORIZ],
+        ),
     }
 }

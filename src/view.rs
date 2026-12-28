@@ -1,0 +1,1102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the window shows: from the state of the call to boxes, words and buttons with a place.
+//! Nothing here knows Wayland, and nothing changes the state.
+
+use std::time::Instant;
+
+use gettextrs::gettext;
+use pangocairo::pango::EllipsizeMode;
+
+use crate::paint::{Align, Item, Pen, Rect, Text};
+use crate::sheet::{self, STEPS};
+use crate::sound::Device;
+use crate::theme::{BLACK, Colour, WHITE, faint, mix, rgb};
+use crate::{fill, icons};
+
+/// The own picture with its border.
+pub const OWN: (f64, f64) = (324.0, 184.0);
+const OWN_ASKING: (f64, f64) = (384.0, 216.0);
+const MARGIN: f64 = 20.0;
+const ROUND: f64 = 58.0;
+/// Behind words and signs on a picture.
+const BADGE: Colour = [20.0 / 255.0, 22.0 / 255.0, 26.0 / 255.0, 0.82];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Wait,
+    Ring,
+    Call,
+    Ended,
+    Error,
+}
+
+/// Everything that can be pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Id {
+    Copy,
+    Cancel,
+    Accept,
+    Decline,
+    Close,
+    Microphone,
+    Camera,
+    More,
+    HangUp,
+    Lock,
+    Own,
+    MenuCamera,
+    MenuMicrophone,
+    MenuSpeaker,
+    /// A line of the open list.
+    Choice(usize),
+    Always,
+    Hint,
+    Help,
+    FullScreen,
+    Introduce,
+    Checked,
+    CloseSheet,
+    /// The step to show next; 0 ends the introduction.
+    Step(usize, Go),
+}
+
+/// Which button of the introduction, since two of them may lead to the same step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Go {
+    Skip,
+    Back,
+    Next,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sheet {
+    Code,
+    Help,
+}
+
+pub struct Model {
+    pub view: View,
+    pub url: String,
+    pub copied: bool,
+    pub code: String,
+    /// Whether the digits of this call were compared.
+    pub checked: bool,
+    pub microphone: bool,
+    pub camera: bool,
+    /// Whether there is a picture to switch on: a camera found, or one named on the command line.
+    pub offers_camera: bool,
+    /// Whether an own picture has come since the camera was switched on.
+    pub own_picture: bool,
+    /// Names of the cameras, and which one is used.
+    pub cameras: Vec<String>,
+    pub chosen: usize,
+    pub microphones: Vec<Device>,
+    pub speakers: Vec<Device>,
+    /// What was chosen instead of the default of the system.
+    pub microphone_node: Option<String>,
+    pub speaker_node: Option<String>,
+    pub accepted: Option<Instant>,
+    /// Whether a picture of the guest has come, and its size.
+    pub picture: bool,
+    pub video: Option<(i32, i32)>,
+    pub interrupted: bool,
+    pub toast: Option<String>,
+    pub dim_light: bool,
+    /// The own picture is the large one.
+    pub swapped: bool,
+    /// Of the own picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+    pub corner: usize,
+    pub always: bool,
+    pub hint: bool,
+    /// The buttons and what belongs to them are there.
+    pub chrome: bool,
+    pub peek: bool,
+    pub menu: bool,
+    pub list: Option<Id>,
+    pub sheet: Option<Sheet>,
+    pub step: usize,
+    pub focus: Option<Id>,
+    pub focus_visible: bool,
+    pub hover: Option<Id>,
+    pub pressed: Option<Id>,
+    pub tip: Option<Id>,
+    /// Of the menu or the sheet, and of the open list.
+    pub scroll: [f64; 2],
+    pub reason: String,
+    pub duration: Option<String>,
+    pub error: String,
+}
+
+/// The parts of the window, each on a surface of its own, from below to above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Base,
+    Own,
+    /// Around the picture of the guest while it is the small one.
+    Frame,
+    Strip,
+    Badge,
+    Sign,
+    Notes,
+    Dim,
+    Popup,
+    List,
+    Tip,
+}
+
+pub const PARTS: usize = Part::Tip as usize + 1;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Control {
+    pub id: Id,
+    pub at: Rect,
+    pub enabled: bool,
+    pub tip: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Panel {
+    pub part: Part,
+    /// The whole surface, with the room for a shadow.
+    pub at: Rect,
+    /// What belongs to the panel for the pointer.
+    pub body: Rect,
+    pub items: Vec<Item>,
+    pub controls: Vec<Control>,
+    /// One colour all over: a single pixel is enough.
+    pub flat: Option<Colour>,
+    /// The own picture as it comes from the camera lies here instead of the items.
+    pub live: bool,
+}
+
+#[derive(Default)]
+pub struct Scene {
+    pub panels: Vec<Panel>,
+    /// Where the picture of the guest is.
+    pub video: Option<Rect>,
+    /// The buttons of the call stay while the pointer is here.
+    pub buttons: Option<Rect>,
+    /// How far the menu or the sheet, and the list, can be scrolled.
+    pub scroll: [f64; 2],
+    /// The least size of the window for this view.
+    pub needs: (f64, f64),
+}
+
+impl Scene {
+    pub fn panel(&self, part: Part) -> Option<&Panel> {
+        self.panels.iter().find(|panel| panel.part == part)
+    }
+
+    pub fn control(&self, id: Id) -> Option<&Control> {
+        self.panels.iter().flat_map(|panel| &panel.controls).find(|control| control.id == id)
+    }
+
+    /// What lies uppermost at a place.
+    pub fn hit(&self, place: (f64, f64)) -> Option<&Control> {
+        let panel = self.panels.iter().rev().find(|panel| {
+            let through = matches!(panel.part, Part::Tip | Part::Notes | Part::Sign | Part::Strip);
+            // Only the buttons of these count, not the room between them.
+            if through { panel.controls.iter().any(|c| c.at.contains(place)) } else { panel.body.contains(place) }
+        })?;
+        panel.controls.iter().rev().find(|control| control.at.contains(place))
+    }
+
+    /// What the Tab key goes through: only the uppermost thing which is open.
+    pub fn reachable(&self) -> Vec<Id> {
+        let top = [Part::List, Part::Popup].into_iter().find_map(|part| self.panel(part));
+        let panels: Vec<&Panel> = match top {
+            Some(top) => vec![top],
+            None => self.panels.iter().collect(),
+        };
+        let controls = panels.iter().flat_map(|panel| &panel.controls);
+        controls.filter(|c| c.enabled && !matches!(c.id, Id::Own)).map(|c| c.id).collect()
+    }
+}
+
+pub fn minutes(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// The link without its secret part, which nobody reads and a screenshot would carry away.
+pub fn shown(url: &str) -> String {
+    match url.split_once('#') {
+        Some((page, _)) => format!("{page}#…"),
+        None => url.to_string(),
+    }
+}
+
+/// Six digits read more easily in two halves.
+pub fn halves(code: &str) -> String {
+    match code.len() {
+        6 if code.is_ascii() => format!("{} {}", &code[..3], &code[3..]),
+        _ => code.to_string(),
+    }
+}
+
+/// As large as it fits into a place, in its middle.
+pub fn contain(at: Rect, (w, h): (i32, i32)) -> Rect {
+    let (w, h) = (f64::from(w.max(1)), f64::from(h.max(1)));
+    let scale = (at.w / w).min(at.h / h);
+    let (w, h) = ((w * scale).round(), (h * scale).round());
+    Rect::new((at.x + (at.w - w) / 2.0).round(), (at.y + (at.h - h) / 2.0).round(), w, h)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Plain,
+    Suggested,
+    Destructive,
+}
+
+/// Puts one thing below the other.
+struct Stack<'a> {
+    pen: &'a Pen,
+    model: &'a Model,
+    x: f64,
+    w: f64,
+    y: f64,
+    items: Vec<Item>,
+    controls: Vec<Control>,
+}
+
+impl<'a> Stack<'a> {
+    fn new(pen: &'a Pen, model: &'a Model, x: f64, w: f64) -> Self {
+        Stack { pen, model, x, w, y: 0.0, items: Vec::new(), controls: Vec::new() }
+    }
+
+    fn space(&mut self, by: f64) {
+        self.y += by;
+    }
+
+    /// Words over the whole width, wrapped.
+    fn text(&mut self, text: Text, align: Align) {
+        let limit = text.width.unwrap_or(self.w).min(self.w);
+        let text = text.within(limit, align);
+        let (_, height) = self.pen.measure(&text);
+        let x = match align {
+            Align::Start => self.x,
+            Align::Middle => self.x + (self.w - limit) / 2.0,
+            Align::End => self.x + self.w - limit,
+        };
+        self.items.push(Item::Text { x: x.round(), y: self.y, text });
+        self.y += height;
+    }
+
+    /// One line with its middle at a height.
+    fn line(&mut self, x: f64, middle: f64, text: Text) -> f64 {
+        let (width, height) = self.pen.measure(&text);
+        self.items.push(Item::Text { x, y: (middle - height / 2.0).round(), text });
+        width
+    }
+
+    fn plain(&self, words: impl Into<String>) -> Text {
+        Text::new(words, self.pen.theme.text)
+    }
+
+    fn dimmed(&self) -> Colour {
+        mix(self.pen.theme.back, self.pen.theme.text, 0.65)
+    }
+
+    fn title(&self, words: String) -> Text {
+        self.plain(words).sized(1.45, 700)
+    }
+
+    fn button_size(&self, word: &str) -> (f64, f64) {
+        let (w, h) = self.pen.measure(&self.plain(word));
+        (w + 20.0, h + 14.0)
+    }
+
+    fn control(&mut self, id: Id, at: Rect, enabled: bool, tip: String) {
+        self.controls.push(Control { id, at, enabled, tip });
+    }
+
+    /// The box of a button as Breeze draws it.
+    fn frame(&mut self, id: Id, at: Rect, look: Look, enabled: bool) {
+        let theme = &self.pen.theme;
+        let (hover, pressed) = (self.model.hover == Some(id), self.model.pressed == Some(id));
+        let (fill, border) = match look {
+            Look::Plain => (theme.button, theme.border),
+            Look::Suggested => (mix(theme.back, theme.accent, 0.2), mix(theme.border, theme.accent, 0.6)),
+            Look::Destructive => (mix(theme.back, theme.error, 0.16), mix(theme.border, theme.error, 0.6)),
+        };
+        let strong = if look == Look::Destructive { theme.error } else { theme.accent };
+        let (fill, border) = match () {
+            _ if !enabled => (mix(theme.back, theme.text, 0.05), mix(theme.back, theme.border, 0.6)),
+            _ if pressed => (mix(fill, strong, 0.35), strong),
+            _ if hover => (fill, strong),
+            _ => (fill, border),
+        };
+        if self.model.focus_visible && self.model.focus == Some(id) {
+            let ring = Some((2.0, theme.accent));
+            self.items.push(Item::Box { at: at.grown(3.0), radius: 7.0, fill: faint(BLACK, 0.0), border: ring });
+        }
+        self.items.push(Item::Box { at, radius: 5.0, fill, border: Some((1.0, border)) });
+    }
+
+    fn button(&mut self, id: Id, at: Rect, word: &str, look: Look, tip: String) {
+        self.frame(id, at, look, true);
+        let text = self.plain(word);
+        let (w, h) = self.pen.measure(&text);
+        let (x, y) = ((at.x + (at.w - w) / 2.0).round(), (at.y + (at.h - h) / 2.0).round());
+        self.items.push(Item::Text { x, y, text });
+        self.control(id, at, true, tip);
+    }
+
+    /// Buttons side by side, each as wide as its word.
+    fn buttons(&mut self, list: Vec<(Id, String, Look, String)>, gap: f64, align: Align) {
+        let sizes: Vec<(f64, f64)> = list.iter().map(|(_, word, ..)| self.button_size(word)).collect();
+        let total = sizes.iter().map(|s| s.0).sum::<f64>() + gap * (list.len().saturating_sub(1)) as f64;
+        let mut x = match align {
+            Align::Start => self.x,
+            Align::Middle => self.x + (self.w - total) / 2.0,
+            Align::End => self.x + self.w - total,
+        }
+        .round();
+        let height = sizes.first().map_or(0.0, |s| s.1);
+        for ((id, word, look, tip), (width, _)) in list.into_iter().zip(sizes) {
+            self.button(id, Rect::new(x, self.y, width, height), &word, look, tip);
+            x += width + gap;
+        }
+        self.y += height;
+    }
+
+    fn wide_button(&mut self, id: Id, word: String) {
+        let height = self.button_size(&word).1;
+        self.button(id, Rect::new(self.x, self.y, self.w, height), &word, Look::Plain, String::new());
+        self.y += height;
+    }
+
+    fn checkbox(&mut self, id: Id, on: bool, word: String) {
+        let (accent, border, base) =
+            (self.pen.theme.accent, mix(self.pen.theme.border, self.pen.theme.text, 0.3), self.pen.theme.base);
+        let size = (self.pen.em * 1.2).round();
+        let text = self.plain(word).within(self.w - size - 14.0, Align::Start);
+        let height = self.pen.measure(&text).1.max(size) + 6.0;
+        let whole = Rect::new(self.x, self.y, self.w, height);
+        let tick = Rect::new(self.x + 4.0, (self.y + (height - size) / 2.0).round(), size, size);
+        let hover = self.model.hover == Some(id);
+        if self.model.focus_visible && self.model.focus == Some(id) {
+            let ring = Some((2.0, accent));
+            self.items.push(Item::Box { at: whole, radius: 5.0, fill: faint(BLACK, 0.0), border: ring });
+        }
+        let edge = if on || hover { accent } else { border };
+        let inside = if on { mix(base, accent, 0.35) } else { base };
+        self.items.push(Item::Box { at: tick, radius: 3.0, fill: inside, border: Some((1.0, edge)) });
+        if on {
+            let part = |x: f64, y: f64| (tick.x + size * x, tick.y + size * y);
+            let points = vec![part(0.24, 0.52), part(0.43, 0.71), part(0.77, 0.3)];
+            self.items.push(Item::Line { points, width: size / 8.0, colour: self.pen.theme.text });
+        }
+        let h = self.pen.measure(&text).1;
+        self.items.push(Item::Text { x: tick.x + size + 6.0, y: (self.y + (height - h) / 2.0).round(), text });
+        self.control(id, whole, true, String::new());
+        self.y += height;
+    }
+
+    /// A field which opens a list.
+    fn field(&mut self, id: Id, at: Rect, value: &str, enabled: bool) {
+        self.frame(id, at, Look::Plain, enabled);
+        let theme = &self.pen.theme;
+        let colour = if enabled { theme.text } else { mix(theme.back, theme.text, 0.45) };
+        let text = Text::new(value, colour).within(at.w - 40.0, Align::Start).cut(EllipsizeMode::End);
+        let middle = at.middle().1;
+        self.line(at.x + 9.0, middle, text);
+        let x = at.x + at.w - 18.0;
+        let points = vec![(x - 4.5, middle - 2.5), (x, middle + 2.5), (x + 4.5, middle - 2.5)];
+        self.items.push(Item::Line { points, width: 1.6, colour });
+        self.control(id, at, enabled, String::new());
+    }
+
+    fn shift(&mut self, dx: f64, dy: f64) {
+        self.items.iter_mut().for_each(|item| item.shift(dx, dy));
+        for control in &mut self.controls {
+            (control.at.x, control.at.y) = (control.at.x + dx, control.at.y + dy);
+        }
+        self.y += dy;
+    }
+
+    /// Round buttons with a word below each, their row in the middle. Gives the row.
+    fn rounds(&mut self, list: &[Id], over: bool) -> Rect {
+        let model = self.model;
+        let faces: Vec<(Id, Face)> = list.iter().map(|&id| (id, face(id, model))).collect();
+        let word = |face: &Face| {
+            let colour = if over { WHITE } else { self.pen.theme.text };
+            let mut text = Text::new(face.word.clone(), colour).sized(0.85, 600);
+            text.edge = over;
+            text
+        };
+        let words: Vec<(Text, (f64, f64))> =
+            faces.iter().map(|(_, face)| word(face)).map(|t| (t.clone(), self.pen.measure(&t))).collect();
+        let cells: Vec<f64> = words.iter().map(|(_, (w, _))| w.max(84.0)).collect();
+        // Hanging up lies away from the others, so that it is not hit by mistake.
+        let apart = if list.contains(&Id::HangUp) { 32.0 } else { 0.0 };
+        let gaps = (list.len() - 1) as f64;
+        let bare = cells.iter().sum::<f64>();
+        let gap = ((self.w - bare - apart) / gaps.max(1.0)).clamp(2.0, 18.0);
+        let total = bare + gaps * gap + apart;
+        let left = (self.x + (self.w - total) / 2.0).round();
+        let (mut x, top) = (left, self.y);
+        let tall = words.iter().map(|(_, (_, h))| *h).fold(0.0, f64::max);
+        for (((id, face), (text, (w, _))), cell) in faces.into_iter().zip(words).zip(cells) {
+            if id == Id::HangUp {
+                x += apart;
+            }
+            let disc = Rect::new((x + (cell - ROUND) / 2.0).round(), top, ROUND, ROUND);
+            let (fill, ink) = self.disc(id, &face, over);
+            if self.model.focus_visible && self.model.focus == Some(id) {
+                self.items.push(Item::Ring { at: disc, colour: self.pen.theme.accent, edges: over });
+            }
+            self.items.push(Item::Box { at: disc, radius: ROUND / 2.0, fill, border: None });
+            self.items.push(Item::Icon { at: disc.grown(-15.0), path: face.icon, colour: ink });
+            self.items.push(Item::Text { x: (x + (cell - w) / 2.0).round(), y: top + ROUND + 6.0, text });
+            self.control(id, disc, face.enabled, face.tip);
+            x += cell + gap;
+        }
+        self.y = top + ROUND + 6.0 + tall;
+        Rect::new(left, top, total, self.y - top)
+    }
+
+    /// Colours of a round button and of what is on it. Over a picture it stays dark, whatever the
+    /// colours of the desktop; the accent is mixed in only as far as the white icon stays readable.
+    fn disc(&self, id: Id, face: &Face, over: bool) -> (Colour, Colour) {
+        let theme = &self.pen.theme;
+        let hover = self.model.hover == Some(id);
+        let pressed = self.model.pressed == Some(id) || (id == Id::More && self.model.menu);
+        let night = rgb(0x1b1d22);
+        match () {
+            _ if id == Id::HangUp => (rgb(if hover { 0xb42318 } else { 0xd92d20 }), WHITE),
+            _ if !face.enabled && over => (faint(night, 0.45), rgb(0x9a9ea6)),
+            _ if !face.enabled => (mix(theme.back, theme.text, 0.07), mix(theme.back, theme.text, 0.5)),
+            _ if face.off => (mix(WHITE, theme.error, 0.3), mix(BLACK, theme.error, 0.55)),
+            _ if pressed && over => (mix(night, theme.accent, 0.45), WHITE),
+            _ if pressed => (mix(theme.back, theme.accent, 0.5), theme.text),
+            _ if hover && over => (mix(night, theme.accent, 0.35), WHITE),
+            _ if hover => (mix(theme.back, theme.accent, 0.35), theme.text),
+            _ if over => (faint(night, 0.82), WHITE),
+            _ => (mix(theme.back, theme.text, 0.14), theme.text),
+        }
+    }
+}
+
+/// What a round button shows. Off is told three ways: colour, a crossed icon and the word.
+struct Face {
+    icon: &'static str,
+    word: String,
+    tip: String,
+    off: bool,
+    enabled: bool,
+}
+
+fn face(id: Id, model: &Model) -> Face {
+    let (icon, word, tip, off) = match id {
+        Id::Microphone if model.microphone => {
+            (icons::MIC, gettext("Microphone"), gettext("Turn your microphone off (M)"), false)
+        }
+        Id::Microphone => (icons::MIC_OFF, gettext("Muted"), gettext("Turn your microphone on (M)"), true),
+        Id::Camera if !model.offers_camera => {
+            (icons::VIDEOCAM_OFF, gettext("Camera off"), gettext("No camera was found."), true)
+        }
+        Id::Camera if model.camera => {
+            (icons::VIDEOCAM, gettext("Camera"), gettext("Turn your camera off (C)"), false)
+        }
+        Id::Camera => (icons::VIDEOCAM_OFF, gettext("Camera off"), gettext("Turn your camera on (C)"), true),
+        Id::More => (
+            icons::MORE_HORIZ,
+            gettext("More"),
+            gettext("Devices, check code and full screen (F10)"),
+            false,
+        ),
+        _ => (icons::CALL_END, gettext("Hang up"), gettext("End the call (Ctrl+W)"), false),
+    };
+    Face { icon, word, tip, off, enabled: id != Id::Camera || model.offers_camera }
+}
+
+/// Everything the window shows in this state.
+pub fn scene(model: &Model, pen: &Pen, (width, height): (i32, i32)) -> Scene {
+    let window = Rect::new(0.0, 0.0, width.into(), height.into());
+    let mut scene = Scene { needs: (480.0, 360.0), ..Scene::default() };
+    match model.view {
+        View::Call => call(model, pen, window, &mut scene),
+        _ => page(model, pen, window, &mut scene),
+    }
+    if model.step > 0 {
+        if model.view != View::Wait {
+            let mut dim = panel(Part::Dim, window, Vec::new(), Vec::new());
+            dim.flat = Some(faint(BLACK, 0.55));
+            scene.panels.push(dim);
+        }
+        card(model, pen, window, &mut scene);
+    } else if let Some(sheet) = model.sheet {
+        open_sheet(model, pen, window, sheet, &mut scene);
+    } else if model.menu {
+        menu(model, pen, window, &mut scene);
+    }
+    tip(model, pen, window, &mut scene);
+    scene
+}
+
+fn panel(part: Part, at: Rect, items: Vec<Item>, controls: Vec<Control>) -> Panel {
+    let (x, y, w, h) = at.whole();
+    let at = Rect::new(x.into(), y.into(), w.into(), h.into());
+    Panel { part, at, body: at, items, controls, flat: None, live: false }
+}
+
+/// The views without a picture of the guest: everything below each other, in the middle.
+fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
+    let mut own = None;
+    let mut stack = Stack::new(pen, model, 20.0, (window.w - 40.0).max(100.0));
+    let column = pen.letter * 56.0;
+    let words = |stack: &Stack, what: String| {
+        let mut text = stack.plain(what);
+        text.width = Some(column);
+        text
+    };
+    match model.view {
+        View::Wait => {
+            stack.text(stack.title(gettext("Waiting for your guest")), Align::Middle);
+            stack.space(20.0);
+            let how = gettext("Send this link to one person. It is valid for 60 minutes and for one call.");
+            stack.text(words(&stack, how), Align::Middle);
+            stack.space(20.0);
+            let link = if model.url.is_empty() { "…".into() } else { shown(&model.url) };
+            stack.text(words(&stack, link).cut(EllipsizeMode::Middle), Align::Middle);
+            stack.space(20.0);
+            let copy = if model.copied { gettext("Copied") } else { gettext("Copy link") };
+            let end = gettext("End without a call (Ctrl+W)");
+            let buttons = vec![
+                (Id::Copy, copy, Look::Suggested, String::new()),
+                (Id::Cancel, gettext("Cancel"), Look::Plain, end),
+            ];
+            stack.buttons(buttons, 20.0, Align::Middle);
+        }
+        View::Ring => {
+            // On a window too low for all of it the own picture gives way, then the last line.
+            let rest = asking(&mut Stack::new(pen, model, stack.x, stack.w), &words, 0.0, true).0;
+            let room = window.h - 2.0 * MARGIN - rest;
+            let tall = room.clamp(0.0, OWN_ASKING.1);
+            let tall = if tall < 60.0 { 0.0 } else { tall.floor() };
+            let (_, place) = asking(&mut stack, &words, tall, room >= 0.0);
+            own = Some(place).filter(|_| tall > 0.0);
+            scene.needs.1 = rest + 2.0 * MARGIN;
+        }
+        View::Ended => {
+            stack.text(stack.title(gettext("Call ended")), Align::Middle);
+            stack.space(20.0);
+            stack.text(words(&stack, model.reason.clone()), Align::Middle);
+            stack.space(20.0);
+            if let Some(duration) = &model.duration {
+                stack.text(words(&stack, duration.clone()), Align::Middle);
+                stack.space(20.0);
+            }
+            stack.buttons(vec![close(Id::Close)], 0.0, Align::Middle);
+        }
+        _ => {
+            stack.text(stack.title(gettext("That did not work")), Align::Middle);
+            stack.space(20.0);
+            stack.text(words(&stack, model.error.clone()), Align::Middle);
+            stack.space(20.0);
+            stack.buttons(vec![close(Id::Close)], 0.0, Align::Middle);
+        }
+    }
+    if model.view != View::Ring {
+        scene.needs.1 = stack.y + 2.0 * MARGIN;
+    }
+    let top = ((window.h - stack.y) / 2.0).round().max(8.0);
+    stack.shift(0.0, top);
+    if let Some(own) = &mut own {
+        own.y += top;
+    }
+    if model.step > 0 && model.view == View::Wait {
+        // Everything is dark but what the first step speaks about.
+        let copy = stack.controls.iter().find(|c| c.id == Id::Copy).filter(|_| model.step == 1);
+        stack.items.push(Item::Dim { at: window, hole: copy.map(|c| c.at.grown(6.0)) });
+        stack.controls.clear();
+    }
+    let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.back, border: None };
+    stack.items.insert(0, ground);
+    scene.panels.push(panel(Part::Base, window, stack.items, stack.controls));
+    if let Some(own) = own {
+        scene.panels.push(own_panel(model, pen, own, false));
+    }
+}
+
+fn close(id: Id) -> (Id, String, Look, String) {
+    (id, gettext("Close"), Look::Plain, String::new())
+}
+
+/// Someone is there. Gives the height of it all and the place of the own picture.
+fn asking(
+    stack: &mut Stack,
+    words: &dyn Fn(&Stack, String) -> Text,
+    tall: f64,
+    hint: bool,
+) -> (f64, Rect) {
+    stack.text(stack.title(gettext("Accept the call?")), Align::Middle);
+    stack.space(8.0);
+    let who = gettext("Someone opened your link. Until you accept, they see and hear nothing.");
+    stack.text(words(stack, who), Align::Middle);
+    stack.space(if tall > 0.0 { 20.0 } else { 0.0 });
+    let wide = (tall * OWN_ASKING.0 / OWN_ASKING.1).round();
+    let own = Rect::new((stack.x + (stack.w - wide) / 2.0).round(), stack.y, wide, tall);
+    stack.space(tall + 8.0);
+    // Translators: {} is six digits.
+    let check = gettext(
+        "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between.",
+    );
+    let digits = halves(&stack.model.code);
+    let mut text = words(stack, fill(check.clone(), &[&digits]));
+    text.digits = check.find("{}").map(|at| (at, at + digits.len()));
+    stack.text(text, Align::Middle);
+    stack.space(16.0);
+    stack.rounds(&[Id::Microphone, Id::Camera, Id::More], false);
+    stack.space(24.0);
+    let goes_out = gettext("Picture and sound go out from now on (Ctrl+Enter)");
+    let answers = vec![
+        (Id::Accept, gettext("Accept"), Look::Suggested, goes_out),
+        (Id::Decline, gettext("Decline"), Look::Destructive, gettext("Send the guest away (Ctrl+W)")),
+    ];
+    stack.buttons(answers, 40.0, Align::Middle);
+    if hint {
+        stack.space(16.0);
+        let mut text = words(stack, gettext("Point at a button and it explains itself."));
+        text.colour = stack.dimmed();
+        stack.text(text, Align::Middle);
+    }
+    (stack.y, own)
+}
+
+/// The own picture, or the word that the camera is off.
+fn own_panel(model: &Model, pen: &Pen, at: Rect, tells: bool) -> Panel {
+    let mut own = panel(Part::Own, at, Vec::new(), Vec::new());
+    own.live = model.camera && model.own_picture;
+    if !own.live {
+        let edge = Some((2.0, faint(WHITE, 0.55)));
+        own.items.push(Item::Box { at, radius: 12.0, fill: rgb(0x15171b), border: edge });
+        if !model.camera {
+            let text = Text::new(gettext("Camera off"), WHITE);
+            let (w, h) = pen.measure(&text);
+            let (x, y) = at.middle();
+            own.items.push(Item::Text { x: (x - w / 2.0).round(), y: (y - h / 2.0).round(), text });
+        }
+    }
+    if tells {
+        own.controls.push(own_control(at));
+    }
+    own
+}
+
+fn own_control(at: Rect) -> Control {
+    let tip = gettext("Click to exchange the two pictures (V), drag to move (P)");
+    Control { id: Id::Own, at, enabled: true, tip }
+}
+
+fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
+    let mut base = panel(Part::Base, window, Vec::new(), Vec::new());
+    base.flat = Some(BLACK);
+    scene.panels.push(base);
+
+    // The buttons first: the own picture keeps clear of them.
+    let mut stack = Stack::new(pen, model, 8.0, window.w - 16.0);
+    let row = stack.rounds(&[Id::Microphone, Id::Camera, Id::More, Id::HangUp], true);
+    let up = window.h - MARGIN - stack.y;
+    stack.shift(0.0, up);
+    let row = Rect { y: row.y + up, ..row };
+    scene.needs.0 = row.w + 16.0;
+
+    // Beside the buttons on a wide window, above them on a narrow one.
+    let (right, bottom) = (model.corner % 2 == 1, model.corner >= 2);
+    let raised = bottom && model.chrome && window.w < 1100.0;
+    let small = match (model.swapped, model.video) {
+        (true, Some((w, h))) => {
+            let fits = contain(Rect::new(0.0, 0.0, OWN.0 - 4.0, OWN.1 - 4.0), (w, h));
+            (fits.w + 4.0, fits.h + 4.0)
+        }
+        _ => {
+            let shrink = ((window.w - 2.0 * MARGIN) / OWN.0).min(window.h / 2.0 / OWN.1).min(1.0);
+            ((OWN.0 * shrink).round(), (OWN.1 * shrink).round())
+        }
+    };
+    let below = if raised { (window.h - row.y + 10.0).max(130.0) } else { MARGIN };
+    let place = Rect::new(
+        if right { window.w - MARGIN - small.0 } else { MARGIN },
+        if bottom { window.h - below - small.1 } else { MARGIN },
+        small.0,
+        small.1,
+    );
+    let guest = model.video.unwrap_or((16, 9));
+    if model.swapped {
+        let large = contain(window, (OWN.0 as i32 - 4, OWN.1 as i32 - 4));
+        scene.panels.push(own_panel(model, pen, large, false));
+        let edge = Some((2.0, rgb(0x9a9ea6)));
+        let ring = Item::Box { at: place, radius: 2.0, fill: faint(BLACK, 0.0), border: edge };
+        scene.panels.push(panel(Part::Frame, place, vec![ring], vec![own_control(place)]));
+        scene.video = Some(place.grown(-2.0));
+    } else {
+        scene.video = Some(contain(window, guest));
+        scene.panels.push(own_panel(model, pen, place, true));
+    }
+
+    if model.chrome {
+        scene.buttons = Some(row);
+        let tall = (window.h - row.y + 134.0).max(220.0).min(window.h);
+        let strip = Rect::new(0.0, window.h - tall, window.w, tall);
+        stack.items.insert(0, Item::Shade(strip));
+        if !model.microphone {
+            let text = Text::new(gettext("Your microphone is off."), WHITE);
+            let (w, h) = pen.measure(&text);
+            let lower = window.h - 130.0_f64.max(window.h - row.y + 14.0);
+            let at = Rect::new(((window.w - w) / 2.0).round() - 12.0, lower - h - 12.0, w + 24.0, h + 12.0);
+            stack.items.extend(badge(at, text));
+        }
+        scene.panels.push(panel(Part::Strip, strip, stack.items, stack.controls));
+        scene.panels.push(lock(model, pen));
+    } else if !model.microphone {
+        let at = Rect::new(MARGIN, window.h - MARGIN - 44.0, 44.0, 44.0);
+        let (fill, ink) = (mix(WHITE, pen.theme.error, 0.3), mix(BLACK, pen.theme.error, 0.55));
+        let items = vec![
+            Item::Box { at, radius: 22.0, fill, border: None },
+            Item::Icon { at: at.grown(-10.0), path: icons::MIC_OFF, colour: ink },
+        ];
+        scene.panels.push(panel(Part::Sign, at, items, Vec::new()));
+    }
+    notes(model, pen, window, scene);
+}
+
+fn badge(at: Rect, text: Text) -> [Item; 2] {
+    let words = Item::Text { x: at.x + 12.0, y: at.y + 6.0, text };
+    [Item::Box { at, radius: 10.0, fill: BADGE, border: None }, words]
+}
+
+/// The lock with the word “Check” until the digits were compared, and how long the call lasts.
+fn lock(model: &Model, pen: &Pen) -> Panel {
+    let seconds = model.accepted.map_or(0, |at| at.elapsed().as_secs());
+    let time = Text::new(minutes(seconds), WHITE);
+    let word = Text::new(gettext("Check"), WHITE);
+    let ((time_w, h), (word_w, _)) = (pen.measure(&time), pen.measure(&word));
+    let time_w = time_w.max(pen.measure(&Text::new("00:00", WHITE)).0);
+    let inside = 18.0 + if model.checked { 0.0 } else { 6.0 + word_w };
+    let tall = h.max(18.0) + 12.0;
+    let button = Rect::new(20.0, 18.0, inside + 16.0, tall);
+    let at = Rect::new(12.0, 12.0, button.w + time_w + 28.0, tall + 12.0);
+    let mut stack = Stack::new(pen, model, at.x, at.w);
+    stack.items.push(Item::Box { at, radius: 10.0, fill: BADGE, border: None });
+    let lit = if model.hover == Some(Id::Lock) { 0.16 } else { 0.0 };
+    let ring = (model.focus_visible && model.focus == Some(Id::Lock)).then_some((2.0, pen.theme.accent));
+    stack.items.push(Item::Box { at: button, radius: 6.0, fill: faint(WHITE, lit), border: ring });
+    let middle = button.middle().1;
+    let sign = Rect::new(button.x + 8.0, middle - 9.0, 18.0, 18.0);
+    stack.items.push(Item::Icon { at: sign, path: icons::LOCK, colour: WHITE });
+    if !model.checked {
+        stack.line(sign.x + 24.0, middle, word);
+    }
+    stack.line(button.x + button.w + 8.0, middle, time);
+    // True for every call, since there is none without it; see docs/development/post-quantum.md.
+    // Translators: {} is six digits.
+    let safe = gettext("Encrypted from end to end, also against future quantum computers. Check code {}");
+    let tip = format!("{}\n{}", gettext("Compare the check code (F2)"), fill(safe, &[&halves(&model.code)]));
+    stack.control(Id::Lock, button, true, tip);
+    panel(Part::Badge, at, stack.items, stack.controls)
+}
+
+/// Messages below each other at the upper edge, and in the middle that there is no picture yet.
+fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
+    let mut lines = Vec::new();
+    if let Some(toast) = &model.toast {
+        lines.push(toast.clone());
+    } else if model.peek {
+        lines.push(gettext("Move the pointer for the buttons"));
+    }
+    if model.interrupted {
+        lines.push(gettext("The connection is interrupted. Waiting up to 30 seconds for your guest."));
+    }
+    if model.dim_light {
+        lines.push(gettext("Little light. With more light your picture gets better."));
+    }
+    if !model.picture {
+        lines.push(gettext("Waiting for the picture…"));
+    }
+    if lines.is_empty() {
+        return;
+    }
+    // Beside the lock, not over it.
+    let beside = scene.panel(Part::Badge).map_or(20.0, |lock| lock.at.x + lock.at.w + 12.0);
+    let widest = (pen.letter * 56.0).min(window.w - 2.0 * beside - 24.0).max(160.0);
+    let mut items = Vec::new();
+    let (mut y, mut left) = (12.0, window.w / 2.0);
+    let last = lines.len() - 1;
+    for (n, line) in lines.into_iter().enumerate() {
+        let mut text = Text::new(line, WHITE).within(widest, Align::Middle);
+        let (w, h) = pen.measure(&text);
+        text.width = Some(w);
+        let at = Rect::new(((window.w - w) / 2.0).round() - 12.0, y, w + 24.0, h + 12.0);
+        left = left.min(at.x);
+        items.extend(badge(at, text));
+        y += at.h + if n == last { 0.0 } else { 8.0 };
+    }
+    let at = Rect::new(left, 12.0, window.w - 2.0 * left, y - 12.0);
+    scene.panels.push(panel(Part::Notes, at, items, Vec::new()));
+}
+
+/// Room around a card for its shadow.
+const SHADOW: f64 = 32.0;
+
+/// A box over the window with what is in the stack, which starts at its upper left corner.
+fn boxed(mut stack: Stack, body: Rect, radius: f64) -> Panel {
+    let theme = &stack.pen.theme;
+    let edge = Some((1.0, mix(theme.back, theme.border, 0.8)));
+    let ground = [
+        Item::Shadow { at: body, radius },
+        Item::Box { at: body, radius, fill: theme.back, border: edge },
+    ];
+    stack.items.splice(0..0, ground);
+    let mut card = panel(Part::Popup, body.grown(SHADOW), stack.items, stack.controls);
+    card.body = body;
+    card
+}
+
+/// Shows only as much of a stack as there is room for. Gives how far it can be scrolled.
+fn scrolled(stack: &mut Stack, inner: Stack, at: Rect, scroll: f64) -> f64 {
+    let most = (inner.y - at.h).max(0.0);
+    let scroll = scroll.clamp(0.0, most).round();
+    let mut inner = inner;
+    let tall = inner.y;
+    inner.shift(0.0, at.y - scroll);
+    inner.controls.retain(|c| c.at.y + c.at.h > at.y + 2.0 && c.at.y < at.y + at.h - 2.0);
+    stack.items.push(Item::Clip(at.grown(4.0)));
+    stack.items.append(&mut inner.items);
+    stack.items.push(Item::Unclip);
+    stack.controls.append(&mut inner.controls);
+    if most > 0.0 {
+        let length = (at.h * at.h / tall).max(24.0);
+        let y = at.y + (at.h - length) * scroll / most;
+        let bar = Rect::new(at.x + at.w + 6.0, y, 6.0, length);
+        let fill = faint(stack.pen.theme.text, 0.4);
+        stack.items.push(Item::Box { at: bar, radius: 3.0, fill, border: None });
+    }
+    most
+}
+
+/// A step of the introduction.
+fn card(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
+    let count = fill(gettext("{} of {}"), &[&model.step.to_string(), &STEPS.to_string()]);
+    let mut buttons = Vec::new();
+    let mut add = |to, go, word, look| buttons.push((Id::Step(to, go), word, look, String::new()));
+    if model.step < STEPS {
+        add(0, Go::Skip, gettext("Skip"), Look::Plain);
+    }
+    if model.step > 1 {
+        add(model.step - 1, Go::Back, gettext("Back"), Look::Plain);
+    }
+    match model.step < STEPS {
+        true => add(model.step + 1, Go::Next, gettext("Next"), Look::Suggested),
+        false => add(0, Go::Next, gettext("Done"), Look::Suggested),
+    }
+    let probe = Stack::new(pen, model, 0.0, 0.0);
+    let foot = buttons.iter().map(|b| probe.button_size(&b.1).0 + 8.0).sum::<f64>()
+        + pen.measure(&probe.plain(count.clone())).0
+        + 12.0;
+    let wide = (pen.letter * 42.0).max(foot).max(340.0).min(window.w - 56.0);
+    let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
+    let (title, words, shown) = sheet::step(model.step);
+    stack.text(stack.title(title), Align::Start);
+    stack.space(8.0);
+    stack.text(stack.plain(words), Align::Start);
+    if !shown.is_empty() {
+        stack.space(12.0);
+        for (n, path) in shown.iter().enumerate() {
+            let at = Rect::new(stack.x + n as f64 * 48.0, stack.y, 28.0, 28.0);
+            stack.items.push(Item::Icon { at, path, colour: pen.theme.text });
+        }
+        stack.space(28.0);
+    }
+    stack.space(16.0);
+    let middle = stack.y + stack.button_size("X").1 / 2.0;
+    let mut text = stack.plain(count);
+    text.colour = stack.dimmed();
+    stack.line(stack.x, middle, text);
+    stack.buttons(buttons, 8.0, Align::End);
+    let tall = stack.y;
+    let top = (window.h - 40.0 - 20.0 - tall).max(24.0).round();
+    stack.shift(0.0, top);
+    let body = Rect::new(stack.x - 20.0, top - 20.0, wide + 40.0, tall + 40.0);
+    scene.panels.push(boxed(stack, body, 14.0));
+}
+
+/// The check code or the help. The call goes on behind it.
+fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut Scene) {
+    let wide = (pen.letter * 48.0).max(440.0).min(window.w - 64.0);
+    let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
+    let (top, tall) = match which {
+        Sheet::Code => {
+            stack.text(stack.title(gettext("Check code")), Align::Start);
+            stack.space(12.0);
+            let mut digits = stack.plain(halves(&model.code)).sized(2.0, 600);
+            digits.mono = true;
+            stack.text(digits, Align::Middle);
+            stack.space(12.0);
+            let how = gettext(
+                "Read the digits to each other. If they are the same on both sides, nobody listens in on the way. If they differ, hang up.",
+            );
+            stack.text(stack.plain(how), Align::Start);
+            stack.space(12.0);
+            let word = gettext("Checked, the digits match");
+            let height = stack.button_size(&word).1;
+            let at = Rect::new(stack.x, stack.y, stack.w, height);
+            stack.button(Id::Checked, at, &word, Look::Suggested, String::new());
+            stack.space(height + 12.0);
+            stack.buttons(vec![close(Id::CloseSheet)], 0.0, Align::End);
+            let tall = stack.y;
+            let top = ((window.h - tall) / 2.0).round().max(24.0);
+            stack.shift(0.0, top);
+            (top, tall)
+        }
+        Sheet::Help => {
+            let top = 44.0;
+            stack.y = top;
+            stack.text(stack.title(gettext("Help")), Align::Start);
+            stack.space(12.0);
+            let mut inner = Stack::new(pen, model, stack.x, wide - 14.0);
+            for (n, (heading, body)) in sheet::help().into_iter().enumerate() {
+                inner.space(if n == 0 { 0.0 } else { 14.0 });
+                inner.text(inner.plain(heading).sized(1.0, 700), Align::Start);
+                inner.space(4.0);
+                inner.text(inner.plain(body), Align::Start);
+            }
+            let height = stack.button_size("X").1;
+            let room = Rect::new(stack.x, stack.y, wide - 14.0, window.h - top - height - 12.0 - stack.y);
+            let room = Rect { h: room.h.max(40.0), ..room };
+            scene.scroll[0] = scrolled(&mut stack, inner, room, model.scroll[0]);
+            stack.y = room.y + room.h + 12.0;
+            stack.buttons(vec![close(Id::CloseSheet)], 0.0, Align::End);
+            (top, stack.y - top)
+        }
+    };
+    let body = Rect::new(stack.x - 20.0, top - 20.0, wide + 40.0, tall + 40.0);
+    scene.panels.push(boxed(stack, body, 14.0));
+}
+
+/// What a list offers, which line counts now, and whether there is anything to choose.
+pub fn choices(model: &Model, list: Id) -> (Vec<String>, usize, bool) {
+    if list == Id::MenuCamera {
+        if model.cameras.is_empty() {
+            // An empty list would say nothing.
+            let instead = match model.offers_camera {
+                true => gettext("Default of the system"),
+                false => gettext("No camera was found."),
+            };
+            return (vec![instead], 0, false);
+        }
+        return (model.cameras.clone(), model.chosen, true);
+    }
+    let (devices, node) = match list {
+        Id::MenuSpeaker => (&model.speakers, &model.speaker_node),
+        _ => (&model.microphones, &model.microphone_node),
+    };
+    let mut names = vec![gettext("Default of the system")];
+    names.extend(devices.iter().map(|device| device.name.clone()));
+    let at = node.as_ref().and_then(|node| devices.iter().position(|device| device.node == *node));
+    (names, at.map_or(0, |at| at + 1), true)
+}
+
+/// What lies under “More”.
+fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
+    let wide = 360.0_f64.max(pen.em * 26.0).min(window.w - 40.0);
+    let more = scene.control(Id::More).map_or(window, |more| more.at);
+    let left = (more.middle().0 - wide / 2.0).clamp(20.0, (window.w - 20.0 - wide).max(20.0)).round();
+    let mut inner = Stack::new(pen, model, left, wide);
+    let rows = [
+        (gettext("Check code"), None),
+        (gettext("Camera"), Some(Id::MenuCamera)),
+        (gettext("Microphone"), Some(Id::MenuMicrophone)),
+        (gettext("Speaker"), Some(Id::MenuSpeaker)),
+    ];
+    let names = rows.iter().map(|(name, _)| pen.measure(&inner.plain(name.clone())).0).fold(0.0, f64::max);
+    let height = inner.button_size("X").1;
+    for (name, id) in rows {
+        let middle = inner.y + height / 2.0;
+        let own = pen.measure(&inner.plain(name.clone())).0;
+        inner.line(left + names - own, middle, inner.plain(name));
+        let at = Rect::new(left + names + 12.0, inner.y, wide - names - 12.0, height);
+        match id {
+            None => drop(inner.line(at.x, middle, inner.plain(halves(&model.code)))),
+            Some(id) => {
+                let (values, now, enabled) = choices(model, id);
+                inner.field(id, at, &values[now.min(values.len() - 1)], enabled);
+            }
+        }
+        inner.space(height + 8.0);
+    }
+    inner.checkbox(Id::Always, model.always, gettext("Always show the buttons"));
+    inner.space(4.0);
+    inner.checkbox(Id::Hint, model.hint, gettext("Show a hint when the buttons go"));
+    for (id, word) in [
+        (Id::Help, gettext("Help (H)")),
+        (Id::FullScreen, gettext("Full screen (F11)")),
+        (Id::Introduce, gettext("Introduction (F1)")),
+    ] {
+        inner.space(8.0);
+        inner.wide_button(id, word);
+    }
+    let tall = inner.y.min(window.h - 40.0);
+    let top = (more.y - 12.0 - 12.0 - tall).max(20.0).round();
+    let mut stack = Stack::new(pen, model, left, wide);
+    scene.scroll[0] = scrolled(&mut stack, inner, Rect::new(left, top, wide, tall), model.scroll[0]);
+    let body = Rect::new(left - 12.0, top - 12.0, wide + 24.0, tall + 24.0);
+    let field = model.list.and_then(|id| stack.controls.iter().find(|c| c.id == id).cloned());
+    scene.panels.push(boxed(stack, body, 6.0));
+    if let Some(field) = field {
+        list(model, pen, window, &field, scene);
+    }
+}
+
+/// The open list of a field, over it so that the current line lies where the field is.
+fn list(model: &Model, pen: &Pen, window: Rect, field: &Control, scene: &mut Scene) {
+    let (names, now, _) = choices(model, field.id);
+    let (x, wide) = (field.at.x + 4.0, field.at.w - 8.0);
+    let height = field.at.h;
+    let mut inner = Stack::new(pen, model, x, wide);
+    for (n, name) in names.iter().enumerate() {
+        let (id, at) = (Id::Choice(n), Rect::new(x, inner.y, wide, height));
+        if model.hover == Some(id) || model.focus == Some(id) {
+            let fill = mix(pen.theme.base, pen.theme.accent, 0.35);
+            inner.items.push(Item::Box { at, radius: 4.0, fill, border: None });
+        }
+        let weight = if n == now { 700 } else { 400 };
+        let text = inner.plain(name.clone()).sized(1.0, weight);
+        let text = text.within(wide - 14.0, Align::Start).cut(EllipsizeMode::End);
+        inner.line(x + 6.0, at.middle().1, text);
+        inner.control(id, at, true, String::new());
+        inner.space(height);
+    }
+    let tall = inner.y.min(window.h - 32.0);
+    let top = (field.at.y - now as f64 * height).min(window.h - 16.0 - tall).max(16.0).round();
+    let mut stack = Stack::new(pen, model, x, wide);
+    let room = Rect::new(x, top, wide - 8.0, tall);
+    scene.scroll[1] = scrolled(&mut stack, inner, room, model.scroll[1]);
+    let body = Rect::new(x - 4.0, top - 4.0, wide + 8.0, tall + 8.0);
+    let mut open = boxed(stack, body, 6.0);
+    open.part = Part::List;
+    scene.panels.push(open);
+}
+
+/// What the control under the pointer does.
+fn tip(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
+    let Some(control) = model.tip.and_then(|id| scene.control(id)).filter(|c| !c.tip.is_empty()) else {
+        return;
+    };
+    let mut text = Text::new(control.tip.clone(), pen.theme.text).within(pen.letter * 44.0, Align::Start);
+    let (w, h) = pen.measure(&text);
+    text.width = Some(w);
+    let (w, h) = (w + 16.0, h + 12.0);
+    let below = control.at.y + control.at.h + 8.0;
+    // Below the words of a round button there is no room at the lower edge.
+    let y = if below + h + 8.0 < window.h - 60.0 { below } else { control.at.y - h - 10.0 };
+    let x = (control.at.middle().0 - w / 2.0).clamp(4.0, (window.w - w - 4.0).max(4.0));
+    let at = Rect::new(x.round(), y.max(4.0).round(), w, h);
+    let border = Some((1.0, pen.theme.border));
+    let items = vec![
+        Item::Box { at, radius: 5.0, fill: pen.theme.back, border },
+        Item::Text { x: at.x + 8.0, y: at.y + 6.0, text },
+    ];
+    scene.panels.push(panel(Part::Tip, at, items, Vec::new()));
+}

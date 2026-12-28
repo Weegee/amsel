@@ -3,12 +3,17 @@
 
 mod debuglog;
 mod icons;
+mod layers;
 mod logcmd;
 mod media;
+mod paint;
 mod platform;
 mod sandbox;
 mod sheet;
 mod sound;
+mod theme;
+mod view;
+mod wayland;
 mod window;
 
 use std::collections::BTreeMap;
