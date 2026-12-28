@@ -44,6 +44,7 @@ check() {
 package() {
 	cd "$pkgname-$pkgver" || exit 1
 	make DESTDIR="$pkgdir" PREFIX=/usr install-files
-	install -Dm644 web/index.html "$pkgdir/usr/share/amsel/index.html"
+	# The guest page with the files beside it, without the sources in web/mlkem/.
+	find web -maxdepth 1 -type f -exec install -Dm644 -t "$pkgdir/usr/share/amsel" {} +
 	install -Dm644 README.md README.de.md -t "$pkgdir/usr/share/doc/amsel"
 }
