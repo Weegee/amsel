@@ -11,9 +11,14 @@ blocked() {
 }
 
 cargo-deny --manifest-path Cargo.toml fetch db || blocked
-cargo-deny --manifest-path Cargo.toml --config deny.toml check || exit 1
+# The program and, with a lock file of its own, the library of the Android app.
+for manifest in Cargo.toml android/native/Cargo.toml; do
+    cargo-deny --manifest-path "$manifest" --config "$PWD/deny.toml" check || exit 1
+done
 log=$(mktemp)
-if ! cargo-audit audit --deny warnings 2>&1 | tee "$log"; then
-    grep -q "couldn't fetch advisory database" "$log" && blocked
-    exit 1
-fi
+for lock in Cargo.lock android/native/Cargo.lock; do
+    if ! cargo-audit audit --deny warnings --file "$lock" 2>&1 | tee "$log"; then
+        grep -q "couldn't fetch advisory database" "$log" && blocked
+        exit 1
+    fi
+done

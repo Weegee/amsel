@@ -2,3 +2,5 @@ target/
 .claude/worktrees/
 dist/
 __pycache__/
+.kotlin/
+.gradle/

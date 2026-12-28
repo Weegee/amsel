@@ -1,8 +1,15 @@
 # App für Android: Plan
 
-Stand 2026-12-28. Nichts davon ist gebaut.
+Stand 2026-12-28.
 
-**Ergebnis:** Der Kern übersetzt für Android. Als Nächstes kommt Opus in den Kern, dann eine leere App mit einem Anruf aus dem Testbild. Gemessen wird am Gerät, sobald Kamera, Ton und Oberfläche stehen.
+**Ergebnis:** Das Gerüst steht: Die App startet im Emulator, und der Kern antwortet über JNI. Als Nächstes kommt Opus in den Kern, dann ein Anruf aus dem Testbild. Gemessen wird am Gerät, sobald Kamera, Ton und Oberfläche stehen.
+
+## Bauen und prüfen
+
+- `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle) und prüft mit Lint. Das APK ist nicht signiert und liegt unter `target/android/app/outputs/apk/release/`.
+- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Selbsttest auf Englisch und Deutsch und `tools/sign-apk.sh`. Bilder unter `target/android/`.
+- Release: `.github/workflows/release.yml` baut, signiert und hängt `amsel-VERSION.apk` an das GitHub-Release. Ohne die Geheimnisse `AMSEL_*` entfällt das APK mit einer Warnung.
+- Die App heißt `de.wg.amsel`; `versionCode` ist MAJOR*10000 + MINOR*100 + PATCH aus `Cargo.toml`.
 
 ## Aufbau
 
@@ -17,7 +24,7 @@ Stand 2026-12-28. Nichts davon ist gebaut.
 Jeder Schritt ist für sich nützlich und hat seine Prüfung.
 
 1. **Opus im Kern:** Anbindung an libopus samt Fehlerkorrektur und Überbrückung. Prüfung: die Tests für verlorenen Ton aus `src/media.rs`, im Emulator des Prozessors.
-2. **Hülle:** Container mit Android-SDK, `cargo-ndk`, leere App, JNI-Schicht, `make apk`. Prüfung: Start im Android-Emulator.
+2. **Hülle (gebaut):** Container mit Android-SDK, `cargo-ndk`, leere App, JNI-Schicht, `make apk`. Prüfung: Start im Android-Emulator. Die JNI-Schicht hat bisher nur den Selbsttest.
 3. **Anruf mit Testbild:** Kodierer und Dekodierer mit Flächen, noch ohne Kamera. Prüfung: Anruf aus dem Emulator gegen das Linux-Programm.
 4. **Kamera und Ton:** Prüfung im Emulator mit dessen Testkamera, dann am Gerät.
 5. **Oberfläche und Anrufdienst:** Link erzeugen, teilen, öffnen; Dienst mit Mitteilung, damit der Anruf im Hintergrund weiterläuft.
@@ -26,7 +33,7 @@ Jeder Schritt ist für sich nützlich und hat seine Prüfung.
 
 ## Festgelegt, leicht zu ändern
 
-- Ab Android 12 (API 31), nur `arm64-v8a`.
+- Ab Android 14 (API 34), `arm64-v8a` und für den Emulator `x86_64`.
 - Speicherseiten von 16 KiB. Memory Tagging im Manifest eingeschaltet, geprüft am Gerät.
 - AES und ML-KEM wählen die Befehle des Prozessors beim Start, kein Bau für einen festen Prozessor.
 
@@ -39,5 +46,5 @@ Jeder Schritt ist für sich nützlich und hat seine Prüfung.
 
 ## Braucht den Nutzer
 
-- Signaturschlüssel und Veröffentlichung.
+- Veröffentlichung. Der Signaturschlüssel liegt als Geheimnis im Repository.
 - Messungen und Abnahme am Gerät.

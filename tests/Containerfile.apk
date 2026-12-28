@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the Android app and starts it: Rust, the NDK, the Android SDK, Gradle and an emulator.
+# Building this image accepts the licences of the Android SDK.
+FROM docker.io/library/rust:1.93.1-slim-trixie
+RUN rustup target add aarch64-linux-android x86_64-linux-android && rustup component add clippy rustfmt
+# The lower libraries are what the emulator needs even without a window.
+RUN apt-get update && apt-get install -y --no-install-recommends curl unzip cmake make openjdk-21-jdk-headless \
+    libasound2t64 libdbus-1-3 libgl1 libnss3 libpulse0 libx11-6 libxcursor1 libxext6 libxi6 libxkbfile1 \
+ && rm -rf /var/lib/apt/lists/*
+# The same NDK as in Containerfile.android.
+RUN curl -fsSLo /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r30-linux.zip \
+ && echo "7b8e9e73a08e8bbca01084bf462d189853400efaabaf439ee3a96370a4c354e776a7bed32f8f9dd87e422b31783dbb39338a12457147691a2d3b1b1e611e2e22  /tmp/ndk.zip" \
+    | sha512sum -c - \
+ && unzip -q /tmp/ndk.zip -d /opt && mv /opt/android-ndk-* /opt/ndk && rm /tmp/ndk.zip
+# Google publishes only SHA-1 (004febf4fc1c08a429c3a8bb9811ce5b48c69652); this sum was taken from the
+# file with that one.
+RUN curl -fsSLo /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip \
+ && echo "fbd33b5d66c4dc202552647b136da3968ed775cd8abf46acc85590f3b2ace640b9692cee24c62827d93195c8b557b7d6172b6bb11886d1db8f2a7afaf03e5e22  /tmp/tools.zip" \
+    | sha512sum -c - \
+ && mkdir -p /opt/sdk/cmdline-tools && unzip -q /tmp/tools.zip -d /opt/sdk/cmdline-tools \
+ && mv /opt/sdk/cmdline-tools/cmdline-tools /opt/sdk/cmdline-tools/latest && rm /tmp/tools.zip
+ENV ANDROID_HOME=/opt/sdk ANDROID_NDK_HOME=/opt/ndk
+RUN yes | /opt/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null \
+ && /opt/sdk/cmdline-tools/latest/bin/sdkmanager platform-tools "platforms;android-37.0" "build-tools;36.0.0" \
+    emulator "system-images;android-37.0;default;x86_64" >/dev/null
+RUN curl -fsSLo /tmp/gradle.zip https://services.gradle.org/distributions/gradle-9.9.4-bin.zip \
+ && echo "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b  /tmp/gradle.zip" | sha256sum -c - \
+ && unzip -q /tmp/gradle.zip -d /opt && mv /opt/gradle-* /opt/gradle && rm /tmp/gradle.zip
+RUN cargo install cargo-ndk --version 4.1.2 --locked
+ENV PATH=/opt/gradle/bin:/opt/sdk/platform-tools:/opt/sdk/emulator:/opt/sdk/cmdline-tools/latest/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

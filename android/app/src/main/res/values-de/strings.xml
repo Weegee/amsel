@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="early_version">Eine frühe Testfassung. Anrufe gehen noch nicht.</string>
+    <string name="self_test_passed">Selbsttest bestanden (Linkformat %1$d).</string>
+    <string name="self_test_failed">Selbsttest fehlgeschlagen. Installiere Amsel neu.</string>
+</resources>

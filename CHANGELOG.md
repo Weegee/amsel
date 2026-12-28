@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="app_name" translatable="false">Amsel</string>
+    <string name="early_version">An early test version. Calls do not work yet.</string>
+    <!-- %1$d: number of the link format -->
+    <string name="self_test_passed">Self-test passed (link format %1$d).</string>
+    <string name="self_test_failed">Self-test failed. Install Amsel again.</string>
+</resources>

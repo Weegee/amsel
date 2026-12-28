@@ -3,7 +3,8 @@
 # Run a command inside the build and test container.
 #   tests/box.sh online COMMAND...    with a network, to fetch crates
 #   tests/box.sh offline COMMAND...   without any network, for the tests
-# AMSEL_BOX=android takes the container which builds the core for Android.
+# AMSEL_BOX=android takes the container which builds the core for Android, AMSEL_BOX=apk the one
+# which builds the Android app and starts it in an emulator.
 set -euo pipefail
 
 usage() {
@@ -26,8 +27,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 case ${AMSEL_BOX:-desktop} in
 desktop) file=$root/tests/Containerfile image=localhost/amsel-box ;;
 android) file=$root/tests/Containerfile.android image=localhost/amsel-android ;;
+apk) file=$root/tests/Containerfile.apk image=localhost/amsel-apk ;;
 *)
-    echo "BLOCKED: there is no container for AMSEL_BOX=$AMSEL_BOX, only desktop and android" >&2
+    echo "BLOCKED: there is no container for AMSEL_BOX=$AMSEL_BOX, only desktop, android and apk" >&2
     exit 3
     ;;
 esac
@@ -43,6 +45,8 @@ if ! podman image exists "$image"; then
 fi
 gpu=()
 [[ -e /dev/dri/renderD128 ]] && gpu=(--device /dev/dri)
+# The emulator of Android is too slow without it.
+[[ ${AMSEL_BOX:-} == apk && -w /dev/kvm ]] && gpu+=(--device /dev/kvm)
 mkdir -p "$root/target/box"
 exec podman run --rm --init "${net[@]}" "${gpu[@]}" --shm-size 1g --memory "${AMSEL_BOX_MEMORY:-6g}" \
     -v "$root:/amsel" -w /amsel \

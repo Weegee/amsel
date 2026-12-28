@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Dark symbols in the bars of the system on a light background. -->
+    <bool name="light_bars">true</bool>
+</resources>

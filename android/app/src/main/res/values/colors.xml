@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The two colours of data/amsel.svg. -->
+    <color name="icon_background">#ff91af</color>
+    <color name="icon_ink">#1c1b1f</color>
+</resources>

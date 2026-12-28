@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds, signs and attaches the APK when a GitHub release is published; Obtainium takes it from
+# there. Without the four secrets AMSEL_* there is no APK: the release stays as it is and the run
+# says so. The build runs in the container of tests/Containerfile.apk and never sees the key; it is
+# signed afterwards on the runner.
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of an existing release, for example v0.6.0
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    # Secrets do not reach forks, and a fork has nothing to release.
+    if: github.repository == 'Weegee/amsel'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      apk: ${{ steps.secrets.outputs.apk }}
+    steps:
+      - name: Check the tag name
+        run: |
+          if ! [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release: error: tag '$TAG' is not vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+      - name: Look for the signing secrets
+        id: secrets
+        env:
+          COMPLETE: >-
+            ${{ secrets.AMSEL_KEYSTORE_BASE64 != '' && secrets.AMSEL_KEYSTORE_PASSWORD != ''
+            && secrets.AMSEL_KEY_ALIAS != '' && secrets.AMSEL_KEY_PASSWORD != '' }}
+        run: |
+          echo "apk=$COMPLETE" >> "$GITHUB_OUTPUT"
+          if [ "$COMPLETE" != true ]; then
+            message="No APK for $TAG: a secret AMSEL_* is missing. The release goes on without it."
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.secrets.outputs.apk == 'true'
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: Check that the tag matches Cargo.toml
+        if: steps.secrets.outputs.apk == 'true'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "$TAG" != "v$version" ]; then
+            echo "release: error: tag $TAG but Cargo.toml says $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and lint the APK
+        if: steps.secrets.outputs.apk == 'true'
+        run: make apk
+      - name: Sign the APK and check its certificate
+        if: steps.secrets.outputs.apk == 'true'
+        env:
+          AMSEL_KEYSTORE_BASE64: ${{ secrets.AMSEL_KEYSTORE_BASE64 }}
+          AMSEL_KEYSTORE_PASSWORD: ${{ secrets.AMSEL_KEYSTORE_PASSWORD }}
+          AMSEL_KEY_ALIAS: ${{ secrets.AMSEL_KEY_ALIAS }}
+          AMSEL_KEY_PASSWORD: ${{ secrets.AMSEL_KEY_PASSWORD }}
+        run: |
+          umask 077
+          export AMSEL_KEYSTORE="$RUNNER_TEMP/amsel-release.keystore"
+          trap 'rm -f "$AMSEL_KEYSTORE"' EXIT
+          printf '%s' "$AMSEL_KEYSTORE_BASE64" | base64 -d > "$AMSEL_KEYSTORE"
+          mkdir dist
+          tools/sign-apk.sh target/android/app/outputs/apk/release/app-release-unsigned.apk "dist/amsel-$VERSION.apk"
+          (cd dist && sha256sum "amsel-$VERSION.apk" > "amsel-$VERSION.apk.sha256")
+          cat "dist/amsel-$VERSION.apk.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.secrets.outputs.apk == 'true'
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: needs.build.outputs.apk == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" dist/amsel-*.apk dist/amsel-*.apk.sha256 --clobber

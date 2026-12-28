@@ -25,7 +25,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs
 
-.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
+.PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android apk check-apk fuzz page mlkem measure pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -64,6 +64,14 @@ check-android:
 	AMSEL_BOX=android $(BOX) online cargo fetch --locked
 	AMSEL_BOX=android $(BOX) offline env JOBS=$(JOBS) tests/android.sh
 
+# The Android app, unsigned: target/android/app/outputs/apk/release/. Its container takes 10 GB.
+apk:
+	AMSEL_BOX=apk $(BOX) online env JOBS=$(JOBS) tests/apk.sh build
+
+# Not part of check. Builds, then starts the app in an emulator, which needs /dev/kvm.
+check-apk: apk
+	AMSEL_BOX=apk $(BOX) offline tests/apk.sh test
+
 # Not part of check. Finds are kept in target/fuzz/ and never committed.
 fuzz:
 	$(BOX) online cargo fetch --locked --manifest-path fuzz/Cargo.toml
@@ -83,7 +91,7 @@ check-text: check-unit
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --all-targets -- -D warnings
-	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/net.sh tests/deps.sh tests/noto.sh
+	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/apk.sh tools/sign-apk.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 

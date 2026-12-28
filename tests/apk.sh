@@ -1,0 +1,113 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build the Android app (make apk) and start it in an emulator (make check-apk). Runs in the
+# container of tests/Containerfile.apk.
+#   tests/apk.sh build   with a network the first time
+#   tests/apk.sh test    without a network, needs /dev/kvm
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+jobs=${JOBS:-4}
+export ANDROID_USER_HOME=$PWD/target/box/android-user
+export GRADLE_USER_HOME=$PWD/target/box/gradle
+out=target/android
+abis=(-t arm64-v8a -t x86_64 -P 34)
+manifest=(--manifest-path android/native/Cargo.toml --locked "-j$jobs")
+
+build() {
+    cargo fmt --manifest-path android/native/Cargo.toml --check
+    cargo ndk "${abis[@]}" clippy "${manifest[@]}" --release -- -D warnings
+    cargo ndk "${abis[@]}" -o "$PWD/$out/jniLibs" build "${manifest[@]}" --release
+    # Android 15 and later may use memory pages of 16 KiB, and then loads nothing less aligned.
+    local library parts align readelf=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf
+    for library in "$out"/jniLibs/{arm64-v8a,x86_64}/libamsel_native.so; do
+        parts=0
+        for align in $("$readelf" -lW "$library" | sed -n 's/^ *LOAD .* //p'); do
+            parts=$((parts + 1))
+            ((align >= 0x4000)) || parts=-99
+        done
+        ((parts > 0)) || {
+            echo "FAIL     apk: $library is not aligned to pages of 16 KiB" >&2
+            exit 1
+        }
+    done
+    gradle -p android --no-daemon --max-workers="$jobs" --project-cache-dir "$PWD/target/box/gradle-project" \
+        :app:lintRelease :app:assembleRelease :app:assembleDebug
+    echo "PASS     apk: built and lint passed, $out/app/outputs/apk/release/app-release-unsigned.apk"
+}
+
+# Waits for the text on the screen of the emulator and keeps a picture of it as $2.
+shows() {
+    local i
+    for ((i = 0; i < 30; i++)); do
+        adb shell uiautomator dump /sdcard/view.xml >/dev/null 2>&1 || true
+        if adb shell cat /sdcard/view.xml 2>/dev/null | grep -qF "$1"; then
+            adb exec-out screencap -p >"$out/$2.png"
+            return 0
+        fi
+        sleep 2
+    done
+    echo "FAIL     apk: the app does not show: $1" >&2
+    adb logcat -d -b crash >&2
+    return 1
+}
+
+run_test() {
+    local release=$out/app/outputs/apk/release/app-release-unsigned.apk signed=$out/amsel-test.apk
+    [[ -e $release ]] || {
+        echo "apk.sh: error: there is no APK yet; run 'make apk' first" >&2
+        exit 1
+    }
+    [[ -w /dev/kvm ]] || {
+        echo "BLOCKED  apk: the emulator needs /dev/kvm" >&2
+        exit 3
+    }
+
+    # The emulator takes no unsigned APK. It gets the release build, signed with the throwaway key
+    # the build of the debug APK made; this is also the test of tools/sign-apk.sh.
+    export AMSEL_KEYSTORE=$ANDROID_USER_HOME/debug.keystore
+    export AMSEL_KEYSTORE_PASSWORD=android AMSEL_KEY_PASSWORD=android AMSEL_KEY_ALIAS=androiddebugkey
+    if tools/sign-apk.sh "$release" "$signed" 2>/dev/null || [[ -e $signed ]]; then
+        echo "FAIL     apk: an APK signed with the wrong key was not refused" >&2
+        exit 1
+    fi
+    AMSEL_CERT_SHA256=$(keytool -list -v -keystore "$AMSEL_KEYSTORE" -storepass android |
+        sed -n 's/^.*SHA256: //p')
+    export AMSEL_CERT_SHA256
+    tools/sign-apk.sh "$release" "$signed"
+
+    export ANDROID_AVD_HOME=/tmp/avd
+    mkdir -p "$ANDROID_AVD_HOME"
+    echo no | avdmanager create avd -n test -k "system-images;android-37.0;default;x86_64" >/dev/null
+    emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+        -camera-back none -camera-front none >"$out/emulator.log" 2>&1 &
+    local emulator=$!
+    # shellcheck disable=SC2064 # the process id of now
+    trap "kill $emulator 2>/dev/null || true" EXIT
+    # shellcheck disable=SC2016 # expands on the device
+    timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || {
+        tail -n 30 "$out/emulator.log" >&2
+        echo "BLOCKED  apk: the emulator did not start, see $out/emulator.log" >&2
+        exit 3
+    }
+
+    adb install "$signed" >/dev/null
+    adb logcat -c
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+    shows "Self-test passed (link format 3)." screen-en
+    adb shell cmd uimode night yes >/dev/null
+    adb shell cmd locale set-app-locales de.wg.amsel --locales de-DE
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+    shows "Selbsttest bestanden (Linkformat 3)." screen-de-dark
+    adb emu kill >/dev/null 2>&1 || true
+    echo "PASS     apk: the app starts on Android $(sed -n 's/.*targetSdk = //p' android/app/build.gradle.kts) and the core answers"
+}
+
+case ${1:-} in
+build) build ;;
+test) run_test ;;
+*)
+    echo "Usage: tests/apk.sh build|test" >&2
+    exit 2
+    ;;
+esac
