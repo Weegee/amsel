@@ -19,6 +19,21 @@ pub const KBIT_MIN: u32 = 150;
 const STEPS: [(u32, i32); 8] =
     [(150, 270), (240, 360), (330, 360), (450, 360), (600, 540), (800, 540), (1100, 720), (1500, 720)];
 
+/// Speech bitrate in kbit/s: transparent with room to spare.
+pub const SPEECH_KBIT: u32 = 64;
+/// The speech bitrate on a narrow network: still good speech.
+pub const SPEECH_KBIT_NARROW: u32 = 24;
+
+/// The speech bitrate for a bandwidth estimate in kbit/s. Between the two limits it stays as it
+/// is, so that an estimate near one of them does not switch to and fro.
+pub fn speech_kbit(estimate: u32, now: u32) -> u32 {
+    match estimate {
+        ..250 => SPEECH_KBIT_NARROW,
+        400.. => SPEECH_KBIT,
+        _ => now,
+    }
+}
+
 /// The step the encoder runs at, chosen from the bandwidth estimate and from what the encoder
 /// really produces: the one of AMD runs about a tenth above the bitrate it is told.
 pub struct Rate {
@@ -175,6 +190,15 @@ impl Keyframes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_gives_way_on_a_narrow_network_only() {
+        assert_eq!(speech_kbit(2000, SPEECH_KBIT), 64);
+        assert_eq!(speech_kbit(200, SPEECH_KBIT), 24);
+        assert_eq!(speech_kbit(300, SPEECH_KBIT_NARROW), 24);
+        assert_eq!(speech_kbit(300, SPEECH_KBIT), 64);
+        assert_eq!(speech_kbit(400, SPEECH_KBIT_NARROW), 64);
+    }
 
     #[test]
     fn a_rate_follows_a_drop_at_once() {

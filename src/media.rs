@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use amsel_core::media::{
     Feed, Frame, Hear, Kind, NoCamera, Received, Receiving, Sending, Source, Voice, sound_nanoseconds,
 };
-use amsel_core::rate::{Keyframes, Rate};
+use amsel_core::rate::{Keyframes, Rate, SPEECH_KBIT, speech_kbit};
 use anyhow::{Context, Result, anyhow, bail};
 use gst::prelude::*;
 use gstreamer as gst;
@@ -434,6 +434,8 @@ pub struct Sender {
     hardware: bool,
     keyframes: Keyframes,
     microphone: Option<Microphone>,
+    /// Speech bitrate the encoder of the microphone is told, in kbit/s.
+    speech: u32,
     started: bool,
 }
 
@@ -468,11 +470,13 @@ impl Sender {
                     .to_string()
             }
             Voice::Fed => {
-                "appsrc name=send-mic is-live=true format=time max-buffers=20 leaky-type=downstream \
+                format!(
+                    "appsrc name=send-mic is-live=true format=time max-buffers=20 leaky-type=downstream \
                            caps=audio/x-raw,format=S16LE,rate=48000,channels=1,layout=interleaved \
-                           ! opusenc name=send-opus bitrate=32000 audio-type=voice inband-fec=true \
-                           packet-loss-percentage=5 dtx=false"
-                    .to_string()
+                           ! opusenc name=send-opus bitrate={} complexity=10 audio-type=voice \
+                     inband-fec=true packet-loss-percentage=5 dtx=false",
+                    SPEECH_KBIT * 1000
+                )
             }
         };
         let audio = parse(&format!("{front} {tail}"))?;
@@ -502,6 +506,7 @@ impl Sender {
             hardware,
             keyframes: Keyframes::default(),
             microphone,
+            speech: SPEECH_KBIT,
             started: false,
         };
         set_state(&sender.picture.pipeline, gst::State::Paused)?;
@@ -586,6 +591,14 @@ impl Sending for Sender {
     fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
         let full = backlog > Duration::from_millis(200);
         self.shared.full.store(full, Relaxed);
+        let speech = estimate.map_or(self.speech, |e| speech_kbit(e, self.speech));
+        if speech != self.speech
+            && self.microphone.is_some()
+            && let Some(enc) = self.audio.by_name("send-opus")
+        {
+            enc.set_property("bitrate", speech as i32 * 1000);
+            self.speech = speech;
+        }
         let before = self.rate.height();
         let bytes = self.shared.bytes.load(Relaxed);
         // The black picture tells nothing about what the encoder makes.
