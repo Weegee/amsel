@@ -2,10 +2,10 @@
 //! The key agreement of a call, inside a data channel, before any picture or sound.
 //!
 //! This is the key schedule of TLS 1.3 (RFC 8446, section 7.1) in its mode with a pre-shared key and
-//! a key exchange (`psk_dhe_ke`), with the hybrid group X25519MLKEM768 (RFC 9954) and SHA-384. The
-//! pre-shared key comes from the secret of the link. Both sides prove with a `Finished` that they
-//! hold the same keys. The guest page does the same in `web/index.html`; both sides have to agree on
-//! every byte.
+//! a key exchange (`psk_dhe_ke`), with the hybrid group X25519MLKEM768 (RFC 10024, built as
+//! RFC 9954 describes) and SHA-384. The pre-shared key comes from the secret of the link. Both sides
+//! prove with a `Finished` that they hold the same keys. The guest page does the same in
+//! `web/index.html`; both sides have to agree on every byte.
 //!
 //! ```text
 //! guest hello   1, version, ML-KEM key (1184), X25519 key (32), commitment (48)
