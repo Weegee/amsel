@@ -35,7 +35,7 @@ pub fn cpu_time() -> u64 {
     t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
 }
 
-/// GStreamer names its threads after the element that owns them, see media.rs.
+/// GStreamer names its threads after the element that owns them, see src/media.rs of the program.
 fn part_of(thread: &str, main: bool) -> &'static str {
     match thread {
         _ if main => "network",

@@ -5,7 +5,9 @@ Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.
 
 ## 2026-12-28: Kern als eigene Bibliothek (Basis 689f0e6)
 
-**Ergebnis:** Der getrennte Kern kostet nichts, was sich messen ließe. Jede Kennzahl von Belang bleibt in der Streuung.
+**Ergebnis:** Kein Rückschritt erkennbar: Vorher und nachher liegen in der Streuung.
+
+**Vorläufig:** Auf dem Rechner liefen zeitweise andere Bauten und Messungen. Die wechselnde Reihenfolge gleicht das nur teilweise aus. Eine Wiederholung ohne Fremdlast steht aus.
 
 540p mit `--json`, je vier Läufe zu etwa 31 s, abwechselnd in wechselnder Reihenfolge:
 
@@ -27,7 +29,7 @@ Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.
 | Bild von 6 KB ver- und entschlüsseln | 40 | 81 | 130 |
 | ML-KEM-768, ein Schlüssel hin und zurück | 51 | 43 | 91 |
 
-Bei 30 Bildern je Sekunde sind das rund 0,1 % eines Kerns. Hier ist nichts mehr zu holen. Warum ML-KEM ohne AES-Befehle etwas schneller war, ist nicht untersucht.
+Bei 30 Bildern je Sekunde sind das rund 0,1 % eines Kerns. Die Zeiten entstanden ebenfalls bei möglicher Fremdlast; der Abstand zwischen den Spalten ist weit größer als die Schwankung der Reihen (höchstens 5 %). Warum ML-KEM ohne AES-Befehle etwas schneller war, ist nicht untersucht.
 Nachmessen: `what_encryption_costs` in `core/src/keys.rs`. Auf ARM nicht gemessen, der Emulator sagt nichts über die Zeit.
 
 ## 2026-12-26: Verschlüsselung von Ende zu Ende (Basis 3159e6c)

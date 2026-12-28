@@ -35,7 +35,7 @@ pub enum Source {
 pub enum Voice {
     /// A test tone, ticking.
     Tone,
-    /// Pushed in with `Microphone::push`.
+    /// Pushed in through `Sending::microphone`.
     Fed,
 }
 
