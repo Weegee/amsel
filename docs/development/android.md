@@ -37,6 +37,9 @@ Stand 2026-12-28.
 
 ## Fallen
 
+- **Dekodierer:** Der bevorzugte Dekodierer des Emulators (`c2.goldfish.h264.decoder`) nimmt auf Android 17 keine Daten von Apps an. Hat ein Dekodierer nie ein Bild geliefert, nimmt `receiving.rs` beim Neustart den in Software; das gilt auch am Gerät.
+- **Kodierer:** `prepend-sps-pps-to-idr-frames` lehnt der Kodierer von Android ab. `codec.rs` setzt die Parameter selbst vor jedes Vollbild.
+- **Netz im Emulator:** Ohne Internet startet Android das Mobilnetz immer wieder neu, und `adb emu redir` erreicht nur dieses Netz, nicht das WLAN. `tests/apk.sh` schaltet deshalb die Suche nach dem Internet und das WLAN ab.
 - **Heimnetz:** Eine App für Android 17 (API 37) braucht die Erlaubnis `ACCESS_LOCAL_NETWORK`, sonst ist das lokale Netz gesperrt; die App fragt danach vor dem ersten Anruf ([Android](https://developer.android.com/privacy-and-security/local-network-permission)). Ohne sie scheitert ein Anruf im selben WLAN vermutlich.
 - **Hintergrund:** Mikrofon und Kamera gehen nur, wenn der Dienst startet, solange die App sichtbar ist. Er braucht ab Android 14 seine Arten im Manifest ([Android](https://developer.android.com/develop/background-work/services/fgs/service-types)).
 - **Zeit:** Der Anruf läuft in einem eigenen Thread mit hoher Priorität. `measure` zählt bisher den ersten Thread des Prozesses als Netz, das stimmt in einer App nicht.
