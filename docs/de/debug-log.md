@@ -57,3 +57,4 @@ Stufen: `debug`, `info`, `warning`, `error`, `off`.
 Die Variablen `AMSEL_LOG` und `AMSEL_LOG_FILE` wirken genauso.
 Eine Option geht vor einer Variablen, eine Variable vor der Datei.
 Eine selbst genannte Datei bleibt unter 2 MiB: Ist sie voll, beginnt sie neu.
+Eine Datei mit anderem Inhalt wird nie geleert.

@@ -57,3 +57,4 @@ Levels: `debug`, `info`, `warning`, `error`, `off`.
 The variables `AMSEL_LOG` and `AMSEL_LOG_FILE` do the same.
 An option wins over a variable, a variable over the configuration file.
 A file you name yourself stays below 2 MiB: when it is full, it starts over.
+A file which holds something else is never emptied.

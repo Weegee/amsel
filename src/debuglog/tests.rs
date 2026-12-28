@@ -163,6 +163,19 @@ fn a_named_file_stays_below_the_limit_without_files_beside_it() {
 }
 
 #[test]
+fn a_named_file_with_other_content_is_never_emptied() {
+    let folder = Folder::new("foreign");
+    fs::create_dir_all(&folder.0).unwrap();
+    let kept = "a line of the user\n".repeat(200);
+    fs::write(folder.file(), &kept).unwrap();
+    let mut config = folder.config(Severity::Info);
+    config.named = true;
+    config.max_bytes = 2000;
+    run(config, |_| tracing::info!(target: "amsel::call", "connected"));
+    assert_eq!(folder.read(), kept);
+}
+
+#[test]
 fn rotation_keeps_five_files_of_the_size_limit() {
     let folder = Folder::new("rotate");
     let mut config = folder.config(Severity::Info);
