@@ -556,11 +556,8 @@ msgstr "Drücke „Link kopieren“ und schick den Link mit einem beliebigen Mes
 msgid "The buttons"
 msgstr "Die Knöpfe"
 
-msgid ""
-"“Microphone” switches your sound off and on, “Camera” your picture. “Hang "
-"up” ends the call. Under “More” you choose camera, microphone and speaker "
-"and find this help."
-msgstr "„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und findest diese Hilfe."
+msgid "“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. The buttons are at the bottom of the picture. Under “More”, the button with three dots, you choose camera, microphone and speaker and find this help."
+msgstr "„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Die Knöpfe liegen unten auf dem Bild. Unter „Mehr“, dem Knopf mit den drei Punkten, wählst du Kamera, Mikrofon und Lautsprecher und findest diese Hilfe."
 
 msgid "The buttons are gone"
 msgstr "Die Knöpfe sind weg"
@@ -581,11 +578,8 @@ msgstr "Das kleine Bild bist du. Klicke darauf, um dich groß zu sehen; klicke w
 msgid "Is anyone listening in?"
 msgstr "Hört jemand mit?"
 
-msgid ""
-"Click “Check” next to the lock. You see six digits, and so does your guest. "
-"One of you reads them aloud, the other compares. Same digits: all is well, "
-"press “Checked”. Different digits: hang up. Do this in every new call."
-msgstr "Klicke neben dem Schloss auf „Prüfen“. Du siehst sechs Ziffern, dein Gast auch. Eine Person liest sie laut vor, die andere vergleicht. Gleiche Ziffern: alles gut, drücke „Geprüft“. Andere Ziffern: auflegen. Macht das bei jedem neuen Anruf."
+msgid "Click “Check” at the top left, next to the small padlock. You see six digits, and so does your guest. One of you reads them aloud, the other compares. Same digits: all is well, press “Checked”. Different digits: hang up. Do this in every new call."
+msgstr "Klicke oben links auf „Prüfen“, neben dem kleinen Vorhängeschloss. Du siehst sechs Ziffern, dein Gast auch. Eine Person liest sie laut vor, die andere vergleicht. Gleiche Ziffern: alles gut, drücke „Geprüft“. Andere Ziffern: auflegen. Macht das bei jedem neuen Anruf."
 
 msgid "We cannot hear or see each other"
 msgstr "Wir hören oder sehen uns nicht"
@@ -598,10 +592,8 @@ msgstr "Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, klicke darau
 msgid "No connection, or it stutters"
 msgstr "Keine Verbindung, oder es ruckelt"
 
-msgid ""
-"Try another network, or move closer to your router. Switching your camera "
-"off needs much less data. If nothing helps, make a new link."
-msgstr "Nimm ein anderes Netz oder geh näher an den Router. Ohne deine Kamera werden viel weniger Daten gebraucht. Hilft nichts, erstelle einen neuen Link."
+msgid "Try another internet connection, for example another Wi-Fi, or move closer to the box which brings the internet into your home (the router). Switching your camera off needs much less data. If nothing helps, make a new link."
+msgstr "Nimm eine andere Internetverbindung, zum Beispiel ein anderes WLAN, oder geh näher an das Kästchen, das das Internet in die Wohnung bringt (den Router). Ohne deine Kamera werden viel weniger Daten gebraucht. Hilft nichts, erstelle einen neuen Link."
 
 msgid "Calling again"
 msgstr "Noch einmal anrufen"

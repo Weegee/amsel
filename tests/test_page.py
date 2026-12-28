@@ -483,15 +483,41 @@ def hint_and_check(page):
 
 
 def swap_pictures(page):
-    """A tap on the small picture exchanges the two."""
+    """A tap on the small picture exchanges the two; the camera sign stays within reach."""
     width = "document.getElementById('{}').getBoundingClientRect().width"
+    # The test has one camera only, so the sign is shown by hand and counts instead of changing it.
+    page.evaluate("""() => {
+      document.body.classList.remove('onecamera');
+      const turn = document.getElementById('turn');
+      window.turned = 0;
+      window.turnCamera = turn.onclick;
+      turn.onclick = () => window.turned++;
+    }""")
+
+    def turns():
+        before = page.evaluate("window.turned")
+        page.mouse.move(14, 300)
+        page.mouse.click(*centre(page, "#turn"))
+        return page.evaluate("window.turned") == before + 1
+
+    check(turns(), "the camera sign on the small picture can be tapped")
     page.mouse.move(12, 300)
     page.mouse.click(*centre(page, "#pip"))
     check(page.evaluate(width.format("pip")) == 390 and page.evaluate(width.format("remote")) < 200,
           "a tap on the own picture makes it large")
+    check(turns() and page.evaluate(width.format("pip")) == 390, "the camera sign can be tapped on the large one too")
+    # Where the small picture stands in the corner of the sign, the sign takes the other side.
+    page.focus("#remote")
+    page.keyboard.press("ArrowUp")
+    check(turns(), "and with the small picture in the upper corner")
+    page.keyboard.press("ArrowDown")
     page.mouse.click(*centre(page, "#remote"))
     check(page.evaluate(width.format("remote")) == 390 and page.evaluate(width.format("pip")) < 200,
           "a tap on the small picture exchanges them back")
+    page.evaluate("""() => {
+      document.body.classList.add('onecamera');
+      document.getElementById('turn').onclick = window.turnCamera;
+    }""")
 
 
 def preview_view(browser, url):

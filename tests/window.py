@@ -253,6 +253,10 @@ def whole_call(desktop, browser, page_url, theme, measure):
         desktop.shot(f"{theme}-2-introduction")
         desktop.keys("-k", "Escape")
         desktop.shot(f"{theme}-3-waiting")
+        # The help is left open: it has to make room for the question, or Ctrl+Enter below does nothing.
+        desktop.keys("h")
+        time.sleep(0.6)
+        desktop.shot(f"{theme}-3a-help-waiting")
 
         page = guests.open(url, PICTURE)
         call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask")

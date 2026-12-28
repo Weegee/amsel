@@ -41,7 +41,7 @@ fn help() -> [(String, String); 10] {
         (
             gettext("The buttons"),
             gettext(
-                "“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. Under “More” you choose camera, microphone and speaker and find this help.",
+                "“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. The buttons are at the bottom of the picture. Under “More”, the button with three dots, you choose camera, microphone and speaker and find this help.",
             ),
         ),
         (
@@ -59,7 +59,7 @@ fn help() -> [(String, String); 10] {
         (
             gettext("Is anyone listening in?"),
             gettext(
-                "Click “Check” next to the lock. You see six digits, and so does your guest. One of you reads them aloud, the other compares. Same digits: all is well, press “Checked”. Different digits: hang up. Do this in every new call.",
+                "Click “Check” at the top left, next to the small padlock. You see six digits, and so does your guest. One of you reads them aloud, the other compares. Same digits: all is well, press “Checked”. Different digits: hang up. Do this in every new call.",
             ),
         ),
         (
@@ -71,7 +71,7 @@ fn help() -> [(String, String); 10] {
         (
             gettext("No connection, or it stutters"),
             gettext(
-                "Try another network, or move closer to your router. Switching your camera off needs much less data. If nothing helps, make a new link.",
+                "Try another internet connection, for example another Wi-Fi, or move closer to the box which brings the internet into your home (the router). Switching your camera off needs much less data. If nothing helps, make a new link.",
             ),
         ),
         (

@@ -26,7 +26,7 @@ A window opens with the link. Send it to your guest with any messenger. The gues
 
 - **Wear headphones.** Your side has no echo cancellation yet, so your guest would hear themselves.
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
-- In the call: M microphone, C camera, F full screen, Ctrl+W hang up. “More” chooses camera, microphone and speaker.
+- In the call: M microphone, C camera, F full screen, H help, F2 check code, V exchanges the two pictures, Ctrl+W hang up. “More” chooses camera, microphone and speaker.
 - `amsel call --page=URL --no-window` runs without a window, sends test sound and picture and counts what arrives.
 - `amsel --help` lists all options.
 

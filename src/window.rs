@@ -1630,6 +1630,8 @@ impl Ui {
             }
             Notice::Ringing => {
                 self.end_tour();
+                // Help or check code would lie over “Accept” and “Decline”.
+                self.sheet.hide();
                 self.state.borrow_mut().ringing = true;
                 self.stack.set_visible_child_name("ring");
                 // Not on “Accept”: a key pressed by chance must not open the microphone.
