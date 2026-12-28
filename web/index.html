@@ -6,7 +6,12 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-If1rs7MxbI6tfPmkrz/g31Xrcvb7EsTUsFA2nDiot2c=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-ntUdpO8pY7RgRWbN41yo1VxPA6swOaZRCzkIreHu3Ng='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-AuUXGuyQp8Ece3bcuKZmQKEM1jNQU/8Ve8YO3X4EOU4=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-1rBYDeyHmm3jsjOqmWbndSH9Jdj92Mb2bXjnaNVbxyE='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+<!-- On the home screen: without the browser around it, the picture under the status bar. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -75,6 +80,17 @@
           background: var(--main); color: var(--on-main); font-weight: 700; font-size: 1.0625rem; }
   body[data-view=ready] .pill { background: #a9ccff; color: #06213f; }
   .pill:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+
+  #link { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
+          border-radius: 999px; background: var(--soft); color: var(--fg); text-align: center; }
+
+  /* Installed on the home screen nothing zooms, pulls or gets marked by accident; in a tab zooming stays. */
+  .app, .app body { overscroll-behavior: none; touch-action: pan-x pan-y; }
+  .app body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .app input { user-select: text; -webkit-user-select: text; }
+  /* The status bar of the phone writes in white, also over a light page. */
+  .app body:not([data-view=ready], [data-view=connecting], [data-view=call])::before { content: ''; position: fixed;
+    inset: 0 0 auto; height: env(safe-area-inset-top); background: #000; }
 
   #toolbox { position: relative; }
   #tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px clamp(4px, 1.5vw, 6px); }
@@ -181,6 +197,9 @@
       </div>
     </div>
     <p id="tip" data-in="ready" hidden></p>
+    <input type="text" inputmode="url" id="link" data-in="link" data-label="linkField" autocomplete="off"
+      autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" hidden>
+    <button type="button" id="open" class="pill" data-in="link" data-t="open" hidden></button>
     <button type="button" id="preview" class="pill" data-in="start" data-t="preview" hidden></button>
     <button type="button" id="join" class="pill" data-in="ready" data-t="join" hidden></button>
     <button type="button" id="retry" class="pill" data-in="again" data-t="retry" hidden></button>
@@ -225,6 +244,7 @@
 const TEXTS = {
   en: {
     start: 'You are invited to a video call.',
+    paste: 'Paste the link you were sent.', linkField: 'Link', open: 'Open link',
     hint: 'Your browser will ask for camera and microphone. The other side sees and hears you only once you join.',
     preview: 'Start preview', join: 'Join',
     leave: 'Hang up', retry: 'Try again',
@@ -246,6 +266,8 @@ const TEXTS = {
     unsupported: 'This app cannot make calls. Open the link in Safari or Chrome.',
     blocked: 'Camera and microphone are blocked. Tap “Try again” and allow them.',
     blockedApple: 'If no question appears: tap the menu next to the address, open the settings of this website and allow camera and microphone.',
+    blockedApp: 'If no question appears: close Amsel completely and open it again.',
+    lostMic: 'The microphone could not be switched on again. Hang up and ask for a new link.',
     nomic: 'No microphone was found. Connect one and try again.',
     busy: 'Another app is using the camera or microphone. Close it and try again.',
     mic: 'Microphone', muted: 'Muted', micOff: 'Your microphone is off.',
@@ -278,6 +300,7 @@ const TEXTS = {
   },
   de: {
     start: 'Du bist zu einem Videoanruf eingeladen.',
+    paste: 'Füge den Link ein, den du bekommen hast.', linkField: 'Link', open: 'Link öffnen',
     hint: 'Der Browser fragt gleich nach Kamera und Mikrofon. Die andere Seite sieht und hört dich erst, wenn du beitrittst.',
     preview: 'Vorschau starten', join: 'Beitreten',
     leave: 'Auflegen', retry: 'Noch einmal versuchen',
@@ -299,6 +322,8 @@ const TEXTS = {
     unsupported: 'Diese App kann keine Anrufe. Öffne den Link in Safari oder Chrome.',
     blocked: 'Kamera und Mikrofon sind gesperrt. Tippe auf „Noch einmal versuchen“ und erlaube beides.',
     blockedApple: 'Kommt keine Frage: Tippe neben der Adresse auf das Menü, öffne die Einstellungen dieser Website und erlaube Kamera und Mikrofon.',
+    blockedApp: 'Kommt keine Frage: Schließe Amsel ganz und öffne es noch einmal.',
+    lostMic: 'Das Mikrofon ließ sich nicht wieder einschalten. Lege auf und bitte um einen neuen Link.',
     nomic: 'Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es noch einmal.',
     busy: 'Eine andere App benutzt Kamera oder Mikrofon. Beende sie und versuche es noch einmal.',
     mic: 'Mikrofon', muted: 'Stumm', micOff: 'Dein Mikrofon ist aus.',
@@ -333,11 +358,14 @@ const TEXTS = {
 const LANG = navigator.language.startsWith('de') ? 'de' : 'en';
 const T = TEXTS[LANG];
 const $ = id => document.getElementById(id);
+// Started from the home screen: no address bar, so a new link has to be pasted into the page.
+const app = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+document.documentElement.classList.toggle('app', app);
 const say = text => {
   $('state').textContent = text;
   $('state').classList.remove('sr');
 };
-// Shows one step: start, ready, connecting, call, again (another try helps) or over.
+// Shows one step: link (none yet), start, ready, connecting, call, again (another try helps) or over.
 function view(name) {
   document.body.dataset.view = name;
   for (const part of document.querySelectorAll('[data-in]')) part.hidden = !part.dataset.in.split(' ').includes(name);
@@ -895,6 +923,7 @@ function end(text, again) {
   $('remote').srcObject = $('self').srcObject = null;
   say(text);
   view(again ? 'again' : 'over');
+  if (app) $('link').hidden = $('open').hidden = false;
   if (newLink) location.reload();
 }
 
@@ -1024,7 +1053,7 @@ async function changeCamera(work) {
     await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire));
   } catch (error) {
     console.warn(error);
-    problem = { NotFoundError: T.noCamera, OverconstrainedError: T.noCamera, NotReadableError: T.busyCamera,
+    problem = error.text ?? { NotFoundError: T.noCamera, OverconstrainedError: T.noCamera, NotReadableError: T.busyCamera,
       AbortError: T.busyCamera, NotAllowedError: T.blockedCamera }[error.name] ?? T.other;
     await Promise.all([pc, spare].filter(peer => peer?.confirmed).map(wire)).catch(again => console.warn(again));
   } finally {
@@ -1060,6 +1089,35 @@ function flipCamera() {
       await useCamera(before);
       throw error;
     }
+  });
+}
+
+// iOS may end or mute camera and microphone while the phone is locked or another app is in front.
+const silenced = track => !!track && (track.readyState === 'ended' || track.muted);
+
+// A new microphone, off if the old one was off.
+async function newSound(old) {
+  const fresh = (await navigator.mediaDevices.getUserMedia({ audio: SOUND })).getAudioTracks()[0];
+  if (over) return fresh.stop();
+  fresh.enabled = old.enabled;
+  old.stop();
+  media.removeTrack(old);
+  media.addTrack(fresh);
+}
+
+function revive() {
+  if (!media || over || !['ready', 'call'].includes(document.body.dataset.view)) return;
+  for (const video of [$('self'), $('remote')]) if (video.srcObject) video.play().catch(error => console.warn(error));
+  const [sound] = media.getAudioTracks(), [picture] = media.getVideoTracks();
+  if (!silenced(sound) && !silenced(picture)) return;
+  return changeCamera(async () => {
+    if (silenced(sound)) {
+      await newSound(sound).catch(error => {
+        console.warn(error);
+        throw Object.assign(new Error('microphone'), { text: T.lostMic });
+      });
+    }
+    if (silenced(picture)) await useCamera(chosen);
   });
 }
 
@@ -1166,7 +1224,7 @@ function reason(error) {
   if (error.name === 'NotAllowedError') {
     const apple = /iPhone|iPad/.test(navigator.userAgent)
       || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-    return apple ? `${T.blocked} ${T.blockedApple}` : T.blocked;
+    return apple ? `${T.blocked} ${app ? T.blockedApp : T.blockedApple}` : T.blocked;
   }
   if (error.name === 'NotFoundError' || error.name === 'OverconstrainedError') return T.nomic;
   if (error.name === 'NotReadableError' || error.name === 'AbortError') return T.busy;
@@ -1189,9 +1247,32 @@ async function capture() {
 }
 
 // The text of `frames` is the only one which may become a worker, see tools/page-policy.py.
+// Besides it only sw.js beside this page may start, which keeps the page for a start without network.
 const workerUrl = () => URL.createObjectURL(new Blob([`(${frames})()`], { type: 'text/javascript' }));
-const trusted = window.trustedTypes?.createPolicy('amsel', { createScriptURL: workerUrl });
+const trusted = window.trustedTypes?.createPolicy('amsel',
+  { createScriptURL: name => name === 'sw' ? 'sw.js' : workerUrl() });
 const startWorker = () => new Worker(trusted ? trusted.createScriptURL('') : workerUrl());
+
+// A copy of this page on its own works too, only not without network.
+function keepOffline() {
+  navigator.serviceWorker?.register(trusted ? trusted.createScriptURL('sw') : 'sw.js')
+    .catch(error => console.warn(error));
+}
+
+// The link as it was pasted, perhaps with the words of a message around it.
+function openLink() {
+  const text = $('link').value.trim();
+  const marked = [...text.matchAll(/#([^\s#]+)/g)].map(found => found[1]);
+  const fragment = marked.sort((a, b) => b.length - a.length)[0] ?? text;
+  try {
+    readLink(fragment);
+  } catch (error) {
+    say(error.message === 'old' ? T.old : T.link);
+    return;
+  }
+  history.replaceState(null, '', `#${fragment}`);
+  location.reload();
+}
 
 // Whether this browser has everything the encryption needs. Without it there is no call.
 async function checkBrowser() {
@@ -1293,6 +1374,7 @@ async function join() {
 document.documentElement.lang = LANG;
 for (const part of document.querySelectorAll('[data-t]')) part.textContent = T[part.dataset.t];
 for (const part of document.querySelectorAll('[data-label]')) part.setAttribute('aria-label', T[part.dataset.label]);
+$('link').placeholder = T.linkField;
 $('tip').textContent = hover.matches ? T.hoverTip : T.holdTip;
 $('always').checked = stored('amsel-always') === 'true';
 document.body.dataset.always = $('always').checked;
@@ -1446,6 +1528,10 @@ for (const type of ['pointerup', 'keydown']) {
     else say(T.connecting);
   });
 }
+$('open').onclick = openLink;
+// Pasting is enough; the value is there only after the event.
+$('link').addEventListener('paste', () => setTimeout(openLink));
+$('link').addEventListener('keydown', event => { if (event.key === 'Enter') openLink(); });
 $('leave').onclick = () => end(T.ended);
 $('retry').onclick = () => location.reload();
 // A new link pasted into this tab changes only the part after “#” and loads nothing by itself.
@@ -1455,21 +1541,26 @@ window.addEventListener('hashchange', () => {
 });
 window.addEventListener('online', () => { if (connected && !over) reconnect(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && connected && !over) keepAwake();
+  if (document.visibilityState !== 'visible' || over) return;
+  if (connected) keepAwake();
+  setTimeout(revive, 1000); // Right after unlocking a track may still be muted for a moment.
 });
 window.addEventListener('pagehide', () => { if (started) end(T.ended); });
 // Back from the browser's cache the page would still claim to be connected.
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-try {
-  readLink(location.hash.slice(1));
-  // Another page around this one could trick the guest into joining.
-  const problem = window.top !== window ? T.framed : !isSecureContext ? T.secure
-    : !navigator.mediaDevices ? T.unsupported : !window.RTCRtpScriptTransform ? T.outdated : '';
-  say(problem || T.start);
-  view(problem ? 'over' : 'start');
-} catch (error) {
-  say(error.message === 'old' ? T.old : T.link);
-  view('over');
+// Another page around this one could trick the guest into joining.
+const problem = window.top !== window ? T.framed : !isSecureContext ? T.secure
+  : !navigator.mediaDevices ? T.unsupported : !window.RTCRtpScriptTransform ? T.outdated : '';
+let unreadable = '';
+if (location.hash.length > 1) {
+  try {
+    readLink(location.hash.slice(1));
+  } catch (error) {
+    unreadable = error.message === 'old' ? T.old : T.link;
+  }
 }
+say(unreadable || problem || (location.hash.length > 1 ? T.start : T.paste));
+view(problem ? 'over' : unreadable || location.hash.length <= 1 ? 'link' : 'start');
+if (window.top === window && isSecureContext) keepOffline();
 </script>
 </html>
