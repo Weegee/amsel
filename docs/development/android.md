@@ -8,7 +8,7 @@ Stand 2026-12-28. Nichts davon ist gebaut.
 
 - **Kern:** `amsel-core`, unverändert bis auf die Anbindung an Opus (Schritt 1). Neu ist `android/native/`, eine Bibliothek in Rust, die `media::Platform` für Android erfüllt und über eine schmale JNI-Schicht Befehle annimmt und Ereignisse meldet.
 - **Bild:** Kamera (Camera2 aus dem NDK) in die Eingabefläche des Kodierers (`AMediaCodec_createInputSurface`), Dekodierer in die Fläche der Anzeige. Kein Bild kommt in den Speicher der App.
-- **Ton:** AAudio mit der Voreinstellung `VOICE_COMMUNICATION`, dazu Opus im Kern. Ob die Echounterdrückung des Geräts an AAudio greift, ist abgeleitet und muss gemessen werden; Rückfall ist `AudioRecord` in Kotlin.
+- **Ton:** AAudio mit der Voreinstellung `VOICE_COMMUNICATION`, dazu Opus im Kern. Ob die Echounterdrückung des Geräts an AAudio greift, ist abgeleitet und muss gemessen werden; Rückfall ist `AudioRecord` in Kotlin. Greift sie, bleibt die im Kern aus, siehe [speech.md](speech.md).
 - **Kotlin:** Oberfläche, Rechte, Anrufdienst, Adressen des Geräts. Sonst nichts.
 - **Aussehen:** wie gewählt, [Gastseite A und Fenster](views/).
 

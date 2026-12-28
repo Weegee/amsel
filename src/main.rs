@@ -609,6 +609,7 @@ impl Options {
             size: self.size,
             source,
             ask,
+            remove_noise: true,
         }
     }
 

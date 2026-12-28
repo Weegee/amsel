@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use amsel_core::media::{
     Feed, Frame, Hear, Kind, NoCamera, Received, Receiving, Sending, Source, Voice, sound_nanoseconds,
 };
-use amsel_core::rate::{Keyframes, Rate};
+use amsel_core::rate::{Keyframes, Rate, SPEECH_KBIT, SpeechRate};
 use anyhow::{Context, Result, anyhow, bail};
 use gst::prelude::*;
 use gstreamer as gst;
@@ -434,6 +434,7 @@ pub struct Sender {
     hardware: bool,
     keyframes: Keyframes,
     microphone: Option<Microphone>,
+    speech: SpeechRate,
     started: bool,
 }
 
@@ -468,11 +469,13 @@ impl Sender {
                     .to_string()
             }
             Voice::Fed => {
-                "appsrc name=send-mic is-live=true format=time max-buffers=20 leaky-type=downstream \
+                format!(
+                    "appsrc name=send-mic is-live=true format=time max-buffers=20 leaky-type=downstream \
                            caps=audio/x-raw,format=S16LE,rate=48000,channels=1,layout=interleaved \
-                           ! opusenc name=send-opus bitrate=32000 audio-type=voice inband-fec=true \
-                           packet-loss-percentage=5 dtx=false"
-                    .to_string()
+                           ! opusenc name=send-opus bitrate={} complexity=10 audio-type=voice \
+                     inband-fec=true packet-loss-percentage=0 dtx=false",
+                    SPEECH_KBIT * 1000
+                )
             }
         };
         let audio = parse(&format!("{front} {tail}"))?;
@@ -502,6 +505,7 @@ impl Sender {
             hardware,
             keyframes: Keyframes::default(),
             microphone,
+            speech: SpeechRate::default(),
             started: false,
         };
         set_state(&sender.picture.pipeline, gst::State::Paused)?;
@@ -583,9 +587,16 @@ impl Sending for Sender {
         self.keyframes.wait(now)
     }
 
-    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration) {
+    fn adapt(&mut self, estimate: Option<u32>, backlog: Duration, loss: Option<f32>) {
         let full = backlog > Duration::from_millis(200);
         self.shared.full.store(full, Relaxed);
+        if self.microphone.is_some()
+            && let Some(speech) = self.speech.fit(estimate, loss, Instant::now())
+            && let Some(enc) = self.audio.by_name("send-opus")
+        {
+            enc.set_property("bitrate", speech.kbit as i32 * 1000);
+            enc.set_property("packet-loss-percentage", speech.loss as i32);
+        }
         let before = self.rate.height();
         let bytes = self.shared.bytes.load(Relaxed);
         // The black picture tells nothing about what the encoder makes.
@@ -1055,11 +1066,11 @@ mod tests {
         let mut sender = Sender::new(&Source::Test, Voice::Tone, 540, true, None, |_, _| {}).unwrap();
         let bitrate =
             |sender: &Sender| sender.picture.pipeline.by_name("send-enc").unwrap().property::<u32>("bitrate");
-        sender.adapt(Some(1), Duration::ZERO);
+        sender.adapt(Some(1), Duration::ZERO, None);
         assert_eq!(bitrate(&sender), KBIT_MIN);
         for _ in 0..3 {
             std::thread::sleep(Rate::DOWN);
-            sender.adapt(Some(99999), Duration::ZERO);
+            sender.adapt(Some(99999), Duration::ZERO, None);
         }
         assert!(bitrate(&sender) <= max_kbit(540));
     }

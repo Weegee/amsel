@@ -24,9 +24,9 @@ amsel call --page=https://example.org/amsel/
 
 Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei. Du nimmst an, dann seht und hört ihr euch.
 
-- **Trag Kopfhörer.** Deine Seite hat noch keine Echounterdrückung, sonst hört dein Gast sich selbst.
+- Echo und Hintergrundgeräusche werden aus deinem Mikrofon entfernt. Hört dein Gast sich trotzdem selbst, trag Kopfhörer.
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
-- Im Anruf: M Mikrofon, C Kamera, F Vollbild, Strg+W auflegen. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher.
+- Im Anruf: M Mikrofon, C Kamera, F Vollbild, Strg+W auflegen. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und schaltest das Entfernen der Geräusche ab.
 - `amsel call --page=URL --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.
 - `amsel --help` nennt alle Optionen.
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Your guest no longer hears themselves when you use speakers: the echo is taken out of your microphone.
+- Background noise is removed and your voice gets an even loudness. To keep the noise, for music for example, switch off “Remove background noise” under “More”; Amsel remembers it.
+- Your voice is sent with 64 kbit/s instead of 32, and with 24 on a narrow network.
 - Window: the round buttons, the keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open. The picture of a call stays black, its buttons dark.
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
 - In the window, the lock says that the call is encrypted from end to end, also against future quantum computers.

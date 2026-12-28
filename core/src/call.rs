@@ -18,7 +18,7 @@ use crate::media::{
 };
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
-use crate::speech::{Blocks, Chain, Echo, Untouched};
+use crate::speech::{Blocks, Echo, Speech};
 
 /// What the person wants.
 #[derive(Debug, Clone)]
@@ -32,6 +32,8 @@ pub enum Command {
     /// None is the device of the system.
     ChooseMicrophone(Option<String>),
     ChooseSpeaker(Option<String>),
+    /// Whether background noise is removed from the own microphone.
+    RemoveNoise(bool),
 }
 
 pub enum Message {
@@ -86,6 +88,8 @@ pub struct Settings {
     pub source: Source,
     /// Ask before picture and sound go out.
     pub ask: bool,
+    /// Remove background noise from the own microphone, from the start of the call.
+    pub remove_noise: bool,
 }
 
 /// Values of the running call, every five seconds.
@@ -286,6 +290,7 @@ struct Sounds {
     to_sender: Arc<AtomicI64>,
     sync: Arc<Mutex<LipSync>>,
     muted: Arc<AtomicBool>,
+    remove_noise: Arc<AtomicBool>,
 }
 
 /// Delay between a sound handed to the speaker and it being heard.
@@ -300,6 +305,7 @@ impl Sounds {
             to_sender: Arc::default(),
             sync: Arc::default(),
             muted: Arc::default(),
+            remove_noise: Arc::default(),
         }
     }
 
@@ -324,12 +330,16 @@ impl Sounds {
     fn open(&self, audio: &dyn Audio, microphone: Option<Feed>, choice: &Choice) {
         let echo = Arc::new(Mutex::new(Echo::default()));
         let (heard, muted) = (echo.clone(), self.muted.clone());
-        let (mut blocks, mut chain) = (Blocks::default(), Untouched);
+        let (mut blocks, mut speech) = (Blocks::default(), Speech::new(self.remove_noise.clone()));
+        // The lock is let go before a block is worked on: the speaker must not wait.
+        let played = move || heard.lock().unwrap_or_else(|e| e.into_inner()).take();
         let record: Record = Box::new(move |sound| {
             let Some(microphone) = &microphone else { return };
             blocks.push(sound, |block| {
-                let reference = heard.lock().unwrap_or_else(|e| e.into_inner()).next();
-                chain.process(block, &reference);
+                while let Some(reference) = played() {
+                    speech.heard(&reference);
+                }
+                speech.process(block);
                 if muted.load(Relaxed) {
                     block.fill(0);
                 }
@@ -393,6 +403,9 @@ pub fn run<P: Platform>(
 ) -> Result<Outcome> {
     let (post, inbox) = mail;
     let mut sounds = platform.audio().map(|_| Sounds::new());
+    if let Some(sounds) = &sounds {
+        sounds.remove_noise.store(settings.remove_noise, Relaxed);
+    }
     let mut host = Host::new(&settings.addresses, settings.port)?;
     let mut receiver = platform.receiver(sounds.as_ref().map(Sounds::hear))?;
     let voice = if sounds.is_some() { Voice::Fed } else { Voice::Tone };
@@ -534,6 +547,11 @@ pub fn run<P: Platform>(
                     let wanted = if on { source.clone() } else { Source::Black };
                     switch(&mut sender, wanted, &mut camera_on, front)?;
                 }
+                Command::RemoveNoise(on) => {
+                    if let Some(sounds) = &sounds {
+                        sounds.remove_noise.store(on, Relaxed);
+                    }
+                }
                 Command::ChooseCamera(device) => {
                     source = Source::Camera(device);
                     if camera_on {
@@ -575,7 +593,7 @@ pub fn run<P: Platform>(
             }
         }
         if let Some((_, at)) = connected.as_ref() {
-            sender.adapt(estimate.take(), host.backlog());
+            sender.adapt(estimate.take(), host.backlog(), host.quality().loss_out);
             if reports.at.elapsed() >= Reports::EVERY {
                 let delivered = sender.delivered(at.elapsed().as_secs_f64());
                 let delay = sounds.as_ref().map(Sounds::delay_ms);

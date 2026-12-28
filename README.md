@@ -24,9 +24,9 @@ amsel call --page=https://example.org/amsel/
 
 A window opens with the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins. You accept, then you see and hear each other.
 
-- **Wear headphones.** Your side has no echo cancellation yet, so your guest would hear themselves.
+- Echo and background noise are taken out of your microphone. If your guest still hears themselves, wear headphones.
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
-- In the call: M microphone, C camera, F full screen, Ctrl+W hang up. “More” chooses camera, microphone and speaker.
+- In the call: M microphone, C camera, F full screen, Ctrl+W hang up. “More” chooses camera, microphone and speaker, and switches the noise removal off.
 - `amsel call --page=URL --no-window` runs without a window, sends test sound and picture and counts what arrives.
 - `amsel --help` lists all options.
 
