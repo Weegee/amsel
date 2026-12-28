@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Window: the round buttons, the keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open. The picture of a call stays black, its buttons dark.
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
 - In the window, the lock says that the call is encrypted from end to end, also against future quantum computers.
 - `--json`: new value `transport` in `stats`, which names what protects the connection.
