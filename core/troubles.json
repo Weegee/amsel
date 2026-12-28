@@ -114,7 +114,7 @@
   {"id": "delay", "sides": ["host", "guest"], "level": "hint", "when": [["rtt_ms", ">", 500], ["path", "=", "up"]], "hold": 10, "clear": 10, "try": [],
    "title": "Answers arrive late.", "text": "Let each other finish. A download on the same network can be the cause.", "button": null,
    "technical": "The way there and back takes more than 500 ms."},
-  {"id": "network-narrow", "sides": ["host", "guest"], "level": "hint", "when": [["limited_by", "=", "network"], ["path", "=", "up"]], "hold": 10, "clear": 10, "try": [],
+  {"id": "network-narrow", "sides": ["host", "guest"], "level": "hint", "when": [["limited_by", "=", "network"], ["path", "=", "up"]], "hold": 20, "clear": 10, "try": [],
    "title": "The network is slow, so the picture is less sharp.", "text": "Moving closer to the Wi-Fi router can help.", "button": null,
    "technical": "The network allows less than the chosen picture needs. Amsel has lowered rate and size."},
   {"id": "device-busy", "sides": ["host", "guest"], "level": "hint", "when": [["limited_by", "=", "computer"], ["path", "=", "up"]], "hold": 10, "clear": 10, "try": [],

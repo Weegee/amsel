@@ -15,8 +15,8 @@ use std::io::{IsTerminal, Write};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 
 use amsel_core::call::{self, Event, Front, Outcome, Summary};
 use amsel_core::media::Source;
@@ -596,12 +596,16 @@ fn print_report() -> ExitCode {
     let Some(report) = report::fetch() else {
         complain(
             &gettext("No call is running."),
-            &gettext("The last minutes of a call are kept only while Amsel runs. Ask for the report before you close it."),
+            &gettext(
+                "The last minutes of a call are kept only while Amsel runs. Ask for the report before you close it.",
+            ),
         );
         return ExitCode::FAILURE;
     };
     out(report.trim_end());
-    note(&gettext("The report holds no link, key, check code, address, name, picture or sound. Nothing was sent."));
+    note(&gettext(
+        "The report holds no link, key, check code, address, name, picture or sound. Nothing was sent.",
+    ));
     ExitCode::SUCCESS
 }
 

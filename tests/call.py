@@ -836,7 +836,8 @@ def conversation(guests, case, url, amsel):
           f"{frames['refused']} refused {frames.get('why', '')}")
     check(frames["opened"] > 0, f"the browser decrypts what arrives: {frames['opened']} frames, none refused")
     found = steps(page)
-    check(not found and not amsel.seen("trouble"), f"a good call reports no trouble {found[:4]} {amsel.seen('trouble')[:4]}")
+    check(not found and not amsel.seen("trouble"), f"a good call reports no trouble {found[:4]} {amsel.seen('trouble')[:4]} "
+          + str(page.evaluate("found => found ? timeline.filter(e => e.limited_by === 'network').map(e => [e.at, e.kbit_out, e.estimate_kbit, e.height_out]).slice(-6) : ''", bool(found))))
     told = amsel.seen("stats")
     check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
           f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, none refused")

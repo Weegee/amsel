@@ -98,7 +98,8 @@ fn list(value: &Json) -> &[Json] {
 
 impl Rules {
     fn of(side: &str) -> Rules {
-        let is_for = |entry: &Json| entry["sides"].is_null() || list(&entry["sides"]).iter().any(|s| s == side);
+        let is_for =
+            |entry: &Json| entry["sides"].is_null() || list(&entry["sides"]).iter().any(|s| s == side);
         let rules = list(&LIST["rules"]).iter().filter(|rule| is_for(rule)).map(|rule| Rule {
             id: text(&rule["id"]),
             level: match rule["level"].as_str() {
@@ -402,7 +403,11 @@ mod tests {
         }
         for side in ["host", "guest"] {
             for rule in Rules::of(side).rules {
-                assert!(seen.contains(&(side.to_owned(), rule.id.clone())), "no vector for {} on {side}", rule.id);
+                assert!(
+                    seen.contains(&(side.to_owned(), rule.id.clone())),
+                    "no vector for {} on {side}",
+                    rule.id
+                );
             }
         }
     }
@@ -415,7 +420,10 @@ mod tests {
             for second in 0..1800 {
                 assert!(doctor.judge(Duration::from_secs(second), &good).is_empty());
             }
-            assert!(doctor.judge(Duration::from_secs(1800), &Signs::new()).is_empty(), "nothing known, nothing said");
+            assert!(
+                doctor.judge(Duration::from_secs(1800), &Signs::new()).is_empty(),
+                "nothing known, nothing said"
+            );
         }
     }
 

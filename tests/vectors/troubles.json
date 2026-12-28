@@ -67,7 +67,7 @@
    "steps": [[15, "delay", "found"], [15, "delay", "advise"], [110, "delay", "over", null, true]]},
   {"name": "network-narrow is told", "sides": ["host", "guest"], "seconds": 115,
    "signs": {"0": {}, "5": {"limited_by": "network"}, "100": {}},
-   "steps": [[15, "network-narrow", "found"], [15, "network-narrow", "advise"], [110, "network-narrow", "over", null, true]]},
+   "steps": [[25, "network-narrow", "found"], [25, "network-narrow", "advise"], [110, "network-narrow", "over", null, true]]},
   {"name": "device-busy is told", "sides": ["host", "guest"], "seconds": 115,
    "signs": {"0": {}, "5": {"limited_by": "computer"}, "100": {}},
    "steps": [[15, "device-busy", "found"], [15, "device-busy", "advise"], [110, "device-busy", "over", null, true]]},
