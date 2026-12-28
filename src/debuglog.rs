@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -328,10 +328,11 @@ impl Redactor {
     /// The names of user and computer, where they stand as words of their own.
     fn names(&self, text: &str) -> String {
         let mut text = text.to_string();
-        if let Some(at) = text.find("/home/") {
-            let name = &text[at + 6..];
-            let length = name.find(['/', ':']).unwrap_or(name.len());
-            text.replace_range(at + 6..at + 6 + length, "<user>");
+        let mut from = 0;
+        while let Some(found) = text[from..].find("/home/") {
+            from += found + "/home/".len();
+            let length = text[from..].find(['/', ':']).unwrap_or(text.len() - from);
+            text.replace_range(from..from + length, "<user>");
         }
         for (name, instead) in [(&self.host, "host-1"), (&self.user, "<user>")] {
             if name.len() < 3 || name == "root" || name == "localhost" {
@@ -396,6 +397,17 @@ fn create(path: &Path) -> std::io::Result<File> {
     OpenOptions::new().append(true).create(true).mode(0o600).custom_flags(libc::O_NONBLOCK).open(path)
 }
 
+/// Whether a file holds nothing yet or begins like this log.
+fn empty_or_log(path: &Path) -> bool {
+    const START: &[u8] = b"{\"ts\":\"";
+    // Only a plain file is read: a pipe or device may never answer.
+    if !fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0) {
+        return true;
+    }
+    let mut head = [0; START.len()];
+    File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == START
+}
+
 fn suffixed(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
@@ -415,6 +427,8 @@ struct Target {
     path: PathBuf,
     file: File,
     named: bool,
+    /// Only a debug log of Amsel is ever emptied.
+    ours: bool,
     max: u64,
 }
 
@@ -429,6 +443,10 @@ impl Target {
         let full = info.len() > 0 && info.len() + line.len() as u64 > self.max;
         if self.named {
             if full {
+                // A named file which held something else loses the line, never its content.
+                if !self.ours {
+                    return;
+                }
                 let _ = self.file.set_len(0);
             }
         } else {
@@ -608,6 +626,7 @@ impl Log {
             });
         }
         let Ok(file) = create(&path) else { return Self::default() };
+        let ours = !named || empty_or_log(&path);
         if !named {
             let own = suffixed(&path, &format!(".running-{}", std::process::id()));
             let born = start_time(std::process::id()).unwrap_or_default();
@@ -627,7 +646,7 @@ impl Log {
             queue,
             dropped: AtomicU64::new(0),
             closed: AtomicBool::new(false),
-            waiting: Mutex::new(Some((Target { path, file, named, max: max_bytes }, lines))),
+            waiting: Mutex::new(Some((Target { path, file, named, ours, max: max_bytes }, lines))),
             writer: Mutex::new(None),
             marker,
             folder,
