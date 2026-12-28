@@ -24,6 +24,16 @@ seccompiler = "0.5"
 serde_json = "1"
 signal-hook = "0.4"
 
+# Unoptimised, the speech chain cannot keep up in real time and would step down in every test.
+[profile.dev.package]
+dfn3_rs.opt-level = 3
+nnnoiseless.opt-level = 3
+sonora.opt-level = 3
+sonora-aec3.opt-level = 3
+sonora-agc2.opt-level = 3
+realfft.opt-level = 3
+rustfft.opt-level = 3
+
 [profile.release]
 lto = "thin"
 
