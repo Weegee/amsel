@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Window: the round buttons, the keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open. The picture of a call stays black, its buttons dark.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

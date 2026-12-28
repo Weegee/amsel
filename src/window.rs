@@ -37,20 +37,47 @@ const STYLE: &str = "
 .over { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 button.round, menubutton.round > button {
     min-width: 58px; min-height: 58px; padding: 0; border-radius: 29px; border: none; box-shadow: none;
-    background-image: none; background-color: rgba(27, 29, 34, 0.82); color: #fff;
+    background-image: none; background-color: mix(@theme_bg_color, @theme_fg_color, 0.14); color: @theme_fg_color;
 }
-button.round:hover, menubutton.round > button:hover { background-color: #3a3e47; }
-button.round:disabled { background-color: rgba(27, 29, 34, 0.45); color: #9a9ea6; }
-button.round.off { background-color: #f9c6c0; color: #8a1109; }
-button.round.hangup { background-color: #d92d20; color: #fff; }
-button.round.hangup:hover { background-color: #b42318; }
+button.round:hover, menubutton.round > button:hover {
+    background-color: mix(@theme_bg_color, @theme_selected_bg_color, 0.35);
+}
+button.round:active, menubutton.round > button:checked {
+    background-color: mix(@theme_bg_color, @theme_selected_bg_color, 0.5);
+}
+button.round:disabled {
+    background-color: mix(@theme_bg_color, @theme_fg_color, 0.07); color: mix(@theme_bg_color, @theme_fg_color, 0.5);
+}
+/* Over the picture the buttons stay dark, whatever the colours of the desktop. The accent is mixed
+   in only as far as the white icon stays readable on it. */
+.call button.round, .call menubutton.round > button { background-color: rgba(27, 29, 34, 0.82); color: #fff; }
+.call button.round:hover, .call menubutton.round > button:hover {
+    background-color: mix(#1b1d22, @theme_selected_bg_color, 0.35);
+}
+.call button.round:active, .call menubutton.round > button:checked {
+    background-color: mix(#1b1d22, @theme_selected_bg_color, 0.45);
+}
+.call button.round:disabled { background-color: rgba(27, 29, 34, 0.45); color: #9a9ea6; }
+button.round.off, .call button.round.off {
+    background-color: mix(white, @error_color, 0.3); color: mix(black, @error_color, 0.55);
+}
+button.round.hangup, .call button.round.hangup { background-color: #d92d20; color: #fff; }
+button.round.hangup:hover, .call button.round.hangup:hover { background-color: #b42318; }
 button.round:focus-visible, menubutton.round > button:focus-visible {
-    outline: 3px solid #3daee9; outline-offset: 2px;
+    outline: 3px solid @theme_selected_bg_color; outline-offset: 2px;
+}
+/* A white and a black edge around the ring: one of the two stands out from any picture. GTK
+   draws the last shadow on top. */
+.call button.round:focus-visible, .call menubutton.round > button:focus-visible {
+    box-shadow: 0 0 0 7px #000, 0 0 0 2px #fff;
 }
 .under { font-weight: 600; font-size: 0.85em; }
 .call .under { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 .badge { background-color: rgba(20, 22, 26, 0.82); color: #fff; border-radius: 10px; padding: 6px 12px; }
-.sign { background-color: #f9c6c0; color: #8a1109; border-radius: 22px; padding: 10px; }
+.sign {
+    background-color: mix(white, @error_color, 0.3); color: mix(black, @error_color, 0.55);
+    border-radius: 22px; padding: 10px;
+}
 .own { border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.55); background-color: #15171b; }
 .card { border-radius: 14px; padding: 20px; background-color: @theme_bg_color; color: @theme_fg_color;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
@@ -251,16 +278,18 @@ fn style() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
-    follow_theme();
+    follow_theme(&display);
 }
 
-/// Light or dark as the desktop says. Without the session bus GTK only reads its settings file at
-/// the start, so it is read again when KDE changes it.
-fn follow_theme() {
+/// Light or dark and the colours, as the desktop says. Without the session bus GTK only reads its
+/// files at the start, so they are read again when KDE changes them.
+fn follow_theme(display: &gdk::Display) {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
-    let Some(file) = config.map(|c| c.join("gtk-4.0/settings.ini")) else { return };
+    let Some(directory) = config.map(|c| c.join("gtk-4.0")) else { return };
+    let [settings_ini, own_css, colours_css] =
+        ["settings.ini", "gtk.css", "colors.css"].map(|name| directory.join(name));
     let apply = |file: &PathBuf| {
         let keys = glib::KeyFile::new();
         let Some(settings) = gtk::Settings::default() else { return };
@@ -273,14 +302,25 @@ fn follow_theme() {
             settings.set_gtk_theme_name(Some(&theme));
         }
     };
-    apply(&file);
+    apply(&settings_ini);
+    // Lies over what GTK read at the start, and stays empty until a file changes.
+    let colours = gtk::CssProvider::new();
+    gtk::style_context_add_provider_for_display(display, &colours, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
     let changed = |file: &PathBuf| std::fs::metadata(file).and_then(|m| m.modified()).ok();
-    let mut seen = changed(&file);
+    // KDE writes its colours into colors.css, which gtk.css imports.
+    let looks = move |files: [&PathBuf; 3]| files.map(changed);
+    let mut seen = looks([&settings_ini, &own_css, &colours_css]);
     glib::timeout_add_local(Duration::from_secs(3), move || {
-        let now = changed(&file);
+        let now = looks([&settings_ini, &own_css, &colours_css]);
         if now != seen {
+            apply(&settings_ini);
+            if now[1..] != seen[1..] {
+                match own_css.exists() {
+                    true => colours.load_from_path(&own_css),
+                    false => colours.load_from_string(""),
+                }
+            }
             seen = now;
-            apply(&file);
         }
         glib::ControlFlow::Continue
     });
