@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-If1rs7MxbI6tfPmkrz/g31Xrcvb7EsTUsFA2nDiot2c=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-ntUdpO8pY7RgRWbN41yo1VxPA6swOaZRCzkIreHu3Ng='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-eI3XwynCcneCqIhAbmUpzbmwaLT1KPcD1bTjAXEH6zE=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-6wm8vsCPpBjPlXzbEqvrV97w4BmJWyNNW7KIty99Dkk='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -34,23 +34,33 @@
   #pip { position: fixed; inset: 0; z-index: 1; overflow: hidden; }
   #pip.none { visibility: hidden; }
   #self { width: 100%; height: 100%; object-fit: cover; }
-  [data-view=call] #pip { inset: auto; width: clamp(96px, 27vw, 220px); aspect-ratio: 3/4; border: 2px solid #ffffffb0;
-    border-radius: 16px; box-shadow: 0 2px 14px #0008; touch-action: none; cursor: grab; }
+  [data-view=call] :is(#pip, #remote).small { inset: auto; z-index: 1; width: clamp(96px, 27vw, 220px); height: auto;
+    aspect-ratio: 3/4; object-fit: cover; border: 2px solid #ffffffb0; border-radius: 16px; box-shadow: 0 2px 14px #0008;
+    touch-action: none; cursor: grab; }
+  /* A tap on the small picture exchanges the two: the own one lies behind everything, whole. */
+  .swapped #pip { z-index: -1; background: #000; }
+  .swapped #self { object-fit: contain; }
+  #turn { display: none; }
+  [data-view=call] #turn { display: grid; place-items: center; position: absolute; right: 4px; bottom: 4px; width: 44px;
+    height: 44px; padding: 0; border: 0; border-radius: 50%; background: #1b1d22b8; color: #fff; transition: opacity .2s; }
+  [data-view=call].swapped #turn { top: calc(env(safe-area-inset-top) + 16px);
+    right: calc(env(safe-area-inset-right) + 16px); bottom: auto; }
+  .quiet #turn { opacity: 0; pointer-events: none; }
   @media (orientation: landscape) {
-    [data-view=call] #pip { width: clamp(96px, 17vw, 220px); aspect-ratio: 16/9; }
+    [data-view=call] :is(#pip, #remote).small { width: clamp(96px, 17vw, 220px); aspect-ratio: 16/9; }
   }
-  [data-view=call] #pip[data-corner$=r] { right: max(14px, env(safe-area-inset-right)); }
-  [data-view=call] #pip[data-corner$=l] { left: max(14px, env(safe-area-inset-left)); }
+  [data-view=call] :is(#pip, #remote).small[data-corner$=r] { right: max(14px, env(safe-area-inset-right)); }
+  [data-view=call] :is(#pip, #remote).small[data-corner$=l] { left: max(14px, env(safe-area-inset-left)); }
   /* With large text the buttons and words may leave little room: the own picture gets lower, not cut off. */
-  [data-view=call] #pip[data-corner^=b] { bottom: calc(env(safe-area-inset-bottom) + var(--stack, 8rem) + 28px);
+  [data-view=call] :is(#pip, #remote).small[data-corner^=b] { bottom: calc(env(safe-area-inset-bottom) + var(--stack, 8rem) + 28px);
     max-height: calc(100dvh - env(safe-area-inset-bottom) - var(--stack, 8rem) - 36px); min-height: 54px; }
-  [data-view=call] #pip[data-corner^=t] { top: calc(env(safe-area-inset-top) + 4rem); }
-  [data-view=call].quiet #pip[data-corner^=b] { bottom: calc(env(safe-area-inset-bottom) + 16px); max-height: none; }
+  [data-view=call] :is(#pip, #remote).small[data-corner^=t] { top: calc(env(safe-area-inset-top) + 4rem); }
+  [data-view=call].quiet :is(#pip, #remote).small[data-corner^=b] { bottom: calc(env(safe-area-inset-bottom) + 16px); max-height: none; }
   /* On a wide screen there is room beside the buttons. */
   @media (min-width: 900px) {
-    [data-view=call] #pip[data-corner^=b] { bottom: calc(env(safe-area-inset-bottom) + 16px); max-height: none; }
+    [data-view=call] :is(#pip, #remote).small[data-corner^=b] { bottom: calc(env(safe-area-inset-bottom) + 16px); max-height: none; }
   }
-  [data-view=call].quiet #pip[data-corner^=t] { top: calc(env(safe-area-inset-top) + 16px); }
+  [data-view=call].quiet :is(#pip, #remote).small[data-corner^=t] { top: calc(env(safe-area-inset-top) + 16px); }
 
   main { position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end;
          min-height: 100dvh; pointer-events: none;
@@ -90,7 +100,7 @@
   #leave i, #tools #leave i { background: #d92d20; }
   #tools button:focus-visible { outline: none; }
   #tools button:is(:focus-visible, .held) i { outline: 3px solid #fff; outline-offset: 3px; }
-  .onecamera :is(#flip, #switch) { display: none !important; }
+  .onecamera :is(#flip, #switch, #turn) { display: none !important; }
 
   #explain { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
     width: min(330px, 100vw - 32px); max-height: 45dvh; overflow: auto; padding: 12px 16px; border-radius: 18px;
@@ -100,6 +110,20 @@
   #top { position: fixed; z-index: 2; top: calc(env(safe-area-inset-top) + 20px);
     left: calc(env(safe-area-inset-left) + 20px); display: flex; align-items: center; gap: 8px; color: #fff;
     font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #lock { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; min-height: 48px;
+    margin: -12px 0 -12px -12px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: #fff;
+    font-weight: 700; pointer-events: auto; }
+  #lock:has(#check:not([hidden])) { background: #1b1d22b8; }
+  #lock:focus-visible { outline: 3px solid #fff; }
+  .quiet #lock { pointer-events: none; }
+  /* Says for a moment how to get the buttons back, each time they go. */
+  #peek { position: fixed; z-index: 3; left: 50%; top: calc(env(safe-area-inset-top) + 20px); transform: translateX(-50%);
+    width: max-content; max-width: calc(100vw - 32px); padding: .5rem 1rem; border-radius: 999px; background: #000b;
+    color: #fff; font-weight: 600; text-align: center; pointer-events: none; visibility: hidden; }
+  body:has(.small[data-corner^=t]) #peek { top: auto; bottom: calc(env(safe-area-inset-bottom) + 72px); }
+  [data-view=call].quiet:not([data-hint=false]) #peek { animation: peek 3.5s forwards; }
+  @keyframes peek { 0% { visibility: visible; opacity: 0; } 6%, 85% { visibility: visible; opacity: 1; }
+    100% { visibility: hidden; opacity: 0; } }
   #top svg { width: 18px; height: 18px; }
   #mutedSign { position: fixed; z-index: 2; left: calc(env(safe-area-inset-left) + 18px);
     bottom: calc(env(safe-area-inset-bottom) + 16px); display: grid; place-items: center; width: 40px; height: 40px;
@@ -137,6 +161,12 @@
     border-radius: 14px; background: var(--soft); color: var(--fg); }
   #panel label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-height: 48px; }
   #panel input { width: 1.4rem; height: 1.4rem; }
+  /* One sheet, three pages: everything, the check code alone, the help. */
+  #panel[data-page=main] [data-page=help], #panel:is([data-page=code], [data-page=help]) > div > :not(header) { display: none; }
+  #panel[data-page=code] > div > [data-page~=code], #panel[data-page=help] > div > [data-page=help] { display: revert; }
+  #panel section h3 { font-size: 1.0625rem; margin-top: 1rem; }
+  #panel section h3:first-child { margin-top: 0; }
+  #panel section p { margin-top: .25rem; }
   .strong { font-weight: 600; }
   .strong svg { width: 1em; height: 1em; margin-inline-end: .35em; vertical-align: -.12em; }
   .code { font-size: 1.75rem; font-weight: 600; letter-spacing: .05em; }
@@ -163,8 +193,10 @@
 <div class="shade up" aria-hidden="true" data-in="call" hidden></div>
 <div id="pip" data-corner="br" data-in="ready connecting call" hidden>
   <video id="self" autoplay playsinline muted></video>
+  <button type="button" id="turn" data-label="switchCamera"><svg aria-hidden="true"><use href="#i-flip"/></svg></button>
 </div>
-<p id="top" data-in="call" hidden><svg role="img" data-label="encrypted"><use href="#i-lock"/></svg><span id="clock">0:00</span></p>
+<p id="top" data-in="call" hidden><button type="button" id="lock" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-lock"/></svg><span id="check" data-t="check"></span></button><span id="clock">0:00</span></p>
+<p id="peek" aria-hidden="true"></p>
 <p id="mutedSign" role="img" data-label="micOff"><svg aria-hidden="true"><use href="#i-mic-off"/></svg></p>
 <main>
   <div id="stack">
@@ -188,13 +220,16 @@
 </main>
 <dialog id="panel" aria-labelledby="panelTitle">
   <div>
-    <header><h2 id="panelTitle" data-t="more"></h2><button type="button" id="close" data-t="close"></button></header>
-    <p class="strong"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-t="code"></span></p>
-    <p id="code" class="code"></p>
-    <p data-t="codeText"></p>
+    <header><h2 id="panelTitle"></h2><button type="button" id="close" data-t="close"></button></header>
+    <p class="strong" data-page="main code"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-t="code"></span></p>
+    <p id="code" class="code" data-page="main code"></p>
+    <p data-page="main code" data-t="codeText"></p>
+    <button type="button" id="checked" data-page="main code" data-t="checked"></button>
+    <button type="button" id="helpOpen" data-t="help"></button>
     <button type="button" id="switch" data-t="switchCamera"></button>
     <label id="speakerRow" hidden><span data-t="speaker"></span><select id="speaker"></select></label>
     <label><input type="checkbox" id="always"><span data-t="always"></span></label>
+    <label><input type="checkbox" id="peekOn"><span data-t="peekOn"></span></label>
     <button type="button" id="again" data-t="tour"></button>
     <p data-t="encryption"></p>
     <details>
@@ -208,6 +243,8 @@
       <div><dt data-t="path"></dt><dd id="path"></dd></div>
     </dl>
     </details>
+    <section id="help" data-page="help"></section>
+    <button type="button" id="helpBack" data-page="help" data-t="back"></button>
   </div>
 </dialog>
 <dialog id="tour" aria-labelledby="tourTitle" aria-describedby="tourText">
@@ -258,7 +295,8 @@ const TEXTS = {
     values: 'Values', size: 'Picture', rate: 'Pictures per second', kbit: 'Data rate', delay: 'Delay', loss: 'Loss',
     path: 'Connection', unknown: 'unknown', local: 'direct, same network', internet: 'direct, internet',
     other: 'Something went wrong. Try again.',
-    leave: 'Hang up', call: 'Call', encrypted: 'Encrypted from end to end', selfView: 'Your picture, arrow keys move it',
+    leave: 'Hang up', call: 'Call', encrypted: 'Encrypted from end to end', selfView: 'Your picture, Enter makes it large, arrow keys move it',
+    otherView: 'The other picture, Enter makes it large, arrow keys move it',
     micExplain: 'Turns your sound off and on again. While it is off, the other side cannot hear you.',
     cameraExplain: 'Turns your picture off and on again.',
     flipExplain: 'Switches between your cameras, for example front and back.',
@@ -271,10 +309,26 @@ const TEXTS = {
     tour2Title: 'Buttons in the call',
     tour2: 'They disappear after four seconds. Tap the picture and they are back. Press and hold a symbol to see what it does.',
     tour2Hover: 'They disappear after four seconds. Move the pointer and they are back. Point at a symbol to see what it does.',
-    tour3Title: 'More',
-    tour3: 'Under “More” you find the check code, “Always show the buttons” and this introduction.',
+    tour3Title: 'Check and help',
+    tour3: 'At the top, next to the lock, it says “Check”. Tap it and read the digits to each other: then you know nobody listens in. Under “More” you find the help and everything else.',
     step: '{n} of {all}', next: 'Next', done: 'Done',
     stillOn: 'The call goes on. To end it, tap “Hang up”.',
+    check: 'Check', checked: 'Checked, the digits match', help: 'Help', back: 'Back',
+    peek: 'Tap the picture for the buttons', peekHover: 'Move the pointer for the buttons',
+    peekOn: 'Show a hint when the buttons go',
+    helpText: [
+      ['What is this?', 'A video call for two people. One of you makes a link and sends it, the other opens it. You do not install anything and you need no account.'],
+      ['Starting', 'Tap “Start preview” and allow camera and microphone when the browser asks. You see your own picture. Then tap “Join”. From then on the other person sees and hears you.'],
+      ['The buttons', '“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. “More” has the settings and this help. Press and hold a button to read what it does.'],
+      ['The buttons are gone', 'They go away after a few seconds so that you see more. Tap the picture (on a computer, move the mouse) and they are back. The first tap only brings them back. Under “More” you can keep them on the screen.'],
+      ['The two pictures', 'The small picture is you. Tap it to see yourself large, tap the small one again to switch back. Drag it into any corner. If your device has two cameras, the round sign with the arrows on your picture switches between front and back.'],
+      ['Is anyone listening in?', 'At the top, next to the lock, tap “Check”. You see six digits. One of you reads them aloud, the other compares. Same digits: all is well, tap “Checked”. Different digits: hang up and do not use this link again. Do this in every new call.'],
+      ['We cannot hear or see each other', 'Look at the buttons: a red button is switched off, tap it. Turn up the volume of your device. If your browser offers it, “More” lets you choose the speaker.'],
+      ['No connection, or it stutters', 'Switch between Wi-Fi and mobile data, or move closer to your router. Switching your camera off needs much less data. If nothing helps, ask for a new link.'],
+      ['Camera or microphone blocked', 'Open the settings for this website in your browser, allow camera and microphone and tap “Try again”. Close other apps that use the camera.'],
+      ['Calling again', 'A link is meant for one call. For another call, ask for a new link.'],
+      ['What is stored, who knows what?', 'Picture and sound are encrypted from your device to the other one. The network still sees who calls whom, when, and how much data flows. This page only remembers on your device that you saw the introduction, and your two settings.'],
+    ],
   },
   de: {
     start: 'Du bist zu einem Videoanruf eingeladen.',
@@ -311,7 +365,8 @@ const TEXTS = {
     values: 'Werte', size: 'Bild', rate: 'Bilder je Sekunde', kbit: 'Datenrate', delay: 'Verzögerung', loss: 'Verlust',
     path: 'Verbindung', unknown: 'unbekannt', local: 'direkt, im selben Netz', internet: 'direkt, übers Internet',
     other: 'Etwas ist schiefgegangen. Versuche es noch einmal.',
-    leave: 'Auflegen', call: 'Anruf', encrypted: 'Ende-zu-Ende verschlüsselt', selfView: 'Dein Bild, mit den Pfeiltasten verschiebbar',
+    leave: 'Auflegen', call: 'Anruf', encrypted: 'Ende-zu-Ende verschlüsselt', selfView: 'Dein Bild, Eingabetaste macht es groß, Pfeiltasten verschieben es',
+    otherView: 'Das andere Bild, Eingabetaste macht es groß, Pfeiltasten verschieben es',
     micExplain: 'Schaltet deinen Ton aus und wieder ein. Solange er aus ist, hört dich die andere Seite nicht.',
     cameraExplain: 'Schaltet dein Bild aus und wieder ein.',
     flipExplain: 'Wechselt zwischen deinen Kameras, zum Beispiel vorn und hinten.',
@@ -324,10 +379,26 @@ const TEXTS = {
     tour2Title: 'Knöpfe im Anruf',
     tour2: 'Sie verschwinden nach vier Sekunden. Tippe auf das Bild, dann sind sie wieder da. Halte ein Symbol gedrückt, um zu sehen, was es tut.',
     tour2Hover: 'Sie verschwinden nach vier Sekunden. Bewege den Zeiger, dann sind sie wieder da. Zeig auf ein Symbol, um zu sehen, was es tut.',
-    tour3Title: 'Mehr',
-    tour3: 'Unter „Mehr“ findest du den Prüfcode, „Knöpfe immer zeigen“ und diese Einführung.',
+    tour3Title: 'Prüfen und Hilfe',
+    tour3: 'Oben neben dem Schloss steht „Prüfen“. Tippe darauf und lest euch die Ziffern vor: Dann wisst ihr, dass niemand mithört. Unter „Mehr“ findest du die Hilfe und alles Weitere.',
     step: '{n} von {all}', next: 'Weiter', done: 'Fertig',
     stillOn: 'Der Anruf läuft weiter. Zum Beenden tippe auf „Auflegen“.',
+    check: 'Prüfen', checked: 'Geprüft, die Ziffern sind gleich', help: 'Hilfe', back: 'Zurück',
+    peek: 'Tippe auf das Bild für die Knöpfe', peekHover: 'Bewege den Zeiger für die Knöpfe',
+    peekOn: 'Hinweis zeigen, wenn die Knöpfe verschwinden',
+    helpText: [
+      ['Was ist das?', 'Ein Videoanruf zu zweit. Eine Person erstellt einen Link und schickt ihn, die andere öffnet ihn. Du installierst nichts und brauchst kein Konto.'],
+      ['So fängst du an', 'Tippe auf „Vorschau starten“ und erlaube Kamera und Mikrofon, wenn der Browser fragt. Du siehst dein eigenes Bild. Tippe dann auf „Beitreten“. Ab jetzt sieht und hört dich die andere Seite.'],
+      ['Die Knöpfe', '„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Unter „Mehr“ sind die Einstellungen und diese Hilfe. Halte einen Knopf gedrückt, dann steht da, was er tut.'],
+      ['Die Knöpfe sind weg', 'Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Tippe auf das Bild (am Computer: bewege die Maus), dann sind sie wieder da. Das erste Tippen holt sie nur zurück. Unter „Mehr“ kannst du sie dauerhaft zeigen.'],
+      ['Die zwei Bilder', 'Das kleine Bild bist du. Tippe darauf, um dich groß zu sehen; tippe wieder auf das kleine Bild, um zurückzutauschen. Du kannst es in jede Ecke ziehen. Hat dein Gerät zwei Kameras, wechselt das runde Zeichen mit den Pfeilen auf deinem Bild zwischen vorn und hinten.'],
+      ['Hört jemand mit?', 'Tippe oben neben dem Schloss auf „Prüfen“. Du siehst sechs Ziffern. Eine Person liest sie laut vor, die andere vergleicht. Gleiche Ziffern: alles gut, tippe auf „Geprüft“. Andere Ziffern: auflegen und diesen Link nicht mehr benutzen. Macht das bei jedem neuen Anruf.'],
+      ['Wir hören oder sehen uns nicht', 'Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, tippe darauf. Stell dein Gerät lauter. Bietet dein Browser es an, kannst du unter „Mehr“ den Lautsprecher wählen.'],
+      ['Keine Verbindung, oder es ruckelt', 'Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Ohne deine Kamera werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.'],
+      ['Kamera oder Mikrofon gesperrt', 'Öffne im Browser die Einstellungen dieser Website, erlaube Kamera und Mikrofon und tippe auf „Noch einmal versuchen“. Beende andere Apps, die die Kamera benutzen.'],
+      ['Noch einmal anrufen', 'Ein Link ist für einen Anruf gedacht. Für den nächsten bitte um einen neuen Link.'],
+      ['Was wird gespeichert, wer erfährt was?', 'Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt. Das Netz sieht trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese Seite merkt sich nur auf deinem Gerät, dass du die Einführung gesehen hast, und deine zwei Einstellungen.'],
+    ],
   },
 };
 const LANG = navigator.language.startsWith('de') ? 'de' : 'en';
@@ -346,17 +417,7 @@ function view(name) {
     $('backdrop').hidden = true;
   }
   if ((name === 'again' || name === 'over') && $('tour').open) $('tour').close();
-  // The own picture can be moved only while it is the small one.
-  const pip = $('pip');
-  pip.tabIndex = name === 'call' ? 0 : -1;
-  if (name === 'call') {
-    pip.setAttribute('role', 'button');
-    pip.setAttribute('aria-label', T.selfView);
-  } else {
-    pip.removeAttribute('role');
-    pip.removeAttribute('aria-label');
-    pip.style.transform = '';
-  }
+  swap(swapped);
   hideExplain();
   stir();
 }
@@ -373,7 +434,8 @@ const isQuiet = () => document.body.classList.contains('quiet');
 function busy() {
   const { picture, always } = document.body.dataset;
   return picture !== 'live' || always === 'true' || broken || back || !$('explain').hidden || $('panel').open ||
-    $('tour').open || $('tools').querySelector(':focus-visible') !== null || $('pip').matches(':focus-visible') ||
+    $('top').querySelector(':focus-visible') !== null ||
+    $('tour').open || $('tools').querySelector(':focus-visible') !== null || $('pip').matches(':focus-visible') || $('turn').matches(':focus-visible') ||
     hover.matches && $('tools').matches(':hover');
 }
 
@@ -481,8 +543,8 @@ function drawBackdrop() {
   const { videoWidth: width, videoHeight: height } = remote;
   // A picture that nearly fits fills the window: at most a twelfth is cut off at each of two sides.
   const shape = width * innerHeight / (height * innerWidth), fills = shape > 1 / 1.2 && shape < 1.2;
-  remote.style.objectFit = fills ? 'cover' : '';
-  canvas.hidden = document.body.dataset.view !== 'call' || !width || !height || fills;
+  remote.style.objectFit = fills && !swapped ? 'cover' : '';
+  canvas.hidden = document.body.dataset.view !== 'call' || !width || !height || fills || swapped;
   if (canvas.hidden || document.hidden) return;
   canvas.width = 48;
   canvas.height = Math.max(1, Math.round(48 * height / width));
@@ -937,6 +999,7 @@ async function technical() {
 function showSelf() {
   const picture = media?.getVideoTracks().length > 0;
   $('pip').classList.toggle('none', !picture);
+  if (!picture) swap(false);
   document.body.classList.toggle('nopicture', !picture);
 }
 
@@ -966,11 +1029,27 @@ async function readValues() {
   $('path').textContent = v.path === null ? T.unknown : v.path === 'local' ? T.local : T.internet;
 }
 
+// “Check” stands next to the lock until the digits of this call were compared once.
+let checkedCode;
+function showCheck() {
+  const done = pc?.code !== undefined && pc.code === checkedCode;
+  $('check').hidden = done;
+  $('lock').setAttribute('aria-label', done ? T.encrypted : `${T.check}: ${T.encrypted}`);
+}
+
+function showPage(page) {
+  const panel = $('panel');
+  panel.dataset.page = page;
+  $('panelTitle').textContent = T[{ main: 'more', code: 'code', help: 'help' }[page]];
+  panel.scrollTop = 0;
+}
+
 // “More” lies over the call as a sheet.
-function more(open) {
+function more(open, page = 'main') {
   const panel = $('panel');
   clearInterval(reading);
   if (open) {
+    showPage(page);
     readValues();
     reading = setInterval(readValues, 1000);
     if (!panel.open) panel.showModal();
@@ -987,6 +1066,7 @@ function status(problem) {
   if (ready) say(notes || T.ready);
   else {
     $('code').textContent = pc.code;
+    showCheck();
     say(broken ? T.interrupted : notes || T.connected);
     // A call which is as it should be needs no words; screen readers still hear them.
     $('state').classList.toggle('sr', !broken && !notes);
@@ -1296,6 +1376,15 @@ for (const part of document.querySelectorAll('[data-label]')) part.setAttribute(
 $('tip').textContent = hover.matches ? T.hoverTip : T.holdTip;
 $('always').checked = stored('amsel-always') === 'true';
 document.body.dataset.always = $('always').checked;
+$('peekOn').checked = stored('amsel-hint') !== 'false';
+document.body.dataset.hint = $('peekOn').checked;
+$('peek').textContent = hover.matches ? T.peekHover : T.peek;
+for (const [title, words] of T.helpText) {
+  const heading = document.createElement('h3'), text = document.createElement('p');
+  heading.textContent = title;
+  text.textContent = words;
+  $('help').append(heading, text);
+}
 document.body.classList.add('onecamera');
 new ResizeObserver(() => document.documentElement.style.setProperty('--stack', `${$('stack').offsetHeight}px`))
   .observe($('stack'));
@@ -1352,41 +1441,72 @@ for (const type of ['loadedmetadata', 'resize', 'playing', 'emptied']) {
 }
 window.addEventListener('resize', drawBackdrop);
 
-// The own picture moves into any corner, by dragging or with the keyboard.
+// The small picture moves into any corner, by dragging or with the keyboard; a tap exchanges the two.
 const pip = $('pip');
-let dragged;
-pip.addEventListener('pointerdown', event => {
-  if (document.body.dataset.view !== 'call') return;
-  dragged = event;
-  pip.setPointerCapture(event.pointerId);
-});
-pip.addEventListener('pointermove', event => {
-  if (dragged) pip.style.transform = `translate(${event.clientX - dragged.clientX}px, ${event.clientY - dragged.clientY}px)`;
-});
-for (const type of ['pointerup', 'pointercancel']) {
-  pip.addEventListener(type, () => {
-    if (dragged && pip.style.transform) {
-      const box = pip.getBoundingClientRect();
-      pip.dataset.corner = (box.top + box.height / 2 < innerHeight / 2 ? 't' : 'b')
-        + (box.left + box.width / 2 < innerWidth / 2 ? 'l' : 'r');
+let dragged, swapped = false;
+function corner(value) {
+  pip.dataset.corner = $('remote').dataset.corner = value;
+}
+function swap(wanted) {
+  const call = document.body.dataset.view === 'call', remote = $('remote');
+  swapped = wanted && call;
+  document.body.classList.toggle('swapped', swapped);
+  pip.classList.toggle('small', call && !swapped);
+  remote.classList.toggle('small', swapped);
+  // The small one is the one to act on.
+  for (const [part, small] of [[pip, call && !swapped], [remote, swapped]]) {
+    part.tabIndex = small ? 0 : -1;
+    if (small) {
+      part.setAttribute('role', 'button');
+      part.setAttribute('aria-label', swapped ? T.otherView : T.selfView);
+    } else {
+      part.removeAttribute('role');
+      part.removeAttribute('aria-label');
     }
-    pip.style.transform = '';
-    dragged = null;
+    part.style.transform = '';
+  }
+  drawBackdrop();
+}
+for (const part of [pip, $('remote')]) {
+  part.addEventListener('pointerdown', event => {
+    if (!part.classList.contains('small') || $('turn').contains(event.target)) return;
+    dragged = event;
+    part.setPointerCapture(event.pointerId);
+  });
+  part.addEventListener('pointermove', event => {
+    if (dragged && Math.hypot(event.clientX - dragged.clientX, event.clientY - dragged.clientY) > 8) {
+      part.style.transform = `translate(${event.clientX - dragged.clientX}px, ${event.clientY - dragged.clientY}px)`;
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    part.addEventListener(type, () => {
+      if (!dragged) return;
+      dragged = null;
+      if (part.style.transform) {
+        const box = part.getBoundingClientRect();
+        corner((box.top + box.height / 2 < innerHeight / 2 ? 't' : 'b')
+          + (box.left + box.width / 2 < innerWidth / 2 ? 'l' : 'r'));
+        part.style.transform = '';
+      } else if (type === 'pointerup' && !swallow) swap(!swapped); // A first tap only brings the buttons back.
+    });
+  }
+  part.addEventListener('keydown', event => {
+    if (event.target !== part || !part.classList.contains('small')) return;
+    let [v, h] = pip.dataset.corner;
+    if (event.key === 'ArrowUp') v = 't';
+    else if (event.key === 'ArrowDown') v = 'b';
+    else if (event.key === 'ArrowLeft') h = 'l';
+    else if (event.key === 'ArrowRight') h = 'r';
+    else if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    corner(v + h);
+    if (event.key === 'Enter' || event.key === ' ') {
+      swap(!swapped);
+      (swapped ? $('remote') : pip).focus();
+    }
   });
 }
-pip.addEventListener('keydown', event => {
-  if (document.body.dataset.view !== 'call') return;
-  let [v, h] = pip.dataset.corner;
-  const next = { br: 'bl', bl: 'tl', tl: 'tr', tr: 'br' };
-  if (event.key === 'ArrowUp') v = 't';
-  else if (event.key === 'ArrowDown') v = 'b';
-  else if (event.key === 'ArrowLeft') h = 'l';
-  else if (event.key === 'ArrowRight') h = 'r';
-  else if (event.key === 'Enter' || event.key === ' ') [v, h] = next[v + h];
-  else return;
-  event.preventDefault();
-  pip.dataset.corner = v + h;
-});
+corner('br');
 
 const failed = error => end(reason(error), error.message !== 'outdated');
 $('preview').onclick = () => preview().catch(failed);
@@ -1397,7 +1517,7 @@ $('join').onclick = () => {
 };
 $('mute').onclick = toggleSound;
 $('camera').onclick = toggleCamera;
-$('flip').onclick = $('switch').onclick = flipCamera;
+$('flip').onclick = $('switch').onclick = $('turn').onclick = flipCamera;
 $('speaker').onchange = () => $('remote').setSinkId($('speaker').value).catch(error => console.warn(error));
 navigator.mediaDevices?.addEventListener('devicechange', () => {
   if (media && !over) devices().catch(error => console.warn(error));
@@ -1410,6 +1530,21 @@ $('always').onchange = () => {
 $('more').onclick = () => {
   history.pushState({ more: true }, '');
   more(true);
+};
+$('lock').onclick = () => {
+  history.pushState({ more: true }, '');
+  more(true, 'code');
+};
+$('checked').onclick = () => {
+  checkedCode = pc.code;
+  showCheck();
+  more(false);
+};
+$('helpOpen').onclick = () => showPage('help');
+$('helpBack').onclick = () => showPage('main');
+$('peekOn').onchange = () => {
+  document.body.dataset.hint = $('peekOn').checked;
+  store('amsel-hint', $('peekOn').checked);
 };
 $('close').onclick = () => more(false);
 $('panel').addEventListener('click', event => { if (event.target === $('panel')) more(false); }); // beside the sheet

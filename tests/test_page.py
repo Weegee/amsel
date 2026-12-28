@@ -391,6 +391,8 @@ def call_view(browser, url):
     page.set_viewport_size({"width": 390, "height": 844})
 
     page.mouse.move(10, 300)
+    hint_and_check(page)
+    swap_pictures(page)
     page.click("#more")
     page.wait_for_timeout(4500)
     check(page.is_visible("#panel") and not page.evaluate(QUIET), "“More” opens and stays")
@@ -441,6 +443,52 @@ def call_view(browser, url):
     check(page.evaluate(VIEW) == "over" and page.evaluate("media.getTracks().every(t => t.readyState === 'ended')"),
           "“Hang up” ends the call and frees camera and microphone")
     context.close()
+
+
+def hint_and_check(page):
+    """The word next to the lock, the check code behind it, the help, and the hint as the buttons go."""
+    shown = "getComputedStyle(document.getElementById('peek')).visibility"
+    check(page.text_content("#check") == "Check" and page.is_visible("#check"), "“Check” stands next to the lock")
+    page.click("#lock")
+    check(page.is_visible("#code") and page.text_content("#code") == "123 456" and page.is_hidden("#always")
+          and page.text_content("#panelTitle") == "Check code", "a tap on the lock shows the check code alone")
+    page.click("#checked")
+    check(comes(page, "!history.state?.more") and page.is_hidden("#panel") and page.is_hidden("#check"),
+          "after “Checked” the word is gone")
+    page.click("#more")
+    page.click("#helpOpen")
+    check(page.is_visible("#help") and page.is_hidden("#always") and page.locator("#help h3").count() == 11
+          and page.evaluate(VIEW) == "call", "“Help” opens during the call")
+    page.click("#helpBack")
+    check(page.is_visible("#always") and page.is_hidden("#help"), "“Back” leads to “More” again")
+    page.click("#close")
+    comes(page, "!history.state?.more")
+    for wanted in (True, False):
+        if not wanted:
+            page.mouse.move(10, 300)
+            page.click("#more")
+            page.click("#peekOn")
+            page.click("#close")
+        away(page)
+        comes(page, QUIET, 6000)
+        page.wait_for_timeout(600)
+        check(page.evaluate(shown) == ("visible" if wanted else "hidden"),
+              "a hint says how to get the buttons back" if wanted else "the hint can be switched off")
+        if wanted:
+            check(comes(page, f"{shown} === 'hidden'", 5000), "the hint goes again")
+        page.mouse.move(10, 300)
+
+
+def swap_pictures(page):
+    """A tap on the small picture exchanges the two."""
+    width = "document.getElementById('{}').getBoundingClientRect().width"
+    page.mouse.move(12, 300)
+    page.mouse.click(*centre(page, "#pip"))
+    check(page.evaluate(width.format("pip")) == 390 and page.evaluate(width.format("remote")) < 200,
+          "a tap on the own picture makes it large")
+    page.mouse.click(*centre(page, "#remote"))
+    check(page.evaluate(width.format("remote")) == 390 and page.evaluate(width.format("pip")) < 200,
+          "a tap on the small picture exchanges them back")
 
 
 def preview_view(browser, url):
