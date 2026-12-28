@@ -414,8 +414,8 @@ msgstr "Standard des Systems"
 msgid "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between."
 msgstr "Prüfzahl {}. Vergleicht sie, sobald ihr sprecht; dein Gast findet seine unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
 
-msgid "Encrypted. Check code {}"
-msgstr "Verschlüsselt. Prüfzahl {}"
+msgid "Encrypted from end to end, also against future quantum computers. Check code {}"
+msgstr "Von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Prüfzahl {}"
 
 msgid "The camera cannot be opened. Another program may use it."
 msgstr "Die Kamera lässt sich nicht öffnen. Vielleicht benutzt sie ein anderes Programm."

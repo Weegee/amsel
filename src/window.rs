@@ -1420,7 +1420,12 @@ impl Ui {
                 ));
                 let digits = format!("<b><tt>{}</tt></b>", glib::markup_escape_text(&halves(&code)));
                 self.ring_code.set_markup(&fill(words.to_string(), &[&digits]));
-                let tip = fill(gettext("Encrypted. Check code {}"), &[&halves(&code)]);
+                // True for every call, since there is none without it; see docs/development/post-quantum.md.
+                // Translators: {} is six digits.
+                let tip = gettext(
+                    "Encrypted from end to end, also against future quantum computers. Check code {}",
+                );
+                let tip = fill(tip, &[&halves(&code)]);
                 self.badge.set_tooltip_text(Some(&tip));
                 self.menu_code.set_text(&halves(&code));
                 self.state.borrow_mut().code = code;
