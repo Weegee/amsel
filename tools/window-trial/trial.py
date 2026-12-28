@@ -112,7 +112,9 @@ class Busy(Exception):
 def power_file():
     for name in pathlib.Path("/sys/class/hwmon").glob("*/name"):
         if name.read_text().strip() == "amdgpu":
-            return name.parent / "power1_input"
+            # A chip reports the one or the other, a card of its own the average.
+            files = (name.parent / f for f in ("power1_input", "power1_average"))
+            return next((f for f in files if f.exists()), None)
     return None
 
 
