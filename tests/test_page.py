@@ -718,6 +718,49 @@ def ringing(browser):
     stop()
 
 
+# The same contact, stored by the page: only Chromium lets a test into the service worker.
+STORE = """ring => new Promise((resolve, reject) => {
+  const hex = text => Uint8Array.from(text.match(/../g), x => parseInt(x, 16));
+  const opening = indexedDB.open('amsel', 1);
+  opening.onupgradeneeded = () => opening.result.createObjectStore('contacts', { keyPath: 'contact' });
+  opening.onsuccess = () => {
+    const change = opening.result.transaction('contacts', 'readwrite');
+    change.objectStore('contacts').put({ contact: ring.contact, chain: hex(ring.chain), number: 0, name: 'Anna' });
+    change.oncomplete = () => { opening.result.close(); resolve(); };
+    change.onabort = () => reject(change.error);
+  };
+})"""
+
+
+def ringing_elsewhere(playwright):
+    """The service worker of the other browsers opens a call too, WebKit as the closest to an iPhone."""
+    ring = json.loads((ROOT / "tests/vectors/ring.json").read_text())
+    # As in tests/call.py: this WebKit has the encryption of frames, but switched off.
+    settings = {"webkit": {"args": ['--webkit-settings={"WebRTCEncodedTransformEnabled":true}']}, "firefox": {}}
+    for name, options in settings.items():
+        try:
+            browser = getattr(playwright, name).launch(**options)
+        except Error as error:
+            check(False, f"{name} starts: {str(error).splitlines()[0]}")
+            continue
+        url, stop = serve()
+        context = browser.new_context(locale="en-US")
+        page = context.new_page()
+        page.goto(url)
+        comes(page, "!!navigator.serviceWorker.controller", 10000)
+        page.evaluate(STORE, ring)
+        found = []
+        for message in (ring["messages"][1], ring["messages"][1]):
+            other = context.new_page()
+            other.goto(f"{url}#{message['sealed']}")
+            other.locator("#state:not(:empty)").wait_for(timeout=15000)
+            found.append((other.text_content("#state")[:18], other.url.partition("#")[2]))
+        check(found == [("Anna called you at", ring["link"]), (RING_USED[:18], "")],
+              f"{name}: a notification opens its call once")
+        browser.close()
+        stop()
+
+
 def pasting(browser, url):
     context = browser.new_context(locale="en-US", service_workers="block")
     page = context.new_page()
@@ -872,6 +915,7 @@ def main():
         installable(browser)
         ringing(browser)
         browser.close()
+        ringing_elsewhere(playwright)
     server.shutdown()
     return 1 if failed else 0
 

@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-GFSMkjBUq8BJ7xPtwr7yzc1qH/3Fig7AVQ1sAM5orMs=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-hGmfN7RUmol7T6eDtoj390HnKq5iPz/S7hSKHUMZfGc=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1740,11 +1740,13 @@ async function begin() {
   const offline = window.top === window && isSecureContext;
   if (offline) keepOffline();
   let words = '', unreadable = '';
-  if (location.hash.startsWith('#ring=') && !problem) {
+  const ring = location.hash.startsWith('#ring=');
+  if (ring && !problem) {
     words = await answerRing(location.hash.slice(6)).catch(() => '');
     if (!words) unreadable = T.ring;
   }
-  if (location.hash.length > 1) {
+  // With a problem the notification stays unopened, for another try.
+  if (location.hash.length > 1 && !(ring && problem)) {
     try {
       readLink(location.hash.slice(1));
     } catch (error) {
