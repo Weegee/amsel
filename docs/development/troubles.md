@@ -45,7 +45,7 @@ Gleiches Urteil auf beiden Seiten: `Doctor::judge` in `core/src/trouble.rs` und 
 | Schlüsselprüfung scheitert | `keys-refused`, nie übergangen | `tests/call.py`, `core/src/net.rs` |
 | Uhr falsch | keine Regel nötig: Gültigkeit läuft über die Zeit seit dem Start, nicht über die Uhr | `core/src/net.rs`, `since_boot` |
 
-Beide Seiten 30 Minuten ohne Fehlalarm: `tests/call.py calm`.
+`tests/call.py calm` prüft 30 Minuten ohne Fehlalarm auf beiden Seiten. Stand 2026-12-28 ist dieser Lauf noch nicht bis zum Ende durch (UNVERIFIED).
 
 ## Bericht
 
