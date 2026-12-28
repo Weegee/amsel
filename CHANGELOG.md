@@ -3,7 +3,9 @@
 ## Unreleased
 
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
+- In the window, the lock says that the call is encrypted from end to end, also against future quantum computers.
 - `--json`: new value `transport` in `stats`, which names what protects the connection.
+- Fixed: when the browser was quick, its first packet for the encryption was dropped, and connecting took at least 50 ms longer.
 - Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
 - Guest page: can be added to the home screen as an app with its own icon. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`.

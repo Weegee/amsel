@@ -373,6 +373,8 @@ struct Session {
     opus: Pt,
     h264: Pt,
     since: Instant,
+    /// Where its first packet came from.
+    source: SocketAddr,
     fingerprint: Vec<u8>,
     channel: ChannelId,
     keys: Agreement,
@@ -411,6 +413,14 @@ impl Session {
 
     fn secure(&self) -> bool {
         matches!(self.keys, Agreement::Done(_))
+    }
+
+    /// Whether this is the beginning of DTLS from where the guest's first valid packet came. A
+    /// browser may send it before its answer to our own check of the path. str0m takes nothing but
+    /// STUN until that answer, and the browser would only repeat itself 50 ms later or more.
+    fn begins(&self, data: &[u8], source: SocketAddr) -> bool {
+        const HANDSHAKE_RECORD: u8 = 22;
+        data.first() == Some(&HANDSHAKE_RECORD) && source == self.source && !self.secure()
     }
 }
 
@@ -529,7 +539,7 @@ impl Host {
         (self.carried.0 + self.traffic.0, self.carried.1 + self.traffic.1)
     }
 
-    fn session(&self, guest: &Guest, now: Instant) -> Result<Session> {
+    fn session(&self, guest: &Guest, source: SocketAddr, now: Instant) -> Result<Session> {
         let (audio, video) = mids();
         let mut rtc = config(guest, &self.provider, &self.certificate)
             .set_local_ice_credentials(IceCreds {
@@ -566,6 +576,7 @@ impl Host {
             opus: guest.opus.into(),
             h264: guest.h264.into(),
             since: now,
+            source,
             fingerprint: guest.fingerprint.clone(),
             channel,
             keys: Agreement::Waiting,
@@ -687,7 +698,7 @@ impl Host {
         let Ok(contents) = data.try_into() else { return Ok(()) };
         let now = Instant::now();
         let input = Input::Receive(now, Receive { proto: Protocol::Udp, source, destination, contents });
-        if self.session.as_ref().is_some_and(|s| s.rtc.accepts(&input)) {
+        if self.session.as_ref().is_some_and(|s| s.rtc.accepts(&input) || s.begins(data, source)) {
             if self.session.as_ref().is_some_and(Session::secure) {
                 self.heard(now);
             }
@@ -721,7 +732,7 @@ impl Host {
             self.traffic = (0, 0);
         }
         // Numbers str0m cannot work with end this attempt, not the program.
-        let Ok(session) = self.session(&guest, now) else { return Ok(()) };
+        let Ok(session) = self.session(&guest, source, now) else { return Ok(()) };
         self.used.insert(guest.local_ufrag);
         self.session = Some(session);
         self.feed(input, out)
@@ -962,6 +973,10 @@ mod tests {
         connected: bool,
         /// Of all packets which came in, in bytes.
         largest: usize,
+        /// Answers to checks of the path which wait until DTLS has begun, if they shall wait.
+        late: Option<Vec<(Vec<u8>, SocketAddr)>>,
+        /// Packets with a part of a ClientHello which went out.
+        hellos: usize,
         got: Vec<(Mid, Vec<u8>)>,
         certificate: DtlsCert,
         /// The ICE name it asks for, which its first packet carries.
@@ -1063,6 +1078,8 @@ mod tests {
                 address,
                 connected: false,
                 largest: 0,
+                late: None,
+                hellos: 0,
                 got: Vec::new(),
                 certificate,
                 name: guest.local_ufrag,
@@ -1091,8 +1108,23 @@ mod tests {
         fn drain(&mut self) {
             loop {
                 match self.rtc.poll_output() {
-                    Ok(Output::Timeout(_)) | Err(_) => return,
+                    Ok(Output::Timeout(_)) | Err(_) => {
+                        if self.hellos > 0 {
+                            for (answer, to) in self.late.take().into_iter().flatten() {
+                                let _ = self.socket.send_to(&answer, to);
+                            }
+                        }
+                        return;
+                    }
                     Ok(Output::Transmit(t)) => {
+                        // A STUN success response, and a handshake record with a ClientHello.
+                        if t.contents.starts_with(&[1, 1])
+                            && let Some(late) = &mut self.late
+                        {
+                            late.push((t.contents.to_vec(), t.destination));
+                            continue;
+                        }
+                        self.hellos += usize::from(t.contents[0] == 22 && t.contents[13] == 1);
                         let _ = self.socket.send_to(&t.contents, t.destination);
                     }
                     Ok(Output::Event(Event::ChannelOpen(..))) => self.tell(&self.hello.message.clone()),
@@ -1247,6 +1279,16 @@ mod tests {
             // IPv6 guarantees 1280 bytes, of which 48 are headers.
             assert!(guest.largest <= 1200, "a packet of {} bytes", guest.largest);
         }
+    }
+
+    #[test]
+    fn a_handshake_before_the_path_is_confirmed_is_not_lost() {
+        let mut host = host();
+        let mut guest = TestGuest::speaking(DtlsVersion::Dtls13, &host);
+        guest.late = Some(Vec::new());
+        connect(&mut host, &mut guest);
+        // Its share for ML-KEM does not fit into one packet. More than two were a repetition.
+        assert_eq!(guest.hellos, 2);
     }
 
     #[test]
