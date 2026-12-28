@@ -27,6 +27,9 @@ OLD_FRAGMENT = "AQ" + 73 * "A"
 SECOND_FRAGMENT = "Ag" + 73 * "A"
 OLD = "This link comes from an older version of Amsel. Ask for a new link."
 OUTDATED = "This browser cannot encrypt the call from end to end."
+PASTE = "Paste the link you were sent."
+# What the page may load from beside itself, for the home screen and a start without network.
+BESIDE = ("", "sw.js", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png")
 
 PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));
@@ -510,6 +513,97 @@ def encryption(page):
     check(found["mirrored"], "a frame of the other direction is refused")
 
 
+def serve():
+    """The files of the page on a port of their own; the second value stops the server."""
+    handler = functools.partial(Quiet, directory=str(ROOT / "web"))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def stop():
+        server.shutdown()
+        server.server_close()
+    return f"http://localhost:{server.server_address[1]}/index.html", stop
+
+
+def png(name):
+    """Width, height and colour type of a PNG beside the page; type 2 has no transparency."""
+    head = (ROOT / "web" / name).read_bytes()[:26]
+    return int.from_bytes(head[16:20]), int.from_bytes(head[20:24]), head[25]
+
+
+def installable(browser):
+    """Manifest and icons, a start without network and the field for a new link."""
+    manifest = json.loads((ROOT / "web/manifest.webmanifest").read_text())
+    check(manifest["display"] == "standalone" and manifest["start_url"] == "./",
+          "the manifest opens the page without the browser around it and without a link")
+    check(all(png(i["src"])[:2] == tuple(map(int, i["sizes"].split("x"))) for i in manifest["icons"])
+          and png("apple-touch-icon.png") == (180, 180, 2), "the icons have the sizes named, the one for iPhone is opaque")
+
+    url, stop = serve()
+    context = browser.new_context(locale="en-US")
+    page = context.new_page()
+    violations = []
+    page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
+    page.goto(url)
+    check(says(page, PASTE) and page.is_visible("#link") and page.is_visible("#open") and page.is_hidden("#preview"),
+          "without a link the page asks to paste one")
+    check(comes(page, "!!navigator.serviceWorker.controller", 10000), "the page keeps itself for a start without network")
+    stop()
+    page.reload()
+    check(says(page, PASTE), "it starts without network")
+    page.goto(f"{url}#{FRAGMENT}")  # Only the part after “#” changes: the page loads itself anew.
+    page.locator("#preview:visible").wait_for()
+    check(True, "a link pasted into the address works without network")
+    check(not violations, "manifest, icons and service worker fit the policy")
+    context.close()
+
+
+def pasting(browser, url):
+    context = browser.new_context(locale="en-US", service_workers="block")
+    page = context.new_page()
+    page.goto(url)
+    for text, answer, what in (("see you at 5", INCOMPLETE, "other text"), (f"{url}#{OLD_FRAGMENT}", OLD, "an old link")):
+        page.fill("#link", text)
+        page.click("#open")
+        check(says(page, answer) and page.is_visible("#link"), f"pasting {what} says why it does not work")
+    page.fill("#link", f"Call #1, here: {url}#{FRAGMENT}.")
+    page.press("#link", "Enter")
+    page.locator("#preview:visible").wait_for()
+    check(page.is_hidden("#link") and page.url.split("#")[1] == FRAGMENT + ".",
+          "a link pasted with the words around it opens the call")
+    check(not page.evaluate("document.documentElement.classList.contains('app')")
+          and page.evaluate("getComputedStyle(document.body).touchAction") == "auto",
+          "in a tab zooming and marking stay")
+    context.close()
+
+
+def standalone(browser, url):
+    """Started from the home screen, and camera and microphone after the phone was locked."""
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, service_workers="block")
+    context.add_init_script(SEEN_TOUR + "Object.defineProperty(Navigator.prototype, 'standalone', {get: () => true});")
+    page = in_call(context, url)
+    check(page.evaluate("""(() => { const style = getComputedStyle(document.body);
+            return [style.touchAction, style.userSelect, style.overscrollBehaviorY].join(); })()""")
+          == "pan-x pan-y,none,none", "started from the home screen nothing zooms, pulls or gets marked")
+    page.evaluate("""() => {
+      window.wired = [];
+      const sender = { replaceTrack: async track => window.wired.push(track) };
+      Object.assign(pc, { confirmed: true, senders: [sender, sender] });
+      toggleSound();
+      window.before = media.getTracks().map(track => (track.stop(), track.id));
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    fresh = ("media.getTracks().length === 2 && media.getTracks().every(t => t.readyState === 'live' "
+             "&& !window.before.includes(t.id))")
+    check(comes(page, fresh, 5000), "after unlocking camera and microphone are taken anew")
+    check(comes(page, "window.wired.length >= 2 && window.wired.slice(-2).every(t => t.readyState === 'live')"),
+          "the call gets the new ones")
+    check(not page.evaluate(SOUND), "a microphone which was off stays off")
+    page.evaluate("end(T.ended)")
+    check(page.is_visible("#link") and page.is_visible("#open"), "after the call the app offers to paste the next link")
+    context.close()
+
+
 def main():
     handler = functools.partial(Quiet, directory=str(ROOT / "web"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -537,7 +631,7 @@ def main():
         check(page.evaluate(PACK, [FRAGMENT]) == UFRAG, "page and program pack the same ICE username")
         check(page.is_visible("#preview") and page.is_hidden("#join"), "a complete link offers the preview first")
         encryption(page)
-        for name, part, says_so in (("no fragment", "", INCOMPLETE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
+        for name, part, says_so in (("no fragment", "", PASTE), ("a cut fragment", "#" + FRAGMENT[:40], INCOMPLETE),
                                     ("a link of version 1", "#" + OLD_FRAGMENT, OLD),
                                     ("a link of version 2", "#" + SECOND_FRAGMENT, OLD)):
             other = context.new_page()
@@ -545,7 +639,8 @@ def main():
             ok = other.is_hidden("#preview") and other.text_content("#state") == says_so
             check(ok, f"{name}: the page offers no button and says why")
         check(not violations, "loading the page breaks no rule of its policy")
-        check(set(requests) <= {url, "data:,"}, "the page loads nothing but itself")
+        own = {url.replace("index.html", name) for name in BESIDE} | {url, "data:,"}
+        check(set(requests) <= own, "the page loads nothing but its own files")
         ran = page.evaluate("""() => {
           try {
             const script = document.createElement('script');
@@ -567,6 +662,9 @@ def main():
         messages(context, url)
         preview_view(browser, url)
         call_view(browser, url)
+        pasting(browser, url)
+        standalone(browser, url)
+        installable(browser)
         browser.close()
     server.shutdown()
     return 1 if failed else 0

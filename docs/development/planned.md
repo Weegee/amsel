@@ -28,6 +28,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 - Nutzen: Amsel liegt auf dem Startbildschirm, startet ohne Adresszeile und fühlt sich an wie eine App.
 - Weg: Manifest, Symbole, Start ohne Netz, Feld „Link einfügen“, Kamera und Mikrofon nach dem Entsperren neu holen.
 - Aufwand: M.
+- Stand 2026-12-28: gebaut, auf keinem iPhone geprüft (Schritt 4 der [Prüfliste](call-test.md)).
 - Offen: Läuft der Ton bei gesperrtem Bildschirm weiter? Links aus Messengern öffnen in Safari statt in der Web-App.
 
 ## Eigene App für Android
