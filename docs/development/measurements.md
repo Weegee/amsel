@@ -3,6 +3,27 @@
 Alle Zahlen: Steam Deck (AMD), Container, je drei Läufe, Mittel ± Standardabweichung. Sie gelten nicht für luna (Intel, lüfterlos).
 Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.json`.
 
+## 2026-12-28: DTLS 1.3 mit ML-KEM (Basis df470d1)
+
+**Ergebnis:** Der quantensichere Transport macht den Anruf nicht langsamer, und das Verbinden stockt seltener.
+
+**Vorläufig:** Auf dem Rechner liefen andere Bauten und Messungen (Last 4 bis 9). Vorher ist DTLS 1.2 mit dimpl 0.9.
+
+540p mit `--json` in Chromium, je vier Läufe zu etwa 31 s, in der Reihenfolge nachher, vorher, vorher, nachher:
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| Verbunden, ms ab dem ersten Paket | 68 ± 33 | 17 ± 8 |
+| Erstes Bild im Programm, ms | 232 ± 20 | 175 ± 18 |
+| CPU, % eines Kerns | 11,2 ± 0,8 | 9,9 ± 1,3 (in der Streuung) |
+| Zum Browser, kbit/s | 830 ± 13 | 834 ± 5 (in der Streuung) |
+| Speicher, MiB | 160 ± 1 | 162 ± 3 (in der Streuung) |
+
+- Der Unterschied beim Verbinden kommt wahrscheinlich von einer Korrektur, nicht vom Verfahren: Schickte der Browser sein erstes DTLS-Paket, bevor er unsere Prüfung des Wegs beantwortet hatte, verwarf das Programm es, und es kam erst nach 50 ms oder mehr wieder. Im Mitschnitt belegt ist das für 1 von 16 Verbindungen vorher und 1 von 12 mit dem neuen Transport ohne die Korrektur. Bei der Messung in der Tabelle lief kein Mitschnitt.
+- Geht vorher nichts verloren, dauert das Verbinden auch dort nur rund 10 ms (vier Läufe).
+- Nur Verbinden, 16 Paare im Wechsel: Median vorher 34 ms, nachher 18 ms. Firefox, 8 Paare: 106 und 84 ms. Er wird nach seinem Anteil für ML-KEM gefragt, das kostet einen Umlauf.
+- Über das Internet ist das Verbinden nicht gemessen. Das Programm ist mit beiden Fassungen von dimpl rund 1 MB größer.
+
 ## 2026-12-28: Kern als eigene Bibliothek (Basis 689f0e6)
 
 **Ergebnis:** Kein Rückschritt erkennbar: Vorher und nachher liegen in der Streuung.
