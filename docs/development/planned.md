@@ -107,7 +107,7 @@ Vom Nutzer festgelegt, 2026-12-27.
 
 1. Web-App für das iPhone: zuerst alles, was ohne Server geht, dann die Prüfung auf einem echten iPhone.
 2. Gemeinsamer Kern in Rust, danach die App für Android.
-3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf.
+3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Die Ansichten für Störungen im Fenster warten darauf; Erkennung, Bericht und Gastseite stehen ([troubles.md](troubles.md)).
 4. Sprachkette, Klingelton und „Es klingelt“, Vermittler, Kontakte, Verschieben.
 5. Abschluss-Audit über Android-App, Web-App und Linux-Programm: Leistung, Auslastung, Bild und Ton, Bedienung, Verschlüsselung.
 

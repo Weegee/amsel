@@ -42,6 +42,7 @@ Manche Mobilfunk- und Firmennetze sperren den Anruf trotzdem. Es gibt keinen Ver
 
 ## Mehr
 
+- [Fehler finden, Bericht sichern](docs/de/troubles.md)
 - [Sicherheit: was einen Anruf schützt und was nicht](docs/development/security.md)
 - [Geplant](docs/development/planned.md)
 

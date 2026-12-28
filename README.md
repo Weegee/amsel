@@ -42,6 +42,7 @@ Some mobile and company networks still block the call. There is no relay.
 
 ## More
 
+- [Find a fault, save a report](docs/troubles.md)
 - [Security: what protects a call and what does not](docs/development/security.md) (German)
 - [Planned](docs/development/planned.md) (German)
 

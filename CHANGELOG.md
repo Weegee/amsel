@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Amsel watches the call and repairs what it can: it opens a camera or microphone which stopped anew, asks for a new picture when the old one stands still, and connects again. Only when that does not help, it says what is wrong and what helps most.
+- Guest page: a card with one large button names the trouble. Under “More” you can switch to “Advanced”, which shows the values over the picture, and see what happened.
+- New: a report for finding a fault. `amsel report` prints it while a call runs; on the guest page it is under “More”, “Report a problem”. It holds no link, key, check code, address, name, picture or sound, and nothing is sent by itself.
+- When nothing arrives from a guest for two minutes, Amsel names the firewall as a possible reason.
+- `--json`: new event `trouble` with `id`, `step` and what was done.
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
 - In the window, the lock says that the call is encrypted from end to end, also against future quantum computers.
 - `--json`: new value `transport` in `stats`, which names what protects the connection.

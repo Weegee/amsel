@@ -4,7 +4,8 @@
 
 Usage: tests/call.py [--runs N] [--plain] [--software] CASE...
 CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away), troubles
-(devices and network fail one by one), calm (30 minutes without a trouble) or one of
+and devices (devices and network fail one by one), unheard (no guest for two minutes), calm (30
+minutes without a trouble) or one of
 narrow-1000, narrow-600, narrow-300, loss-5, loss-10, jitter (a bad network towards the browser) or
 loss-10-up (towards the program). With --runs the call is repeated and
 target/e2e/CASE.runs.json holds every run with mean and spread. With --plain the program runs
@@ -63,6 +64,8 @@ CASES = {
     "webkit": {"browser": "webkit", "size": 540, "seconds": 12, "pictures": 60, "extra": False},
     "interrupted": {"browser": "chromium", "size": 540},
     "troubles": {"browser": "chromium", "size": 540},
+    "devices": {"browser": "chromium", "size": 540},
+    "unheard": {"browser": "chromium", "size": 540},
     "calm": {"browser": "chromium", "size": 720},
 }
 # What the network towards the browser does from the fourth second of the call on, and what has
@@ -472,10 +475,10 @@ navigator.mediaDevices.getUserMedia = async wanted => {
   if (wanted.video && video) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
     const c = canvas.getContext('2d');
-    c.fillStyle = video === 'black' ? '#000' : '#888';
-    if (video === 'black') setInterval(() => c.fillRect(0, 0, 640, 360), 50);
+    c.fillStyle = { black: '#000', dark: '#151515' }[video] ?? '#888';
+    if (video !== 'still') setInterval(() => c.fillRect(0, 0, 640, 360), 50);
     else c.fillRect(0, 0, 640, 360);
-    return canvas.captureStream(video === 'black' ? 30 : 0);
+    return canvas.captureStream(video === 'still' ? 0 : 30);
   }
   if (wanted.audio && audio === 'silent') return new AudioContext().createMediaStreamDestination().stream;
   return real(wanted);
@@ -597,6 +600,60 @@ def troubles(guests, page_url):
         network("net_back 2>/dev/null || true")
         amsel.stop()
         folder.cleanup()
+
+
+def unheard(_guests, page_url):
+    """Nobody comes: after two minutes the program names the firewall."""
+    amsel = Amsel(page_url, 540)
+    try:
+        amsel.link()
+        time.sleep(110)
+        early = amsel.seen("trouble")
+        time.sleep(20)
+        said = [e["id"] for e in amsel.seen("trouble") if e["step"] == "advise"]
+        check(not early and said == ["nobody-heard"], "after two minutes without a packet the program names the firewall, not before")
+        check(any("firewall" in line for line in amsel.errors), "the words are on the terminal")
+    finally:
+        amsel.stop()
+
+
+def devices(guests, page_url):
+    """The devices and values which `troubles` leaves out."""
+    advised = lambda rule: until(page, f"timeline.some(e => e.trouble === '{rule}' && e.step === 'advise')", 40)
+    amsel = Amsel(page_url, 540, port=PORT)
+    try:
+        page = guests.open(amsel.link(), FAILING + """
+          navigator.getBattery = async () => Object.assign(new EventTarget(), { level: .05, charging: false });""")
+        if not check(bool(until(page, mark(page, "connected"), 15) and amsel.event("connected", 5)), "connected"):
+            raise Stop
+        check(bool(advised("battery-low")), "an almost empty battery is told")
+        for error, title in (("NotFoundError", "No camera was found."), ("NotReadableError", "Another app is using the camera.")):
+            page.evaluate("name => { failing.video = name; return ATTEMPTS['reopen-camera'](); }", error)
+            check(bool(card(page, title, 12)), f"{error}: “{title}”")
+        page.evaluate("() => { failing.video = 'dark'; return ATTEMPTS['reopen-camera'](); }")
+        network(f"net_limit {PORT} down delay 700ms limit 2000")
+
+        page.evaluate("""() => {
+          const [track] = media.getAudioTracks();
+          Object.defineProperty(track, 'muted', { value: true });
+          track.dispatchEvent(new Event('mute'));
+        }""")
+        check(bool(until(page, "timeline.some(e => e.trouble === 'microphone-stopped' && e.helped === 'reopen-microphone')", 25)),
+              "a microphone the system has switched off is opened anew")
+        page.evaluate("() => { Object.defineProperty($('remote'), 'sinkId', { value: 'unplugged', configurable: true }); }")
+        page.evaluate("""() => {
+          navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audiooutput', deviceId: 'default', label: 'Test' }];
+          return devices();
+        }""")
+        check(bool(card(page, "You cannot hear the other side.", 15)), "a speaker which is gone is told")
+        page.evaluate("() => { delete $('remote').sinkId; return devices(); }")
+        check(bool(until(page, "document.getElementById('card').hidden", 10)), "the card goes with the trouble")
+        for rule in ("camera-dark", "delay"):
+            check(bool(advised(rule)), f"{rule} is told")
+        page.context.close()
+    finally:
+        network("net_back 2>/dev/null || true")
+        amsel.stop()
 
 
 def bad_network(guests, name, page_url):
@@ -760,7 +817,7 @@ def conversation(guests, case, url, amsel):
         page.evaluate("technical()")
         page.wait_for_timeout(1000)
         seen = page.evaluate("technical()")
-        check(seen is not None and len(seen) == 12 and seen["kbit_in"] > 0 and seen["path"] is not None
+        check(seen is not None and len(seen) == 13 and seen["kbit_in"] > 0 and seen["path"] is not None
               and not any(a in json.dumps(seen) for a in ADDRESSES), "the page can tell its values, without an address")
     picture = rtp(entries, "inbound-rtp", "video")
     requests = {"pli": picture.get("pliCount", 0), "keyframes": picture.get("keyFramesDecoded", 0)}
@@ -926,8 +983,8 @@ def run(playwright, name, page_url, runs=1, plain=False):
         if name == "interrupted":
             interrupted(guests, page_url)
             return
-        if name in ("troubles", "calm"):
-            {"troubles": troubles, "calm": calm}[name](guests, page_url)
+        if name in ("troubles", "devices", "unheard", "calm"):
+            {"troubles": troubles, "devices": devices, "unheard": unheard, "calm": calm}[name](guests, page_url)
             return
         if name in BAD_NETWORKS:
             summarize(OUT / f"{name}.runs.json", [bad_network(guests, name, page_url) for _ in range(runs)])
