@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
     gstreamer1.0-plugins-ugly gstreamer1.0-libav mesa-va-drivers \
     libcairo2-dev libpango1.0-dev libwayland-dev libxkbcommon-dev libpipewire-0.3-dev libspa-0.2-dev \
-    pipewire pipewire-bin wireplumber dbus sway grim wtype wlrctl fonts-noto-core locales \
+    pipewire pipewire-bin wireplumber dbus sway grim wl-clipboard wtype wlrctl fonts-noto-core locales \
  && locale-gen de_DE.UTF-8 \
  && mkdir /opt/noto && dpkg -L fonts-noto-core | grep '\.ttf$' | xargs mv -t /opt/noto \
  && rm -rf /var/lib/apt/lists/*

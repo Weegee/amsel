@@ -608,6 +608,12 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
             stack.text(stack.title(gettext("That did not work")), Align::Middle);
             stack.space(20.0);
             stack.text(words(&stack, model.error.clone()), Align::Middle);
+            stack.space(8.0);
+            let copied =
+                if model.copied { gettext("Copied") } else { gettext("Ctrl+C copies this message.") };
+            let mut hint = words(&stack, copied);
+            hint.colour = stack.dimmed();
+            stack.text(hint, Align::Middle);
             stack.space(20.0);
             stack.buttons(vec![close(Id::Close)], 0.0, Align::Middle);
         }

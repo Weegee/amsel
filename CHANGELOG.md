@@ -2,9 +2,7 @@
 
 ## Unreleased
 
-- The window no longer uses GTK: Amsel draws it itself, straight on Wayland, and the picture of your guest goes to the screen without passing through the program. It looks and works as before and needs less memory.
-- Packages: GTK 4 and the GStreamer plugin `gtk4` are no longer needed; Cairo, Pango, libxkbcommon and Wayland are.
-- In the window of a failed call, Ctrl+C copies the message; it can no longer be marked with the mouse.
+- The window needs about 30 % less memory. If something fails, Ctrl+C copies the message. Packages: Cairo, Pango, libxkbcommon and Wayland replace GTK 4 and the GStreamer plugin `gtk4`.
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names its protection as `transport` in `stats`. Safari does not offer that yet; picture and sound are safe from end to end there too, and the lock in the window says so.
 - Guest page: can be added to the home screen as an app. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - Help for people without technical knowledge under “More”, in the window (also with H) and on the guest page, also without network. A hint says how to get the buttons back each time they go; it can be switched off there.

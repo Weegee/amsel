@@ -22,9 +22,9 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
-use crate::layers::{Layer, Spread, Video, rounded};
+use crate::layers::{Layer, Spread, Video};
 use crate::media::{self, MissingElement, Own};
-use crate::paint::{Pen, Rect, onto};
+use crate::paint::{Pen, Rect, framed, onto};
 use crate::platform::{self, Desktop};
 use crate::sheet::STEPS;
 use crate::sound::Sound;
@@ -530,6 +530,7 @@ impl App {
             return;
         }
         self.model.focus = Some(Id::Close);
+        self.model.copied = false;
         match ended {
             Ok(ended) => {
                 self.model.reason = match ended.end {
@@ -580,6 +581,8 @@ impl App {
     fn copy(&mut self, what: String) {
         if !what.is_empty() {
             self.wayland.copy(what);
+            self.model.copied = true;
+            self.copied_until = Some(Instant::now() + COPIED);
         }
     }
 
@@ -837,16 +840,20 @@ impl App {
         let (_, _, width, height) = panel.at.whole();
         let from = (own.width, own.height);
         let large = self.model.swapped;
-        let small = (view::OWN.0 as i32, view::OWN.1 as i32);
-        let (pixels, solid) = if large { (from, 0) } else { (small, 12) };
-        let spread = Spread { pixels, on_screen: (width, height), part: None, solid: Some(solid) };
+        let scale = self.wayland.scale;
+        // The large one is left to the compositor: 30 times a second a whole window is too much here.
+        let pixels = if large { from } else { on_screen((width, height), scale) };
+        let solid = Some(if large { 0 } else { 12 });
+        let spread = Spread { pixels, on_screen: (width, height), part: None, solid };
+        let mut bgra = own.rgba.clone();
+        for p in bgra.chunks_exact_mut(4) {
+            p.swap(0, 2);
+        }
         self.wayland.layers.show(layer, spread, |to| match large {
-            true => {
-                for (to, p) in to.chunks_exact_mut(4).zip(own.rgba.chunks_exact(4)) {
-                    to.copy_from_slice(&[p[2], p[1], p[0], 255]);
-                }
-            }
-            false => rounded(&own.rgba, from, to, small),
+            true => to.copy_from_slice(&bgra),
+            false => onto(to, pixels, scale, (0, 0), |cr| {
+                framed(cr, bgra, from, Rect::new(0.0, 0.0, width.into(), height.into()));
+            }),
         })
     }
 
@@ -861,13 +868,19 @@ impl App {
             && self.video.leaves_bars(window);
         match &self.last_small {
             Some(small) if bars => {
-                let filled = self.video.fill(&mut self.wayland.layers, small, size);
+                let filled = self.video.fill(&mut self.wayland.layers, small, size, self.wayland.scale);
                 self.check(filled);
             }
             _ => self.video.clear(&self.wayland.layers),
         }
         self.wayland.layers.pump();
     }
+}
+
+/// How many pixels of the screen a place takes.
+fn on_screen((width, height): (i32, i32), scale: f64) -> (i32, i32) {
+    let side = |side: i32| (f64::from(side) * scale).round().max(1.0) as i32;
+    (side(width), side(height))
 }
 
 /// Draws a part of the window onto its surface.
@@ -887,8 +900,7 @@ fn draw(
         let pixel = [byte(colour[2]), byte(colour[1]), byte(colour[0]), byte(1.0)];
         return layers.show(layer, spread, |to| to.copy_from_slice(&pixel));
     }
-    let large = |side: i32| (f64::from(side) * scale).round().max(1.0) as i32;
-    let pixels = (large(width), large(height));
+    let pixels = on_screen((width, height), scale);
     let spread = Spread { pixels, on_screen: (width, height), part: None, solid };
     layers.show(layer, spread, |to| {
         onto(to, pixels, scale, (x, y), |cr| {
@@ -988,11 +1000,7 @@ impl App {
     fn act(&mut self, id: Id) {
         self.dirty = true;
         match id {
-            Id::Copy => {
-                self.copy(self.model.url.clone());
-                self.model.copied = !self.model.url.is_empty();
-                self.copied_until = Some(Instant::now() + COPIED);
-            }
+            Id::Copy => self.copy(self.model.url.clone()),
             Id::Cancel | Id::Close => self.close(),
             Id::Accept => self.accept(),
             Id::Decline | Id::HangUp => self.send(Command::HangUp),

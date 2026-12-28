@@ -653,3 +653,6 @@ msgstr "Hilfe (H)"
 
 msgid "The window cannot be shown: {}"
 msgstr "Das Fenster lässt sich nicht zeigen: {}"
+
+msgid "Ctrl+C copies this message."
+msgstr "Strg+C kopiert diese Meldung."
