@@ -131,10 +131,11 @@ pub struct Model {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Base,
+    Strip,
+    /// Over the shade of the strip, but below it while it is the large one.
     Own,
     /// Around the picture of the guest while it is the small one.
     Frame,
-    Strip,
     Badge,
     Sign,
     Notes,
@@ -545,7 +546,7 @@ fn panel(part: Part, at: Rect, items: Vec<Item>, controls: Vec<Control>) -> Pane
 fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let mut own = None;
     let mut stack = Stack::new(pen, model, 20.0, (window.w - 40.0).max(100.0));
-    let column = pen.letter * 56.0;
+    let column = pen.letter * 66.0;
     let words = |stack: &Stack, what: String| {
         let mut text = stack.plain(what);
         text.width = Some(column);
