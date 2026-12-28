@@ -1,8 +1,8 @@
 # Sicherheit: Wer angreifen könnte und was schützt
 
-Stand 2026-12-26.
+Stand 2026-12-28.
 
-**Ergebnis:** Bild und Ton sind von Ende zu Ende quantensicher verschlüsselt, in jedem Browser und ohne Schalter. Ohne das Geheimnis des Links kommt niemand in einen Anruf. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
+**Ergebnis:** Bild und Ton sind von Ende zu Ende quantensicher verschlüsselt, in jedem Browser und ohne Schalter. Der Transport darunter ist es in Chromium und Firefox auch, in Safari noch nicht. Ohne das Geheimnis des Links kommt niemand in einen Anruf. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
 
 ## Wer angreifen könnte
 
@@ -48,7 +48,8 @@ Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm 
 | Weg | Verfahren | Quantensicher | Beleg | Restlücke |
 |---|---|---|---|---|
 | Inhalt von Bild und Ton, Ende zu Ende | SFrame (RFC 9605) mit AES-256-GCM; Schlüssel aus X25519MLKEM768 und 256 Bit Geheimnis | ja | `core/src/keys.rs`, `core/src/sframe.rs`; `tests/vectors/`; `tests/call.py` in Chromium, Firefox und WebKit | keine bekannt, solange Gastseite und Link echt sind |
-| Transport darunter (DTLS-SRTP) | DTLS 1.2 mit ECDHE; SRTP mit AES-256-GCM | nein | `tests/call.py`, „the transport uses“; dimpl 0.9.0 kennt kein ML-KEM | Wer später DTLS bricht, sieht Auflösung, Größe, Art und Zeit der Bilder, nicht den Inhalt. Auslöser: sobald str0m dimpl 0.10 nutzt, DTLS 1.3 mit X25519MLKEM768 einschalten |
+| Transport in Chromium und Firefox | DTLS 1.3 mit X25519MLKEM768; SRTP mit AES-256-GCM | ja, nur die Signaturen nicht | `core/src/dtls.rs`; `tests/call.py`, „the transport is safe against a quantum computer“ | Die Zertifikate sind klassisch signiert. Fälschen könnte sie nur, wer während des Anrufs einen Quantenrechner hat; Inhalt und Schlüssel bleiben auch dann von Ende zu Ende geschützt |
+| Transport in Safari und älteren Browsern | DTLS 1.3 oder 1.2 mit X25519; SRTP mit AES-256-GCM, vor Safari 17.4 AES-128 | nein | `tests/call.py webkit`, Warnung; Quelltext von WebKit ([post-quantum.md](post-quantum.md#quellen)) | Wer den Verkehr aufzeichnet und DTLS später bricht, sieht Auflösung, Größe, Art und Zeit der Bilder, nicht den Inhalt. Auslöser: Safari bietet X25519MLKEM768 für DTLS an, dann gilt die Zeile darüber von selbst |
 | Datenkanal | trägt nur die drei Nachrichten der Schlüsselvereinbarung | ja | `core/src/keys.rs` | öffentliche Schlüssel sind lesbar, das ist so vorgesehen |
 | Erstes Paket | HMAC-SHA256 mit 256 Bit Schlüssel | Signatur ja (abgeleitet), Inhalt nicht geheim | `core/src/link.rs` | Fingerabdruck und Kennungen sind sichtbar |
 | Link | 256 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `core/src/link.rs` | Wer den Link liest, solange er gilt, kommt vor dem Gast hinein. Ein später gelesener Link öffnet keinen aufgezeichneten Anruf (abgeleitet: ML-KEM und X25519 sind je Anruf neu) |

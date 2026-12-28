@@ -1,6 +1,6 @@
 # Geplant, nicht gebaut
 
-Stand 2026-12-27.
+Stand 2026-12-28.
 
 **Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Alles mit Vermittler, Kontakten und Verschieben braucht einen Dienst, der Nachrichten weitergibt.
 
@@ -111,4 +111,4 @@ Vom Nutzer festgelegt, 2026-12-27.
 4. Sprachkette, Klingelton und „Es klingelt“, Vermittler, Kontakte, Verschieben.
 5. Abschluss-Audit über Android-App, Web-App und Linux-Programm: Leistung, Auslastung, Bild und Ton, Bedienung, Verschlüsselung.
 
-Quantensicherer Transport kommt dazu, sobald str0m dimpl 0.10 nutzt ([post-quantum.md](post-quantum.md)).
+Quantensicherer Transport am iPhone kommt von selbst dazu, sobald Safari ihn anbietet ([post-quantum.md](post-quantum.md)).

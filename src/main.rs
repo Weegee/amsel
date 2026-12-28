@@ -425,6 +425,9 @@ impl Printer {
                 "sealed": quality.sealed, "opened": quality.opened, "refused": quality.refused,
                 "nacks": quality.nacks, "keyframes_asked": quality.keyframes_asked,
                 "path": quality.path,
+                "transport": quality.transport.map(|t| serde_json::json!({
+                    "version": t.version, "key_exchange": t.group, "cipher": t.cipher,
+                })),
                 "limited_by": stats.cause.word(),
                 "audio_delay_ms": stats.audio_delay_ms,
                 "picture_memory": stats.picture_memory,
