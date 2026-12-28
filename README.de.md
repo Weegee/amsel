@@ -16,7 +16,7 @@ make install
 
 ## Benutzen
 
-Lege die Dateien aus `web/` (ohne `mlkem/`) auf einen beliebigen Webspeicher mit https. Ein Gast kann die Seite auch als App auf den Startbildschirm legen und den nächsten Link dort einfügen. Erzeuge dann einen Link:
+Lege die Dateien aus `web/` (ohne `mlkem/`) auf einen beliebigen Webspeicher mit https und erzeuge dann einen Link. Ein Gast kann die Seite auch als App auf den Startbildschirm legen und den nächsten Link dort einfügen:
 
 ```sh
 amsel call --page=https://example.org/amsel/
