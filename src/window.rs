@@ -138,6 +138,8 @@ impl Front for Relay {
         match &event {
             Event::Link { url, .. } => tell(Notice::Link((*url).to_string())),
             Event::Connected { code, .. } => tell(Notice::Code((*code).to_string())),
+            // Only a guest is asked before it connects.
+            Event::Ready => {}
             Event::Ringing => tell(Notice::Ringing),
             Event::Accepted => tell(Notice::Accepted),
             Event::FirstFrame { .. } => tell(Notice::FirstFrame),

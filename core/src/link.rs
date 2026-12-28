@@ -5,7 +5,7 @@
 //! certificate fingerprint, payload types, SSRCs) into the ICE username of its first STUN packet
 //! and signs it with a key from the link.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use anyhow::{Context, Result};
 use aws_lc_rs::{constant_time::verify_slices_are_equal, hkdf, hmac, rand};
@@ -21,7 +21,64 @@ const SIGNED: usize = 80;
 /// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
 const USERNAME_MAX: usize = 128;
 
+/// Why a text is no link this version can open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// Not a link, or a part of one.
+    Incomplete,
+    /// From another version of Amsel.
+    OtherVersion,
+}
+
+/// A link somebody sent: what a guest needs to reach the other side.
+#[derive(Clone)]
+pub struct Link {
+    pub invite: Invite,
+    pub addresses: Vec<SocketAddr>,
+}
+
+/// It holds the secret, so it never says what is in it.
+impl std::fmt::Debug for Link {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Link")
+    }
+}
+
+impl Link {
+    /// Reads a whole link or only the part after `#`: the counterpart of `Invite::fragment`.
+    pub fn read(text: &str) -> Result<Link, Unreadable> {
+        let text = text.trim();
+        let fragment = text.rsplit_once('#').map_or(text, |(_, fragment)| fragment);
+        let b = URL.decode(fragment).map_err(|_| Unreadable::Incomplete)?;
+        let (&version, b) = b.split_first().ok_or(Unreadable::Incomplete)?;
+        if version != VERSION {
+            return Err(Unreadable::OtherVersion);
+        }
+        Self::parts(b).ok_or(Unreadable::Incomplete)
+    }
+
+    fn parts(b: &[u8]) -> Option<Link> {
+        let (secret, b) = b.split_first_chunk::<32>()?;
+        let (fingerprint, b) = b.split_first_chunk::<32>()?;
+        let (port, mut b) = b.split_first_chunk::<2>()?;
+        let port = Some(u16::from_be_bytes(*port)).filter(|port| *port != 0)?;
+        let mut addresses = Vec::new();
+        while let Some((family, rest)) = b.split_first() {
+            let ip: IpAddr = match family {
+                4 => rest.first_chunk::<4>().map(|a| (*a).into())?,
+                6 => rest.first_chunk::<16>().map(|a| (*a).into())?,
+                _ => return None,
+            };
+            b = &rest[if ip.is_ipv4() { 4 } else { 16 }..];
+            addresses.push(SocketAddr::new(ip, port));
+        }
+        let invite = Invite::with_secret(*secret, *fingerprint);
+        (!addresses.is_empty()).then_some(Link { invite, addresses })
+    }
+}
+
 /// One call: a fresh secret and the fingerprint of a fresh certificate.
+#[derive(Clone)]
 pub struct Invite {
     secret: [u8; 32],
     fingerprint: [u8; 32],
@@ -78,6 +135,11 @@ impl Invite {
         Invite { secret, fingerprint, password, key, psk: derive(b"amsel 3 keys") }
     }
 
+    /// Of the certificate of the side which made the link.
+    pub fn fingerprint(&self) -> &[u8] {
+        &self.fingerprint
+    }
+
     /// The ICE password of the native side.
     pub fn password(&self) -> &str {
         &self.password
@@ -109,8 +171,8 @@ impl Invite {
         URL.encode(b)
     }
 
-    /// What a guest's page does: the counterpart of `read`, as the name the guest sends to.
-    #[cfg(any(test, fuzzing))]
+    /// What a guest does, in the page as here: the counterpart of `read`, as the name the guest
+    /// sends to.
     pub fn pack(&self, guest: &Guest) -> String {
         let mut data = guest.fingerprint.clone();
         data.extend([guest.opus, guest.h264, guest.rtx.unwrap_or(0), guest.mid_ext << 4 | guest.twcc_ext]);
@@ -171,6 +233,11 @@ impl Invite {
     }
 }
 
+/// Random bytes as a name or password for ICE.
+pub fn name(random: &[u8]) -> String {
+    ICE.encode(random)
+}
+
 /// Whether the native side can send its own checks to this guest: "remote:local" is as long.
 fn fits(local: &str, remote: &str) -> bool {
     local.len() + 1 + remote.len() <= USERNAME_MAX
@@ -205,6 +272,25 @@ pub mod tests {
 
     fn invite() -> Invite {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
+    }
+
+    #[test]
+    fn a_link_is_read_as_it_was_written() {
+        let link = Link::read(&format!(" https://example.org/amsel/#{FRAGMENT}\n")).unwrap();
+        assert_eq!(link.addresses, ["192.0.2.1:40000", "[2001:db8::1]:40000"].map(|a| a.parse().unwrap()));
+        assert_eq!(link.invite.password(), PASSWORD);
+        assert_eq!(link.invite.fingerprint(), [0x11; 32]);
+        assert_eq!(Link::read(FRAGMENT).unwrap().addresses, link.addresses);
+        // Cut off anywhere, also between two addresses, it is refused or names what is whole.
+        for end in 0..FRAGMENT.len() {
+            let read = Link::read(&FRAGMENT[..end]);
+            assert!(read.is_err() || read.unwrap().addresses == link.addresses[..1], "{end}");
+        }
+        for text in ["", "#", "https://example.org/", "Hello", "ä#ö"] {
+            assert!(Link::read(text).is_err(), "{text}");
+        }
+        assert_eq!(Link::read(&format!("Ag{}", &FRAGMENT[2..])).unwrap_err(), Unreadable::OtherVersion);
+        assert_eq!(format!("{link:?}"), "Link");
     }
 
     #[test]

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, bail};
 
 use crate::Trouble;
+use crate::link::Link;
 use crate::measure::{Report, Snapshot};
 use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
@@ -56,6 +57,8 @@ pub enum Event<'a> {
         code: &'a str,
         first: bool,
     },
+    /// As a guest: the own picture is there, and the person has to accept before anything goes out.
+    Ready,
     /// The person has to accept before anything goes out.
     Ringing,
     Accepted,
@@ -84,6 +87,8 @@ pub struct Settings {
     pub size: i32,
     /// The camera, the test picture or nothing.
     pub source: Source,
+    /// The link to open, as a guest. None makes one and waits for the guest.
+    pub join: Option<Link>,
     /// Ask before picture and sound go out.
     pub ask: bool,
 }
@@ -393,7 +398,10 @@ pub fn run<P: Platform>(
 ) -> Result<Outcome> {
     let (post, inbox) = mail;
     let mut sounds = platform.audio().map(|_| Sounds::new());
-    let mut host = Host::new(&settings.addresses, settings.port)?;
+    let mut host = match &settings.join {
+        Some(link) => Host::join(link, &settings.addresses)?,
+        None => Host::new(&settings.addresses, settings.port)?,
+    };
     let mut receiver = platform.receiver(sounds.as_ref().map(Sounds::hear))?;
     let voice = if sounds.is_some() { Voice::Fed } else { Voice::Tone };
     let mut new_sender = |source: &Source| {
@@ -419,8 +427,15 @@ pub fn run<P: Platform>(
     // Everything that needs a program or a new connection is open by now.
     let sandbox = platform.restrict();
     let audio = platform.audio();
-    let url = format!("{}#{}", settings.page, host.fragment());
-    front.event(Event::Link { url: &url, sandbox });
+    if settings.join.is_none() {
+        let url = format!("{}#{}", settings.page, host.fragment());
+        front.event(Event::Link { url: &url, sandbox });
+    } else if settings.ask {
+        preview(&mut sender, &source, &mut camera_on, front)?;
+        front.event(Event::Ready);
+    } else {
+        host.connect()?;
+    }
 
     let mut choice = Choice::default();
     let mut gate = Gate::default();
@@ -454,13 +469,9 @@ pub fn run<P: Platform>(
                     rang = true;
                     let milliseconds = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
                     front.event(Event::Connected { milliseconds, code: host.code(), first: true });
-                    if settings.ask {
-                        if let Err(e) = sender.preview() {
-                            let Source::Camera(device) = &source else { return Err(e) };
-                            front.event(Event::CameraFailed(device));
-                            camera_on = false;
-                            sender.switch(Source::Black)?;
-                        }
+                    // A guest has accepted before it connected.
+                    if settings.ask && settings.join.is_none() {
+                        preview(&mut sender, &source, &mut camera_on, front)?;
                         front.event(Event::Ringing);
                     } else {
                         accept = true;
@@ -503,6 +514,7 @@ pub fn run<P: Platform>(
                 }
                 Happening::Estimate(kbit) => estimate = Some(kbit),
                 Happening::Closed(how) => end = Some(how),
+                Happening::Failed(trouble) => bail!(trouble),
                 Happening::Expired => {
                     front.event(Event::Expired);
                     bail!(Trouble::Expired);
@@ -522,6 +534,7 @@ pub fn run<P: Platform>(
                 Message::Command(command) => command,
             };
             match command {
+                Command::Accept if settings.join.is_some() => host.connect()?,
                 Command::Accept => accept |= rang && connected.is_none(),
                 Command::HangUp => stop = true,
                 Command::Microphone(on) => {
@@ -674,6 +687,17 @@ pub fn run<P: Platform>(
         path: host.quality().path,
     };
     Ok(Outcome { summary: Some(summary), end, rang })
+}
+
+/// Shows the own picture before anything is sent; without the camera the call goes on.
+fn preview(sender: &mut impl Sending, source: &Source, on: &mut bool, front: &mut dyn Front) -> Result<()> {
+    if let Err(e) = sender.preview() {
+        let Source::Camera(device) = source else { return Err(e) };
+        front.event(Event::CameraFailed(device));
+        *on = false;
+        sender.switch(Source::Black)?;
+    }
+    Ok(())
 }
 
 /// Changes the source of the picture; a camera which cannot be opened leaves it off.

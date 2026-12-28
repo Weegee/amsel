@@ -534,6 +534,7 @@ impl Front for Printer {
                 }
                 self.code(code);
             }
+            Event::Ready => self.event_json(event_line("ready")),
             Event::Ringing => {
                 self.event_json(event_line("ringing"));
                 note(&gettext("Your guest is here. Accept in the window."));
@@ -578,6 +579,7 @@ impl Printer {
             Event::Connected { milliseconds, first, .. } => {
                 info!(target: "amsel::call", ms = milliseconds, first, "connected");
             }
+            Event::Ready => {}
             Event::Ringing => info!(target: "amsel::call", "ringing"),
             Event::Accepted => info!(target: "amsel::call", "accepted"),
             Event::FirstFrame { milliseconds } => {
@@ -736,6 +738,7 @@ fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) 
 impl Options {
     fn settings(&self, source: Source, ask: bool) -> call::Settings {
         call::Settings {
+            join: None,
             page: self.page.clone(),
             addresses: self.addresses.clone(),
             port: self.port,
