@@ -23,7 +23,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/window.rs
+	--add-comments=Translators --package-name=amsel src/main.rs src/platform.rs src/sheet.rs src/window.rs
 
 .PHONY: build install uninstall check check-unit check-text check-call check-window check-browsers check-deps check-android fuzz page mlkem measure pot install-files dist
 

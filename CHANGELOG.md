@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Help for people without technical knowledge under “More”, in the window and on the guest page, also without network. English and German.
+- “Check” next to the lock until the digits of the call were compared once; a tap or click shows them. In the window also with F2.
+- A hint says how to get the buttons back each time they go. It can be switched off under “More”.
+- A tap or click on the small picture exchanges the two pictures (window: also V).
+- Guest page: a sign on the own picture changes the camera during the call.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

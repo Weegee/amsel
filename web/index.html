@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-eI3XwynCcneCqIhAbmUpzbmwaLT1KPcD1bTjAXEH6zE=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-6wm8vsCPpBjPlXzbEqvrV97w4BmJWyNNW7KIty99Dkk='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-OOfSsP4KRdAXS6fShhL70Yw0b1ufMlEjWoxp73gcIfE=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-6wm8vsCPpBjPlXzbEqvrV97w4BmJWyNNW7KIty99Dkk='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -319,15 +319,15 @@ const TEXTS = {
     helpText: [
       ['What is this?', 'A video call for two people. One of you makes a link and sends it, the other opens it. You do not install anything and you need no account.'],
       ['Starting', 'Tap “Start preview” and allow camera and microphone when the browser asks. You see your own picture. Then tap “Join”. From then on the other person sees and hears you.'],
-      ['The buttons', '“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. “More” has the settings and this help. Press and hold a button to read what it does.'],
+      ['The buttons', '“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. The buttons are at the bottom of the picture. “More”, the button with three dots, has the settings and this help. Press and hold a button to read what it does.'],
       ['The buttons are gone', 'They go away after a few seconds so that you see more. Tap the picture (on a computer, move the mouse) and they are back. The first tap only brings them back. Under “More” you can keep them on the screen.'],
-      ['The two pictures', 'The small picture is you. Tap it to see yourself large, tap the small one again to switch back. Drag it into any corner. If your device has two cameras, the round sign with the arrows on your picture switches between front and back.'],
-      ['Is anyone listening in?', 'At the top, next to the lock, tap “Check”. You see six digits. One of you reads them aloud, the other compares. Same digits: all is well, tap “Checked”. Different digits: hang up and do not use this link again. Do this in every new call.'],
-      ['We cannot hear or see each other', 'Look at the buttons: a red button is switched off, tap it. Turn up the volume of your device. If your browser offers it, “More” lets you choose the speaker.'],
-      ['No connection, or it stutters', 'Switch between Wi-Fi and mobile data, or move closer to your router. Switching your camera off needs much less data. If nothing helps, ask for a new link.'],
-      ['Camera or microphone blocked', 'Open the settings for this website in your browser, allow camera and microphone and tap “Try again”. Close other apps that use the camera.'],
+      ['The two pictures', 'The small picture is you. Tap it to see yourself large, tap the small one again to switch back. Drag it into any corner. If your device has two cameras, the small round button with arrows, at the bottom right of your picture, switches between front and back.'],
+      ['Is anyone listening in?', 'Both of you tap “Check” at the top left, next to the sign with the lock. Each of you then sees six digits. One reads theirs aloud, the other compares them. Same digits: all is well, tap “Checked”. Different digits: hang up and do not use this link again. Do this in every new call.'],
+      ['We cannot hear or see each other', 'Look at the buttons: a red button is switched off, tap it. If none is red, turn up the volume of your device and ask the other person to look too. If your browser offers it, “More” lets you choose the speaker.'],
+      ['No connection, or it stutters', 'Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.'],
+      ['Camera or microphone blocked', 'Open the settings for this website in your browser (usually through the sign next to the address), allow camera and microphone and tap “Try again”. Close other apps that use the camera.'],
       ['Calling again', 'A link is meant for one call. For another call, ask for a new link.'],
-      ['What is stored, who knows what?', 'Picture and sound are encrypted from your device to the other one. The network still sees who calls whom, when, and how much data flows. This page only remembers on your device that you saw the introduction, and your two settings.'],
+      ['What is stored, who knows what?', 'Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This page only remembers on your device that you saw the short introduction, and what you chose for the two boxes about the buttons.'],
     ],
   },
   de: {
@@ -389,15 +389,15 @@ const TEXTS = {
     helpText: [
       ['Was ist das?', 'Ein Videoanruf zu zweit. Eine Person erstellt einen Link und schickt ihn, die andere öffnet ihn. Du installierst nichts und brauchst kein Konto.'],
       ['So fängst du an', 'Tippe auf „Vorschau starten“ und erlaube Kamera und Mikrofon, wenn der Browser fragt. Du siehst dein eigenes Bild. Tippe dann auf „Beitreten“. Ab jetzt sieht und hört dich die andere Seite.'],
-      ['Die Knöpfe', '„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Unter „Mehr“ sind die Einstellungen und diese Hilfe. Halte einen Knopf gedrückt, dann steht da, was er tut.'],
+      ['Die Knöpfe', '„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Die Knöpfe liegen unten auf dem Bild. Unter „Mehr“, dem Knopf mit den drei Punkten, sind die Einstellungen und diese Hilfe. Halte einen Knopf gedrückt, dann steht da, was er tut.'],
       ['Die Knöpfe sind weg', 'Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Tippe auf das Bild (am Computer: bewege die Maus), dann sind sie wieder da. Das erste Tippen holt sie nur zurück. Unter „Mehr“ kannst du sie dauerhaft zeigen.'],
-      ['Die zwei Bilder', 'Das kleine Bild bist du. Tippe darauf, um dich groß zu sehen; tippe wieder auf das kleine Bild, um zurückzutauschen. Du kannst es in jede Ecke ziehen. Hat dein Gerät zwei Kameras, wechselt das runde Zeichen mit den Pfeilen auf deinem Bild zwischen vorn und hinten.'],
-      ['Hört jemand mit?', 'Tippe oben neben dem Schloss auf „Prüfen“. Du siehst sechs Ziffern. Eine Person liest sie laut vor, die andere vergleicht. Gleiche Ziffern: alles gut, tippe auf „Geprüft“. Andere Ziffern: auflegen und diesen Link nicht mehr benutzen. Macht das bei jedem neuen Anruf.'],
-      ['Wir hören oder sehen uns nicht', 'Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, tippe darauf. Stell dein Gerät lauter. Bietet dein Browser es an, kannst du unter „Mehr“ den Lautsprecher wählen.'],
-      ['Keine Verbindung, oder es ruckelt', 'Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Ohne deine Kamera werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.'],
-      ['Kamera oder Mikrofon gesperrt', 'Öffne im Browser die Einstellungen dieser Website, erlaube Kamera und Mikrofon und tippe auf „Noch einmal versuchen“. Beende andere Apps, die die Kamera benutzen.'],
+      ['Die zwei Bilder', 'Das kleine Bild bist du. Tippe darauf, um dich groß zu sehen; tippe wieder auf das kleine Bild, um zurückzutauschen. Du kannst es in jede Ecke ziehen. Hat dein Gerät zwei Kameras, wechselt der kleine runde Knopf mit den Pfeilen, unten rechts auf deinem Bild, zwischen vorn und hinten.'],
+      ['Hört jemand mit?', 'Tippt beide oben links auf „Prüfen“, gleich neben dem Zeichen mit dem Schloss. Ihr seht dann je sechs Ziffern. Eine Person liest ihre laut vor, die andere vergleicht sie mit ihren. Gleiche Ziffern: alles gut, tippe auf „Geprüft“. Andere Ziffern: auflegen und diesen Link nicht mehr benutzen. Macht das bei jedem neuen Anruf.'],
+      ['Wir hören oder sehen uns nicht', 'Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, tippe darauf. Ist keiner rot, stell dein Gerät lauter und bitte die andere Seite, auch nachzusehen. Bietet dein Browser es an, kannst du unter „Mehr“ den Lautsprecher wählen.'],
+      ['Keine Verbindung, oder es ruckelt', 'Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.'],
+      ['Kamera oder Mikrofon gesperrt', 'Öffne im Browser die Einstellungen dieser Website (meist über das Zeichen neben der Adresse), erlaube Kamera und Mikrofon und tippe auf „Noch einmal versuchen“. Beende andere Apps, die die Kamera benutzen.'],
       ['Noch einmal anrufen', 'Ein Link ist für einen Anruf gedacht. Für den nächsten bitte um einen neuen Link.'],
-      ['Was wird gespeichert, wer erfährt was?', 'Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt. Das Netz sieht trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese Seite merkt sich nur auf deinem Gerät, dass du die Einführung gesehen hast, und deine zwei Einstellungen.'],
+      ['Was wird gespeichert, wer erfährt was?', 'Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese Seite merkt sich nur auf deinem Gerät, dass du die kurze Erklärung am Anfang gesehen hast, und was du bei „Knöpfe immer zeigen“ und beim Hinweis gewählt hast.'],
     ],
   },
 };

@@ -261,6 +261,24 @@ def whole_call(desktop, browser, page_url, theme, measure):
         page.wait_for_timeout(1500)
         call.check(gain(page, "video", "framesDecoded", 2) > 30, "the camera comes back")
 
+        def guest_is_large():
+            left, right = desktop.pixel(half - 120, middle), desktop.pixel(half + 120, middle)
+            return left[0] > 120 and left[2] < 90 and right[2] > 110 and right[0] < 90
+
+        desktop.keys("v")
+        time.sleep(1)
+        desktop.shot(f"{theme}-9a-swapped")
+        call.check(not guest_is_large(), "V makes the own picture large")
+        desktop.keys("v")
+        time.sleep(1)
+        call.check(guest_is_large(), "V exchanges the pictures back")
+        desktop.keys("-k", "F2")
+        time.sleep(0.6)
+        desktop.shot(f"{theme}-9b-check-code")
+        desktop.keys("-k", "Return")
+        time.sleep(0.6)
+        desktop.shot(f"{theme}-9c-checked")
+
         desktop.keys("-k", "F10")
         time.sleep(0.6)
         desktop.shot(f"{theme}-10-more")

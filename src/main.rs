@@ -5,6 +5,7 @@ mod icons;
 mod media;
 mod platform;
 mod sandbox;
+mod sheet;
 mod sound;
 mod window;
 

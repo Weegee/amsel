@@ -467,3 +467,120 @@ msgstr "Weiter"
 
 msgid "Done"
 msgstr "Fertig"
+
+msgid "What is this?"
+msgstr "Was ist das?"
+
+msgid ""
+"A video call for two people. You make a link here and send it to one person. "
+"They open it in a browser or in Amsel. Nobody needs an account."
+msgstr "Ein Videoanruf zu zweit. Du erstellst hier einen Link und schickst ihn einer Person. Sie öffnet ihn im Browser oder in Amsel. Niemand braucht ein Konto."
+
+msgid "Starting"
+msgstr "So fängst du an"
+
+msgid ""
+"Press “Copy link” and send the link with any messenger. When your guest "
+"arrives, press “Accept”. Only from then on can the other person see and hear "
+"you."
+msgstr "Drücke „Link kopieren“ und schick den Link mit einem beliebigen Messenger. Ist dein Gast da, drücke „Annehmen“. Erst ab dann sieht und hört dich die andere Seite."
+
+msgid "The buttons"
+msgstr "Die Knöpfe"
+
+msgid ""
+"“Microphone” switches your sound off and on, “Camera” your picture. “Hang "
+"up” ends the call. Under “More” you choose camera, microphone and speaker "
+"and find this help."
+msgstr "„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und findest diese Hilfe."
+
+msgid "The buttons are gone"
+msgstr "Die Knöpfe sind weg"
+
+msgid ""
+"They go away after a few seconds so that you see more. Move the mouse or "
+"press a key and they are back. Under “More” you can keep them on the screen."
+msgstr "Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Bewege die Maus oder drücke eine Taste, dann sind sie wieder da. Unter „Mehr“ kannst du sie dauerhaft zeigen."
+
+msgid "The two pictures"
+msgstr "Die zwei Bilder"
+
+msgid ""
+"The small picture is you. Click it to see yourself large, click the small "
+"picture again to switch back. You can drag it into any corner."
+msgstr "Das kleine Bild bist du. Klicke darauf, um dich groß zu sehen; klicke wieder auf das kleine Bild, um zurückzutauschen. Du kannst es in jede Ecke ziehen."
+
+msgid "Is anyone listening in?"
+msgstr "Hört jemand mit?"
+
+msgid ""
+"Click “Check” next to the lock. You see six digits, and so does your guest. "
+"One of you reads them aloud, the other compares. Same digits: all is well, "
+"press “Checked”. Different digits: hang up. Do this in every new call."
+msgstr "Klicke neben dem Schloss auf „Prüfen“. Du siehst sechs Ziffern, dein Gast auch. Eine Person liest sie laut vor, die andere vergleicht. Gleiche Ziffern: alles gut, drücke „Geprüft“. Andere Ziffern: auflegen. Macht das bei jedem neuen Anruf."
+
+msgid "We cannot hear or see each other"
+msgstr "Wir hören oder sehen uns nicht"
+
+msgid ""
+"Look at the buttons: a red button is switched off, click it. Turn up the "
+"volume. Under “More” you can choose another microphone, camera or speaker."
+msgstr "Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, klicke darauf. Stell den Ton lauter. Unter „Mehr“ kannst du ein anderes Mikrofon, eine andere Kamera oder einen anderen Lautsprecher wählen."
+
+msgid "No connection, or it stutters"
+msgstr "Keine Verbindung, oder es ruckelt"
+
+msgid ""
+"Try another network, or move closer to your router. Switching your camera "
+"off needs much less data. If nothing helps, make a new link."
+msgstr "Nimm ein anderes Netz oder geh näher an den Router. Ohne deine Kamera werden viel weniger Daten gebraucht. Hilft nichts, erstelle einen neuen Link."
+
+msgid "Calling again"
+msgstr "Noch einmal anrufen"
+
+msgid "A link is meant for one call. For another call, make a new link."
+msgstr "Ein Link ist für einen Anruf gedacht. Für den nächsten erstelle einen neuen Link."
+
+msgid "What is stored, who knows what?"
+msgstr "Was wird gespeichert, wer erfährt was?"
+
+msgid ""
+"Picture and sound are encrypted from your device to the other one. The "
+"network still sees who calls whom, when, and how much data flows. Amsel only "
+"remembers on your computer that you saw the introduction, and your two "
+"settings."
+msgstr "Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt. Das Netz sieht trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Amsel merkt sich nur auf deinem Computer, dass du die Einführung gesehen hast, und deine zwei Einstellungen."
+
+msgid ""
+"Read the digits to each other. If they are the same on both sides, nobody "
+"listens in on the way. If they differ, hang up."
+msgstr "Lest euch die Ziffern vor. Sind sie auf beiden Seiten gleich, hört unterwegs niemand mit. Sind sie verschieden, legt auf."
+
+msgid "Checked, the digits match"
+msgstr "Geprüft, die Ziffern sind gleich"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "Check"
+msgstr "Prüfen"
+
+msgid "Compare the check code (F2)"
+msgstr "Prüfcode vergleichen (F2)"
+
+msgid "Move the pointer for the buttons"
+msgstr "Bewege den Zeiger für die Knöpfe"
+
+msgid "Show a hint when the buttons go"
+msgstr "Hinweis zeigen, wenn die Knöpfe verschwinden"
+
+msgid "Click to exchange the two pictures (V), drag to move (P)"
+msgstr "Klicken tauscht die zwei Bilder (V), Ziehen verschiebt (P)"
+
+msgid "Check and help"
+msgstr "Prüfen und Hilfe"
+
+msgid ""
+"Click “Check” next to the lock and compare the digits with your guest. Under "
+"“More” you find the help, camera, microphone and speaker."
+msgstr "Klicke neben dem Schloss auf „Prüfen“ und vergleiche die Ziffern mit deinem Gast. Unter „Mehr“ findest du die Hilfe, Kamera, Mikrofon und Lautsprecher."
