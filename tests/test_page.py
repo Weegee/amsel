@@ -536,6 +536,8 @@ def installable(browser):
     manifest = json.loads((ROOT / "web/manifest.webmanifest").read_text())
     check(manifest["display"] == "standalone" and manifest["start_url"] == "./",
           "the manifest opens the page without the browser around it and without a link")
+    # An "id" is resolved against the root of the server, not the folder of the page.
+    check("id" not in manifest, "the folder of the page tells the app apart from others on the same server")
     check(all(png(i["src"])[:2] == tuple(map(int, i["sizes"].split("x"))) for i in manifest["icons"])
           and png("apple-touch-icon.png") == (180, 180, 2), "the icons have the sizes named, the one for iPhone is opaque")
 
