@@ -19,6 +19,7 @@ import shutil
 import os
 import pathlib
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -59,6 +60,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
+THEMES = ("light", "dark", "scheme", "pointer")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
@@ -456,6 +458,124 @@ def own_colours(desktop, browser, page_url):
         (call.OUT / "window-scheme.log").write_text("\n".join(errors) + "\n")
 
 
+def virtual_pointer(desktop, width, height):
+    """A mouse for sway: one function moves it, the other presses (1) and releases (0) its left button."""
+    wire = socket.socket(socket.AF_UNIX)
+    wire.connect(str(RUN / desktop.env["WAYLAND_DISPLAY"]))
+
+    def ask(thing, request, *words):
+        body = b"".join(words)
+        wire.sendall(struct.pack("<IHH", thing, request, 8 + len(body)) + body)
+
+    number = lambda value: struct.pack("<I", value)
+    registry, asked, manager, mouse = 2, 3, 4, 5
+    ask(1, 1, number(registry))
+    ask(1, 0, number(asked))
+    events = wire.makefile("rb")
+    while True:
+        thing, _, size = struct.unpack("<IHH", events.read(8))
+        body = events.read(size - 8)
+        if thing == asked:
+            break
+        length = struct.unpack("<I", body[4:8])[0]
+        if thing == registry and body[8:7 + length] == b"zwlr_virtual_pointer_manager_v1":
+            # Name of the global, then its interface with length and padding, version and new object.
+            ask(registry, 0, body[:-4], number(1), number(manager))
+            ask(manager, 0, number(0), number(mouse))
+
+    def act(request, *numbers):
+        now = number(int(time.monotonic() * 1000) & 0xFFFFFFFF)
+        ask(mouse, request, now, *map(number, numbers))
+        # The end of what belongs together.
+        ask(mouse, 4)
+        time.sleep(0.15)
+
+    move = lambda x, y: act(1, round(x), round(y), width, height)
+    return move, lambda down: act(2, 0x110, down)
+
+
+def by_hand(desktop, browser, page_url):
+    """Everything with the pointer, on a screen with half steps between units and pixels."""
+    scale = 1.5
+    run(["swaymsg", "output HEADLESS-1 resolution 1500x960 scale 1.5"], desktop.env, check=True)
+    move, button = virtual_pointer(desktop, 1000, 640)
+
+    def click(x, y):
+        move(x, y)
+        button(1)
+        button(0)
+        time.sleep(0.4)
+
+    def on(colour):
+        """The middle of what has this colour."""
+        points = desktop.find(colour)
+        if len(points) < 200:
+            call.check(False, f"nothing on the screen has the colour {colour}")
+            raise call.Stop
+        return [side / scale for side in middle_of(points)]
+
+    back, accent, error = "#eff0f1", "#3daee9", "#da4453"
+    suggested, off = mix(back, accent, 0.2), mix("#ffffff", error, 0.3)
+    buttons = {"microphone": 331, "camera": 433, "more": 535, "hang up": 669}
+    low = 640 - 71
+    amsel = amsel_for(desktop, page_url)
+    guests = call.Guests(browser, {"browser": "chromium", "size": 720})
+    try:
+        url = amsel.link()
+        time.sleep(1)
+        desktop.keys("-k", "Escape")
+        click(*on(suggested))
+        desktop.shot("pointer-1-copied")
+        guests.open(url, PICTURE)
+        call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask")
+        time.sleep(1)
+        desktop.shot("pointer-2-accept")
+        click(*on(suggested))
+        call.check(amsel.event("accepted", 10) is not None, "a click on the button accepts")
+        call.check(amsel.event("first-frame", 20) is not None, "a picture of the guest is decoded")
+        click(buttons["microphone"], low)
+        found = len(desktop.find(off))
+        call.check(found > 3000, f"a click switches the microphone off ({found} pixels)")
+        move(buttons["camera"], low)
+        time.sleep(0.8)
+        desktop.shot("pointer-3-tip")
+        click(buttons["microphone"], low)
+        call.check(len(desktop.find(off)) < 200, "another click switches it on")
+        click(buttons["more"], low)
+        desktop.shot("pointer-4-more")
+        # The field of the speaker.
+        click(560, low - 262)
+        desktop.shot("pointer-5-list")
+        click(20, 300)
+        click(20, 300)
+        before = desktop.image()
+        move(850, 500)
+        button(1)
+        move(200, 150)
+        button(0)
+        time.sleep(0.6)
+        desktop.shot("pointer-6-corner")
+        grey = lambda pixel: max(pixel) - min(pixel) < 25
+        after = desktop.image()
+        row = range(60, 480, 7)
+        call.check(all(grey(desktop.pixel(x, 200, after)) for x in row)
+                   and not all(grey(desktop.pixel(x, 200, before)) for x in row),
+                   "the own picture can be dragged to another corner")
+        click(150, 100)
+        time.sleep(0.6)
+        desktop.shot("pointer-7-swapped")
+        call.check(grey(desktop.pixel(700, 330)) and not grey(desktop.pixel(150, 150)),
+                   "a click on the small picture exchanges the two")
+        click(150, 100)
+        click(buttons["hang up"], low)
+        time.sleep(0.6)
+        desktop.shot("pointer-8-ended")
+        desktop.keys("-k", "Return")
+        call.check(amsel.exit(10) == 0, "the window closes with status 0")
+    finally:
+        amsel.stop()
+
+
 def failure(desktop, page_url, theme):
     """A port which is taken shows the view for errors."""
     taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -474,7 +594,7 @@ def failure(desktop, page_url, theme):
 def main(arguments):
     measure = 0
     # Naming some of them lets several runs share the work.
-    themes = [t for t in ("light", "dark", "scheme") if t in arguments] or ["light", "dark", "scheme"]
+    themes = [t for t in THEMES if t in arguments] or THEMES
     if "--software" in arguments:
         call.SOFTWARE = True
     if "--measure" in arguments:
@@ -499,6 +619,8 @@ def main(arguments):
                 desktop = Desktop(theme)
                 if theme == "scheme":
                     own_colours(desktop, browser, page_url)
+                elif theme == "pointer":
+                    by_hand(desktop, browser, page_url)
                 else:
                     whole_call(desktop, browser, page_url, theme, measure)
                     if not measure:

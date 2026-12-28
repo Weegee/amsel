@@ -617,9 +617,11 @@ impl App {
         }
         self.model.swapped = !self.model.swapped;
         self.dirty = true;
-        // The small one lies above the large one.
-        if let Some(own) = &self.surfaces[Part::Own as usize] {
-            self.wayland.layers.restack(own, !self.model.swapped, &self.video.host);
+        // The small one lies above the strip with the buttons, the large one below it.
+        let layers = &self.wayland.layers;
+        if let [Some(strip), Some(own)] = [Part::Strip, Part::Own].map(|p| self.surfaces[p as usize].as_ref()) {
+            layers.restack(own, !self.model.swapped, strip);
+            layers.restack(&self.video.host, self.model.swapped, strip);
         }
         self.fill_bars();
     }
@@ -1079,6 +1081,8 @@ impl App {
         self.model.list = None;
         if std::mem::take(&mut self.model.menu) {
             self.model.focus = Some(Id::More);
+            // The buttons of a call go again instead of waiting for the keyboard.
+            self.model.focus_visible &= self.model.view != View::Call;
             self.dirty = true;
         }
     }
@@ -1095,6 +1099,7 @@ impl App {
     fn close_sheet(&mut self) {
         if let Some(sheet) = self.model.sheet.take() {
             let call = self.model.view == View::Call;
+            self.model.focus_visible &= !call;
             self.model.focus = match sheet {
                 _ if !call => self.first_focus(),
                 Sheet::Code => Some(Id::Lock),
