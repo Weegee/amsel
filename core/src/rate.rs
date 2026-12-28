@@ -19,6 +19,61 @@ pub const KBIT_MIN: u32 = 150;
 const STEPS: [(u32, i32); 8] =
     [(150, 270), (240, 360), (330, 360), (450, 360), (600, 540), (800, 540), (1100, 720), (1500, 720)];
 
+/// Speech bitrate in kbit/s: transparent with room to spare.
+pub const SPEECH_KBIT: u32 = 64;
+/// The speech bitrate on a narrow network: still good speech.
+pub const SPEECH_KBIT_NARROW: u32 = 24;
+
+/// What the encoder of the speech is told.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Speech {
+    pub kbit: u32,
+    /// The loss in percent which the packets are to survive. Above 0 each one also carries the
+    /// one before it in a coarse form, which takes its bits from the same bitrate.
+    pub loss: u32,
+}
+
+/// Fits the speech to the network.
+pub struct SpeechRate {
+    now: Speech,
+    lost: Option<Instant>,
+}
+
+impl Default for SpeechRate {
+    fn default() -> Self {
+        SpeechRate { now: Speech { kbit: SPEECH_KBIT, loss: 0 }, lost: None }
+    }
+}
+
+impl SpeechRate {
+    /// How long the protection stays after the last loss.
+    const CALM: Duration = Duration::from_secs(10);
+
+    /// `estimate` is the bandwidth in kbit/s, `loss` the share of the packets lost, 0 to 1.
+    /// Returns the new values if they changed.
+    pub fn fit(&mut self, estimate: Option<u32>, loss: Option<f32>, at: Instant) -> Option<Speech> {
+        let mut next = self.now;
+        match estimate {
+            Some(..250) => next.kbit = SPEECH_KBIT_NARROW,
+            Some(400..) => next.kbit = SPEECH_KBIT,
+            // Near one of the limits it does not switch to and fro.
+            _ => {}
+        }
+        let percent = (loss.unwrap_or(0.0) * 100.0).ceil() as u32;
+        if percent > 0 {
+            self.lost = Some(at);
+            // In steps of five, for the encoder does not need to follow every report.
+            next.loss = next.loss.max(percent.next_multiple_of(5).min(20));
+        } else if self.lost.is_some_and(|lost| at - lost >= Self::CALM) {
+            (self.lost, next.loss) = (None, 0);
+        }
+        (next != self.now).then(|| {
+            self.now = next;
+            next
+        })
+    }
+}
+
 /// The step the encoder runs at, chosen from the bandwidth estimate and from what the encoder
 /// really produces: the one of AMD runs about a tenth above the bitrate it is told.
 pub struct Rate {
@@ -175,6 +230,31 @@ impl Keyframes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_gives_way_on_a_narrow_network_only() {
+        let (mut rate, t) = (SpeechRate::default(), Instant::now());
+        let mut kbit = |estimate| rate.fit(Some(estimate), None, t).map(|s| s.kbit);
+        assert_eq!(kbit(2000), None);
+        assert_eq!(kbit(300), None);
+        assert_eq!(kbit(200), Some(24));
+        assert_eq!(kbit(300), None);
+        assert_eq!(kbit(400), Some(64));
+    }
+
+    #[test]
+    fn speech_is_protected_from_the_first_loss_until_the_network_is_calm() {
+        let (mut rate, t) = (SpeechRate::default(), Instant::now());
+        let after = |seconds| t + Duration::from_secs(seconds);
+        let loss = |speech: Option<Speech>| speech.map(|s| s.loss);
+        assert_eq!(rate.fit(None, Some(0.0), t), None);
+        assert_eq!(loss(rate.fit(None, Some(0.004), t)), Some(5));
+        assert_eq!(loss(rate.fit(None, Some(0.12), after(1))), Some(15));
+        assert_eq!(rate.fit(None, Some(0.02), after(2)), None);
+        assert_eq!(rate.fit(None, Some(0.0), after(11)), None);
+        assert_eq!(loss(rate.fit(None, Some(0.0), after(12))), Some(0));
+        assert_eq!(loss(rate.fit(None, Some(0.9), after(13))), Some(20));
+    }
 
     #[test]
     fn a_rate_follows_a_drop_at_once() {

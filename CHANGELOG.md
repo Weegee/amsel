@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Your guest no longer hears themselves when you use speakers: the echo is taken out of your microphone.
+- Background noise is removed and your voice gets an even loudness. To keep the noise, for music for example, switch off “Remove background noise” under “More”; Amsel remembers it.
+- Your voice is sent with 64 kbit/s instead of 32, and with 24 on a narrow network.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

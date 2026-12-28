@@ -2,7 +2,7 @@
 
 Stand 2026-12-27.
 
-**Ergebnis:** Der direkte Anruf per Link steht, mit Fenster, Bild und Ton. Klingeln, Vermittler, Kontakte und Echounterdrückung fehlen.
+**Ergebnis:** Der direkte Anruf per Link steht, mit Fenster, Bild und Ton. Klingeln, Vermittler und Kontakte fehlen.
 
 | Anforderung | Stand | Beleg oder Lücke |
 |---|---|---|
