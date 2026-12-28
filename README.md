@@ -16,7 +16,7 @@ make install
 
 ## Use
 
-Put `web/index.html` on any web space with https, then create a link:
+Put the files of `web/` (without `mlkem/`) on any web space with https, then create a link. A guest can also add that page to the home screen as an app and paste the next link there:
 
 ```sh
 amsel call --page=https://example.org/amsel/
