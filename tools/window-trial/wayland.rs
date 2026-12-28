@@ -35,7 +35,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::
     Shape, WpCursorShapeDeviceV1,
 };
 
-use crate::call::{Command, Commands};
+use amsel_core::call::{Command, Commands};
 use crate::{Options, complain, icons};
 use common::{APP, HIDE_AFTER, Notice, OWN, OWN_MARGIN, restrict, send, start_call};
 use layers::{Layer, Layers, Video, rounded};

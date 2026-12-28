@@ -18,7 +18,7 @@ use wayland_backend::client::{Backend, ObjectId};
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Proxy};
 
-use crate::call::{Command, Commands};
+use amsel_core::call::{Command, Commands};
 use crate::{Options, complain, icons};
 use common::{APP, HIDE_AFTER, Notice, OWN, OWN_MARGIN, restrict, send, start_call};
 use layers::{Layer, Layers, Video, rounded};
