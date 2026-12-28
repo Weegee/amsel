@@ -257,6 +257,7 @@ fn record(command: &Command) {
         Command::ChooseCamera(device) => ("camera.chosen", None, Some(device.as_str())),
         Command::ChooseMicrophone(node) => ("microphone.chosen", None, node.as_deref()),
         Command::ChooseSpeaker(node) => ("speaker.chosen", None, node.as_deref()),
+        Command::RemoveNoise(on) => ("noise.removal", Some(*on), None),
     };
     tracing::info!(target: "amsel::window", reason = name, on, device, "command");
 }
@@ -284,6 +285,10 @@ pub struct App {
     theme: Files,
     pub model: Model,
     scene: Scene,
+    /// Says where the keyboard is, with `--json --stats` only.
+    focus_printer: Option<Printer>,
+    /// What it said last: whether the menu was open, and on what the keyboard was.
+    focus_said: Option<(bool, Option<Id>)>,
     dirty: bool,
     post: Option<Commands>,
     sound: Option<Arc<Sound>>,
@@ -347,6 +352,8 @@ impl App {
             dim_light: false,
             swapped: false,
             corner: 3,
+            // On unless the person switched it off; the file marks that.
+            remove_noise: !there("keep-noise"),
             always: there("always-show"),
             hint: !there("no-hint"),
             chrome: true,
@@ -374,6 +381,8 @@ impl App {
             theme,
             model,
             scene: Scene::default(),
+            focus_printer: (options.json && options.stats).then(|| options.printer()),
+            focus_said: None,
             dirty: true,
             post: None,
             sound: None,
@@ -418,7 +427,8 @@ impl App {
                 None => Source::Black,
             },
         };
-        let settings = options.settings(source, true);
+        let mut settings = options.settings(source, true);
+        settings.remove_noise = self.model.remove_noise;
         let mut relay = Relay(options.printer(), tell.clone());
         // One own picture at a time is on its way to the window; more would only queue up.
         let (busy, teller) = (self.own_busy.clone(), tell.clone());
@@ -753,7 +763,22 @@ impl App {
         if again {
             scene = view::scene(&self.model, &self.pen, size);
         }
+        self.report_focus();
         scene
+    }
+
+    /// With `--json --stats`: says where the keyboard is each time it moves.
+    fn report_focus(&mut self) {
+        let now = (self.model.menu, self.model.focus);
+        if let Some(printer) = &self.focus_printer
+            && self.focus_said != Some(now)
+        {
+            self.focus_said = Some(now);
+            let widget = now.1.map(|id| format!("{id:?}").to_lowercase());
+            printer.event_json(
+                serde_json::json!({"event": "focus", "menu": now.0, "widget": widget}).to_string(),
+            );
+        }
     }
 
     fn render(&mut self) -> Result<()> {
@@ -1016,6 +1041,11 @@ impl App {
                 self.model.focus = Some(Id::Choice(view::choices(&self.model, id).1));
             }
             Id::Choice(at) => self.choose(at),
+            Id::Noise => {
+                self.model.remove_noise = !self.model.remove_noise;
+                remember("keep-noise", !self.model.remove_noise);
+                self.send(Command::RemoveNoise(self.model.remove_noise));
+            }
             Id::Always => {
                 self.model.always = !self.model.always;
                 remember("always-show", self.model.always);

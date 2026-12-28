@@ -49,6 +49,7 @@ pub enum Id {
     MenuSpeaker,
     /// A line of the open list.
     Choice(usize),
+    Noise,
     Always,
     Hint,
     Help,
@@ -106,6 +107,8 @@ pub struct Model {
     pub swapped: bool,
     /// Of the own picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
     pub corner: usize,
+    /// Background noise is removed from the own microphone.
+    pub remove_noise: bool,
     pub always: bool,
     pub hint: bool,
     /// The buttons and what belongs to them are there.
@@ -1041,6 +1044,8 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         }
         inner.space(height + 8.0);
     }
+    inner.checkbox(Id::Noise, model.remove_noise, gettext("Remove background noise"));
+    inner.space(4.0);
     inner.checkbox(Id::Always, model.always, gettext("Always show the buttons"));
     inner.space(4.0);
     inner.checkbox(Id::Hint, model.hint, gettext("Show a hint when the buttons go"));
@@ -1146,6 +1151,7 @@ mod tests {
             dim_light: false,
             swapped: false,
             corner: 3,
+            remove_noise: true,
             always: false,
             hint: true,
             chrome: true,

@@ -16,7 +16,6 @@
 - New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. `amsel log` shows, opens and deletes it; off with `enabled=false` in `~/.config/amsel/amsel.conf`; options `--log-level` and `--log-file`.
 - Android: a first test app for Android 14 and later, as an APK at the release. It creates links, opens them, and makes the call with picture and sound. It has no help, no “More” and no exchange of the two pictures yet.
 - Fixed: connecting to a quick browser took at least 50 ms longer than needed, and on a very small screen with large text the own picture could reach beyond the top edge.
-- Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
 
 ## 0.5.0 (2026-12-26)
 
