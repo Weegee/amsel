@@ -46,17 +46,17 @@ Vorher zu klären: eine eigene Domain für die Gastseite. Bei github.io teilen s
 
 ## Fenster ohne GTK
 
-Gebaut ist das Fenster mit GTK 4. Es wird durch ein eigenes Wayland-Fenster ersetzt; Vergleich und Begründung stehen in [konzept.md](konzept.md#fenster), die Werte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
+Gebaut am 2026-12-28: ein eigenes Wayland-Fenster mit allen Ansichten ([window.md](window.md)). Vergleich und Begründung stehen in [konzept.md](konzept.md#fenster), die Werte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
 
 - Nutzen: weniger Speicher und Abhängigkeiten. Weniger Prozessorzeit hat die Messung auf AMD nicht gezeigt.
 - Weg:
   1. Erledigt. Versuch: nur die Anrufansicht, einmal als eigenes Wayland-Fenster und einmal mit Slint.
   2. Erledigt für AMD, der Laptop mit Intel fehlt. Beide im selben Anruf gegen das GTK-Fenster messen, auf einem Laptop mit Intel und auf einem Rechner mit AMD: Prozessorzeit von Amsel und Compositor, Speicher, Aufwachvorgänge, Watt, Verzögerung, dazu die Zeilen eigenen Codes und die Zahl der Abhängigkeiten.
   3. Erledigt: das eigene Fenster gewinnt. Liegen beide in der Streuung, gewinnt der Weg mit weniger eigenem Code. Sonst gewinnt der sparsamere.
-  4. Alle Ansichten übertragen, dann GTK und `gtk4paintablesink` entfernen.
+  4. Erledigt: alle Ansichten übertragen, GTK und `gtk4paintablesink` entfernt.
 - Muss bleiben: Aussehen, Bedienung per Tastatur, hell und dunkel, 200 % Schriftgröße, die Rechte-Sperren und alle Prüfungen aus `tests/window.py`.
 - Aufwand: Umbau L.
-- Offen: Ein eigenes Fenster braucht eigene Lösungen für Menü, Fokus und gebrochene Skalierung. Die Farben des Gastbilds weichen im Versuch ab.
+- Offen: Messung auf einem Laptop mit Intel und unter KWin; die Farben des Gastbilds weichen unter Sway ab ([window.md](window.md#offen)).
 
 ## Linux-Programm sparsamer machen
 
@@ -113,7 +113,7 @@ Vom Nutzer festgelegt, 2026-12-27.
 
 1. Web-App für das iPhone: zuerst alles, was ohne Server geht, dann die Prüfung auf einem echten iPhone.
 2. Gemeinsamer Kern in Rust, danach die App für Android.
-3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Version 0.6.0 mit den Ansichten für Störungen wartet darauf.
+3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Gebaut am 2026-12-28. Version 0.6.0 mit den Ansichten für Störungen wartet darauf.
 4. Sprachkette, Klingelton und „Es klingelt“, Vermittler, Kontakte, Verschieben.
 5. Abschluss-Audit über Android-App, Web-App und Linux-Programm: Leistung, Auslastung, Bild und Ton, Bedienung, Verschlüsselung.
 

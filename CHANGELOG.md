@@ -5,6 +5,9 @@
 - Your guest no longer hears themselves when you use speakers: the echo is taken out of your microphone.
 - Background noise is removed and your voice gets an even loudness. To keep the noise, for music for example, switch off “Remove background noise” under “More”; Amsel remembers it.
 - Your voice is sent with 64 kbit/s instead of 32, and with 24 on a narrow network.
+- The window no longer uses GTK: Amsel draws it itself, straight on Wayland, and the picture of your guest goes to the screen without passing through the program. It looks and works as before and needs less memory.
+- Packages: GTK 4 and the GStreamer plugin `gtk4` are no longer needed; Cairo, Pango, libxkbcommon and Wayland are.
+- In the window of a failed call, Ctrl+C copies the message; it can no longer be marked with the mouse.
 - The connection itself is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names its protection as `transport` in `stats`. Safari does not offer that yet; picture and sound are safe from end to end there too, and the lock in the window says so.
 - Guest page: can be added to the home screen as an app. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - Help for people without technical knowledge under “More”, in the window (also with H) and on the guest page, also without network. A hint says how to get the buttons back each time they go; it can be switched off there.

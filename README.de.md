@@ -8,7 +8,7 @@ Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App. Bena
 
 ## Installieren
 
-Braucht Rust 1.93, GStreamer 1.28.10 oder neuer (ältere H.264-Parser haben eine bekannte Lücke, CVE-2026-145196) mit den Erweiterungen base, good, bad, ugly, libav und gtk4, GTK 4.16, PipeWire, die Entwicklungsdateien dazu, gettext, clang und einen C-Compiler.
+Braucht Rust 1.93, GStreamer 1.28.10 oder neuer (ältere H.264-Parser haben eine bekannte Lücke, CVE-2026-145196) mit den Erweiterungen base, good, bad, ugly und libav, PipeWire, Wayland, libxkbcommon, Cairo, Pango, die Entwicklungsdateien dazu, gettext, clang und einen C-Compiler.
 
 ```sh
 make install

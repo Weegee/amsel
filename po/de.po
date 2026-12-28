@@ -653,3 +653,6 @@ msgstr "Wenig Licht. Mit mehr Licht wird dein Bild besser."
 
 msgid "Help (H)"
 msgstr "Hilfe (H)"
+
+msgid "The window cannot be shown: {}"
+msgstr "Das Fenster lässt sich nicht zeigen: {}"

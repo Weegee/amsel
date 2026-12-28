@@ -197,7 +197,11 @@ impl Scene {
         let panel = self.panels.iter().rev().find(|panel| {
             let through = matches!(panel.part, Part::Tip | Part::Notes | Part::Sign | Part::Strip);
             // Only the buttons of these count, not the room between them.
-            if through { panel.controls.iter().any(|c| c.at.contains(place)) } else { panel.body.contains(place) }
+            if through {
+                panel.controls.iter().any(|c| c.at.contains(place))
+            } else {
+                panel.body.contains(place)
+            }
         })?;
         panel.controls.iter().rev().find(|control| control.at.contains(place))
     }
@@ -329,7 +333,12 @@ impl<'a> Stack<'a> {
         };
         if self.model.focus_visible && self.model.focus == Some(id) {
             let ring = Some((2.0, theme.accent));
-            self.items.push(Item::Box { at: at.grown(3.0), radius: 7.0, fill: faint(BLACK, 0.0), border: ring });
+            self.items.push(Item::Box {
+                at: at.grown(3.0),
+                radius: 7.0,
+                fill: faint(BLACK, 0.0),
+                border: ring,
+            });
         }
         self.items.push(Item::Box { at, radius: 5.0, fill, border: Some((1.0, border)) });
     }
@@ -368,8 +377,11 @@ impl<'a> Stack<'a> {
     }
 
     fn checkbox(&mut self, id: Id, on: bool, word: String) {
-        let (accent, border, base) =
-            (self.pen.theme.accent, mix(self.pen.theme.border, self.pen.theme.text, 0.3), self.pen.theme.base);
+        let (accent, border, base) = (
+            self.pen.theme.accent,
+            mix(self.pen.theme.border, self.pen.theme.text, 0.3),
+            self.pen.theme.base,
+        );
         let size = (self.pen.em * 1.2).round();
         let text = self.plain(word).within(self.w - size - 14.0, Align::Start);
         let height = self.pen.measure(&text).1.max(size) + 6.0;
@@ -389,7 +401,11 @@ impl<'a> Stack<'a> {
             self.items.push(Item::Line { points, width: size / 8.0, colour: self.pen.theme.text });
         }
         let h = self.pen.measure(&text).1;
-        self.items.push(Item::Text { x: tick.x + size + 6.0, y: (self.y + (height - h) / 2.0).round(), text });
+        self.items.push(Item::Text {
+            x: tick.x + size + 6.0,
+            y: (self.y + (height - h) / 2.0).round(),
+            text,
+        });
         self.control(id, whole, true, String::new());
         self.y += height;
     }
@@ -501,12 +517,9 @@ fn face(id: Id, model: &Model) -> Face {
             (icons::VIDEOCAM, gettext("Camera"), gettext("Turn your camera off (C)"), false)
         }
         Id::Camera => (icons::VIDEOCAM_OFF, gettext("Camera off"), gettext("Turn your camera on (C)"), true),
-        Id::More => (
-            icons::MORE_HORIZ,
-            gettext("More"),
-            gettext("Devices, check code and full screen (F10)"),
-            false,
-        ),
+        Id::More => {
+            (icons::MORE_HORIZ, gettext("More"), gettext("Devices, check code and full screen (F10)"), false)
+        }
         _ => (icons::CALL_END, gettext("Hang up"), gettext("End the call (Ctrl+W)"), false),
     };
     Face { icon, word, tip, off, enabled: id != Id::Camera || model.offers_camera }
@@ -626,12 +639,7 @@ fn close(id: Id) -> (Id, String, Look, String) {
 }
 
 /// Someone is there. Gives the height of it all and the place of the own picture.
-fn asking(
-    stack: &mut Stack,
-    words: &dyn Fn(&Stack, String) -> Text,
-    tall: f64,
-    hint: bool,
-) -> (f64, Rect) {
+fn asking(stack: &mut Stack, words: &dyn Fn(&Stack, String) -> Text, tall: f64, hint: bool) -> (f64, Rect) {
     stack.text(stack.title(gettext("Accept the call?")), Align::Middle);
     stack.space(8.0);
     let who = gettext("Someone opened your link. Until you accept, they see and hear nothing.");
@@ -845,10 +853,8 @@ const SHADOW: f64 = 32.0;
 fn boxed(mut stack: Stack, body: Rect, radius: f64) -> Panel {
     let theme = &stack.pen.theme;
     let edge = Some((1.0, mix(theme.back, theme.border, 0.8)));
-    let ground = [
-        Item::Shadow { at: body, radius },
-        Item::Box { at: body, radius, fill: theme.back, border: edge },
-    ];
+    let ground =
+        [Item::Shadow { at: body, radius }, Item::Box { at: body, radius, fill: theme.back, border: edge }];
     stack.items.splice(0..0, ground);
     let mut card = panel(Part::Popup, body.grown(SHADOW), stack.items, stack.controls);
     card.body = body;

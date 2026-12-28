@@ -43,7 +43,7 @@ Stand 2026-12-28.
 
 ## Rechte mit Fenster
 
-Das Fenster braucht mehr als `--no-window`: Schriften, Symbole und die Einstellungen von GTK, Fontconfig und PipeWire lesen, `~/.local/state/amsel` schreiben und die Sockets von Wayland und PipeWire erreichen. D-Bus ist abgeschaltet, deshalb erreichen Bildschirmleser das Fenster nicht. Kameras, die erst nach dem Start angesteckt werden, sind nicht zugänglich.
+Das Fenster braucht mehr als `--no-window`: Schriften, Symbole und die Farben des Desktops (KDE legt sie in `gtk-4.0` ab), Fontconfig und PipeWire lesen, `~/.local/state/amsel` schreiben und die Sockets von Wayland und PipeWire erreichen. D-Bus ist abgeschaltet, deshalb erreichen Bildschirmleser das Fenster nicht. Kameras, die erst nach dem Start angesteckt werden, sind nicht zugänglich.
 
 Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm der Sitzung und kann dort andere Ton- und Bildströme erreichen (abgeleitet, nicht geprüft). Mit `--no-window` gibt es diese Verbindung nicht.
 

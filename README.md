@@ -8,7 +8,7 @@ For Linux. Your guest needs Safari or Chrome, no account and no app. The name is
 
 ## Install
 
-Needs Rust 1.93, GStreamer 1.28.10 or newer (older H.264 parsers have a known flaw, CVE-2026-145196) with the base, good, bad, ugly, libav and gtk4 plugins, GTK 4.16, PipeWire, the development files of these, gettext, clang and a C compiler.
+Needs Rust 1.93, GStreamer 1.28.10 or newer (older H.264 parsers have a known flaw, CVE-2026-145196) with the base, good, bad, ugly and libav plugins, PipeWire, Wayland, libxkbcommon, Cairo, Pango, the development files of these, gettext, clang and a C compiler.
 
 ```sh
 make install
