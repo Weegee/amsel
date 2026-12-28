@@ -54,6 +54,10 @@ Beide Seiten 30 Minuten ohne Fehlalarm: `tests/call.py calm`.
 - `calls` nennt je Verbindung 8 zufällige Bytes aus den vereinbarten Schlüsseln (`EXPORTER-amsel report`). Beide Seiten haben sie, ohne sie zu senden. Rückschlüsse auf Schlüssel oder Prüfcode erlauben sie nicht.
 - `at` zählt auf beiden Seiten Sekunden ab dem Moment der ersten Verbindung.
 
+## Umgesetzt aus der Kaltlesung
+
+Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die Karte „Die Kamera ist gesperrt“ nennt jetzt den Weg zur Freigabe, die Hilfe fürs iPhone ist kürzer, der Bericht nennt den Empfänger, und mit Karte steht oben der technische Grund statt derselben Meldung.
+
 ## Offen
 
 - **Fenster:** Karte und Live-Werte erst nach dem Umbau ohne GTK.

@@ -624,8 +624,8 @@ msgstr "Das gewählte Ausgabegerät steht nicht mehr in der Liste."
 msgid "The camera is blocked."
 msgstr "Die Kamera ist gesperrt."
 
-msgid "Allow it in the website settings of the browser."
-msgstr "Erlaube sie in den Website-Einstellungen des Browsers."
+msgid "Tap the symbol next to the address at the top or bottom of the screen and allow the camera. Then tap “Try again”."
+msgstr "Tippe auf das Symbol neben der Adresse, oben oder unten am Bildschirm, und erlaube die Kamera. Tippe dann auf „Noch einmal versuchen“."
 
 msgid "getUserMedia for the camera: NotAllowedError."
 msgstr "getUserMedia für die Kamera: NotAllowedError."

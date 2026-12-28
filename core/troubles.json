@@ -66,7 +66,7 @@
    "title": "You cannot hear the other side.", "text": "The speaker is gone. Connect it again or choose another one under “More”.", "button": {"do": "default-speaker", "label": "Use another speaker"},
    "technical": "The chosen output device is no longer in the list."},
   {"id": "camera-blocked", "sides": ["guest"], "level": "card", "when": [["camera", "=", "blocked"]], "hold": 0, "clear": 0, "try": [],
-   "title": "The camera is blocked.", "text": "Allow it in the website settings of the browser.", "button": {"do": "reopen-camera", "label": "Try again"},
+   "title": "The camera is blocked.", "text": "Tap the symbol next to the address at the top or bottom of the screen and allow the camera. Then tap “Try again”.", "button": {"do": "reopen-camera", "label": "Try again"},
    "technical": "getUserMedia for the camera: NotAllowedError."},
   {"id": "camera-busy", "sides": ["guest"], "level": "card", "when": [["camera", "=", "busy"]], "hold": 0, "clear": 0,
    "try": [{"do": "reopen-camera", "wait": 4, "most": 1}],

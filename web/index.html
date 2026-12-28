@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-XcTuOU3Jf3q0INgzbGXhw89VJ/3MzpcVPa7CRJpwjrY=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-zi7xoTtKVLVhZg6G+wBPfCeIo6qTWU6TJuwyCygK2I4='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-ZxrXAIxKIsQWC51ke/D+VO0n3T/uqeeIcHAmJoHx1lw=' 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-zi7xoTtKVLVhZg6G+wBPfCeIo6qTWU6TJuwyCygK2I4='; img-src data:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <link rel="icon" type="image/svg+xml"
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
@@ -284,7 +284,7 @@ const TEXTS = {
     interrupted: 'Connection interrupted. Trying to reconnect\u00a0…',
     ended: 'The call has ended. For another call, ask for a new link.',
     codec: 'This browser does not offer H.264 video.',
-    blockedApple: 'If no question appears: tap the menu next to the address, open the settings of this website and allow camera and microphone.',
+    blockedApple: 'If no question appears: tap the symbol next to the address, choose “Website Settings” and allow both.',
     mic: 'Microphone', muted: 'Muted', micOff: 'Your microphone is off.',
     camera: 'Camera', cameraShut: 'Camera off', camOff: 'Your camera is off.', flip: 'Flip',
     more: 'More', close: 'Close', code: 'Check code',
@@ -296,7 +296,7 @@ const TEXTS = {
     solved: '✅ All is well again.', allWell: 'All is well', nothingHappened: 'Nothing has happened so far.',
     notHelped: 'That did not help', mode: 'View', standard: 'Standard', advanced: 'Advanced',
     history: 'What happened', report: 'Report a problem',
-    reportText: 'This is the whole report. It holds no link, key, check code, address, name, picture or sound. It stays on this device until you share it.',
+    reportText: 'This is the whole report. It holds no link, key, check code, address, name, picture or sound. It stays on this device until you share it. Send it to the person who invited you.',
     share: 'Share the report', save: 'Save the report',
     sending: 'Sending', receiving: 'Receiving', pictureOut: 'Picture out', pictureIn: 'Picture in', gaps: 'Sound gaps',
     helps: 'helps', helpless: 'no help', tried: 'trying',
@@ -333,7 +333,7 @@ const TEXTS = {
     interrupted: 'Verbindung unterbrochen. Ich verbinde neu\u00a0…',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     codec: 'Dieser Browser bietet kein H.264-Video an.',
-    blockedApple: 'Kommt keine Frage: Tippe neben der Adresse auf das Menü, öffne die Einstellungen dieser Website und erlaube Kamera und Mikrofon.',
+    blockedApple: 'Kommt keine Frage: Tippe auf das Symbol neben der Adresse, wähle „Website-Einstellungen“ und erlaube beides.',
     mic: 'Mikrofon', muted: 'Stumm', micOff: 'Dein Mikrofon ist aus.',
     camera: 'Kamera', cameraShut: 'Kamera aus', camOff: 'Deine Kamera ist aus.', flip: 'Drehen',
     more: 'Mehr', close: 'Schließen', code: 'Prüfcode',
@@ -345,7 +345,7 @@ const TEXTS = {
     solved: '✅ Alles ist wieder gut.', allWell: 'Alles in Ordnung', nothingHappened: 'Bisher ist nichts passiert.',
     notHelped: 'Das hat nicht geholfen', mode: 'Ansicht', standard: 'Standard', advanced: 'Erweitert',
     history: 'Was passiert ist', report: 'Problem melden',
-    reportText: 'Das ist der ganze Bericht. Er enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Er bleibt auf diesem Gerät, bis du ihn teilst.',
+    reportText: 'Das ist der ganze Bericht. Er enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Er bleibt auf diesem Gerät, bis du ihn teilst. Schick ihn der Person, die dich eingeladen hat.',
     share: 'Bericht teilen', save: 'Bericht sichern',
     sending: 'Senden', receiving: 'Empfang', pictureOut: 'Bild hin', pictureIn: 'Bild her', gaps: 'Tonlücken',
     helps: 'hilft', helpless: 'hilft nicht', tried: 'läuft',
@@ -398,7 +398,7 @@ rules: [
 {"id": "microphone-stopped", "level": "card", "when": [["microphone", "=", "stopped"], ["visible", "=", true]], "hold": 3, "clear": 2, "fresh": false, "try": [{"do": "reopen-microphone", "wait": 5, "most": 1}], "button": "reopen-microphone", "en": ["The other side cannot hear you.", "Your device has switched the microphone off, perhaps for another call.", "The system has muted the track: a phone call, Siri, a switch on the device or its privacy settings.", "Turn the microphone on"], "de": ["Man hört dich nicht.", "Dein Gerät hat das Mikrofon abgeschaltet, vielleicht für einen anderen Anruf.", "Das System hat die Spur stumm geschaltet: Telefonat, Siri, ein Schalter am Gerät oder die Datenschutz-Einstellungen.", "Mikrofon einschalten"]},
 {"id": "microphone-silent", "level": "card", "when": [["microphone", "=", "silent"]], "hold": 25, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["The other side cannot hear you.", "Not a sound comes from your microphone. Check its switch, or choose another microphone.", "Every sample since the microphone was opened is zero.", ""], "de": ["Man hört dich nicht.", "Aus deinem Mikrofon kommt kein Ton. Prüfe seinen Schalter oder wähle ein anderes Mikrofon.", "Jeder Messwert seit dem Öffnen des Mikrofons ist null.", ""]},
 {"id": "speaker-gone", "level": "card", "when": [["output", "=", "gone"]], "hold": 0, "clear": 0, "fresh": false, "try": [{"do": "default-speaker", "wait": 2, "most": 2}], "button": "default-speaker", "en": ["You cannot hear the other side.", "The speaker is gone. Connect it again or choose another one under “More”.", "The chosen output device is no longer in the list.", "Use another speaker"], "de": ["Du hörst die andere Seite nicht.", "Der Lautsprecher ist weg. Schließe ihn wieder an oder wähle unter „Mehr“ einen anderen.", "Das gewählte Ausgabegerät steht nicht mehr in der Liste.", "Anderen Lautsprecher nehmen"]},
-{"id": "camera-blocked", "level": "card", "when": [["camera", "=", "blocked"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "reopen-camera", "en": ["The camera is blocked.", "Allow it in the website settings of the browser.", "getUserMedia for the camera: NotAllowedError.", "Try again"], "de": ["Die Kamera ist gesperrt.", "Erlaube sie in den Website-Einstellungen des Browsers.", "getUserMedia für die Kamera: NotAllowedError.", "Noch einmal versuchen"]},
+{"id": "camera-blocked", "level": "card", "when": [["camera", "=", "blocked"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "reopen-camera", "en": ["The camera is blocked.", "Tap the symbol next to the address at the top or bottom of the screen and allow the camera. Then tap “Try again”.", "getUserMedia for the camera: NotAllowedError.", "Try again"], "de": ["Die Kamera ist gesperrt.", "Tippe auf das Symbol neben der Adresse, oben oder unten am Bildschirm, und erlaube die Kamera. Tippe dann auf „Noch einmal versuchen“.", "getUserMedia für die Kamera: NotAllowedError.", "Noch einmal versuchen"]},
 {"id": "camera-busy", "level": "card", "when": [["camera", "=", "busy"]], "hold": 0, "clear": 0, "fresh": false, "try": [{"do": "reopen-camera", "wait": 4, "most": 1}], "button": "reopen-camera", "en": ["Another app is using the camera.", "Close it, then turn the camera on again.", "The camera cannot be opened: in use, unplugged or not permitted.", "Turn the camera on"], "de": ["Eine andere App benutzt die Kamera.", "Beende sie und schalte die Kamera wieder ein.", "Die Kamera lässt sich nicht öffnen: in Benutzung, abgezogen oder nicht erlaubt.", "Kamera einschalten"]},
 {"id": "camera-none", "level": "card", "when": [["camera", "=", "none"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "reopen-camera", "en": ["No camera was found.", "The other side only hears you.", "getUserMedia for the camera: NotFoundError or OverconstrainedError.", "Search again"], "de": ["Keine Kamera gefunden.", "Die andere Seite hört dich nur.", "getUserMedia für die Kamera: NotFoundError oder OverconstrainedError.", "Noch einmal suchen"]},
 {"id": "camera-gone", "level": "card", "when": [["camera", "=", "gone"]], "hold": 0, "clear": 2, "fresh": false, "try": [{"do": "reopen-camera", "wait": 3, "most": 2}], "button": "reopen-camera", "en": ["The other side cannot see you.", "Your camera is gone. Connect it again.", "The track of the camera has ended: unplugged, or the permission was taken back.", "Turn the camera on"], "de": ["Man sieht dich nicht.", "Deine Kamera ist weg. Schließe sie wieder an.", "Die Spur der Kamera ist beendet: abgezogen, oder die Erlaubnis wurde entzogen.", "Kamera einschalten"]},
@@ -908,7 +908,8 @@ function showValues(v) {
 function showTitle() {
   const [rule] = doctor.told();
   $('liveSign').className = rule ? rule.level === 'hint' ? 'warn' : 'bad' : 'good';
-  $('liveTitle').textContent = rule ? rule[LANG][0] : T.allWell;
+  // The card says what is wrong, so the line above says why.
+  $('liveTitle').textContent = !rule ? T.allWell : rule[LANG][rule.level === 'card' ? 2 : 0];
 }
 
 // Where the values reach the own picture, it makes room.
