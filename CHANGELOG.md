@@ -11,6 +11,12 @@
 - Guest page: can be added to the home screen as an app with its own icon. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`.
 - New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`, new command `amsel log` to show, open and delete it.
+- In dim light the camera no longer drops to a few pictures per second: below 15 its rate is held, the window says that there is little light, and it tries again when it gets brighter.
+- Help for people without technical knowledge under “More”, in the window and on the guest page, also without network. English and German; in the window also with H.
+- “Check” next to the lock until the digits of the call were compared once; a tap or click shows them. In the window also with F2.
+- A hint says how to get the buttons back each time they go. It can be switched off under “More”.
+- A tap or click on the small picture exchanges the two pictures (window: also V).
+- Guest page: a sign on the own picture changes the camera during the call.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

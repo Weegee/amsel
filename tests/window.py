@@ -306,10 +306,52 @@ def whole_call(desktop, browser, page_url, theme, measure):
         page.wait_for_timeout(1500)
         call.check(gain(page, "video", "framesDecoded", 2) > 30, "the camera comes back")
 
+        def guest_is_large():
+            # Two rows: a white bar wanders over the guest's picture and may hide one of them.
+            def split(row):
+                left, right = desktop.pixel(half - 120, row), desktop.pixel(half + 120, row)
+                return left[0] > 120 and left[2] < 90 and right[2] > 110 and right[0] < 90
+            return split(middle) or split(middle + 120)
+
+        desktop.keys("v")
+        time.sleep(1)
+        desktop.shot(f"{theme}-9a-swapped")
+        call.check(not guest_is_large(), "V makes the own picture large")
+        desktop.keys("v")
+        time.sleep(1)
+        call.check(guest_is_large(), "V exchanges the pictures back")
+        desktop.keys("-k", "F2")
+        time.sleep(0.6)
+        desktop.shot(f"{theme}-9b-check-code")
+        desktop.keys("-k", "Return")
+        time.sleep(0.6)
+        desktop.shot(f"{theme}-9c-checked")
+
         desktop.keys("-k", "F10")
         time.sleep(0.6)
         desktop.shot(f"{theme}-10-more")
         desktop.keys("-k", "Escape")
+
+        # A key wakes the buttons; the hint stands from four seconds to seven and a half after it.
+        desktop.keys("-k", "Shift_L")
+        time.sleep(5)
+        desktop.shot(f"{theme}-10a-hint")
+        badge = desktop.pixel(half - 90, 15)
+        call.check(badge[0] < 100, f"a hint says how to get the buttons back ({badge})")
+        time.sleep(4)
+        badge = desktop.pixel(half - 90, 15)
+        call.check(badge[0] > 120, f"the hint goes again ({badge})")
+
+        desktop.keys("h")
+        time.sleep(0.8)
+        desktop.shot(f"{theme}-10b-help")
+        def covered():
+            # The sheet is grey; without it one of the two rows shows the red of the guest.
+            return all(abs(p[0] - p[1]) < 25 for p in (desktop.pixel(half - 200, row) for row in (300, 450)))
+        call.check(covered(), "H opens the help over the call")
+        desktop.keys("-k", "Escape")
+        time.sleep(0.6)
+        call.check(not covered(), "Escape closes the help")
 
         if measure:
             time.sleep(5)

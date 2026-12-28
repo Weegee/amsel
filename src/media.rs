@@ -2,7 +2,7 @@
 //! GStreamer pipelines: capture and encode, receive and decode. VA-API where it exists, software
 //! otherwise. The window gives the sinks and sources of the desktop.
 
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -224,6 +224,142 @@ pub struct Own {
     pub rgba: Vec<u8>,
     pub width: i32,
     pub height: i32,
+    /// The camera has too little light to keep its rate by itself.
+    pub dim: bool,
+}
+
+/// Below this many pictures per second the camera may no longer lower its rate.
+const SLOWEST: f64 = 15.0;
+/// How long one measurement of the rate lasts, and how many in a row decide.
+const WINDOW: Duration = Duration::from_secs(2);
+const IN_A_ROW: u8 = 2;
+/// Without a brighter picture the camera is tried again after this time.
+const TRY_AGAIN: Duration = Duration::from_secs(300);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Exposure {
+    /// The camera lowers its rate in dim light.
+    Free,
+    /// Held at its full rate, because the light was too little.
+    Held,
+    /// Holding it changed nothing: it is slow for another reason.
+    Useless,
+}
+
+/// Keeps the camera from becoming a slide show in dim light. It only counts; the caller sets the
+/// control of the camera.
+struct LowLight {
+    exposure: Exposure,
+    dim: bool,
+    /// Measurements in a row which speak for a change.
+    votes: u8,
+    /// Measurements since the camera is held.
+    held: u32,
+    since: Instant,
+    /// How bright the picture was right after the camera was held.
+    dark: Option<u8>,
+}
+
+impl LowLight {
+    fn new(now: Instant) -> Self {
+        LowLight { exposure: Exposure::Free, dim: false, votes: 0, held: 0, since: now, dark: None }
+    }
+
+    /// Takes one measurement. Answers whether the camera may lower its rate, if that changes.
+    fn measured(&mut self, now: Instant, rate: f64, brightness: Option<u8>) -> Option<bool> {
+        match self.exposure {
+            Exposure::Free => {
+                self.votes = if rate < SLOWEST { self.votes + 1 } else { 0 };
+                if rate >= SLOWEST {
+                    self.dim = false;
+                }
+                if self.votes < IN_A_ROW {
+                    return None;
+                }
+                *self = LowLight { exposure: Exposure::Held, dim: self.dim, ..LowLight::new(now) };
+                Some(false)
+            }
+            Exposure::Held => {
+                self.held += 1;
+                // The first measurement still holds pictures of before.
+                if self.held == 1 {
+                    return None;
+                }
+                if !self.dim && self.held <= u32::from(IN_A_ROW) + 1 {
+                    self.votes = if rate < SLOWEST { self.votes + 1 } else { 0 };
+                    if self.votes >= IN_A_ROW {
+                        self.exposure = Exposure::Useless;
+                        return Some(true);
+                    }
+                    if self.held == u32::from(IN_A_ROW) + 1 {
+                        self.votes = 0;
+                        self.dim = true;
+                        self.dark = brightness;
+                    }
+                    return None;
+                }
+                self.dim = true;
+                self.dark = self.dark.or(brightness);
+                let brighter = matches!((self.dark, brightness),
+                    (Some(dark), Some(now)) if u32::from(now) >= u32::from(dark) * 7 / 5 + 8);
+                self.votes = if brighter { self.votes + 1 } else { 0 };
+                if self.votes < IN_A_ROW && now.duration_since(self.since) < TRY_AGAIN {
+                    return None;
+                }
+                // The word stays until the camera has shown that it is fast again.
+                *self = LowLight { dim: true, ..LowLight::new(now) };
+                Some(true)
+            }
+            Exposure::Useless => None,
+        }
+    }
+}
+
+/// What the camera and the own picture tell each other about the light.
+#[derive(Default)]
+struct Light {
+    dim: AtomicBool,
+    /// Mean of the own picture, 0 to 255; above that not known.
+    brightness: AtomicU32,
+}
+
+/// The mean of the green values of an RGBA picture, from every 16th pixel.
+fn brightness(rgba: &[u8]) -> u8 {
+    let (sum, count) =
+        rgba.chunks_exact(4).step_by(16).fold((0u64, 0u64), |(s, n), p| (s + u64::from(p[1]), n + 1));
+    u8::try_from(sum / count.max(1)).unwrap_or(u8::MAX)
+}
+
+/// The control of the camera which lets it lower its rate.
+fn exposure_control(free: bool) -> gst::Structure {
+    gst::Structure::builder("c").field("exposure_dynamic_framerate", i32::from(free)).build()
+}
+
+/// Counts what the camera delivers and holds its rate when the light gets too little.
+fn watch_light(source: &gst::Element, light: Arc<Light>) -> Result<()> {
+    let pad = source.static_pad("src").context("pad")?;
+    let camera = source.downgrade();
+    let state = Mutex::new((LowLight::new(Instant::now()), Instant::now(), 0u32));
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+        let Ok(mut state) = state.lock() else { return gst::PadProbeReturn::Ok };
+        let (watch, begin, pictures) = &mut *state;
+        *pictures += 1;
+        let now = Instant::now();
+        let time = now.duration_since(*begin);
+        if time >= WINDOW {
+            let rate = f64::from(*pictures) / time.as_secs_f64();
+            let seen = u8::try_from(light.brightness.load(Relaxed)).ok();
+            if let Some(free) = watch.measured(now, rate, seen)
+                && let Some(camera) = camera.upgrade()
+            {
+                camera.set_property("extra-controls", exposure_control(free));
+            }
+            light.dim.store(watch.dim, Relaxed);
+            (*begin, *pictures) = (now, 0);
+        }
+        gst::PadProbeReturn::Ok
+    });
+    Ok(())
 }
 
 pub type ShowOwn = Arc<dyn Fn(Own) + Send + Sync>;
@@ -284,6 +420,8 @@ impl Picture {
         if front.contains("jpegdec") && !exists("jpegdec") {
             bail!(MissingElement("jpegdec", "gst-plugins-good"));
         }
+        let light = Arc::new(Light::default());
+        light.brightness.store(u32::MAX, Relaxed);
         let encode = encoder(hardware, (w, h), kbit);
         // The own picture is taken off before the encoder, small and at half the rate.
         let own = shared.own.as_ref().filter(|_| !matches!(source, Source::Black));
@@ -307,6 +445,7 @@ impl Picture {
         }
         if let Some(show) = own {
             let show = show.clone();
+            let light = light.clone();
             element::<gst_app::AppSink>(&pipeline, "send-own")?.set_callbacks(
                 gst_app::AppSinkCallbacks::builder()
                     .new_sample(move |sink| {
@@ -315,7 +454,8 @@ impl Picture {
                         let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
                         let (width, height) = OWN_SIZE;
                         if map.len() == (width * height * 4) as usize {
-                            show(Own { rgba: map.to_vec(), width, height });
+                            light.brightness.store(u32::from(brightness(&map)), Relaxed);
+                            show(Own { rgba: map.to_vec(), width, height, dim: light.dim.load(Relaxed) });
                         }
                         Ok(gst::FlowSuccess::Ok)
                     })
@@ -346,6 +486,7 @@ impl Picture {
                 counting.fetch_add(1, Relaxed);
                 gst::PadProbeReturn::Ok
             });
+            watch_light(&element(&pipeline, "send-src")?, light.clone())?;
         }
         let hold = shared.full.clone();
         let pad = element::<gst::Element>(&pipeline, "send-enc")?.static_pad("sink").context("pad")?;
@@ -1267,6 +1408,55 @@ mod tests {
         let error = start(&pipeline).unwrap_err();
         assert!(error.is::<NoCamera>(), "{error}");
         pipeline.set_state(gst::State::Null).unwrap();
+    }
+
+    /// Feeds two-second measurements and collects what the camera is told.
+    fn measure(watch: &mut LowLight, at: &mut Instant, rate: f64, brightness: u8, times: u32) -> Vec<bool> {
+        (0..times)
+            .filter_map(|_| {
+                *at += WINDOW;
+                watch.measured(*at, rate, Some(brightness))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn dim_light_holds_the_rate_of_the_camera_until_it_gets_brighter() {
+        let mut at = Instant::now();
+        let mut watch = LowLight::new(at);
+        assert!(measure(&mut watch, &mut at, 30.0, 120, 5).is_empty());
+        assert_eq!(measure(&mut watch, &mut at, 5.0, 40, 2), [false]);
+        assert!(!watch.dim, "not said before it is known to be the light");
+        assert!(measure(&mut watch, &mut at, 30.0, 30, 10).is_empty());
+        assert!(watch.dim);
+        assert_eq!(measure(&mut watch, &mut at, 30.0, 110, 2), [true]);
+        assert!(watch.dim, "the word stays until the camera was fast again");
+        assert!(measure(&mut watch, &mut at, 30.0, 110, 1).is_empty());
+        assert!(!watch.dim);
+    }
+
+    #[test]
+    fn a_camera_still_dark_is_tried_again_after_a_while() {
+        let mut at = Instant::now();
+        let mut watch = LowLight::new(at);
+        assert_eq!(measure(&mut watch, &mut at, 5.0, 40, 2), [false]);
+        assert_eq!(measure(&mut watch, &mut at, 30.0, 30, 150), [true]);
+        assert_eq!(measure(&mut watch, &mut at, 5.0, 40, 2), [false]);
+        assert!(watch.dim);
+    }
+
+    #[test]
+    fn a_camera_slow_for_another_reason_is_left_alone() {
+        let mut at = Instant::now();
+        let mut watch = LowLight::new(at);
+        assert_eq!(measure(&mut watch, &mut at, 10.0, 120, 30), [false, true]);
+        assert!(!watch.dim);
+    }
+
+    #[test]
+    fn the_brightness_is_the_mean_of_green() {
+        assert_eq!(brightness(&[0, 200, 0, 255].repeat(64)), 200);
+        assert_eq!(brightness(&[]), 0);
     }
 
     #[test]

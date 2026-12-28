@@ -22,6 +22,7 @@ use gtk::{cairo, gdk, glib, graphene, gsk};
 
 use crate::media::{self, Own};
 use crate::platform::{self, Desktop};
+use crate::sheet::Sheet;
 use crate::sound::{Device, Sound};
 use crate::{Options, Printer, TEST, advice, complain, debuglog, fill, icons, locale_dir, sandbox};
 
@@ -31,6 +32,9 @@ const APP: &str = "io.github.Weegee.Amsel";
 const HIDE_AFTER: Duration = Duration::from_secs(4);
 
 const STEPS: usize = 3;
+
+/// The hint how to get the buttons back stands this long after they went.
+const PEEK: Duration = Duration::from_millis(3500);
 
 const STYLE: &str = "
 .call { background-color: #000; color: #fff; }
@@ -84,6 +88,8 @@ button.round:focus-visible, menubutton.round > button:focus-visible {
 .card { border-radius: 14px; padding: 20px; background-color: @theme_bg_color; color: @theme_fg_color;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
 .title { font-weight: 700; font-size: 1.45em; }
+.digits { font-weight: 600; font-size: 2em; font-family: monospace; }
+.badge button.lock { color: #fff; min-height: 30px; padding: 0 8px; }
 ";
 
 /// What the call tells the window, owned so that it can change threads.
@@ -481,6 +487,11 @@ struct State {
     always: bool,
     /// Of the own picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
     corner: usize,
+    /// The own picture is the large one.
+    swapped: bool,
+    /// Whether the digits of this call were compared.
+    checked: bool,
+    hint: bool,
     over_controls: bool,
     inhibited: u32,
     step: usize,
@@ -521,6 +532,13 @@ struct Ui {
     banner: gtk::Label,
     toast: gtk::Label,
     own_slot: gtk::Box,
+    shown: gtk::Picture,
+    lock: gtk::Button,
+    check_word: gtk::Label,
+    peek: gtk::Label,
+    /// Says that the camera has too little light.
+    dim_light: gtk::Label,
+    sheet: Sheet,
     // The own picture and the buttons move between ringing and the call.
     own: gtk::Overlay,
     own_picture: gtk::Picture,
@@ -535,6 +553,7 @@ struct Ui {
     menu_microphone: gtk::DropDown,
     menu_speaker: gtk::DropDown,
     menu_always: gtk::CheckButton,
+    menu_hint: gtk::CheckButton,
     /// Set while the lists are filled, which selects too.
     filling: Cell<bool>,
     // Ended and failed.
@@ -714,7 +733,16 @@ impl Ui {
         let badge = classed(row(8), "badge");
         badge.set_halign(gtk::Align::Start);
         badge.set_valign(gtk::Align::Start);
-        badge.append(&Icon::new(icons::LOCK, 18).area);
+        // The word stands there until the digits were compared once.
+        let lock = classed(gtk::Button::new(), "flat");
+        lock.add_css_class("lock");
+        let inside = row(6);
+        inside.append(&Icon::new(icons::LOCK, 18).area);
+        let check_word = gtk::Label::new(Some(&gettext("Check")));
+        inside.append(&check_word);
+        lock.set_child(Some(&inside));
+        lock.set_tooltip_text(Some(&gettext("Compare the check code (F2)")));
+        badge.append(&lock);
         let duration = gtk::Label::new(Some("00:00"));
         badge.append(&duration);
         let call_controls = centred(row(18));
@@ -759,6 +787,14 @@ impl Ui {
         call.add_overlay(&banner);
         let toast = badge_at("", gtk::Align::Start, 12);
         call.add_overlay(&toast);
+        let little = gettext("Little light. With more light your picture gets better.");
+        let dim_light = badge_at(&little, gtk::Align::Start, 108);
+        dim_light.set_visible(false);
+        call.add_overlay(&dim_light);
+        let peek = badge_at(&gettext("Move the pointer for the buttons"), gtk::Align::Start, 12);
+        peek.set_can_target(false);
+        peek.set_visible(false);
+        call.add_overlay(&peek);
         stack.add_named(&call, Some("call"));
 
         // The end.
@@ -822,6 +858,10 @@ impl Ui {
         menu.append(&lists);
         let menu_always = gtk::CheckButton::with_label(&gettext("Always show the buttons"));
         menu.append(&menu_always);
+        let menu_hint = gtk::CheckButton::with_label(&gettext("Show a hint when the buttons go"));
+        menu.append(&menu_hint);
+        let help = gtk::Button::with_label(&gettext("Help (H)"));
+        menu.append(&help);
         let fullscreen = gtk::Button::with_label(&gettext("Full screen (F11)"));
         let introduce = gtk::Button::with_label(&gettext("Introduction (F1)"));
         menu.append(&fullscreen);
@@ -843,10 +883,14 @@ impl Ui {
         card.set_size_request(380, -1);
         card.set_visible(false);
         tour.add_overlay(&card);
+        let sheet = Sheet::new();
+        tour.add_overlay(&sheet.card);
         window.set_child(Some(&tour));
 
         let always = state_file("always-show").is_some_and(|f| f.exists());
         menu_always.set_active(always);
+        let hint = !state_file("no-hint").is_some_and(|f| f.exists());
+        menu_hint.set_active(hint);
         let chosen = options
             .camera
             .as_deref()
@@ -866,6 +910,9 @@ impl Ui {
             pointer: (-1.0, -1.0),
             always,
             corner: 3,
+            swapped: false,
+            checked: false,
+            hint,
             over_controls: false,
             inhibited: 0,
             step: 0,
@@ -901,6 +948,12 @@ impl Ui {
             banner,
             toast,
             own_slot,
+            shown,
+            lock,
+            check_word,
+            peek,
+            dim_light,
+            sheet,
             own,
             own_picture,
             own_off,
@@ -913,6 +966,7 @@ impl Ui {
             menu_microphone,
             menu_speaker,
             menu_always,
+            menu_hint,
             filling: Cell::new(false),
             ended_reason,
             ended_time,
@@ -922,6 +976,7 @@ impl Ui {
         });
         ui.connect_buttons([&cancel, &accept, &decline, &close, &close_error, &fullscreen, &introduce]);
         ui.connect_menu();
+        ui.connect_sheet(&help);
         ui.connect_input();
         ui.move_controls(false);
         ui.place_own();
@@ -1020,6 +1075,32 @@ impl Ui {
         }
     }
 
+    /// The check code at the lock, the help under “More” and the switch for the hint.
+    fn connect_sheet(self: &Rc<Self>, help: &gtk::Button) {
+        self.on(&self.lock, |ui| ui.sheet.show(true));
+        self.on(help, |ui| {
+            ui.more.button.popdown();
+            ui.sheet.show(false);
+        });
+        self.on(&self.sheet.close, |ui| ui.sheet.hide());
+        self.on(&self.sheet.checked, |ui| {
+            ui.state.borrow_mut().checked = true;
+            ui.check_word.set_visible(false);
+            ui.sheet.hide();
+        });
+        let ui = Rc::downgrade(self);
+        self.menu_hint.connect_toggled(move |check| {
+            let Some(ui) = ui.upgrade() else { return };
+            ui.state.borrow_mut().hint = check.is_active();
+            if let Some(file) = state_file("no-hint") {
+                let _ = match check.is_active() {
+                    true => std::fs::remove_file(file),
+                    false => std::fs::write(file, b""),
+                };
+            }
+        });
+    }
+
     fn connect_input(self: &Rc<Self>) {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1066,6 +1147,10 @@ impl Ui {
         drag.connect_drag_end(move |drag, dx, dy| {
             let Some(ui) = ui.upgrade() else { return };
             let Some((x, y)) = drag.start_point() else { return };
+            if dx.hypot(dy) < 8.0 {
+                ui.swap();
+                return;
+            }
             let dropped = graphene::Point::new((x + dx) as f32, (y + dy) as f32);
             if let Some(end) = ui.own_slot.compute_point(&ui.call, &dropped) {
                 let right = f64::from(end.x()) > f64::from(ui.call.width()) / 2.0;
@@ -1075,6 +1160,8 @@ impl Ui {
             }
         });
         self.own_slot.add_controller(drag);
+        let tip = gettext("Click to exchange the two pictures (V), drag to move (P)");
+        self.own_slot.set_tooltip_text(Some(&tip));
 
         let ui = Rc::downgrade(self);
         self.window.connect_close_request(move |window| match ui.upgrade() {
@@ -1269,8 +1356,12 @@ impl Ui {
             self.camera.button.set_sensitive(false);
             self.camera.whole.set_tooltip_text(Some(&gettext("No camera was found.")));
         }
+        if !camera && self.state.borrow().swapped {
+            self.swap();
+        }
         self.own_off.set_visible(!camera);
         if !camera {
+            self.dim_light.set_visible(false);
             self.own_picture.set_paintable(gdk::Paintable::NONE);
         }
         self.wake();
@@ -1280,11 +1371,16 @@ impl Ui {
         if !self.state.borrow().camera {
             return;
         }
+        self.dim_light.set_visible(own.dim && self.state.borrow().accepted.is_some());
         let stride = own.width as usize * 4;
         let bytes = glib::Bytes::from_owned(own.rgba);
         let format = gdk::MemoryFormat::R8g8b8a8;
         let texture = gdk::MemoryTexture::new(own.width, own.height, format, &bytes, stride);
-        self.own_picture.set_paintable(Some(&texture));
+        let own = match self.state.borrow().swapped {
+            true => &self.shown,
+            false => &self.own_picture,
+        };
+        own.set_paintable(Some(&texture));
     }
 
     /// Puts the own picture into its corner.
@@ -1305,8 +1401,25 @@ impl Ui {
         self.own_slot.set_margin_bottom(if bottom && shown && narrow { 130 } else { 20 });
     }
 
+    /// Exchanges the small and the large picture, in a running call only.
+    fn swap(&self) {
+        let swapped = {
+            let mut state = self.state.borrow_mut();
+            if state.accepted.is_none() || (!state.camera && !state.swapped) {
+                return;
+            }
+            state.swapped = !state.swapped;
+            state.swapped
+        };
+        let (large, small) = (self.shown.paintable(), self.own_picture.paintable());
+        self.shown.set_paintable(small.as_ref());
+        self.own_picture.set_paintable(large.as_ref());
+        self.backdrop.set_visible(!swapped);
+    }
+
     /// The buttons come back and stay for a while.
     fn wake(&self) {
+        self.peek.set_visible(false);
         self.state.borrow_mut().moved = Instant::now();
         self.reveal(true);
     }
@@ -1325,20 +1438,25 @@ impl Ui {
     }
 
     fn tick(&self) {
-        let (accepted, hide) = {
+        let (accepted, hide, hint) = {
             let state = self.state.borrow();
             // The buttons stay while there is nothing else to see or while they are in use.
             let busy = state.always
                 || !state.picture
                 || state.over_controls
                 || state.step > 0
+                || self.sheet.card.is_visible()
+                || (self.window.gets_focus_visible() && self.lock.has_focus())
                 || self.more.button.is_active()
                 || (self.window.gets_focus_visible() && self.call_controls.focus_child().is_some());
-            (state.accepted, !busy && state.moved.elapsed() >= HIDE_AFTER)
+            let idle = state.moved.elapsed();
+            let hide = !busy && idle >= HIDE_AFTER;
+            (state.accepted, hide, hide && state.hint && idle < HIDE_AFTER + PEEK)
         };
         let Some(accepted) = accepted else { return };
         self.duration.set_text(&minutes(accepted.elapsed().as_secs()));
         self.reveal(!hide);
+        self.peek.set_visible(hint);
     }
 
     /// The bars beside the picture are filled with the same picture, blurred and dark. It is made
@@ -1384,6 +1502,13 @@ impl Ui {
             let state = self.state.borrow();
             (state.step, state.ringing || state.accepted.is_some())
         };
+        if self.sheet.card.is_visible() {
+            if key == gdk::Key::Escape {
+                self.sheet.hide();
+                return Stop;
+            }
+            return Proceed;
+        }
         if step > 0 {
             if key == gdk::Key::Escape {
                 self.end_tour();
@@ -1404,6 +1529,12 @@ impl Ui {
                 // Around the window: bottom right, bottom left, top left, top right.
                 self.state.borrow_mut().corner = [1, 3, 0, 2][corner];
                 self.place_own();
+            }
+            gdk::Key::v | gdk::Key::V if in_call => self.swap(),
+            gdk::Key::F2 if in_call => self.sheet.show(true),
+            gdk::Key::h | gdk::Key::H => {
+                self.more.button.popdown();
+                self.sheet.show(false);
             }
             gdk::Key::F10 | gdk::Key::Menu if in_call => self.more.button.popup(),
             _ => return Proceed,
@@ -1489,7 +1620,13 @@ impl Ui {
                 let tip = fill(tip, &[&halves(&code)]);
                 self.badge.set_tooltip_text(Some(&tip));
                 self.menu_code.set_text(&halves(&code));
-                self.state.borrow_mut().code = code;
+                self.sheet.digits.set_text(&halves(&code));
+                let mut state = self.state.borrow_mut();
+                if state.code != code {
+                    state.checked = false;
+                    self.check_word.set_visible(true);
+                }
+                state.code = code;
             }
             Notice::Ringing => {
                 self.end_tour();
@@ -1555,6 +1692,7 @@ impl Ui {
 
     fn finish(&self, ended: Result<Ended, String>) {
         self.end_tour();
+        self.sheet.hide();
         let (cookie, closing, accepted) = {
             let mut state = self.state.borrow_mut();
             state.finished = true;
@@ -1630,8 +1768,10 @@ impl Ui {
                 &[icons::MIC, icons::VIDEOCAM, icons::MORE_HORIZ, icons::CALL_END],
             ),
             _ => (
-                gettext("More"),
-                gettext("There you choose camera, microphone and speaker, and find the check code."),
+                gettext("Check and help"),
+                gettext(
+                    "Click “Check” next to the lock and compare the digits with your guest. Under “More” you find the help, camera, microphone and speaker.",
+                ),
                 &[icons::MORE_HORIZ],
             ),
         };

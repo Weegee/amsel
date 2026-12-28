@@ -76,6 +76,7 @@ BUILT = {
     "quiet": call(720, 1280) + QUIET, "quiet-muted": call(720, 1280) + "toggleSound();" + QUIET,
     "explain": call(720, 1280) + "describe($('mute'));", "camera-off": call(720, 1280) + "await toggleCamera();",
     "details": call(1280, 720) + "more(true); await readValues();",
+    "help": call(720, 1280) + "more(true); showPage('help');", "check-code": call(720, 1280) + "more(true, 'code');",
     "interrupted": call(720, 1280) + "broken = true; status();",
     "blocked": "end(`${T.blocked} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
     "outdated": "say(T.outdated); view('over');",
@@ -116,7 +117,7 @@ MEASURE = """smallest => {
     }
     return matchMedia('(prefers-color-scheme: dark)').matches ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
   };
-  for (const e of document.querySelectorAll('p, dt, dd, button, h2, label, #tools span')) {
+  for (const e of document.querySelectorAll('p, dt, dd, button, h2, h3, label, #tools span')) {
     if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.matches('.sr')) continue;
     const style = getComputedStyle(e), box = e.getBoundingClientRect(), name = e.textContent.slice(0, 30);
     if (parseFloat(style.fontSize) < smallest) faults.push(`text under ${smallest} px: ${name}`);

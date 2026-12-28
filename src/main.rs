@@ -7,6 +7,7 @@ mod logcmd;
 mod media;
 mod platform;
 mod sandbox;
+mod sheet;
 mod sound;
 mod window;
 
