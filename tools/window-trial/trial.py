@@ -93,7 +93,7 @@ def machine():
     return sum(ticks) - ticks[3] - ticks[4], sum(ticks)
 
 
-def quiet(limit=8, seconds=600):
+def quiet(limit=15, seconds=300):
     """Waits until the machine has little else to do: other work changes clock and caches."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -151,6 +151,17 @@ def stretch(desktop, amsel, sway, seconds, prefix, keep=None):
     return result
 
 
+def undisturbed(measure):
+    """Repeats a measurement in the same call until nobody else worked meanwhile."""
+    for _ in range(15):
+        try:
+            return measure()
+        except Busy as error:
+            print(f"once more, {error}", flush=True)
+            quiet(limit=32)
+    return measure()
+
+
 def age(desktop):
     """Milliseconds from a change on the guest's page to the screen, over a few changes."""
     x, y = window.SIZE[0] // 2, window.SIZE[1] * 530 // 720
@@ -195,11 +206,11 @@ def one(desktop, browser, page_url, name):
         window.SHOTS = OUT
         desktop.keys("-k", "Shift_L")
         desktop.shot(f"{name}-shown")
-        result.update(stretch(desktop, amsel.process.pid, sway, SHOWN, "shown",
-                              lambda: desktop.keys("-k", "Shift_L")))
+        result.update(undisturbed(lambda: stretch(desktop, amsel.process.pid, sway, SHOWN, "shown",
+                                                  lambda: desktop.keys("-k", "Shift_L"))))
         time.sleep(4.8)
         desktop.shot(f"{name}-hidden")
-        result.update(stretch(desktop, amsel.process.pid, sway, HIDDEN, "hidden"))
+        result.update(undisturbed(lambda: stretch(desktop, amsel.process.pid, sway, HIDDEN, "hidden")))
         result["age_ms"] = age(desktop)
         stats = amsel.seen("stats")[-1]
         result.update({k: stats[k] for k in ("picture_memory", "fps_in", "height_in", "fps_out")})
@@ -250,7 +261,7 @@ def main(arguments):
         try:
             for name in names:
                 result = None
-                for _ in range(8):
+                for _ in range(3):
                     quiet()
                     try:
                         result = one(desktop, browser, page_url, name)
