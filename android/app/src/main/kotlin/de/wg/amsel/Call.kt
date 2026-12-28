@@ -26,8 +26,8 @@ object Call {
         val running get() = this != START && this != OVER
     }
 
-    /** Test picture and test tone on this port. Only the debug build sets it. */
-    class Trial(val port: Int, val witness: (String) -> Unit)
+    /** Test tone and, unless it films, test picture on this port. Only the debug build sets it. */
+    class Trial(val port: Int, val films: Boolean, val witness: (String) -> Unit)
 
     var trial: Trial? = null
 
@@ -97,7 +97,7 @@ object Call {
         height = 0
         microphone = true
         guest = joined.isNotEmpty()
-        cameras = if (mayFilm) camerasOf(app) else emptyList()
+        cameras = if (mayFilm && trial?.films != false) camerasOf(app) else emptyList()
         chosen = 0
         camera = trial != null || cameras.isNotEmpty()
         if (!Core.prepare()) {

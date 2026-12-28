@@ -80,7 +80,7 @@ run_test() {
     mkdir -p "$ANDROID_AVD_HOME"
     echo no | avdmanager create avd -n test -k "system-images;android-37.0;default;x86_64" >/dev/null
     emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
-        -camera-back none -camera-front none >"$out/emulator.log" 2>&1 &
+        -camera-back emulated -camera-front emulated >"$out/emulator.log" 2>&1 &
     local emulator=$!
     # shellcheck disable=SC2064 # the process id of now
     trap "kill $emulator 2>/dev/null || true" EXIT
@@ -99,9 +99,9 @@ run_test() {
     adb shell cmd locale set-app-locales de.wg.amsel --locales de-DE
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
     shows "Link erzeugen" screen-de-dark
-    # What a messenger hands over; this link is cut off.
+    # What a messenger hands over; this link has lost its secret.
     adb shell am start -W -a android.intent.action.SEND -t text/plain -n de.wg.amsel/.MainActivity \
-        --es android.intent.extra.TEXT https://example.org/#AAAA >/dev/null
+        --es android.intent.extra.TEXT https://example.org/ >/dev/null
     shows "Der Link ist unvollständig." screen-de-incomplete
     echo "PASS     apk: the app starts on Android $(sed -n 's/.*targetSdk = //p' android/app/build.gradle.kts) and the core answers"
 
@@ -109,6 +109,13 @@ run_test() {
     adb uninstall de.wg.amsel >/dev/null
     adb install -g "$out/app/outputs/apk/debug/app-debug.apk" >/dev/null
     adb shell cmd uimode night no >/dev/null
+    # Nothing answers its search for the internet here, and it would restart the network again and
+    # again. Without the search it takes the network as it is.
+    adb shell settings put global captive_portal_mode 0
+    # A port is forwarded only to the network card of the mobile network.
+    adb shell svc wifi disable
+    adb shell svc data disable
+    adb shell svc data enable
     adb emu redir add udp:40000:40000 >/dev/null
     cp "$(command -v adb)" "$out/adb"
     adb logcat -c

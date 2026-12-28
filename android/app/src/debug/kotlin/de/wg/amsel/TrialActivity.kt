@@ -7,14 +7,14 @@ import android.os.Bundle
 import java.io.File
 
 /**
- * Only in the debug build: the next calls send a test picture and a test tone, and every event is
- * written to files/events. If there is a file files/link, its link is opened as from a messenger.
+ * Only in the debug build: the next calls send a test tone and a test picture, or that of the camera with the
+ * extra "films", and every event is written to files/events. If there is a file files/link, its link is opened as from a messenger.
  */
 class TrialActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val events = File(filesDir, "events").apply { writeText("") }
-        Call.trial = Call.Trial(intent.getIntExtra("port", 0)) {
+        Call.trial = Call.Trial(intent.getIntExtra("port", 0), intent.getBooleanExtra("films", false)) {
             events.appendText(it + "\n")
         }
         val next = Intent(this, MainActivity::class.java)

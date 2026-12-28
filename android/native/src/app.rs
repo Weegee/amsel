@@ -152,7 +152,7 @@ struct Wish {
     link: String,
     page: String,
     camera: String,
-    /// Test picture and test tone, on this port.
+    /// Test tone, and without a camera the test picture, on this port.
     test: bool,
     port: u16,
 }
@@ -166,7 +166,7 @@ fn run(wish: &Wish) -> Result<String> {
         link => Some(Link::read(link).map_err(|_| anyhow::anyhow!("not a link"))?),
     };
     let source = match wish.camera.as_str() {
-        _ if wish.test => Source::Test,
+        "" if wish.test => Source::Test,
         "" => Source::Black,
         id => Source::Camera(id.into()),
     };
@@ -252,7 +252,10 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         test: test != 0,
         port: u16::try_from(port).unwrap_or(0),
     };
-    let last = run(&wish).unwrap_or_else(|e| format!("failed\t{}", failure(&e)));
+    let last = run(&wish).unwrap_or_else(|e| {
+        // The cause is for the tests alone: it may name an address, so the app neither shows nor logs it.
+        format!("failed\t{}\t{}", failure(&e), format!("{e:#}").replace(['\t', '\n'], " "))
+    });
     env.new_string(last).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 

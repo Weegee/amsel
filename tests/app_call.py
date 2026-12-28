@@ -3,7 +3,8 @@
 """Real calls of the Android app: as the guest of `amsel call`, and as the host of a browser.
 
 Usage: tests/app_call.py, started by tests/app-call.sh in the network of the emulator.
-The app sends its test picture and test tone; everything a person does is a tap on the screen.
+The app sends a test tone, and as the guest its test picture, as the host what the cameras of the
+emulator make up. Everything a person does is a tap on the screen.
 Exit: 0 all passed, 1 a failure, 3 something was BLOCKED.
 Links are secrets and are never printed or written outside the emulator.
 """
@@ -15,6 +16,7 @@ import os
 import re
 import select
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -32,6 +34,14 @@ SECONDS = 15
 # The emulator does all its video work on the processor, next to a browser.
 FEWEST = SECONDS * 5
 
+# How far the darkest and the lightest place of the picture are apart, from 0 to 255.
+CONTRAST = """() => {
+  const canvas = new OffscreenCanvas(32, 32).getContext('2d');
+  canvas.drawImage(document.getElementById('remote'), 0, 0, 32, 32);
+  const green = canvas.getImageData(0, 0, 32, 32).data.filter((_, i) => i % 4 === 1);
+  return Math.max(...green) - Math.min(...green);
+}"""
+
 
 def adb(*words, text=None, raw=False):
     done = subprocess.run([ADB, *words], input=text, capture_output=True, text=not raw, timeout=60, check=False)
@@ -41,11 +51,11 @@ def adb(*words, text=None, raw=False):
 class App:
     """The app in the emulator. A new trial forgets the events of the call before."""
 
-    def __init__(self, link=None, port=0):
+    def __init__(self, link=None, port=0, films=False):
         adb("shell", "am", "force-stop", APP)
         if link:
             adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/link'", text=link)
-        adb("shell", "am", "start", "-W", "-n", f"{APP}/.TrialActivity", "--ei", "port", str(port))
+        adb("shell", "am", "start", "-W", "-n", f"{APP}/.TrialActivity", "--ei", "port", str(port), "--ez", "films", str(films).lower())
 
     def events(self, name):
         lines = adb("shell", f"run-as {APP} cat files/events").splitlines()
@@ -77,12 +87,15 @@ class App:
         return None
 
     def tap(self, name, timeout=15):
-        end = time.monotonic() + timeout
+        end, last = time.monotonic() + timeout, None
         while time.monotonic() < end:
-            if place := self.place(name):
+            # Twice at the same place: a window which is still opening takes no taps.
+            place = self.place(name)
+            if place and place == last:
                 adb("shell", "input", "tap", *map(str, place))
                 return
-            time.sleep(0.5)
+            last = place
+            time.sleep(1)
         self.picture("missing")
         check(False, f"the app shows the button “{name}”")
         raise Stop
@@ -98,6 +111,22 @@ class App:
 
     def picture(self, name):
         (PICTURES / f"call-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True))
+
+    def own_picture(self, name):
+        """The person sees the own picture before anything is sent: above the buttons, the screen is
+        neither black nor of one colour."""
+        for _ in range(15):
+            raw = adb("exec-out", "screencap", raw=True)
+            width, height = struct.unpack("<II", raw[:8])
+            above = raw[16 + 4 * width * (height // 10):16 + 4 * width * (height * 45 // 100)]
+            # Four bytes for each point; the green of every sixteenth is enough.
+            green = above[1::64]
+            if green and max(green) - min(green) > 50:
+                self.picture(name)
+                return check(True, "the app shows the own picture before the call")
+            time.sleep(1)
+        self.picture(name)
+        return check(False, "the app shows the own picture before the call")
 
     def judge(self):
         """What the app counted: its own pictures, and picture and sound of the other side."""
@@ -134,13 +163,22 @@ def relay(address, port):
                     pass
 
 
+def own_address():
+    """The address of the emulator, once it has noticed that there is a network now."""
+    for _ in range(90):
+        if found := re.search(r"dev eth0 .*src (\S+)", adb("shell", "ip", "route", "get", call.CONTROL)):
+            return found[1]
+        time.sleep(1)
+    return None
+
+
 def app_is_guest(page_url):
     """The Linux program makes the link, the app opens it."""
     amsel = Amsel(page_url, 540)
     try:
         app = App(link=amsel.link())
         app.need("ready", 30)
-        app.picture("ready")
+        app.own_picture("ready")
         app.tap("accept")
         code = app.need("connected", 30)[1]
         app.need("picture", 30)
@@ -164,26 +202,32 @@ def app_is_guest(page_url):
         amsel.stop()
 
 
-def app_is_host(playwright, page_url):
+def app_is_host(playwright, page_url, address):
     """The app makes the link, a browser opens it on the guest page."""
-    app = App(port=call.PORT)
+    app = App(port=call.PORT, films=True)
     app.tap("first")
     url = app.need("link", 30)[1]
     app.picture("waiting")
-    address = re.search(r"src (\S+)", adb("shell", "ip", "route", "get", call.CONTROL))[1]
     subprocess.run(["ip", "addr", "replace", f"{address}/32", "dev", "lo"], check=True)
     threading.Thread(target=relay, args=(address, call.PORT), daemon=True).start()
     browser = playwright.chromium.launch(args=call.CHROMIUM)
     try:
         page = Guests(browser, {"browser": "chromium", "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
-        app.need("ringing", 30)
-        app.picture("ringing")
+        if not app.event("ringing", 30):
+            check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
+            raise Stop
+        app.own_picture("ringing")
         app.tap("accept")
         code = app.need("connected", 10)[1]
         check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture")
         app.need("picture", 30)
+        check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
+        if not app.place("flip"):
+            app.tap("call")
+        app.tap("flip")
         time.sleep(SECONDS)
         app.picture("host")
+        check(page.evaluate(CONTRAST) > 50 and not app.events("camera-failed"), "and what the back camera sees")
         entries, frames = stats(page), frame_counts(page)
         video, audio = rtp(entries, "inbound-rtp", "video"), rtp(entries, "inbound-rtp", "audio")
         check(video.get("framesDecoded", 0) >= FEWEST and video["frameHeight"] > video["frameWidth"],
@@ -209,9 +253,12 @@ def main():
                                              functools.partial(Quiet, directory=str(call.ROOT / "web")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     page_url = f"http://localhost:{server.server_address[1]}/index.html"
+    if not (address := own_address()):
+        print("BLOCKED  app: the emulator has no network", flush=True)
+        os._exit(3)
     with sync_playwright() as playwright:
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
-                                     ("app-host", lambda: app_is_host(playwright, page_url))):
+                                     ("app-host", lambda: app_is_host(playwright, page_url, address))):
             try:
                 case()
             except Stop:

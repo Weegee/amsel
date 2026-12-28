@@ -76,6 +76,8 @@
                 android:layout_height="wrap_content"
                 android:accessibilityLiveRegion="polite"
                 android:gravity="center"
+                android:shadowColor="#000000"
+                android:shadowRadius="6"
                 android:textColor="#ffffff"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -87,6 +89,8 @@
                 android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/accept_text"
+                android:shadowColor="#000000"
+                android:shadowRadius="6"
                 android:textColor="#ffffff"
                 android:textSize="16sp" />
 

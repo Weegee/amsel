@@ -52,9 +52,9 @@ impl Screen {
         now.0 = window;
     }
 
-    fn open(&self) -> Result<Arc<Codec>> {
+    fn open(&self, software: bool) -> Result<Arc<Codec>> {
         let mut now = held(&self.now);
-        let codec = Arc::new(codec::decoder(now.0.as_ref().unwrap_or(&self.nowhere))?);
+        let codec = Arc::new(codec::decoder(now.0.as_ref().unwrap_or(&self.nowhere), software)?);
         now.1 = Some(codec.clone());
         Ok(codec)
     }
@@ -100,6 +100,10 @@ pub struct Receiver {
     sound: Mutex<opus::Decoder>,
     pictures: Option<Outlet<Frame>>,
     counted: Arc<Counted>,
+    /// The decoder of the device has failed without a single picture.
+    software: bool,
+    /// Pictures before the decoder of now.
+    before: u64,
     codec: Option<Arc<Codec>>,
     threads: Vec<JoinHandle<()>>,
 }
@@ -116,6 +120,8 @@ impl Receiver {
             sound: Mutex::new(opus::Decoder::new()?),
             pictures: None,
             counted: Arc::default(),
+            software: false,
+            before: 0,
             codec: None,
             threads: Vec::new(),
         };
@@ -124,7 +130,7 @@ impl Receiver {
     }
 
     fn open(&mut self) -> Result<()> {
-        let codec = self.screen.open()?;
+        let codec = self.screen.open(self.software)?;
         let (outlet, inlet) = channel();
         let mut start = |name: &str, work: Work| {
             let (codec, counted) = (codec.clone(), self.counted.clone());
@@ -240,6 +246,10 @@ impl Receiving for Receiver {
     fn restart(&mut self) -> Result<()> {
         self.close();
         held(&self.counted.failed).take();
+        // One which has worked was upset by what arrived. One which never did will not begin to.
+        let pictures = self.counted.pictures.load(Relaxed);
+        self.software |= pictures == self.before;
+        self.before = pictures;
         self.open()
     }
 
@@ -248,7 +258,7 @@ impl Receiving for Receiver {
     }
 
     fn decoder(&self) -> &'static str {
-        "mediacodec"
+        if self.software { "mediacodec-software" } else { "mediacodec" }
     }
 
     fn error(&self) -> Option<String> {

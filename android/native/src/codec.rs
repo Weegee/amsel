@@ -100,7 +100,6 @@ impl Encoder {
             ("max-bframes", 0),
             ("latency", 1),
             ("priority", 0),
-            ("prepend-sps-pps-to-idr-frames", 1),
         ] {
             format.set_i32(key, value);
         }
@@ -133,7 +132,7 @@ fn bits(kbit: u32) -> i32 {
 }
 
 /// Hands out what the encoder makes. The parameters it tells once go in front of each full picture
-/// which comes without them.
+/// which comes without them: the encoder of Android itself cannot do it, and refuses to be asked.
 fn collect(codec: &Codec, stop: &AtomicBool, out: &Encoded) -> Result<()> {
     let mut parameters = Vec::new();
     while !stop.load(Relaxed) {
@@ -173,9 +172,14 @@ impl Drop for Encoder {
     }
 }
 
-/// A started decoder which draws into `window`.
-pub fn decoder(window: &NativeWindow) -> Result<Codec> {
-    let codec = MediaCodec::from_decoder_type(AVC).ok_or_else(|| anyhow!("no decoder for H.264"))?;
+/// The decoder every Android has, on the processor.
+const SOFTWARE: &str = "c2.android.avc.decoder";
+
+/// A started decoder which draws into `window`: the one the device prefers, or the one in software.
+pub fn decoder(window: &NativeWindow, software: bool) -> Result<Codec> {
+    let codec =
+        if software { MediaCodec::from_codec_name(SOFTWARE) } else { MediaCodec::from_decoder_type(AVC) };
+    let codec = codec.ok_or_else(|| anyhow!("no decoder for H.264"))?;
     let mut format = MediaFormat::new();
     format.set_str("mime", AVC);
     // The size comes with the pictures and may change; these only say how large it may get.
