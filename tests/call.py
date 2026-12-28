@@ -560,6 +560,26 @@ def controls(page, amsel):
     page.mouse.click(5, 5)
 
 
+def transport(browser, entries, agreed):
+    """What protects the packets below the encryption from end to end, as both sides tell it."""
+    if not check(agreed is not None, "the program tells what protects the transport"):
+        return
+    told = f"{agreed['version']}, {agreed['key_exchange']}, {agreed['cipher']}"
+    check(agreed["cipher"] == "SRTP_AEAD_AES_256_GCM", f"the packets are encrypted with AES-256-GCM: {told}")
+    safe = agreed["version"] == "DTLS 1.3" and agreed["key_exchange"] == "X25519MLKEM768"
+    if browser == "webkit" and not safe:
+        report("WARN", f"the transport is not safe against a quantum computer, WebKit does not offer it: {told}")
+    else:
+        check(safe, f"the transport is safe against a quantum computer: {told}")
+    # Chromium and WebKit tell it as well, Firefox only in part.
+    seen = next((e for e in entries if e["type"] == "transport"), {})
+    if "srtpCipher" in seen:
+        check(seen["srtpCipher"] == agreed["cipher"], f"the browser names the same cipher: {seen['srtpCipher']}")
+    if "tlsVersion" in seen:
+        version = {"FEFC": "DTLS 1.3", "FEFD": "DTLS 1.2"}.get(seen["tlsVersion"].upper())
+        check(version == agreed["version"], f"the browser names the same version: {seen['tlsVersion']}")
+
+
 def conversation(guests, case, url, amsel):
     """One whole call. Returns the measured values."""
     started = time.monotonic()
@@ -624,12 +644,10 @@ def conversation(guests, case, url, amsel):
     code = amsel.seen("code")
     check(len(code) == 1 and re.fullmatch(r"\d{3} \d{3}", code[0]["code"]) and code[0]["code"] == shown,
           "page and program show the same check code")
-    secured = next((e for e in entries if e["type"] == "transport"), {})
-    if "srtpCipher" in secured:
-        check(secured["srtpCipher"] == "SRTP_AEAD_AES_256_GCM", f"the transport uses {secured['srtpCipher']}")
+    transport(guests.case["browser"], entries, told[-1]["transport"] if told else None)
     if case["extra"]:
         fields = {"height_out", "fps_out", "height_in", "fps_in", "kbit_out", "kbit_in", "rtt_ms", "loss_out",
-                  "loss_in", "estimate_kbit", "path", "limited_by", "sealed", "opened", "refused"}
+                  "loss_in", "estimate_kbit", "path", "limited_by", "sealed", "opened", "refused", "transport"}
         check(len(told) >= 4 and all(fields <= set(line) for line in told),
               f"{len(told)} reports of values, each with all fields")
         # Guest and program share one machine here, so the way between them is a local one.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The connection itself is now safe against future quantum computers as well, in Chrome and Firefox. Safari does not offer that yet; picture and sound are safe from end to end there too.
+- `--json`: new value `transport` in `stats`, which names what protects the connection.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)
