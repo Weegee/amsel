@@ -494,7 +494,8 @@ def failure(desktop, page_url, theme):
 
 def main(arguments):
     measure = 0
-    themes = ["light", "dark", "scheme"]
+    # Naming some of them lets several runs share the work.
+    themes = [t for t in ("light", "dark", "scheme") if t in arguments] or ["light", "dark", "scheme"]
     if "--software" in arguments:
         call.SOFTWARE = True
     if "--measure" in arguments:
