@@ -38,6 +38,7 @@ fi
 [[ -e $to/Cargo.lock ]] || cp Cargo.lock "$to/"
 {
     sed -e "s/^name = \"amsel\"/name = \"amsel-$1\"/" -e '/^gtk = /d' -e '/^\[lints/,/^$/d' \
+        -e 's|path = "core"|path = "../../../core"|' \
         -e '/^\[profile/,$d' Cargo.toml
     cat <<END
 smithay-client-toolkit = { version = "0.21", features = ["system"] }

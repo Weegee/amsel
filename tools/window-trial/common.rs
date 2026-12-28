@@ -6,12 +6,14 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
+use amsel_core::call::{Command, Commands, Event, Front, Message};
+use amsel_core::media::Source;
+use amsel_core::net::mailbox;
 use anyhow::Result;
 use gstreamer as gst;
 
-use crate::call::{self, Command, Commands, Event, Front, Message};
-use crate::media::{Outputs, Own, Source};
-use crate::net::mailbox;
+use crate::media::Own;
+use crate::platform::{self, Desktop};
 use crate::sound::Sound;
 use crate::{Options, Printer, locale_dir, sandbox};
 
@@ -65,14 +67,16 @@ pub fn start_call(
     let mut relay = Relay(options.printer(), tell.clone());
     let own = tell.clone();
     let sound = Arc::new(Sound::connect(|| {})?);
-    let devices = call::Devices {
-        outputs: Outputs { picture: Some(sink), sound: None },
+    let desktop = Desktop {
+        software: options.software,
+        picture: Some(sink),
         own: Some(Arc::new(move |picture| own(Notice::Own(picture)))),
-        audio: Some(Box::new(sound)),
+        audio: Some(sound),
+        restricted,
     };
     let commands = post.clone();
     std::thread::Builder::new().name("call".into()).spawn(move || {
-        let result = call::run(&settings, devices, (post, inbox), &signal, restricted, &mut relay);
+        let result = platform::run(&settings, desktop, (post, inbox), &signal, &mut relay);
         match &result {
             Ok(outcome) => relay.0.ended(outcome),
             Err(e) => relay.0.failed(e),
