@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. Off with `enabled=false` in `~/.config/amsel/amsel.conf`; new options `--log-level` and `--log-file`.
 - Guest page: fixed, on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

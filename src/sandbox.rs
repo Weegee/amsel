@@ -27,6 +27,8 @@ pub struct Needs {
     pub translations: Option<PathBuf>,
     /// A window: the two sockets of the desktop, fonts, themes and the place for its own state.
     pub window: bool,
+    /// The folder of the debug log, which is rotated in it.
+    pub log: Option<PathBuf>,
 }
 
 /// Limits the files this thread and every thread started by it can reach. Returns "full",
@@ -79,6 +81,7 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
     readable.extend(needs.translations.clone());
     let mut writable: Vec<PathBuf> = ["/dev/dri", "/dev/null"].map(PathBuf::from).into();
     writable.extend(needs.cameras.iter().cloned());
+    writable.extend(needs.log.clone());
     let mut caches = vec!["gstreamer-1.0", "mesa_shader_cache"];
     let mut connect = Vec::new();
     if needs.window {
@@ -210,7 +213,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("amsel-test-{}.sock", std::process::id()));
         let _listener = UnixListener::bind(&path).unwrap();
         UnixStream::connect(&path).unwrap();
-        let level = files(&Needs::default());
+        let log = std::env::temp_dir().join(format!("amsel-test-log-{}", std::process::id()));
+        std::fs::create_dir_all(&log).unwrap();
+        let level = files(&Needs { log: Some(log.clone()), ..Default::default() });
         if level == "none" {
             eprintln!("BLOCKED: this kernel has no Landlock");
             return;
@@ -220,6 +225,9 @@ mod tests {
         denied(std::fs::read(own).unwrap_err());
         denied(Command::new("/usr/bin/true").status().unwrap_err());
         std::fs::read("/etc/hostname").unwrap();
+        // The debug log is written and rotated in its folder.
+        std::fs::write(log.join("amsel.log"), b"x").unwrap();
+        std::fs::rename(log.join("amsel.log"), log.join("amsel.log.1")).unwrap();
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         socket.send_to(b"x", socket.local_addr().unwrap()).unwrap();
         if level == "full" {
