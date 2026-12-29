@@ -53,6 +53,22 @@ DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. E
 - str0m 0.26 bringt dimpl 0.9 ohne ML-KEM mit. `core/src/dtls.rs` reicht ihm dimpl 0.10 über die Schnittstelle, die str0m für fremde Bibliotheken hat. Darin steckt keine Kryptografie, nur die Übersetzung zwischen beiden Fassungen.
 - AES-256-GCM steht an erster Stelle, ist aber nicht das einzige Angebot: Safari vor 17.4 kennt nur AES-128 mit SHA-1. Ohne dieses Angebot käme dort kein Anruf zustande. Der Inhalt bleibt auch dann mit AES-256-GCM von Ende zu Ende verschlüsselt.
 
+## Wege von außen
+
+Alle Wege liegen unter SFrame und DTLS: Bild, Ton, Datenkanal und Schlüssel sind auf jedem gleich geschützt, Router und Server sehen davon nichts (abgeleitet aus dem Schichtaufbau; `tests/outside.py` baut auf jedem Weg echte Anrufe auf, liest die Pakete aber nicht mit). Unverschlüsselt ist nur, womit der Weg gesucht wird:
+
+| Weg | Wer sieht was | Unverschlüsselt | Grund | Auslöser für eine Änderung |
+|---|---|---|---|---|
+| Port am Router (PCP, UPnP) | der eigene Router: Rechner, Port, Dauer | alles, nur im Heimnetz | Beide Protokolle haben keine verschlüsselte Form, die ein Router anbietet (abgeleitet) | Router bieten eine an |
+| Öffentlicher STUN-Server (Cloudflare) | Cloudflare und das Netz dazwischen: Adresse und Zeitpunkt | Frage und Antwort: Zufallskennung und eigene Adresse, kein Teil des Links | STUN über DTLS (RFC 7350) ist nicht gebaut; ob der Server es anbietet, ist nicht geprüft | Die Frage trägt je mehr als die Adresse |
+| Eigener STUN-Server | wie oben, nur der eigene Server | wie oben | wie oben | wie oben |
+| Eigener Vermittler `amsel-relay` | Vermittler und Netz: beide Adressen, Zeiten, Größen | STUN-Nachrichten; das erste Paket darin ist versiegelt (siehe [security.md](security.md)) | Eine eigene Verschlüsselung davor brächte nur den Schutz dieser Angaben und ist nicht gebaut | Das Programm spricht DTLS oder TLS zum Vermittler |
+| TURN-Server | Server: beide Adressen, Zeiten, Größen. Netz: dazu Benutzername (Ablaufzeit) und Art der Anfragen | Steuernachrichten über UDP und TCP; beim Gast über `turns:` in TLS, dessen Verfahren Browser und Server wählen | Das Programm spricht TURN nur ohne TLS | TURN über DTLS oder TLS im Programm |
+| Zugang bei Cloudflare holen | Cloudflare: Adresse, Schlüssel-ID, Zeitpunkt | nichts: HTTPS über `curl` | — | — |
+
+- `curl` handelte mit `rtc.live.cloudflare.com` X25519MLKEM768 aus (2026-12-29, OpenSSL 4.1.1). Ältere OpenSSL als 3.5 kennen das nicht.
+- Die App für Android fragt selbst weder Router noch STUN-Server.
+
 ## Anruf per Mitteilung
 
 Web Push verschlüsselt Mitteilungen nur mit P-256 (RFC 8291). Deshalb steckt der Anruflink darin noch einmal verschlüsselt, mit Schlüsseln, die nur die beiden Kontakte haben. Gebaut sind beide Enden, das Koppeln fehlt.
