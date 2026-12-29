@@ -47,6 +47,7 @@ object Call {
 
     /** The sentence for what is wrong, or for how the call ended; 0 for none. */
     var notice = 0
+        private set
 
     /** What the person should do about their network, 0 if there is nothing. */
     var advice = 0
