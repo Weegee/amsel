@@ -287,7 +287,8 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::mpsc;
 
-    use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
+    use aws_lc_rs::agreement::{ECDH_P256, PrivateKey};
+    use aws_lc_rs::encoding::{AsBigEndian, EcPrivateKeyBin};
     use rustls::pki_types::{CertificateDer, PrivateKeyDer};
     use rustls::{ServerConfig, ServerConnection};
 
@@ -309,26 +310,20 @@ mod tests {
         assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"));
     }
 
-    /// The address of a subscription as a phone would give it.
+    /// The address of a subscription as a phone would give it, with keys made now.
     fn address(host: &str) -> anyhow::Result<amsel_core::push::Address> {
-        let key = || {
-            let pair = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
-            let public: [u8; 65] = pair.public_key().as_ref().try_into().unwrap();
-            public
+        let pair = || {
+            let private = PrivateKey::generate(&ECDH_P256).unwrap();
+            let public = private.compute_public_key().unwrap();
+            let public: [u8; 65] = public.as_ref().try_into().unwrap();
+            let bytes: EcPrivateKeyBin = private.as_be_bytes().unwrap();
+            let bytes: [u8; 32] = bytes.as_ref().try_into().unwrap();
+            (bytes, public)
         };
-        // Signing is not looked at here, so any matching pair does: that of RFC 8291.
-        let private = [
-            0xc9, 0xf5, 0x8f, 0x89, 0x81, 0x3e, 0x9f, 0x8e, 0x87, 0x2e, 0x71, 0xf4, 0x2a, 0xa6, 0x4e, 0x17,
-            0x57, 0xc9, 0x25, 0x4d, 0xcc, 0x62, 0xb7, 0x2d, 0xdc, 0x01, 0x0b, 0xb4, 0x04, 0x3e, 0xa1, 0x1c,
-        ];
-        let sender = (&private, public_of(&private));
-        amsel_core::push::Address::new(&format!("https://{host}/a/b"), key(), [1; 16], sender)
-    }
-
-    fn public_of(private: &[u8; 32]) -> [u8; 65] {
-        use aws_lc_rs::agreement::{ECDH_P256, PrivateKey};
-        let public = PrivateKey::from_private_key(&ECDH_P256, private).unwrap().compute_public_key().unwrap();
-        public.as_ref().try_into().unwrap()
+        let (_, subscription) = pair();
+        let (private, public) = pair();
+        let endpoint = format!("https://{host}/a/b");
+        amsel_core::push::Address::new(&endpoint, subscription, [1; 16], (&private, public))
     }
 
     #[test]
