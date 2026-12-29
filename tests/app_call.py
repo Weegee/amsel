@@ -33,6 +33,9 @@ PICTURES = call.ROOT / "target/android"
 SECONDS = 15
 # The emulator does all its video work on the processor, next to a browser.
 FEWEST = SECONDS * 5
+# On a busy machine a browser hands a video frame to the page a second time, after packets were
+# sent again. The page drops it, as it has to. Measured: the frame it had opened just before.
+TWICE = 30
 
 # How far the darkest and the lightest place of the picture are apart, from 0 to 255.
 CONTRAST = """() => {
@@ -212,7 +215,7 @@ class App:
         self.picture(name)
         return check(False, "the app shows the own picture before the call")
 
-    def judge(self):
+    def judge(self, browser="chromium"):
         """What the app counted: its own pictures, and picture and sound of the other side."""
         ended = self.need("ended", 20)
         _, _, seconds, sent, decoded, width, height, audio_ms, peak = ended
@@ -224,9 +227,9 @@ class App:
         check(bool(told) and int(told[-1][10]) > 0 and int(told[-1][11]) == 0,
               f"the app decrypts what arrives and refuses nothing: {told[-1][10:12] if told else 'no report'}")
         # The encryption below the one from end to end has to be safe against a quantum computer
-        # too, with the program and with Chromium.
+        # too, with the program and with Chromium. WebKit does not offer that yet.
         agreed = dict(zip(("version", "key_exchange", "cipher"), told[-1][12:])) if told and told[-1][12] else None
-        call.transport("chromium", [], agreed)
+        call.transport(browser, [], agreed)
 
 
 def relay(address, port):
@@ -407,18 +410,20 @@ def app_is_guest(page_url):
         amsel.stop()
 
 
-def app_is_host(playwright, page_url, address):
-    """The app makes the link, a browser opens it on the guest page."""
+def app_is_host(playwright, page_url, address, kind="chromium"):
+    """The app makes the link, a browser opens it on the guest page. WebKit for Linux stands in
+    for Safari, which only a real iPhone can show."""
     adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "de-DE")
     app = App(port=call.PORT, films=True)
     app.tap("first")
     url = app.need("link", 30)[1]
     app.picture("waiting")
     subprocess.run(["ip", "addr", "replace", f"{address}/32", "dev", "lo"], check=True)
-    threading.Thread(target=relay, args=(address, call.PORT), daemon=True).start()
-    browser = playwright.chromium.launch(args=call.CHROMIUM)
+    if not any(thread.name == "relay" for thread in threading.enumerate()):
+        threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
+    browser = getattr(playwright, kind).launch(args=call.WEBKIT if kind == "webkit" else call.CHROMIUM)
     try:
-        page = Guests(browser, {"browser": "chromium", "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
+        page = Guests(browser, {"browser": kind, "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
         if not app.event("ringing", 30):
             check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
             raise Stop
@@ -438,12 +443,15 @@ def app_is_host(playwright, page_url, address):
         check(video.get("framesDecoded", 0) >= FEWEST and video["frameHeight"] > video["frameWidth"],
               f"the page shows {video.get('framesDecoded')} upright pictures of {video.get('frameWidth')}×{video.get('frameHeight')}")
         check(audio.get("totalAudioEnergy", 0) > 0.01, f"the page hears the app: energy {audio.get('totalAudioEnergy')}")
-        check(frames["opened"] > 0 and frames["sealed"] > 0 and frames["refused"] == 0,
+        twice = frames.get("why") == "open video repeated" and frames["refused"] <= TWICE
+        if frames["refused"] and twice:
+            call.report("WARN", f"the page dropped {frames['refused']} video frames which came twice")
+        check(frames["opened"] > 0 and frames["sealed"] > 0 and (frames["refused"] == 0 or twice),
               f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
         only_resent(frames, entries)
         check(page.evaluate("pc.code") == code, "both sides show the same check code")
         call.press(page, "#leave")
-        app.judge()
+        app.judge(kind)
     finally:
         browser.close()
 
@@ -467,7 +475,9 @@ def main():
     adb("shell", "wm", "density", "168")
     with sync_playwright() as playwright:
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
-                                     ("app-host", lambda: app_is_host(playwright, page_url, address))):
+                                     ("app-host", lambda: app_is_host(playwright, page_url, address)),
+                                     ("app-host-webkit",
+                                      lambda: app_is_host(playwright, page_url, address, "webkit"))):
             try:
                 case()
             except Stop:
