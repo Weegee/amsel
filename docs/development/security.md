@@ -54,6 +54,15 @@ Das Fenster braucht mehr als `--no-window`: Schriften, Symbole und die Farben de
 
 Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm der Sitzung und kann dort andere Ton- und Bildströme erreichen (abgeleitet, nicht geprüft). Mit `--no-window` gibt es diese Verbindung nicht.
 
+## App für Android
+
+Am Code geprüft, nicht am Gerät:
+
+- Die App speichert weder Links noch Schlüssel noch Kontakte, schreibt kein Log und ist von Sicherung und Geräteumzug ausgenommen.
+- Die Mitteilung zum laufenden Anruf enthält keinen Link. Ein kopierter Link ist als vertraulich markiert.
+- Tastatur und Ausfüllhilfe sollen den eingefügten Link nicht speichern.
+- Jede andere App kann Amsel einen Link geben. Amsel verbindet sich dann, sendet aber vor dem Antippen weder Bild noch Ton. Wer den Link erzeugt hat, sieht dabei die Adresse des Handys.
+
 ## Quantensicherheit
 
 | Weg | Verfahren | Quantensicher | Beleg | Restlücke |

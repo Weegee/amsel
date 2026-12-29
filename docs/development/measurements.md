@@ -3,6 +3,20 @@
 Alle Zahlen: Steam Deck (AMD), Container, je drei Läufe, Mittel ± Standardabweichung. Sie gelten nicht für luna (Intel, lüfterlos).
 Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.json`.
 
+## 2026-12-29: Größe des APK (Basis 6166c92)
+
+**Ergebnis:** Das APK für das Handy hat 11,3 MB statt 12,7 MB.
+
+`make apk`, `arm64-v8a`, nicht signiert.
+
+| Bau der Bibliothek | Byte |
+|---|---|
+| `lto = "thin"` | 12 733 989 |
+| `lto = "fat"`, `codegen-units = 1` | 11 264 117 |
+
+Bis dahin steckten die Bibliotheken für Handy und Emulator in einem APK. Jetzt hat jede ein eigenes.
+Ob die volle Optimierung am Gerät auch Prozessorzeit spart, ist nicht gemessen.
+
 ## 2026-12-28: DTLS 1.3 mit ML-KEM (Basis df470d1)
 
 **Ergebnis:** Der quantensichere Transport macht den Anruf nicht langsamer, und das Verbinden stockt seltener.

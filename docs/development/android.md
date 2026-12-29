@@ -6,12 +6,27 @@ Stand 2026-12-28.
 
 ## Bauen und prüfen
 
-- `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle), lässt die Tests von Opus auf dem Rechner laufen und prüft mit Lint. Das APK ist nicht signiert und liegt unter `target/android/app/outputs/apk/release/`.
-- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach zwei Anrufe (`tests/app_call.py`): Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite. Der Test tippt auf die Knöpfe wie ein Mensch und geht dabei die Einführung, „Mehr“, das Gedrückthalten, das Tauschen und Ziehen der Bilder und die versteckten Knöpfe durch. Bilder unter `target/android/`.
+- `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle), lässt die Tests von Opus auf dem Rechner laufen und prüft mit Lint. Je Prozessor entsteht ein eigenes APK, nicht signiert, unter `target/android/app/outputs/apk/release/`: `arm64-v8a` für das Handy, `x86_64` für den Emulator.
+- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach zwei Anrufe (`tests/app_call.py`): Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite. Der Test tippt auf die Knöpfe wie ein Mensch und geht dabei die Einführung, „Mehr“, das Gedrückthalten, das Tauschen und Ziehen der Bilder und die versteckten Knöpfe durch. Er prüft, dass auch der Transport quantensicher ist. Zeilen mit `INFO` nennen Startzeit, Prozessorzeit und Speicher. Bilder unter `target/android/`.
 - Emulator und Gegenseite laufen in zwei Containern mit einem gemeinsamen Netz ohne Ausgang (`tests/app-call.sh`).
 - Testbild und Testton gibt es nur im Debug-APK (`android/app/src/debug/`).
-- Release: `.github/workflows/release.yml` baut, signiert und hängt `amsel-VERSION.apk` an das GitHub-Release. Ohne die Geheimnisse `AMSEL_*` entfällt das APK mit einer Warnung.
+- Release: `.github/workflows/release.yml` baut, signiert und hängt `amsel-VERSION.apk` (nur `arm64-v8a`) an das GitHub-Release. Ohne die Geheimnisse `AMSEL_*` entfällt das APK mit einer Warnung.
 - Die App heißt `de.wg.amsel`; `versionCode` ist MAJOR*10000 + MINOR*100 + PATCH aus `Cargo.toml`.
+
+## Zielwerte
+
+Festgelegt am 2026-12-29. Der Emulator rechnet Bild und Grafik auf dem Prozessor: Seine Werte taugen zum Vergleich zweier Stände, nicht als Aussage über das Handy.
+
+| Größe | Ziel am Handy | Emulator, 2026-12-29 |
+|---|---|---|
+| APK für `arm64-v8a` | höchstens 13 MB, `make apk` bricht sonst ab | 11,3 MB (vom Bau, kein Emulatorwert) |
+| Kaltstart bis zum ersten Fenster | höchstens 400 ms | 309 bis 315 ms (zwei Läufe) |
+| Prozessorzeit der App im Gespräch, 720p | höchstens 25 % eines Kerns | 13 bis 21 % als Gast, 33 % als Gastgeber |
+| Speicher (PSS) im Gespräch | höchstens 100 MB | 60 bis 64 MB |
+| Akku, Videogespräch mit Bildschirm | höchstens 10 % in 30 Minuten | nicht messbar |
+| Verzögerung im Heimnetz, eine Richtung | Ton höchstens 150 ms, Bild höchstens 200 ms | nicht gemessen |
+
+Die Werte am Gerät sind noch nicht gemessen.
 
 ## Aufbau
 
