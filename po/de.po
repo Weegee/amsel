@@ -343,10 +343,10 @@ msgid "More"
 msgstr "Mehr"
 
 msgid "Devices, check code and full screen (F10)"
-msgstr "Geräte, Prüfzahl und Vollbild (F10)"
+msgstr "Geräte, Prüfcode und Vollbild (F10)"
 
 msgid "Check code"
-msgstr "Prüfzahl"
+msgstr "Prüfcode"
 
 msgid "Speaker"
 msgstr "Lautsprecher"
@@ -394,10 +394,10 @@ msgid "Default of the system"
 msgstr "Standard des Systems"
 
 msgid "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between."
-msgstr "Prüfzahl {}. Vergleicht sie, sobald ihr sprecht; dein Gast findet seine unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
+msgstr "Prüfcode {}. Vergleicht ihn, sobald ihr sprecht; dein Gast findet seinen unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
 
 msgid "Encrypted from end to end, also against future quantum computers. Check code {}"
-msgstr "Von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Prüfzahl {}"
+msgstr "Von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Prüfcode {}"
 
 msgid "The camera cannot be opened. Another program may use it."
 msgstr "Die Kamera lässt sich nicht öffnen. Vielleicht benutzt sie ein anderes Programm."

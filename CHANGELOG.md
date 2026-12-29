@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The window on the PC looks more like the phone: round buttons, and the one which matters most is rose, as is “Check” in a call. Everything else keeps the colours of your desktop. Borders and the keyboard focus are easier to see.
+- German: the window now says “Prüfcode” as the guest page and the app do, not “Prüfzahl”.
 - Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.
 - With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
 - Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.
