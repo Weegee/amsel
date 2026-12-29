@@ -19,6 +19,7 @@ Links are secrets and are never printed or written.
 import base64
 import collections
 import contextlib
+import faulthandler
 import functools
 import http.server
 import ipaddress
@@ -1180,6 +1181,10 @@ def run(playwright, name, page_url, runs=1, plain=False):
         capture.judge()
 
 
+# Seconds one case may take before it counts as hung; the others get a quarter of an hour.
+CASE_LIMITS = {"calm": 2700}
+
+
 def main(arguments):
     global case_name
     global SOFTWARE
@@ -1211,7 +1216,11 @@ def main(arguments):
         for case_name in names:
             for kind in (["plain.json"] if plain else ["json", "runs.json"]):
                 (OUT / f"{case_name}.{kind}").unlink(missing_ok=True)
+            # A browser which no longer answers would block for ever: page.evaluate has no limit of
+            # its own. Then the program prints where it waits and fails.
+            faulthandler.dump_traceback_later(CASE_LIMITS.get(case_name, 900) * runs, exit=True)
             run(playwright, case_name, page_url, runs, plain)
+            faulthandler.cancel_dump_traceback_later()
     server.shutdown()
     print(", ".join(f"{verdicts[v]} {v}" for v in ("PASS", "FAIL", "WARN", "SKIP", "BLOCKED")))
     return 1 if verdicts["FAIL"] else 3 if verdicts["BLOCKED"] else 0

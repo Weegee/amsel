@@ -50,6 +50,8 @@ Grenzen:
 ## Prüfen
 
 - `make check` prüft Kern und Programm für Linux.
+- Ein neuer Arbeitsordner übersetzt die Abhängigkeiten nicht neu: Nach einem grünen Lauf legt `tests/cache.sh` sie in `~/.cache/amsel/deps` ab, ohne alles aus diesem Projekt. Der Schlüssel steht für die Abhängigkeiten aus den Lock-Dateien, den Compiler im Container und die Schalter; die zwei zuletzt genutzten Stände bleiben. `AMSEL_CACHE=off make check` baut alles neu, `AMSEL_CACHE=/pfad` legt den Speicher woanders ab. Releases bauen ohne ihn (`PKGBUILD` und `make apk` kennen ihn nicht).
+- `JOBS` begrenzt die Container nebeneinander (Vorgabe 4). Ohne eigene Angabe richtet sich der Compiler nach `claude-jobs`, wo es installiert ist, höchstens 6.
 - `make check-android` nach jeder Änderung in `core/`: übersetzt mit dem NDK (nur im Container), prüft die Ausrichtung auf Speicherseiten von 16 KiB und lässt die Tests des Kerns auf einem nachgebildeten ARM-Prozessor laufen. Ein Android-System ist nicht dabei.
 
 ## Offen
