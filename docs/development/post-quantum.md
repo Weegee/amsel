@@ -1,6 +1,6 @@
 # Quantensichere Verschlüsselung: Aufbau
 
-Stand 2026-12-28.
+Stand 2026-12-29.
 
 **Ergebnis:** Bild und Ton sind in jedem Browser von Ende zu Ende quantensicher verschlüsselt. Der Transport darunter ist es auch, außer in Safari: Safari bietet dafür noch kein Verfahren an.
 
@@ -55,19 +55,28 @@ DTLS 1.3 mit X25519MLKEM768 liegt unter der Verschlüsselung von Ende zu Ende. E
 
 ## Wege von außen
 
-Alle Wege liegen unter SFrame und DTLS: Bild, Ton, Datenkanal und Schlüssel sind auf jedem gleich geschützt, Router und Server sehen davon nichts (abgeleitet aus dem Schichtaufbau; `tests/outside.py` baut auf jedem Weg echte Anrufe auf, liest die Pakete aber nicht mit). Unverschlüsselt ist nur, womit der Weg gesucht wird:
+Alle Wege liegen unter SFrame und DTLS: Bild, Ton, Datenkanal und Schlüssel sind auf jedem gleich geschützt, Router und Server sehen davon nichts (abgeleitet aus dem Schichtaufbau; `tests/outside.py` baut auf jedem Weg echte Anrufe auf, liest die Pakete aber nur bei TURN mit). Unverschlüsselt ist nur ein Teil dessen, womit der Weg gesucht wird:
 
 | Weg | Wer sieht was | Unverschlüsselt | Grund | Auslöser für eine Änderung |
 |---|---|---|---|---|
 | Port am Router (PCP, UPnP) | der eigene Router: Rechner, Port, Dauer | alles, nur im Heimnetz | Beide Protokolle haben keine verschlüsselte Form, die ein Router anbietet (abgeleitet) | Router bieten eine an |
-| Öffentlicher STUN-Server (Cloudflare) | Cloudflare und das Netz dazwischen: Adresse und Zeitpunkt | Frage und Antwort: Zufallskennung und eigene Adresse, kein Teil des Links | STUN über DTLS (RFC 7350) ist nicht gebaut; ob der Server es anbietet, ist nicht geprüft | Die Frage trägt je mehr als die Adresse |
-| Eigener STUN-Server | wie oben, nur der eigene Server | wie oben | wie oben | wie oben |
-| Eigener Vermittler `amsel-relay` | Vermittler und Netz: beide Adressen, Zeiten, Größen | STUN-Nachrichten und das eigene Format zwischen Programm und Vermittler (`relay/src/lib.rs`, Kennung `AMSR`: Zufallskennung, Cookie, Adressen, Port); das erste Paket des Gastes darin ist versiegelt (siehe [security.md](security.md)) | Eine eigene Verschlüsselung davor brächte nur den Schutz dieser Angaben und ist nicht gebaut | Das Programm spricht DTLS oder TLS zum Vermittler |
-| TURN-Server | Server: beide Adressen, Zeiten, Größen. Netz: dazu Benutzername (Ablaufzeit) und Art der Anfragen | Steuernachrichten über UDP und TCP; beim Gast über `turns:` in TLS, dessen Verfahren Browser und Server wählen | Im Programm noch nicht gebaut: Es spricht TURN nur über UDP ohne TLS oder DTLS, obwohl es Umsetzungen gibt | Eintrag qsqjmr (TURN über TLS oder DTLS im Programm) |
+| Öffentlicher STUN-Server (Cloudflare) | Cloudflare und das Netz dazwischen: Adresse und Zeitpunkt | Frage und Antwort: Zufallskennung und eigene Adresse, kein Teil des Links | Cloudflare nennt für STUN nur UDP. Die Antwort enthält nur, was hinter dem Router ohnehin im Kopf der Pakete steht (abgeleitet) | Die Frage trägt je mehr als die Adresse |
+| Eigener STUN-Server | wie oben, nur der eigene Server | wie oben | DTLS wäre mit `core/src/cover.rs` möglich, verbirgt aber nichts, was nicht im Kopf der Pakete steht. Schweigt ein Server ohne DTLS, fragte Amsel inzwischen den öffentlichen | wie oben |
+| Eigener Vermittler `amsel-relay` | Vermittler und Netz: beide Adressen, Zeiten, Größen | STUN-Nachrichten und das eigene Format zwischen Programm und Vermittler (`relay/src/lib.rs`, Kennung `AMSR`: Zufallskennung, Cookie, Adressen, Port); das erste Paket des Gastes darin ist versiegelt (siehe [security.md](security.md)) | Der Vermittler hilft nur einem direkten Anruf, und dessen Pakete zeigen dieselben Adressen und Ports. Kommt keiner zustande, sieht das Netz des Anrufers die Adresse des Gastes trotzdem. DTLS brauchte im Vermittler eine Kryptobibliothek und Antworten, die länger sind als die Frage; beides hat er bewusst nicht | Der Vermittler gibt je mehr weiter als erste Pakete |
+| TURN-Server | Server: beide Adressen, Zeiten, Größen. Netz: Adresse des Servers, Zeiten, Größen | Programm: nichts, wenn der Server DTLS mit ECDSA-Zertifikat anbietet; sonst Benutzername (Ablaufzeit), Art der Anfragen und Adressen. Gast: dasselbe über UDP und TCP, über `turns:` steckt es in TLS, dessen Verfahren Browser und Server wählen | Cloudflare nennt für TURN kein DTLS, nur TLS über TCP; TCP ist dem Programm verboten (`src/sandbox.rs`) | Cloudflare bietet DTLS an |
 | Zugang bei Cloudflare holen | Cloudflare: Adresse, Schlüssel-ID, Zeitpunkt | nichts: HTTPS über `curl` | — | — |
 
 - `curl` handelte mit `rtc.live.cloudflare.com` X25519MLKEM768 aus (2026-12-29, OpenSSL 4.1.1). Ältere OpenSSL als 3.5 kennen das nicht.
 - Die App für Android fragt selbst weder Router noch STUN-Server.
+
+### TURN über DTLS
+
+- Das Programm fragt den TURN-Server zuerst über DTLS (RFC 7350, `core/src/cover.rs`), mit derselben Bibliothek wie im Anruf. Eine neue Abhängigkeit gibt es nicht.
+- **Nur gegen Mitlesen.** Wer sich dazwischensetzt, kann sich als Server ausgeben oder DTLS verhindern: dimpl gibt nur das Zertifikat des Servers heraus, nicht die Kette darüber, also ist der Aussteller nicht prüfbar. Er sieht dann, was sonst jeder im Netz sähe, nie Bild, Ton oder Schlüssel.
+- **Ohne DTLS geht es im Klartext weiter,** weil ein Anruf, der zustande kommt, mehr zählt als verborgene Anfragen. Das gilt auch bei einem Zertifikat mit RSA, das dimpl nicht kennt. War DTLS einmal offen, fällt das Programm nicht mehr zurück.
+- **Nicht immer quantensicher.** Das Programm bietet DTLS 1.3 mit X25519MLKEM768 an. coturn 4.6.1 mit OpenSSL 3.5.5 kann nur DTLS 1.2; dort ist auch das Zertifikat lesbar. Aufgezeichnete Anfragen ließen sich also mit einem Quantencomputer öffnen, Bild und Ton nicht.
+- Auslöser für eine Prüfung des Servers: dimpl gibt die ganze Kette heraus.
+- Geprüft mit coturn und einem Mitschnitt: `tests/outside.py`, Fälle `turn`, `turn-rsa`, `turn-tcp`. Nicht geprüft: Server im Internet.
 
 ## Anruf per Mitteilung
 
@@ -114,6 +123,7 @@ Abruf 2026-12-26, RFC 9954 und RFC 10024 am 2026-12-28.
 - [RFC 8446: TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html), [RFC 8448: Beispiele dazu](https://www.rfc-editor.org/rfc/rfc8448.html)
 - [RFC 9954: hybrider Schlüsseltausch in TLS 1.3](https://www.rfc-editor.org/rfc/rfc9954.html), [RFC 10024: die Gruppe X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html)
 - [RFC 8291: Verschlüsselung von Web Push](https://www.rfc-editor.org/rfc/rfc8291.html), [RFC 8292: VAPID](https://www.rfc-editor.org/rfc/rfc8292.html), [Push API](https://www.w3.org/TR/push-api/) und [Declarative Web Push](https://webkit.org/blog/16535/meet-declarative-web-push/), die letzten beiden am 2026-12-28
+- [RFC 7350: STUN und TURN über DTLS](https://www.rfc-editor.org/rfc/rfc7350.html), [Cloudflare: Protokolle und Ports](https://developers.cloudflare.com/realtime/turn/), beide am 2026-12-29
 - [RFC 9605: SFrame](https://www.rfc-editor.org/rfc/rfc9605.html)
 - [NIST ACVP-Server, Vektoren für ML-KEM](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files)
 - [mlkem-native 2.1.0](https://github.com/pq-code-package/mlkem-native/tree/4d69d6b0358e678e3a694ea1bb8404a41770f68e)

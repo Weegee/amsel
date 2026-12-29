@@ -609,7 +609,7 @@ impl Front for Printer {
                 }
                 if self.json {
                     out(&serde_json::json!({"event": "link", "url": url, "sandbox": sandbox,
-                        "router": reach.router, "relay": reach.relay, "turn": reach.turn, "stun": reach.stun})
+                        "router": reach.router, "relay": reach.relay, "turn": reach.turn, "turn_dtls": reach.covered, "stun": reach.stun})
                     .to_string());
                 } else {
                     out(url);

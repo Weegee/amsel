@@ -1,6 +1,6 @@
 # Wege von außen und Vermittler
 
-Stand 2026-12-28. Anleitung für Nutzer: [outside.md](../de/outside.md).
+Stand 2026-12-29. Anleitung für Nutzer: [outside.md](../de/outside.md).
 
 **Ergebnis:** Amsel probiert die Wege der Reihe nach. Der einzige öffentliche Dienst, dessen Betreiber die Nutzung ohne Konto klar anbietet, ist der STUN-Server von Cloudflare. Ein STUN-Server allein bringt aber nur selten jemanden durch; sicher hilft erst ein TURN-Server.
 
@@ -51,6 +51,7 @@ Die Liste steht nur in `core/src/ways.rs`, `PUBLIC`. Aufgenommen wird, wer die N
 ## TURN
 
 - `core/src/turn.rs` spricht nur, was nötig ist: Adresse auf dem Server holen, erneuern, Pakete ein- und auspacken. Verpackt wird mit „Send indication“, das kostet 36 Byte je Paket.
+- Das Programm fragt zuerst über DTLS (`core/src/cover.rs`), auf demselben Port und Socket wie sonst. RFC 7350 nennt für DTLS Port 5349; coturn nimmt es auch auf 3478 an, für andere Server lässt sich der Port mit eintragen. Im Klartext fragt es erst, wenn der Server ablehnt, 1 s schweigt oder nach 2,5 s nicht fertig ist. Bei einem Server ohne DTLS wartet der Link also bis zu 1 s länger. Was gilt, steht in `--json` unter `link`, Feld `turn_dtls`, und in `amsel relay check`. Gründe und Grenzen: [post-quantum.md](post-quantum.md#turn-über-dtls).
 - Beide Seiten holen sich eine Adresse auf demselben Server. Das Programm lässt dort nur Pakete von der eigenen Adresse des Servers herein, denn die Adresse des Gastes kennt es noch nicht. Hat ein Betreiber mehrere Adressen und gibt beiden Seiten verschiedene, geht dieser Weg nicht.
 - In den Link kommen Name, Benutzer und Passwort für höchstens 24 Stunden (`Access::from_key`, wie `use-auth-secret` von coturn). Der Schlüssel bleibt im Schlüsselbund. Ein festes Passwort müsste in den Link, deshalb gibt es diese Art nicht.
 - Wer den Link hat, kann den TURN-Server bis zu 24 Stunden lang benutzen, auch für anderes.
@@ -63,5 +64,5 @@ Ohne eigenen Server möglich: Das Programm des Anrufers holt mit dem Schlüssel 
 
 ## Prüfen
 
-- `make check-outside`: Anrufe mit Chromium durch nachgebaute Netze, je Weg ein Fall; `turn` und `turn-tcp` mit coturn.
+- `make check-outside`: Anrufe mit Chromium durch nachgebaute Netze, je Weg ein Fall. Mit coturn: `turn` (DTLS), `turn-rsa` und `turn-tcp` (beide ohne DTLS, weil das Zertifikat nicht passt oder fehlt). Ein Mitschnitt prüft, dass die Fragen nur ohne DTLS lesbar sind.
 - Nicht geprüft: echte Router, Mobilfunk, iPhone, TURN über TLS auf Port 443.

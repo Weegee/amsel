@@ -17,6 +17,7 @@ use amsel_relay::{Answer, Cookie, Token, answer, ask};
 use anyhow::{Context, Result};
 use aws_lc_rs::rand;
 
+use crate::cover::Cover;
 use crate::turn::{self, Access, Allocation, Came};
 use crate::upnp;
 
@@ -52,6 +53,8 @@ pub struct Reach {
     pub relay: Option<bool>,
     /// The same for a TURN server.
     pub turn: Option<bool>,
+    /// Whether the words between this device and the TURN server are encrypted, if one is ready.
+    pub covered: Option<bool>,
     /// Whether a STUN server has told from where it sees this device.
     pub stun: bool,
     /// Who was asked and so has seen the address of this device: servers of the user, public ones.
@@ -240,10 +243,22 @@ fn pcp_answer(data: &[u8], nonce: &[u8; 12], inside: SocketAddr) -> Option<Optio
 }
 
 enum Server {
-    Router { nonce: [u8; 12] },
-    Relay { token: Token, cookie: Cookie },
-    Stun { id: turn::Id },
-    Turn { allocation: Box<Allocation>, id: turn::Id },
+    Router {
+        nonce: [u8; 12],
+    },
+    Relay {
+        token: Token,
+        cookie: Cookie,
+    },
+    Stun {
+        id: turn::Id,
+    },
+    /// The cover is there from the start and goes only if the server has none to offer.
+    Turn {
+        allocation: Box<Allocation>,
+        id: turn::Id,
+        cover: Option<Box<Cover>>,
+    },
 }
 
 struct Way {
@@ -263,6 +278,79 @@ struct Way {
     door: Option<SocketAddr>,
 }
 
+impl Way {
+    fn cover(&self) -> Option<&Cover> {
+        match &self.server {
+            Server::Turn { cover, .. } => cover.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// When there is something to do again. Nothing is asked before the cover is open.
+    fn due(&self) -> Option<Instant> {
+        match self.cover() {
+            Some(cover) if !cover.open() => Some(cover.next()),
+            Some(cover) => self.next.map(|t| t.min(cover.next())),
+            None => self.next,
+        }
+    }
+
+    /// The cover does not hold. A server which has none is asked without, for a call that gets
+    /// through counts more than hiding the way to it. After an open one the address there is lost.
+    fn uncover(&mut self, now: Instant) {
+        let Server::Turn { allocation, cover, .. } = &mut self.server else { return };
+        if cover.take().is_some_and(|c| c.open()) {
+            allocation.end();
+            (self.next, self.door) = (None, None);
+        } else {
+            (self.next, self.tries) = (Some(now), 0);
+        }
+    }
+
+    /// Hands a message to the server, under the cover if there is one.
+    fn say(&mut self, message: Vec<u8>, now: Instant) -> Vec<Vec<u8>> {
+        let Server::Turn { cover: Some(cover), .. } = &mut self.server else { return vec![message] };
+        if cover.send(&message).is_err() {
+            self.uncover(now);
+            return Vec::new();
+        }
+        cover.packets()
+    }
+
+    /// Reads what came from a TURN server.
+    fn hear(&mut self, data: &[u8], now: Instant) -> Heard {
+        let Server::Turn { allocation, cover, .. } = &mut self.server else { return Heard::Mine };
+        let told = match cover {
+            Some(cover) => cover.receive(data, now),
+            None => Ok(vec![data.to_vec()]),
+        };
+        let Ok(told) = told else {
+            self.uncover(now);
+            return Heard::Mine;
+        };
+        let mut packets = Vec::new();
+        for mut message in told {
+            match allocation.receive(&message) {
+                Some((Came::Packet { from, at }, _)) => {
+                    message.truncate(at.end);
+                    message.drain(..at.start);
+                    packets.push((from, message));
+                }
+                Some((Came::Answer, wait)) => {
+                    self.tries = 0;
+                    self.next = (!allocation.refused()).then(|| now + wait.unwrap_or_default());
+                    self.door = allocation.address();
+                }
+                None => {}
+            }
+        }
+        match allocation.address() {
+            Some(to) if !packets.is_empty() => Heard::Passed { to, packets },
+            _ => Heard::Mine,
+        }
+    }
+}
+
 /// What a packet from the outside was.
 pub enum Heard {
     /// Nothing of this.
@@ -271,8 +359,8 @@ pub enum Heard {
     Mine,
     /// The relay hands on what a guest has sent from this address.
     Guest { from: SocketAddr, at: usize },
-    /// A packet for the address `to` on the TURN server.
-    Passed { from: SocketAddr, to: SocketAddr, at: std::ops::Range<usize> },
+    /// Packets for the address `to` on the TURN server, each with where it came from.
+    Passed { to: SocketAddr, packets: Vec<(SocketAddr, Vec<u8>)> },
 }
 
 #[derive(Default)]
@@ -390,7 +478,7 @@ impl Ways {
                     }
                     Helper::Turn(access) => {
                         let allocation = Box::new(Allocation::new(access.clone(), own.is_ipv4()));
-                        Server::Turn { allocation, id: [0; 12] }
+                        Server::Turn { allocation, id: [0; 12], cover: Some(Box::new(Cover::new(now)?)) }
                     }
                     Helper::Stun | Helper::Public => Server::Stun { id: number()? },
                 };
@@ -426,12 +514,22 @@ impl Ways {
     pub fn due(&mut self, sockets: &[SocketAddr], now: Instant) -> Result<Vec<(usize, SocketAddr, Vec<u8>)>> {
         self.news(sockets, now)?;
         let mut out = Vec::new();
-        for way in self.list.iter_mut().filter(|w| w.next.is_some_and(|t| now >= t)) {
+        for way in self.list.iter_mut().filter(|w| w.due().is_some_and(|t| now >= t)) {
+            if let Server::Turn { cover: Some(cover), .. } = &mut way.server {
+                let gone = now >= cover.next() && cover.step(now).is_err();
+                out.extend(cover.packets().into_iter().map(|p| (way.socket, way.address, p)));
+                if gone {
+                    way.uncover(now);
+                }
+            }
+            if way.cover().is_some_and(|c| !c.open()) || way.next.is_none_or(|t| now < t) {
+                continue;
+            }
             let question = match &mut way.server {
                 Server::Router { nonce } => pcp_question(nonce, way.inside),
                 Server::Relay { token, cookie } => ask(token, cookie),
                 Server::Stun { id } => turn::question(id),
-                Server::Turn { allocation, id } => {
+                Server::Turn { allocation, id, .. } => {
                     // A repeated question keeps its number, so that the server knows it again.
                     if way.tries == 0 {
                         *id = number()?;
@@ -439,7 +537,8 @@ impl Ways {
                     allocation.ask(*id)
                 }
             };
-            out.push((way.socket, way.address, question));
+            let (socket, address) = (way.socket, way.address);
+            out.extend(way.say(question, now).into_iter().map(|p| (socket, address, p)));
             let wait = way.period.unwrap_or((REPEAT * (1 << way.tries.min(7))).min(REFRESH));
             way.tries += 1;
             let silent = matches!(way.server, Server::Router { .. }) && way.period.is_none();
@@ -450,7 +549,7 @@ impl Ways {
 
     /// When `due` has something to do again.
     pub fn next(&self) -> Option<Instant> {
-        self.list.iter().filter_map(|w| w.next).min()
+        self.list.iter().filter_map(Way::due).min()
     }
 
     pub fn receive(&mut self, socket: usize, source: SocketAddr, data: &[u8], now: Instant) -> Heard {
@@ -486,19 +585,7 @@ impl Ways {
                     (way.period, way.next) = (Some(REFRESH), way.next.map(|_| now + REFRESH));
                 }
             }
-            Server::Turn { allocation, .. } => match allocation.receive(data) {
-                Some((Came::Packet { from, at }, _)) => {
-                    if let Some(to) = allocation.address() {
-                        return Heard::Passed { from, to, at };
-                    }
-                }
-                Some((Came::Answer, wait)) => {
-                    way.tries = 0;
-                    way.next = (!allocation.refused()).then(|| now + wait.unwrap_or_default());
-                    way.door = allocation.address();
-                }
-                None => {}
-            },
+            Server::Turn { .. } => return way.hear(data, now),
         }
         Heard::Mine
     }
@@ -514,14 +601,15 @@ impl Ways {
     /// Wraps a packet which leaves from an address on a TURN server: the number of the socket, the
     /// server and what to send there.
     pub fn wrap(
-        &self,
+        &mut self,
         from: SocketAddr,
         to: SocketAddr,
         data: &[u8],
-    ) -> Option<(usize, SocketAddr, Vec<u8>)> {
-        self.list.iter().find_map(|w| match &w.server {
+    ) -> Option<(usize, SocketAddr, Vec<Vec<u8>>)> {
+        self.list.iter_mut().find_map(|w| match &w.server {
             Server::Turn { allocation, .. } if allocation.address() == Some(from) => {
-                Some((w.socket, w.address, allocation.wrap(to, data, &number().ok()?)))
+                let message = allocation.wrap(to, data, &number().ok()?);
+                Some((w.socket, w.address, w.say(message, Instant::now())))
             }
             _ => None,
         })
@@ -571,6 +659,10 @@ impl Ways {
             router,
             relay: self.relay.then(|| self.doors().next().is_some()),
             turn: self.turn.then(|| self.seat().is_some()),
+            covered: self.list.iter().find_map(|w| match &w.server {
+                Server::Turn { allocation, cover, .. } => allocation.address().map(|_| cover.is_some()),
+                _ => None,
+            }),
             stun: self.list.iter().any(|w| matches!(w.server, Server::Stun { .. }) && w.outside.is_some()),
             own: self.own,
             public: self.asked,
@@ -582,6 +674,8 @@ impl Ways {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Check {
     Works,
+    /// It works, but the words between this device and the TURN server are not encrypted.
+    Bare,
     /// Nobody answers there.
     Silent,
     /// It answers, but not to this key.
@@ -590,6 +684,13 @@ pub enum Check {
     Forbidden,
     /// The name leads nowhere.
     Unknown,
+}
+
+impl Check {
+    /// Whether a call can use the server.
+    pub fn works(self) -> bool {
+        matches!(self, Check::Works | Check::Bare)
+    }
 }
 
 /// Asks the servers of this plan from a port of its own, and says whether one of them works.
@@ -617,6 +718,9 @@ pub fn check(plan: Plan) -> Check {
             }
         }
         let reach = ways.reach();
+        if reach.covered == Some(false) {
+            return Check::Bare;
+        }
         if reach.relay == Some(true) || reach.turn == Some(true) || ways.answered {
             return Check::Works;
         }
@@ -640,6 +744,7 @@ fn number() -> Result<turn::Id> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cover::tests::Server as Covered;
 
     const NONCE: [u8; 12] = [9; 12];
 
@@ -746,6 +851,59 @@ mod tests {
         assert_eq!(asked(&mut ways, own, 3000), []);
         ways.joined();
         assert_eq!(ways.next(), None);
+    }
+
+    /// Asks until the server has said yes to everything, and returns what went over the wire.
+    fn asked_covered(ways: &mut Ways, own: SocketAddr, server: &mut Covered, end: usize) -> Vec<Vec<u8>> {
+        let (mut wire, now) = (Vec::new(), Instant::now());
+        for _ in 0..end {
+            for (_, address, packet) in ways.due(&[own], now).unwrap() {
+                server.receive(&packet).1.iter().for_each(|p| {
+                    ways.receive(0, address, p, now);
+                });
+                wire.push(packet);
+            }
+        }
+        wire
+    }
+
+    #[test]
+    fn a_turn_server_is_asked_in_the_clear_only_if_it_has_no_dtls() {
+        let own: SocketAddr = "192.0.2.5:40000".parse().unwrap();
+        let access = Access::from_key("203.0.113.2", "north", 1_700_000_000);
+        let scout = || Scout::start(Plan { turn: vec![access.clone()], ..Default::default() });
+        let plain = |wire: &[Vec<u8>]| wire.iter().any(|p| p.get(4..8) == Some(&[0x21, 0x12, 0xa4, 0x42]));
+        let begin = || {
+            let mut ways = Ways::new(&[own], Some(scout())).unwrap();
+            while ways.list.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+                ways.news(&[own], Instant::now()).unwrap();
+            }
+            ways
+        };
+        let address = "203.0.113.2:3478".parse().unwrap();
+        // With DTLS nothing goes out in the clear, also after the cover is gone.
+        let mut ways = begin();
+        assert!(!plain(&asked_covered(&mut ways, own, &mut Covered::new(), 8)));
+        assert!(ways.list[0].cover().is_some_and(Cover::open));
+        ways.list[0].uncover(Instant::now());
+        assert!(ways.due(&[own], Instant::now()).unwrap().is_empty() && ways.next().is_none());
+        // A refusal, here “handshake failure”, needs no waiting.
+        let mut ways = begin();
+        let hello = ways.due(&[own], Instant::now()).unwrap();
+        assert_eq!((hello.len(), plain(std::slice::from_ref(&hello[0].2))), (1, false));
+        let alert = [21, 0xfe, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 40];
+        ways.receive(0, address, &alert, Instant::now());
+        let asked = ways.due(&[own], Instant::now()).unwrap();
+        assert!(asked.len() == 1 && plain(std::slice::from_ref(&asked[0].2)));
+        // Silence does.
+        let mut ways = begin();
+        let now = Instant::now();
+        let wire = |ways: &mut Ways, at| -> Vec<Vec<u8>> {
+            ways.due(&[own], now + Duration::from_millis(at)).unwrap().into_iter().map(|(.., p)| p).collect()
+        };
+        assert!((0..9).all(|i| !plain(&wire(&mut ways, i * 100))));
+        assert!(plain(&wire(&mut ways, 1100)));
     }
 
     #[test]

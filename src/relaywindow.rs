@@ -122,17 +122,17 @@ impl Desk {
     fn row(&self, server: &Server) -> Row {
         let check = self.known(server);
         let detail = match check {
-            None | Some(Check::Works) => String::new(),
+            None | Some(Check::Works | Check::Bare) => String::new(),
             Some(why) => relaycmd::problem(server, why),
         };
-        let works = check.map(|check| check == Check::Works);
+        let works = check.map(Check::works);
         Row { name: server.name.clone(), kind: title(server.kind), works, detail }
     }
 
     /// What the switch means now.
     fn only(&self, on: bool) -> String {
         let public = ways::PUBLIC[0].rsplit_once(':').map_or(ways::PUBLIC[0], |(name, _)| name);
-        let hope = self.list.iter().any(|s| self.known(s).is_none_or(|check| check == Check::Works));
+        let hope = self.list.iter().any(|s| self.known(s).is_none_or(Check::works));
         match (on, hope) {
             (false, _) => fill(gettext("Now Amsel also asks {} if your router does not help."), &[public]),
             (true, true) => gettext("Now Amsel asks no public server."),

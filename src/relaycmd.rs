@@ -258,6 +258,9 @@ pub fn check(server: &Server, secret: Option<&str>) -> Check {
 pub fn problem(server: &Server, why: Check) -> String {
     let text = match why {
         Check::Works => gettext("{} works."),
+        Check::Bare => gettext(
+            "{} works, but without DTLS: the network can see what Amsel asks it, not the call itself.",
+        ),
         Check::Unknown => gettext("There is no server named {}. Check the spelling and your connection."),
         Check::Silent => {
             gettext("{} does not answer. Check that it runs and that its firewall lets Amsel through.")
@@ -473,7 +476,7 @@ fn told(done: Result<(), Trouble>) -> u8 {
 /// Tries the server and keeps it if it works; otherwise nothing changes.
 pub fn add(server: &Server, key: Option<&str>, keyring: &dyn Keyring) -> Result<(), Trouble> {
     let found = check(server, key);
-    if found != Check::Works {
+    if !found.works() {
         return Err((problem(server, found), gettext("Nothing was added.")));
     }
     put(server, None, key, keyring)
@@ -570,9 +573,9 @@ pub fn run(action: Action) -> ExitCode {
             for server in &servers.list {
                 let key = server.kind.secret().then(|| Desktop.get(server)).flatten();
                 let found = check(server, key.as_deref());
-                let (sign, tone) = if found == Check::Works { ("✓", s.code) } else { ("✗", s.bad) };
+                let (sign, tone) = if found.works() { ("✓", s.code) } else { ("✗", s.bad) };
                 out(&format!("{tone}{sign}{} {}", s.off, problem(server, found)));
-                bad |= u8::from(found != Check::Works);
+                bad |= u8::from(!found.works());
             }
             bad
         }
