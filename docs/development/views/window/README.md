@@ -14,7 +14,7 @@ Ein Leser ohne Vorwissen hat die Hauptaufgaben an den Bildern durchgespielt ([co
 
 | Befund | Umgang |
 |---|---|
-| Unklar, wann die Prüfzahl verglichen wird | Text sagt jetzt „sobald ihr sprecht“ |
+| Unklar, wann der Prüfcode verglichen wird | Text sagt jetzt „sobald ihr sprecht“ |
 | Rohe englische Meldung, wenn der Port belegt ist | Eigene Meldung mit dem, was hilft |
 | Mitten gekürzter Link wirkt kaputt | Zeigt die Adresse der Seite und `#…` |
 | Grau stehende Kameraliste ohne Grund | Mit einer Kamera bleibt die Liste bedienbar |

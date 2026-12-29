@@ -15,6 +15,26 @@ pub const fn rgb(value: u32) -> Colour {
     [r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0, 1.0]
 }
 
+/// The rose of the logo and the ink on it: the one button which matters, on every device.
+pub const ROSE: Colour = rgb(0xff91af);
+pub const INK: Colour = rgb(0x1c1b1f);
+
+/// How far two solid colours are apart, from 1 to 21, as WCAG counts it.
+pub fn contrast(first: Colour, second: Colour) -> f64 {
+    let light = |[r, g, b, _]: Colour| {
+        let part = |v: f64| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b)
+    };
+    let (first, second) = (light(first), light(second));
+    (first.max(second) + 0.05) / (first.min(second) + 0.05)
+}
+
+/// The colour, taken towards another one only as far as it needs to stand out from a ground.
+pub fn visible(colour: Colour, ground: Colour, towards: Colour, least: f64) -> Colour {
+    let steps = (0..=20).map(|n| mix(colour, towards, f64::from(n) / 20.0));
+    steps.into_iter().find(|&c| contrast(c, ground) >= least).unwrap_or(towards)
+}
+
 /// The first colour with a share of the second one, as `mix()` in CSS.
 pub fn mix(first: Colour, second: Colour, share: f64) -> Colour {
     std::array::from_fn(|n| first[n] + (second[n] - first[n]) * share)
@@ -61,6 +81,16 @@ impl Theme {
             font: "Sans 10".into(),
             dpi: 96.0,
         }
+    }
+
+    pub fn light(&self) -> bool {
+        contrast(self.back, BLACK) > contrast(self.back, WHITE)
+    }
+
+    /// The accent of the desktop where it says something on the window: around what has the
+    /// keyboard, on a ticked box. Darker or lighter where the accent alone is too weak to see.
+    pub fn mark(&self) -> Colour {
+        visible(self.accent, self.back, self.text, 3.0)
     }
 
     /// From the contents of `settings.ini` and of the style sheets.
