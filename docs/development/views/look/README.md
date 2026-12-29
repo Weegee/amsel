@@ -1,0 +1,36 @@
+# Gemeinsames Erscheinungsbild
+
+Stand 2026-12-29: **Entwurf, noch nichts gebaut und nichts gewählt.** Die Wahl läuft über `claude-form look.txt` (claude-post gq63kr).
+
+In allen Varianten gleich: Logo aus `data/amsel.svg`, Atkinson Hyperlegible, die Symbole der Gastseite, dieselben Wörter und dieselbe Reihenfolge der Knöpfe, rotes Auflegen. Rosa #ff91af ist nur Fläche mit Schwarz #1c1b1f darauf, im Hellen mit schwarzem Rand, nie Textfarbe.
+
+| Variante | Setzt auf | Text mindestens | Bedienteile mindestens |
+|---|---|---|---|
+| A, Rosa überall | Wiedererkennung: alle drei Geräte gleich | 7,71 : 1 | 4,43 : 1 |
+| B, Rosa für den einen Knopf (erwartete Wahl) | derselbe Hauptknopf überall, sonst Farben des Geräts | 6,82 : 1 | 3,90 : 1 |
+| C, Farben des Geräts | Material You und Plasma, Rosa nur im Logo | 6,46 : 1 | 3,90 : 1 |
+
+## Bestand am 2026-12-29
+
+| | Gastseite | Android | PC |
+|---|---|---|---|
+| Hauptfarbe | Blau #0a5bc4, dunkel #a9ccff | wie die Gastseite | Plasma |
+| Schrift | Systemschrift | Systemschrift | Schrift von Plasma |
+| Knöpfe | rund | rund | wenig gerundet, wie Breeze |
+| Im Gespräch | Mikrofon, Kamera, Mehr, Auflegen; runde Knöpfe mit Wort | ebenso | ebenso |
+| Logo auf dem Start | nein | nein | nein |
+| Symbole | Material Symbols Rounded | ebenso | ebenso |
+| Wort für die Ziffern | „Prüfcode“ | „Prüfcode“ | „Prüfzahl“ |
+| Ecken: Knopf, Karte, Feld | rund, 20 px, rund | 26 dp, 20 dp, 14 dp | 5 px |
+| Abstände | 14 px zwischen Blöcken | 12 und 16 dp | 20 px Rand |
+| Reihenfolge beim Warten | — | Teilen, Kopieren, Abbrechen | Kopieren, Abbrechen |
+
+Der Bau vereinheitlicht in jeder Variante auch das Wort: „Prüfcode“ überall.
+
+## Neu rendern und messen
+
+    docs/development/views/look/render.py ORDNER_MIT_DER_SCHRIFT
+
+Der Ordner enthält `AtkinsonHyperlegible-Regular.ttf` und `-Bold.ttf` (SIL OFL 1.1).
+
+Gemessen wird jeder Text und jedes Symbol gegen die Bildpunkte dahinter, bei Knöpfen und Feldern zusätzlich der Rand oder die Fläche gegen die Umgebung. Die Bilder sind Nachbauten in HTML, keine Aufnahmen der Programme: Material You steht für ein grünes Hintergrundbild, die Personen sind gezeichnet.

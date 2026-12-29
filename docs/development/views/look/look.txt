@@ -1,0 +1,36 @@
+# Amsel: ein gemeinsames Aussehen
+Entry: gq63kr
+
+Gastseite, Android-App und PC-Fenster sollen gleich aussehen. Noch ist nichts gebaut.
+In allen Varianten gleich: Logo, Schrift Atkinson Hyperlegible, Symbole, Wörter, Reihenfolge der Knöpfe, rotes Auflegen.
+Ein Klick zeigt ein Bild groß. Oben je Bild der Start, unten das Gespräch.
+Material You ist mit einem grünen Hintergrundbild gezeigt, Plasma mit dem üblichen Blau.
+
+### Wie weit soll das Rosa des Logos gehen?
+! variant-a-light.webp: A hell
+! variant-b-light.webp: B hell
+! variant-c-light.webp: C hell
+
+! variant-a-dark.webp: A dunkel
+! variant-b-dark.webp: B dunkel
+! variant-c-dark.webp: C dunkel
+
+**A, Rosa überall:** Knöpfe und Flächen sind auf allen Geräten gleich. Material You und die Plasma-Farben fallen weg. „Stumm“ (helles Rot) sähe dem Rosa ähnlich.
+**B, Rosa für den einen Knopf:** Der wichtigste Knopf ist überall rosa. Alles andere nimmt die Farben des Geräts. Auf Android ist der Hauptknopf also nicht in Material You.
+**C, Farben des Geräts:** Android ganz in Material You, PC ganz in Plasma, die Gastseite schwarz oder weiß statt blau. Rosa nur im Logo.
+
+Vorschlag ist B: Man erkennt Amsel überall am selben Knopf, und die App passt trotzdem zum Gerät.
+
+( ) A, Rosa überall
+( ) B, Rosa für den einen Knopf (Vorschlag)
+( ) C, Farben des Geräts
+( ) Keine davon
+
+### Welche Form sollen die Knöpfe im PC-Fenster haben?
+! pc-buttons-light.webp: hell
+! pc-buttons-dark.webp: dunkel
+
+Vorschlag ist rund: So sehen die Knöpfe auf allen drei Geräten gleich aus. Eckig passt besser zu anderen Programmen unter Plasma.
+
+( ) Rund wie auf dem Handy (Vorschlag)
+( ) Eckig wie in Plasma
