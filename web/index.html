@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-3d1wHmjcjWxg/Vl/iIVA+2fE0b/o/riaUsR16RnOgD0=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-XiknvyDOUZrNyJsjeUa0ku9332vuoGEsZFsQEA+lCBk=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -692,7 +692,7 @@ document.documentElement.classList.toggle('app', app);
 // The contacts of this app, as docs/development/planned.md describes them. Pairing and keeping them bring this
 // object; without it the page shows no contacts.
 const book = window.amselContacts ?? null;
-let scanning = null, pairing = false, person, fromContact = false;
+let scanning = null, pairing = false, person, sheets = 0, fromContact = false;
 const say = text => {
   $('state').textContent = text;
   $('state').classList.remove('sr');
@@ -2273,12 +2273,17 @@ async function preview(soundOnly, direct) {
   $('preview').disabled = true;
   await checkBrowser();
   media = await capture(soundOnly);
+  // Hung up while the camera was starting: nothing of it stays on.
+  if (over) return media.getTracks().forEach(track => track.stop());
   media.getTracks().forEach(observe);
   // A camera which was not asked for counts as switched off, not as missing.
   cameraFound = soundOnly || media.getVideoTracks().length > 0;
   $('self').srcObject = media;
-  view('ready');
-  status();
+  if (direct) buttons(); // The view stays with “connecting”, the words of the call come once it stands.
+  else {
+    view('ready');
+    status();
+  }
   devices().catch(error => console.warn(error));
   if (!direct && !stored('amsel-tour')) openTour();
 }
@@ -2653,6 +2658,7 @@ function sheetStep(name, focus) {
 
 function openContact(one) {
   person = one;
+  sheets++;
   paintFace($('sheetFace'), one.name);
   $('sheetName').textContent = one.name;
   $('sheetLast').textContent = !one.last ? T.lastNone
@@ -2664,7 +2670,9 @@ function openContact(one) {
 }
 
 async function callContact(soundOnly) {
-  const { id } = person;
+  const { id } = person, asked = sheets;
+  // Whoever closes this sheet, and perhaps opens another, does not want this call any more.
+  const gone = () => asked !== sheets || !$('sheet').open;
   if (!navigator.onLine) {
     $('sheetWrong').textContent = T.offline;
     return;
@@ -2676,12 +2684,12 @@ async function callContact(soundOnly) {
     readLink(fragment);
   } catch (error) {
     console.warn(error);
-    $('sheetWrong').textContent = T.noCall;
+    if (!gone()) $('sheetWrong').textContent = T.noCall;
     return;
   } finally {
     $('callVideo').disabled = $('callSound').disabled = false;
   }
-  if (!$('sheet').open) return; // Closed while waiting: no call.
+  if (gone()) return;
   // The step of the sheet goes first; the address with the link then stands for both steps of the call.
   await new Promise(done => {
     window.addEventListener('popstate', done, { once: true });
@@ -2695,7 +2703,10 @@ async function callContact(soundOnly) {
 function answer(soundOnly) {
   fromContact = true;
   history.pushState({ call: true }, ''); // As for “Join”: Back does not hang up right away.
-  preview(soundOnly, true).then(join).catch(failed);
+  // Away from the list and the two answers at once: while the camera starts only hanging up is left.
+  say(T.connecting);
+  view('connecting');
+  preview(soundOnly, true).then(() => over || join()).catch(error => over || failed(error));
 }
 
 async function changeContact(change) {
@@ -2808,10 +2819,7 @@ $('remove').onclick = () => {
 };
 $('keep').onclick = () => sheetStep('edit', 'remove');
 $('removeNow').onclick = () => changeContact(() => book.remove(person.id));
-$('accept').onclick = () => {
-  $('accept').disabled = true;
-  answer(false);
-};
+$('accept').onclick = () => answer(false);
 $('decline').onclick = () => {
   history.replaceState(null, '', location.pathname + location.search);
   if (book) return openContacts();

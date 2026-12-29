@@ -763,6 +763,12 @@ def ringing(browser):
     other.click("#accept")
     check(comes(other, f"{VIEW} === 'connecting'", 5000), "“Accept” joins without a preview")
     other.close()
+    other = incoming()
+    other.evaluate("() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); }")
+    other.click("#accept")
+    check(other.is_hidden("#decline") and other.is_visible("#leave") and other.url.partition("#")[2] == ring["link"],
+          "while the camera starts “Not now” is gone and the link stays")
+    other.close()
     context.close()
     stop()
 
@@ -817,7 +823,7 @@ BOOK = """window.amselContacts = (() => {
     { id: 'b', name: 'Ben <b>', last: { time: today - 3600, incoming: false } }, { id: 'c', name: 'Carla', last: null }];
   return {
     list: async () => people.map(one => ({ ...one })),
-    link: async () => window.broken ? 'x' : '%s',
+    link: async () => { await window.held; return window.broken ? 'x' : '%s'; },
     add: async text => {
       if (!text.includes('pair')) throw new Error(text.includes('old') ? 'old' : 'broken');
       people.push({ id: 'd', name: 'Dora', last: null });
@@ -920,7 +926,21 @@ def contacts_view(browser, url):
     page.evaluate("window.offline = true")
     page.click("#callVideo")
     check(comes(page, "$('sheetWrong').textContent.startsWith('You are offline.')"), "without a network a call says why")
-    page.evaluate("window.offline = false; window.broken = true")
+    page.evaluate("window.offline = false")
+    page.keyboard.press("Escape")
+    comes(page, "!history.state?.sheet")
+    # The contacts answer slowly: by then the sheet of another one is open.
+    page.click("#contactList li:nth-child(1) button")
+    page.evaluate("() => { window.asked.length = 0; window.held = new Promise(done => { window.release = done; }); }")
+    page.click("#callVideo")
+    page.click("#sheetClose")
+    comes(page, "!history.state?.sheet")
+    page.click("#contactList li:nth-child(2) button")
+    page.evaluate("() => window.release()")
+    page.wait_for_timeout(500)
+    check(page.evaluate(VIEW) == "contacts" and page.evaluate("$('sheet').open && !window.asked.length"),
+          "a call whose sheet was closed does not start, also with another one open")
+    page.evaluate("window.broken = true")
     page.click("#callVideo")
     check(comes(page, "$('sheetWrong').textContent.startsWith('The call did not start.')"),
           "a contact without a usable link says so")
@@ -937,6 +957,21 @@ def contacts_view(browser, url):
           and page.is_hidden("#link"), "after a call with a contact the way back is offered")
     page.click("#home")
     check(comes(page, f"{VIEW} === 'contacts' && location.hash === ''", 5000), "“Contacts” starts anew with the list")
+
+    # A camera which takes its time, as with the question of the browser.
+    page.evaluate("""() => {
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = wanted => new Promise(done => { window.start = () => real(wanted).then(done); });
+      join = async () => { window.joined = true; };
+    }""")
+    page.click("#contactList li:nth-child(1) button")
+    page.click("#callVideo")
+    check(comes(page, f"{VIEW} === 'connecting' && !!window.start", 5000) and page.is_hidden("#contacts")
+          and page.is_visible("#leave"), "while the camera starts no second call can be begun")
+    page.click("#leave")
+    page.evaluate("() => window.start()")
+    check(comes(page, "window.tracks.length > 0 && window.tracks.every(t => t.readyState === 'ended')", 5000)
+          and not page.evaluate("!!window.joined"), "hung up while the camera starts: it goes off and nothing joins")
     check(not violations, "the views fit the policy of the page")
     context.close()
 
