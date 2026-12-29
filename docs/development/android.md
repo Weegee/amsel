@@ -26,7 +26,7 @@ Stand 2026-12-28.
 
 ## Offen
 
-1. **Messen am Gerät:** Kamera, Echo, Prozessorzeit je Minute, Watt, Verzögerung, Bildrate, Startzeit, langes Warten bei ausgeschaltetem Bildschirm.
+1. **Messen am Gerät:** Kamera, Echo, Prozessorzeit je Minute, Watt, Verzögerung, Bildrate, Startzeit, langes Warten bei ausgeschaltetem Bildschirm. Dazu die Wahl des Lautsprechers: Der Emulator hat nur einen Ausgang, der Test prüft dort nur, dass dann keine Wahl angeboten wird.
 2. **Links direkt öffnen:** Android öffnet einen angetippten Link erst in der App, wenn der Nutzer das in den Einstellungen der App erlaubt. Von selbst geht es nur mit einer Datei `assetlinks.json` auf `weegee.github.io`.
 3. **Veröffentlichen:** signiertes APK. Der Schlüssel und die Freigabe kommen vom Nutzer.
 
