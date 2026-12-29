@@ -1,7 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One 720p call of a given tree: what the program and the guest's browser use.
 
-Usage, inside the container of that tree, from the tree: . tests/net.sh && python3 load.py
+Usage, from the root of the repository; run nothing else beside it:
+  tests/box.sh online cargo fetch --locked
+  tests/box.sh offline cargo build --release --locked --offline
+  tests/box.sh offline bash -c '. tests/net.sh && python3 docs/development/evidence/audit-load.py'
+The state to compare with, v0.5.0, has no copy of this file, so it gets one:
+  mkdir -p target/v050 && git archive v0.5.0 | tar -x -C target/v050
+  cp docs/development/evidence/audit-load.py target/v050/
+  env -C target/v050 tests/box.sh online cargo fetch --locked
+  env -C target/v050 tests/box.sh offline cargo build --release --locked --offline
+  env -C target/v050 tests/box.sh offline bash -c '. tests/net.sh && python3 audit-load.py'
 Prints one JSON line. CPU in percent of one core, memory in MiB, wake-ups per second.
 """
 import functools
