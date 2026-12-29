@@ -11,6 +11,7 @@
 - New: a debug log on your computer, on by default, without links, addresses or what you say and show; see `amsel log`.
 - Android: a first test app for Android 14 and later, as an APK at the release, with calls by link, “More”, help and a short introduction.
 - Fixed: connecting to a quick browser took longer than needed, and large text on a very small screen could push the own picture out of the window.
+- Fixed: in Firefox the guest page could freeze right after it opened, mostly on a slow or busy device.
 
 ## 0.5.0 (2026-12-26)
 

@@ -286,6 +286,25 @@ def press(page, button):
     page.click(button)
 
 
+def button_press(page, name):
+    """Presses a button of the start. If it cannot, tells which one and what the page shows."""
+    try:
+        page.click(f"#{name}", timeout=10000)
+    except Error as error:
+        check(False, f"the button “{name}” cannot be pressed")
+        # The last lines of Playwright's log say what it waited for; a link may be among them.
+        for line in private(error).splitlines()[-6:]:
+            print(f"         {line.strip()}", flush=True)
+        # A page which hangs answers no script, so only questions with a time limit are asked.
+        try:
+            view = page.get_attribute("body", "data-view", timeout=3000)
+            state = private(page.text_content("#state", timeout=3000))
+            print(f"         the page is at “{view}” and says “{state}”", flush=True)
+        except Error:
+            print("         the page does not answer", flush=True)
+        raise Stop from None
+
+
 class Guests:
     def __init__(self, browser, case):
         self.browser = browser
@@ -304,8 +323,8 @@ class Guests:
         context.add_init_script("try { localStorage.setItem('amsel-tour', '1'); } catch {}")
         page = context.new_page()
         page.goto(url)
-        page.click("#preview", timeout=10000)
-        page.click("#join", timeout=10000)
+        button_press(page, "preview")
+        button_press(page, "join")
         return page
 
 
