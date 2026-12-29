@@ -99,8 +99,15 @@
     <string name="path_local">direkt, im selben Netz</string>
     <string name="path_internet">direkt, übers Internet</string>
 
-    <string name="tour_1_title">Dein Bild</string>
-    <string name="tour_1">So sieht dich die andere Seite. Mikrofon und Kamera kannst du jederzeit ausschalten.</string>
+    <string name="ask_camera_title">Kamera und Mikrofon</string>
+    <string name="ask_camera">Für dein Bild und deine Stimme. Die andere Seite sieht und hört dich erst, wenn du zustimmst, und du kannst beides jederzeit ausschalten.</string>
+    <string name="ask_notice_title">Mitteilungen</string>
+    <string name="ask_notice">Zeigt an, dass ein Anruf läuft, damit du zu ihm zurückfindest.</string>
+    <string name="ask_home_title">Dasselbe WLAN</string>
+    <string name="ask_home">Für Anrufe im selben WLAN. Amsel sucht keine Geräte und ermittelt keine Position.</string>
+    <string name="skip">Überspringen</string>
+    <string name="not_now">Nicht jetzt</string>
+    <string name="failed_home_network">Keine Verbindung. Amsel darf nicht in dein Heimnetz: Erlaube in den Einstellungen „Geräte in der Nähe“ und versuche es mit einem neuen Link.</string>
     <string name="tour_2_title">Knöpfe im Anruf</string>
     <string name="tour_2">Sie verschwinden nach vier Sekunden. Tippe auf das Bild, dann sind sie wieder da. Halte ein Symbol gedrückt, um zu sehen, was es tut.</string>
     <string name="tour_3_title">Prüfen und Hilfe</string>

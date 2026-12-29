@@ -63,7 +63,7 @@ class More(private val activity: MainActivity) {
         }
         on(R.id.tour_again) {
             close()
-            activity.tour.open()
+            activity.tour.open(again = true)
         }
         on(R.id.values_open) {
             values.visibility = if (values.visibility == View.VISIBLE) View.GONE else View.VISIBLE

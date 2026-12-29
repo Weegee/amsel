@@ -78,11 +78,12 @@
             <Button
                 android:id="@+id/check"
                 style="@style/Pill"
-                android:background="@drawable/pill_dark"
+                android:background="@drawable/pill_main"
                 android:drawableStart="@drawable/ic_lock"
                 android:drawablePadding="6dp"
+                android:drawableTint="@color/icon_ink"
                 android:text="@string/check"
-                android:textColor="#ffffff" />
+                android:textColor="@color/icon_ink" />
 
             <TextView
                 android:id="@+id/clock"
@@ -210,7 +211,7 @@
                 android:id="@+id/accept"
                 style="@style/Pill.Wide"
                 android:background="@drawable/pill_main"
-                android:textColor="@color/on_main" />
+                android:textColor="@color/icon_ink" />
 
             <Button
                 android:id="@+id/decline"
@@ -259,7 +260,7 @@
                 android:id="@+id/first"
                 style="@style/Pill.Wide"
                 android:background="@drawable/pill_main"
-                android:textColor="@color/on_main" />
+                android:textColor="@color/icon_ink" />
 
             <Button
                 android:id="@+id/second"

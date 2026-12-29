@@ -103,8 +103,15 @@
     <string name="path_internet">direct, internet</string>
 
     <!-- Introduction -->
-    <string name="tour_1_title">Your picture</string>
-    <string name="tour_1">This is how the other side sees you. You can turn microphone and camera off at any time.</string>
+    <string name="ask_camera_title">Camera and microphone</string>
+    <string name="ask_camera">For your picture and your voice. The other side sees and hears you only after you agree, and you can switch both off at any time.</string>
+    <string name="ask_notice_title">Notifications</string>
+    <string name="ask_notice">Shows that a call is running, so that you find your way back to it.</string>
+    <string name="ask_home_title">Same Wi-Fi</string>
+    <string name="ask_home">For calls in the same Wi-Fi. Amsel does not search for devices or find out where you are.</string>
+    <string name="skip">Skip</string>
+    <string name="not_now">Not now</string>
+    <string name="failed_home_network">No connection. Amsel may not use your home network: allow “Nearby devices” in its settings, then try a new link.</string>
     <string name="tour_2_title">Buttons in the call</string>
     <string name="tour_2">They disappear after four seconds. Tap the picture and they are back. Press and hold a symbol to see what it does.</string>
     <string name="tour_3_title">Check and help</string>

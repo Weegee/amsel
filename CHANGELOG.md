@@ -9,6 +9,8 @@
 - Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. Update the guest page for this.
 - Guest page: if the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
+- Android: the app takes the colours of your system (Material You); the most important button and “Check” are pink.
+- Android: the introduction now comes at the first start, says what each permission is for and asks right there. Refused one and a call finds no way? The app says why and opens the settings.
 - Android: the camera no longer stays on when you switch away before you join or let a guest in.
 
 ## 0.6.0 (2026-12-29)

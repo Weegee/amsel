@@ -282,15 +282,143 @@ def own_address():
 
 
 def introduction(app):
-    """Three steps at the first call, with Back going one of them back."""
-    app.ui("the first call starts with the introduction", "tour", "1")
+    """With every permission given, two steps about a call are left, with Back going one of them back."""
+    app.ui("the first start brings the introduction, also from a link", "tour", "1")
     app.picture("tour")
     app.keyboard("the keyboard stays in the introduction", 5)
     app.does("“Next” goes to its second step", lambda: app.tap("tour_next"), "tour", "2")
     app.does("Back returns to the first", app.back, "tour", "1")
     app.does("and on", lambda: app.tap("tour_next"), "tour", "2")
-    app.does("to the third", lambda: app.tap("tour_next"), "tour", "3")
     app.does("“Done” closes it", lambda: app.tap("tour_next"), "tour", "closed")
+
+
+ALLOW = "permission_allow_foreground_only_button|permission_allow_button"
+DENY = "permission_deny_button|permission_deny_and_dont_ask_again_button"
+
+
+def dialog(ids, timeout=15):
+    """Taps a button of a dialog, which belongs to another window than the app's own views."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        adb("shell", "uiautomator", "dump", "/sdcard/view.xml")
+        found = re.search(rf'resource-id="[\w.]+:id/(?:{ids})"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                          adb("shell", "cat", "/sdcard/view.xml"))
+        if found:
+            left, top, right, bottom = map(int, found.groups())
+            adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+            time.sleep(2)
+            adb("shell", "rm", "/sdcard/view.xml")
+            return True
+        time.sleep(1)
+    return False
+
+
+def answers(ids):
+    """Answers every question of Android which is waiting, and says how many there were."""
+    count = 0
+    while count < 6 and dialog(ids, timeout=6):
+        count += 1
+    return count
+
+
+def fresh(*granted):
+    """As after the installation: no introduction seen, nothing allowed or refused."""
+    adb("shell", "pm", "clear", APP)
+    for name in ("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS", "ACCESS_LOCAL_NETWORK"):
+        permission = f"android.permission.{name}"
+        adb("shell", "pm", "revoke", APP, permission)
+        adb("shell", "pm", "clear-permission-flags", APP, permission, "user-set", "user-fixed")
+    for name in granted:
+        adb("shell", "pm", "grant", APP, f"android.permission.{name}")
+
+
+def app_allows(page_url):
+    """Everything allowed in the introduction, which a link waits for."""
+    amsel = Amsel(page_url, 540)
+    try:
+        fresh()
+        app = App(link=amsel.link())
+        app.ui("a link at the first start waits for the introduction", "tour", "1")
+        app.picture("ask-camera")
+        for step, questions, name in ((2, 2, "camera and microphone"), (3, 1, "notifications"),
+                                      (4, 1, "the home network")):
+            app.tap("tour_next")
+            asked = answers(ALLOW)
+            check(asked == questions, f"Android asks for {name} after its step: {asked}")
+            app.ui(f"and step {step} follows", "tour", str(step))
+            app.picture(f"ask-step-{step}")
+        app.does("to the fifth step", lambda: app.tap("tour_next"), "tour", "5")
+        app.does("“Done” closes it", lambda: app.tap("tour_next"), "tour", "closed")
+        check(app.event("ready", 30) is not None, "the link which waited is joined")
+    finally:
+        amsel.stop()
+
+
+def app_refuses():
+    """Everything refused: the app goes on, explains again and then offers the settings."""
+    fresh()
+    app = App()
+    app.ui("the introduction comes without a link too", "tour", "1")
+    for step in (2, 3, 4):
+        app.tap("tour_next")
+        answers(DENY)
+        app.ui(f"refused, step {step} follows all the same", "tour", str(step))
+    app.does("to the fifth step", lambda: app.tap("tour_next"), "tour", "5")
+    app.does("“Done” closes it", lambda: app.tap("tour_next"), "tour", "closed")
+    app.tap("first")
+    time.sleep(2)
+    app.picture("ask-again")
+    check(dialog("button1"), "a call explains what is missing before Android is asked again")
+    check(answers(DENY) >= 2, "Android asks a second time")
+    time.sleep(2)
+    app.picture("blocked")
+    check(app.place("second") is not None, "without the microphone the page offers the settings")
+    app.tap("first")
+    check(dialog("button1"), "asked no more, the dialog still explains")
+    focus = adb("shell", "dumpsys", "window", "displays")
+    check(re.search(r"mCurrentFocus=.*com\.android\.settings", focus) is not None, "and its button opens the settings")
+
+
+def app_skips(page_url):
+    """The introduction skipped: the question comes at the call, and the link stays."""
+    amsel = Amsel(page_url, 540)
+    try:
+        fresh()
+        app = App(link=amsel.link())
+        app.ui("the introduction is there", "tour", "1")
+        app.does("“Skip” closes it", lambda: app.tap("tour_skip"), "tour", "closed")
+        check(dialog("button1"), "the call explains what it needs")
+        check(answers(ALLOW) >= 3, "and Android asks")
+        check(app.event("ready", 30) is not None, "after skipping the link is joined")
+    finally:
+        amsel.stop()
+
+
+def app_without_home_network(page_url):
+    """Camera and microphone allowed, the home network not: the call goes on."""
+    amsel = Amsel(page_url, 540)
+    try:
+        fresh("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")
+        app = App(link=amsel.link())
+        app.ui("only what is missing is explained first", "tour", "1")
+        app.tap("tour_next")
+        check(answers(DENY) == 1, "Android asks for the home network alone")
+        app.ui("the steps about a call follow", "tour", "2")
+        app.does("“Skip” closes it", lambda: app.tap("tour_skip"), "tour", "closed")
+        check(dialog("button1"), "the call explains the home network once more")
+        answers(DENY)
+        check(app.event("ready", 30) is not None, "refused, the call goes on")
+        app.tap("accept")
+        end = time.monotonic() + 90
+        while time.monotonic() < end and not (app.events("connected") or app.place("second")):
+            time.sleep(2)
+        if app.events("connected"):
+            print("INFO     app: the emulator connects without the home network", flush=True)
+        else:
+            app.picture("no-home-network")
+            check(app.place("second") is not None, "a call which finds no way offers the settings")
+    finally:
+        amsel.stop()
 
 
 def more_of_a_talk(app):
@@ -428,8 +556,8 @@ def app_is_guest(page_url):
     amsel = Amsel(page_url, 540)
     try:
         app = App(link=amsel.link())
-        app.need("ready", 30)
         introduction(app)
+        app.need("ready", 30)
         app.own_picture("ready")
         app.tap("accept")
         code = app.need("connected", 30)[1]
@@ -529,7 +657,12 @@ def main():
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
-                                      lambda: app_is_host(playwright, page_url, address, "webkit"))):
+                                      lambda: app_is_host(playwright, page_url, address, "webkit")),
+                                     # Last: they forget what the app has kept.
+                                     ("app-allows", lambda: app_allows(page_url)),
+                                     ("app-refuses", app_refuses),
+                                     ("app-skips", lambda: app_skips(page_url)),
+                                     ("app-no-home-network", lambda: app_without_home_network(page_url))):
             try:
                 case()
             except Stop:

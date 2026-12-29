@@ -62,6 +62,78 @@ shows() {
     return 1
 }
 
+# Taps what carries the text $1 on the screen seen last.
+taps() {
+    local left top right bottom
+    read -r left top right bottom <<<"$(adb shell cat /sdcard/view.xml |
+        grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" |
+        sed -n '1s/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')"
+    sleep 1
+    adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+
+# A colour of the system as #aarrggbb.
+system_colour() {
+    adb shell cmd overlay lookup android "android:color/$1" | tr -d '\r'
+}
+
+# The contrast of two such colours, as WCAG counts it.
+contrast() {
+    local a=${1: -6} b=${2: -6}
+    awk -v a="$((16#${a:0:2})) $((16#${a:2:2})) $((16#${a:4:2}))" \
+        -v b="$((16#${b:0:2})) $((16#${b:2:2})) $((16#${b:4:2}))" '
+        function light(colour, part, i, v, sum) {
+            split(colour, part, " ")
+            split("0.2126 0.7152 0.0722", weight, " ")
+            for (i = 1; i <= 3; i++) {
+                v = part[i] / 255
+                sum += weight[i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4)
+            }
+            return sum + 0.05
+        }
+        BEGIN { x = light(a); y = light(b); printf "%.2f", x > y ? x / y : y / x }'
+}
+
+# The colours a wallpaper of the seed colour $1 would give.
+palette() {
+    local key=android.theme.customization before i
+    before=$(system_colour system_secondary_container_light)
+    adb shell "settings put secure theme_customization_overlay_packages '{\"$key.system_palette\":\"$1\",\"$key.accent_color\":\"$1\",\"$key.color_source\":\"preset\",\"$key.theme_style\":\"TONAL_SPOT\"}'"
+    for ((i = 0; i < 30; i++)); do
+        [[ $(system_colour system_secondary_container_light) == "$before" ]] || return 0
+        sleep 1
+    done
+    echo "FAIL     apk: the system took no colours from $1" >&2
+    return 1
+}
+
+# The start of the app with green and with red system colours, light and dark: pictures, and text
+# against its ground at 4.5 : 1 at least.
+colours() {
+    local shown=$1 name=$2 seed mode night text ground ratio
+    for seed in 2E7D32 C62828; do
+        palette "$seed"
+        for mode in light dark; do
+            night=no
+            [[ $mode == light ]] || night=yes
+            adb shell cmd uimode night "$night" >/dev/null
+            adb shell am force-stop de.wg.amsel
+            adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+            shows "$shown" "$name-$seed-$mode"
+            for ground in surface secondary_container; do
+                text=$(system_colour "system_on_surface_$mode")
+                ratio=$(contrast "$text" "$(system_colour "system_${ground}_$mode")")
+                echo "INFO     apk: $seed $mode, text on $ground $ratio : 1"
+                awk -v r="$ratio" 'BEGIN { exit !(r >= 4.5) }' || {
+                    echo "FAIL     apk: too little contrast on $ground" >&2
+                    return 1
+                }
+            done
+        done
+    done
+    adb shell cmd uimode night no >/dev/null
+}
+
 run_test() {
     local release=$out/app/outputs/apk/release/app-x86_64-release-unsigned.apk signed=$out/amsel-test.apk
     [[ -e $release ]] || {
@@ -104,7 +176,12 @@ run_test() {
     adb install "$signed" >/dev/null
     adb logcat -c
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+    shows "Camera and microphone" tour-en
+    colours "Camera and microphone" tour
+    shows "Camera and microphone" tour-en
+    taps Skip
     shows "Create link" screen-en
+    colours "Create link" start
     # Cold starts until the window is drawn. The emulator draws in software, so this says how one
     # build compares with another, not what a phone needs.
     local times=() run
@@ -148,7 +225,7 @@ run_test() {
     cp "$(command -v adb)" "$out/adb"
     adb logcat -c
     touch "$out/calls.ready"
-    timeout 660 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
+    timeout 960 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
     adb logcat -d -b crash,main '*:W' >"$out/calls.log" || true
     adb emu kill >/dev/null 2>&1 || true
 }

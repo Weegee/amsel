@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package de.wg.amsel
 
-import android.Manifest.permission.ACCESS_LOCAL_NETWORK
 import android.Manifest.permission.CAMERA
-import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
 import android.app.AlertDialog
@@ -14,7 +12,6 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.os.SystemClock
@@ -76,6 +73,9 @@ class MainActivity : Activity() {
 
     /** The link to join once the permissions are there; empty for a new one. */
     private var wanted = ""
+
+    /** A link which waits for the end of the introduction. */
+    private var later: String? = null
     private var drawn: Stage? = null
 
     /** The stage before this one; unlike `drawn` it stays while the app is not to be seen. */
@@ -86,6 +86,9 @@ class MainActivity : Activity() {
     var introduced: Boolean
         get() = kept.getBoolean("introduced", false)
         set(value) = kept.edit().putBoolean("introduced", value).apply()
+    var explained: Boolean
+        get() = kept.getBoolean("explained", false)
+        set(value) = kept.edit().putBoolean("explained", value).apply()
     var always: Boolean
         get() = kept.getBoolean("always", false)
         set(value) = kept.edit().putBoolean("always", value).apply()
@@ -137,7 +140,9 @@ class MainActivity : Activity() {
         if (Core.selfTest() < 0) problem = R.string.self_test_failed
         // Opened again from the recent apps, Android hands over the link of an earlier call once more.
         val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        later = savedInstanceState?.getString("later")
         if (savedInstanceState == null && !again) opened(intent)
+        if (!Call.stage.running && tour.due()) tour.open()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -270,21 +275,67 @@ class MainActivity : Activity() {
     }
 
     private fun begin(link: String) {
+        if (!tour.due()) return ask(link)
+        later = link
+        tour.open()
+        draw()
+    }
+
+    /** The link which came before the introduction goes on from here. */
+    fun introductionDone() {
+        val link = later ?: return draw()
+        later = null
+        ask(link)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        later?.let { outState.putString("later", it) }
+    }
+
+    /** What is missing is explained once more before Android is asked, or the settings are offered. */
+    private fun ask(link: String) {
         problem = 0
         wanted = link
-        val needed = mutableListOf(CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS)
-        // From Android 17 on, without it a call in the same Wi-Fi finds no way.
-        if (Build.VERSION.SDK_INT >= 37) needed += ACCESS_LOCAL_NETWORK
-        val missing = needed.filterNot(::may)
-        if (missing.isEmpty()) go() else requestPermissions(missing.toTypedArray(), 0)
+        val missing = Ask.here().filter { lacking(it).isNotEmpty() }
+        val askable = missing.flatMap(::lacking).filterNot(::refused)
+        // Android asks no more, only the settings help. A notice is not worth a question at each call.
+        val shown = missing.filter { one ->
+            lacking(one).any { !refused(it) } || one != Ask.NOTICE
+        }
+        if (shown.isEmpty()) return go()
+        AlertDialog.Builder(this)
+            .setMessage(shown.joinToString("\n\n") { getString(it.words) })
+            .setPositiveButton(if (askable.isEmpty()) R.string.open_settings else R.string.next) { _, _ ->
+                if (askable.isEmpty()) {
+                    field.setText(wanted)
+                    settings()
+                } else {
+                    requestPermissions(askable.toTypedArray(), ASKED_FOR_CALL)
+                }
+            }
+            .setNegativeButton(R.string.not_now) { _, _ -> go() }
+            // Closed without an answer: no call, and the link is not lost.
+            .setOnCancelListener { field.setText(wanted) }
+            .show()
     }
 
     private fun may(permission: String) = checkSelfPermission(permission) == PERMISSION_GRANTED
 
+    fun lacking(one: Ask) = one.permissions.filterNot(::may)
+
+    /** Denied so often that Android does not show its question any more. */
+    private fun refused(permission: String) =
+        kept.getBoolean("denied $permission", false) && !shouldShowRequestPermissionRationale(permission)
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         // Empty when the question was interrupted, for example by turning the device.
-        if (results.isNotEmpty()) go()
+        if (results.isEmpty()) return
+        permissions.forEachIndexed { i, permission ->
+            if (results[i] != PERMISSION_GRANTED) kept.edit().putBoolean("denied $permission", true).apply()
+        }
+        if (code == ASKED_IN_TOUR) tour.answered() else go()
     }
 
     private fun go() {
@@ -292,6 +343,7 @@ class MainActivity : Activity() {
         wanted = ""
         if (!may(RECORD_AUDIO)) {
             problem = R.string.microphone_blocked
+            field.setText(link)
             return draw()
         }
         field.setText("")
@@ -320,14 +372,14 @@ class MainActivity : Activity() {
         window.insetsController?.setSystemBarsAppearance(light, LIGHT_BARS)
         if (pictures) drawCall(stage) else drawPage(stage)
         if (stage != entered) {
+            // Only an introduction opened during a call ends with it.
+            if (!pictures && entered.running) tour.dismiss()
             entered = stage
             unexplain()
             if (stage != Stage.TALKING) {
                 more.close()
                 this.pictures.reset()
             }
-            if (!pictures) tour.dismiss()
-            else if (!introduced && (stage == Stage.READY || stage == Stage.TALKING)) tour.open()
         }
         more.refresh()
         if (stage != drawn) {
@@ -342,8 +394,12 @@ class MainActivity : Activity() {
     private fun drawPage(stage: Stage) {
         val start = stage == Stage.START
         set(R.id.title, if (stage == Stage.WAITING) R.string.waiting else R.string.app_name)
+        // Without this permission a call in the same Wi-Fi finds no way.
+        val shut = stage == Stage.OVER && Ask.HOME in Ask.here() && lacking(Ask.HOME).isNotEmpty() &&
+            (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)
         set(
             R.id.text, when {
+                shut -> R.string.failed_home_network
                 stage == Stage.WAITING -> if (Call.advice != 0) Call.advice else R.string.waiting_text
                 stage == Stage.PREPARING -> R.string.preparing
                 stage == Stage.OVER -> Call.notice
@@ -360,8 +416,8 @@ class MainActivity : Activity() {
             }
         )
         val blocked = start && problem == R.string.microphone_blocked
-        show(R.id.second, stage == Stage.WAITING || blocked)
-        set(R.id.second, if (blocked) R.string.open_settings else R.string.copy_link)
+        show(R.id.second, stage == Stage.WAITING || blocked || shut)
+        set(R.id.second, if (blocked || shut) R.string.open_settings else R.string.copy_link)
         show(R.id.third, stage == Stage.WAITING || stage == Stage.PREPARING)
         show(R.id.paste, start)
     }
