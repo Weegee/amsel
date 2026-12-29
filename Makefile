@@ -60,9 +60,10 @@ uninstall:
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
 # The measured calls come first and alone. The rest waits for events and then runs side by side,
-# JOBS containers at a time.
+# JOBS containers at a time. “-l” lifts a load limit from MAKEFLAGS: these containers mostly wait, and
+# with such a limit a busy computer would run them one by one.
 check: check-deps check-call
-	$(MAKE) -j$(JOBS) -Otarget check-side
+	$(MAKE) -j$(JOBS) -l -Otarget check-side
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
 check-deps:
@@ -162,7 +163,7 @@ check-firefox check-webkit: check-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 # Everything which is not measured. The long ones first, so that none of them starts last.
-check-side: check-window check-page-views check-page-noto check-troubles check-page check-outside check-browsers
+check-side: check-troubles check-window check-page-views check-page-noto check-page check-outside check-browsers
 
 # Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
 measure:
