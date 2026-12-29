@@ -105,7 +105,7 @@ impl Front for Teller {
             Event::CameraFailed(_) => "camera-failed".into(),
             Event::Expired => "expired".into(),
             Event::Stats(s) => format!(
-                "stats\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "stats\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 s.height_in,
                 s.fps_in,
                 s.kbit_in,
@@ -117,6 +117,9 @@ impl Front for Teller {
                 s.quality.path.unwrap_or(""),
                 s.quality.opened,
                 s.quality.refused,
+                s.quality.transport.map_or("", |t| t.version),
+                s.quality.transport.map_or("", |t| t.group),
+                s.quality.transport.map_or("", |t| t.cipher),
             ),
         };
         let _ = self.0.send(text);

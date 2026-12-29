@@ -35,7 +35,15 @@ build() {
     done
     gradle -p android --no-daemon --max-workers="$jobs" --project-cache-dir "$PWD/target/box/gradle-project" \
         :app:lintRelease :app:assembleRelease :app:assembleDebug
-    echo "PASS     apk: built and lint passed, $out/app/outputs/apk/release/app-release-unsigned.apk"
+    # The target of docs/development/android.md: what a phone has to fetch.
+    local size
+    size=$(stat -c %s "$out/app/outputs/apk/release/app-arm64-v8a-release-unsigned.apk")
+    ((size <= 13000000)) || {
+        echo "FAIL     apk: the APK for the phone has $size bytes, more than 13000000" >&2
+        exit 1
+    }
+    echo "INFO     apk: $size bytes for the phone"
+    echo "PASS     apk: built and lint passed, $out/app/outputs/apk/release/app-arm64-v8a-release-unsigned.apk"
 }
 
 # Waits for the text on the screen of the emulator and keeps a picture of it as $2.
@@ -55,7 +63,7 @@ shows() {
 }
 
 run_test() {
-    local release=$out/app/outputs/apk/release/app-release-unsigned.apk signed=$out/amsel-test.apk
+    local release=$out/app/outputs/apk/release/app-x86_64-release-unsigned.apk signed=$out/amsel-test.apk
     [[ -e $release ]] || {
         echo "apk.sh: error: there is no APK yet; run 'make apk' first" >&2
         exit 1
@@ -97,6 +105,15 @@ run_test() {
     adb logcat -c
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
     shows "Create link" screen-en
+    # Cold starts until the window is drawn. The emulator draws in software, so this says how one
+    # build compares with another, not what a phone needs.
+    local times=() run
+    for run in 1 2 3 4 5; do
+        adb shell am force-stop de.wg.amsel
+        times[run]=$(adb shell am start -W -n de.wg.amsel/.MainActivity | sed -n 's/^TotalTime: \([0-9]*\).*/\1/p')
+    done
+    echo "INFO     apk: cold start $(printf '%s\n' "${times[@]}" | sort -n | sed -n 3p) ms, median of 5 (emulator)"
+    shows "Create link" screen-en
     adb shell cmd uimode night yes >/dev/null
     adb shell cmd locale set-app-locales de.wg.amsel --locales de-DE
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
@@ -105,11 +122,20 @@ run_test() {
     adb shell am start -W -a android.intent.action.SEND -t text/plain -n de.wg.amsel/.MainActivity \
         --es android.intent.extra.TEXT https://example.org/ >/dev/null
     shows "Der Link ist unvollständig." screen-de-incomplete
+    # Opened again from the recent apps, the same text is not taken for a new link.
+    adb shell am force-stop de.wg.amsel
+    adb shell am start -W -f 0x00100000 -a android.intent.action.SEND -t text/plain -n de.wg.amsel/.MainActivity \
+        --es android.intent.extra.TEXT https://example.org/ >/dev/null
+    shows "Link erzeugen" screen-de-again
+    if adb shell cat /sdcard/view.xml | grep -qF "unvollständig"; then
+        echo "FAIL     apk: an old link is used again from the recent apps" >&2
+        return 1
+    fi
     echo "PASS     apk: the app starts on Android $(sed -n 's/.*targetSdk = //p' android/app/build.gradle.kts) and the core answers"
 
     # The calls: tests/app_call.py taps through them from the container next to this one.
     adb uninstall de.wg.amsel >/dev/null
-    adb install -g "$out/app/outputs/apk/debug/app-debug.apk" >/dev/null
+    adb install -g "$out/app/outputs/apk/debug/app-x86_64-debug.apk" >/dev/null
     adb shell cmd uimode night no >/dev/null
     # Nothing answers its search for the internet here, and it would restart the network again and
     # again. Without the search it takes the network as it is.

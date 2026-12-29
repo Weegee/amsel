@@ -135,7 +135,9 @@ class MainActivity : Activity() {
             true
         }
         if (Core.selfTest() < 0) problem = R.string.self_test_failed
-        if (savedInstanceState == null) opened(intent)
+        // Opened again from the recent apps, Android hands over the link of an earlier call once more.
+        val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !again) opened(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -242,7 +244,7 @@ class MainActivity : Activity() {
         }
         Call.close()
         // A messenger may send words around the link.
-        val link = Regex("\\S+#\\S+").find(text)?.value ?: text.trim()
+        val link = text.splitToSequence(' ', '\n', '\r', '\t').firstOrNull { '#' in it } ?: text.trim()
         problem = when (Core.check(link)) {
             0 -> 0
             2 -> R.string.link_other_version

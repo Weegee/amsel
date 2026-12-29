@@ -54,7 +54,8 @@ class App:
     def __init__(self, link=None, port=0, films=False):
         adb("shell", "am", "force-stop", APP)
         if link:
-            adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/link'", text=link)
+            adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/link'",
+                text=f"Call me:\n{link} until then")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.TrialActivity", "--ei", "port", str(port), "--ez", "films", str(films).lower())
 
     def events(self, name):
@@ -175,6 +176,21 @@ class App:
             raise Stop
         return event
 
+    def processor(self):
+        """Seconds of processor time the process of the app has used. The hardware of a phone does
+        the video, so this says how one build compares with another, not what a phone needs."""
+        fields = adb("shell", f"cat /proc/$(pidof {APP})/stat").rpartition(")")[2].split()
+        return (int(fields[11]) + int(fields[12])) / 100
+
+    def talk(self):
+        """Lets the call run and tells what it cost."""
+        before, start = self.processor(), time.monotonic()
+        time.sleep(SECONDS)
+        used, wall = self.processor() - before, time.monotonic() - start
+        memory = re.search(r"TOTAL PSS:\s*(\d+)", adb("shell", "dumpsys", "meminfo", APP))
+        print(f"INFO     {call.case_name}: processor {100 * used / wall:.0f} % of one core, "
+              f"memory {int(memory[1]) // 1024 if memory else '?'} MB (emulator)", flush=True)
+
     def picture(self, name):
         # The window has told what it shows a moment before it is on the screen.
         time.sleep(1)
@@ -206,7 +222,11 @@ class App:
               f"the app hears {audio_ms} ms of sound, peak {peak}")
         told = self.events("stats")
         check(bool(told) and int(told[-1][10]) > 0 and int(told[-1][11]) == 0,
-              f"the app decrypts what arrives and refuses nothing: {told[-1][10:] if told else 'no report'}")
+              f"the app decrypts what arrives and refuses nothing: {told[-1][10:12] if told else 'no report'}")
+        # The encryption below the one from end to end has to be safe against a quantum computer
+        # too, with the program and with Chromium.
+        agreed = dict(zip(("version", "key_exchange", "cipher"), told[-1][12:])) if told and told[-1][12] else None
+        call.transport("chromium", [], agreed)
 
 
 def relay(address, port):
@@ -371,7 +391,7 @@ def app_is_guest(page_url):
         time.sleep(2)
         app.picture("guest")
         more_of_a_talk(app)
-        time.sleep(SECONDS)
+        app.talk()
         # The buttons are gone by now; the first tap brings them back.
         app.press("“Hang up” ends the call in the app", "hang_up", "hang-up")
         app.judge()
@@ -410,7 +430,7 @@ def app_is_host(playwright, page_url, address):
         check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
         in_german(app)
         camera_on_the_own_picture(app)
-        time.sleep(SECONDS)
+        app.talk()
         app.picture("host")
         check(page.evaluate(CONTRAST) > 50 and not app.events("camera-failed"), "and what the back camera sees")
         entries, frames = stats(page), frame_counts(page)

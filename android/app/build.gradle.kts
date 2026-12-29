@@ -27,6 +27,14 @@ android {
         versionName = amselVersion
     }
 
+    // One APK for each processor: a phone gets no library which only the emulator needs.
+    splits.abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "x86_64")
+        isUniversalApk = false
+    }
+
     // Signed after the build by tools/sign-apk.sh, so that no key is near Gradle.
     buildTypes {
         release {

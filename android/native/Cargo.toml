@@ -28,8 +28,10 @@ ndk-sys = "0.6"
 [dependencies.opusic-sys]
 version = "0.5"
 
+# One library for the whole app: optimised across all of it, which a build for a release can afford.
 [profile.release]
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 strip = true
 # A panic must not unwind into the Java virtual machine.
 panic = "abort"
