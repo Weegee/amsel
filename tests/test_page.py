@@ -285,6 +285,7 @@ FAKE_CALL = """() => {
     pc = { code: '123 456', stream: canvas.captureStream(10), close() {}, worker: { terminate() {} } };
     show();
     established();
+    answered();
   };
 }"""
 SEEN_TOUR = "try { localStorage.setItem('amsel-tour', '1'); } catch {}"

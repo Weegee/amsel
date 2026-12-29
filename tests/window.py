@@ -273,9 +273,14 @@ def whole_call(desktop, browser, page_url, theme, measure):
         call.check(inbound(page, "video", "framesDecoded") == 0 and inbound(page, "audio", "totalAudioEnergy") == 0,
                    "before the call is accepted the guest sees and hears nothing")
         call.check(desktop.heard() == 0, "before the call is accepted nothing of the guest is heard")
+        call.check(bool(call.state_says(page, "Wait until the call is accepted", 5)) and waits(page),
+                   "until then the guest is told to wait, without a clock")
+        page.screenshot(path=call.OUT / f"{theme}-guest-waiting.png")
 
         desktop.keys("-M", "ctrl", "-k", "Return", "-m", "ctrl")
         call.check(amsel.event("accepted", 5) is not None, "Ctrl+Enter accepts")
+        call.check(bool(call.state_says(page, "Connected.", 10)) and not waits(page) and page.is_visible("#clock"),
+                   "once accepted the guest is connected and the clock runs")
         call.check(amsel.event("first-frame", 10) is not None, "a picture of the guest is decoded")
         page.wait_for_timeout(2500)
         desktop.keys("-k", "Shift_L")
@@ -414,6 +419,34 @@ def whole_call(desktop, browser, page_url, theme, measure):
         amsel.stop()
         errors = [call.private(line.strip()) for line in amsel.errors]
         (call.OUT / f"window-{theme}.log").write_text("\n".join(errors) + "\n")
+
+
+def waits(page):
+    """Whether the guest page is still before the call, without a clock."""
+    return page.evaluate("document.body.dataset.view") == "connecting" and page.is_hidden("#clock")
+
+
+def declined(desktop, browser, page_url, theme):
+    amsel = amsel_for(desktop, page_url)
+    guests = call.Guests(browser, {"browser": "chromium", "size": 720})
+    try:
+        page = guests.open(amsel.link(), PICTURE)
+        call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask again")
+        call.check(bool(call.state_says(page, "Wait until the call is accepted", 10)), "the guest waits")
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        call.check(bool(call.state_says(page, "The call was not accepted.", 10)) and page.is_hidden("#clock"),
+                   "after “Decline” the guest reads that the call was not accepted")
+        page.screenshot(path=call.OUT / f"{theme}-guest-declined.png")
+        # A declined call tells no end, and until the window knows of it Ctrl+W only declines again.
+        for _ in range(10):
+            desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+            time.sleep(0.5)
+            if amsel.process.poll() is not None:
+                break
+        call.check(amsel.exit(10) == 0, "the window closes after declining")
+        page.context.close()
+    finally:
+        amsel.stop()
 
 
 def middle_of(points):
@@ -851,6 +884,7 @@ def main(arguments):
                 else:
                     whole_call(desktop, browser, page_url, theme, measure)
                     if not measure:
+                        declined(desktop, browser, page_url, theme)
                         failure(desktop, page_url, theme)
             except call.Stop:
                 pass
