@@ -521,7 +521,11 @@ impl<'a> Stack<'a> {
             let disc = Rect::new((x + (cell - ROUND) / 2.0).round(), top, ROUND, ROUND);
             let (fill, ink) = self.disc(id, &face, over);
             if self.model.focus_visible && self.model.focus == Some(id) {
-                self.items.push(Item::Ring { at: disc, colour: if over { self.pen.theme.accent } else { self.pen.theme.mark() }, edges: over });
+                self.items.push(Item::Ring {
+                    at: disc,
+                    colour: if over { self.pen.theme.accent } else { self.pen.theme.mark() },
+                    edges: over,
+                });
             }
             self.items.push(Item::Box { at: disc, radius: ROUND / 2.0, fill, border: None });
             self.items.push(Item::Icon { at: disc.grown(-15.0), path: face.icon, colour: ink });
@@ -1065,7 +1069,12 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
         // The badge is dark whatever the desktop, so a dark accent is brightened.
         let ring = Some((2.0, visible(pen.theme.accent, INK, WHITE, 3.0)));
         let around = button.grown(4.0);
-        stack.items.push(Item::Box { at: around, radius: around.h / 2.0, fill: faint(BLACK, 0.0), border: ring });
+        stack.items.push(Item::Box {
+            at: around,
+            radius: around.h / 2.0,
+            fill: faint(BLACK, 0.0),
+            border: ring,
+        });
     }
     let (ground, border, ink) = match model.checked {
         true => (faint(WHITE, if hover { 0.16 } else { 0.0 }), None, WHITE),
@@ -1679,8 +1688,7 @@ mod tests {
                 let plain = scene(&model, &pen, (960, 640));
                 if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
                     let side = if dark { "dark" } else { "light" };
-                    let path =
-                        std::path::Path::new(&folder).join(format!("{name}-{side}-{accent:06x}.png"));
+                    let path = std::path::Path::new(&folder).join(format!("{name}-{side}-{accent:06x}.png"));
                     crate::paint::picture(&pen, &plain.panels, (960, 640), &path);
                 }
                 let mut rose = 0;
