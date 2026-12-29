@@ -46,7 +46,7 @@ Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:
 
 #### Schnittstelle zwischen Ansichten und Kontakten
 
-Die Ansichten in `web/index.html` kennen nur `window.amselContacts`. Fehlt das Objekt, zeigt die Seite keine Kontakte und verhält sich wie zuvor. Schritt 3 und 5 liefern es, die Browsertests setzen Beispieldaten ein.
+Die Ansichten in `web/index.html` kennen nur `window.amselContacts`. Fehlt das Objekt, zeigt die Seite keine Kontaktliste. Ein Anruf per Mitteilung zeigt auch dann die neue Seite mit „Annehmen“ und „Nicht jetzt“; „Annehmen“ tritt ohne Vorschau und Einführung bei. Schritt 3 und 5 liefern das Objekt, die Browsertests setzen Beispieldaten ein.
 
 | Aufruf | Ergebnis |
 |---|---|

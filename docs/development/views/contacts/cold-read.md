@@ -20,3 +20,11 @@
 | „heute um 00:00“ wirkt wie ein Platzhalter; verpasst? | sieht falsch aus | Beispielzeit 14:02; „verpasst“ erst mit dem Speichern der Anrufe |
 
 Die Bilder nach den Änderungen: [Liste](../page/contacts-390.png), [Blatt](../page/contact-390.png), [Hinzufügen](../page/add-390.png), [Anruf](../page/incoming-390.png).
+
+## Umgesetzt
+
+Ein Leser ohne Vorwissen ging die vier Aufgaben an den Bildern durch, nichts blockierte.
+
+- Geändert: „Einladungslink einfügen“ statt „Link einfügen“ unter der Liste; der Text beim Hinzufügen sagt, an wessen Rechner; die Felder sehen wie Felder aus; das Blatt hat ein ✕.
+- Offen, weil es der Wahl B widerspräche: beim Annehmen ein dritter Knopf „Nur mit Ton“. Die Kamera lässt sich im Gespräch ausschalten.
+- Offen bis zum Speichern der Kontakte: ob der letzte Anruf verpasst war, und ein Schritt der Einführung.

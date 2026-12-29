@@ -11,10 +11,9 @@
 ## 0.6.0 (2026-12-29)
 
 - Guests outside your network get in without `--address` and `--port`: your router opens the port, or a public server of Cloudflare helps, which sees your IP address. If neither is enough, add your own server with `amsel relay window` or `amsel relay`, see `docs/outside.md`.
-- Links have a new format: update the guest page together with the program.
 - Amsel notices troubles in a call, repairs what it can and otherwise says what helps. `amsel report` prints a report without links, addresses, picture or sound, also of the guest. `--json`: new events `trouble` and `report`.
 - Better sound: your guest no longer hears themselves when you use speakers, background noise is removed (switch under “More”) and your voice is more even and clearer.
-- The connection is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names it as `transport` in `stats`.
+- The connection is now safe against future quantum computers as well, in Chrome and Firefox (`transport` in `stats` with `--json`). Links have a new format: update the guest page together with the program.
 - Window and guest page: help under “More” (window: also H), “Check” next to the lock (window: also F2), a tap on the small picture exchanges the pictures (window: also V).
 - Window: about 30 % less memory, the colours of the desktop, Ctrl+C copies an error. Packages now need Cairo, Pango, libxkbcommon and Wayland instead of GTK 4 and the GStreamer plugin `gtk4`.
 - Guest page: can be added to the home screen and starts without network (a copy needs all files of `web/` except `mlkem/`), has a button to change the camera and takes camera and microphone anew after the phone was locked.
