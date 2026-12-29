@@ -98,7 +98,8 @@ mod tests {
         assert_eq!(folder.choose("", "").unwrap(), PAGE, "without a file");
         folder.write("[debuglog]\nenabled=false\n");
         assert_eq!(folder.choose("", "").unwrap(), PAGE, "a file which does not name one");
-        folder.write("[call]\n  page = https://file.example.org/ \n[debuglog]\npage=https://no.example.org/\n");
+        folder
+            .write("[call]\n  page = https://file.example.org/ \n[debuglog]\npage=https://no.example.org/\n");
         assert_eq!(folder.choose("", "").unwrap(), "https://file.example.org/");
         let variable = "https://variable.example.org/";
         assert_eq!(folder.choose("", variable).unwrap(), variable);
@@ -123,7 +124,8 @@ mod tests {
     fn the_folder_below_home_counts_without_xdg() {
         let folder = Folder::new("home");
         fs::create_dir_all(folder.0.join(".config/amsel")).unwrap();
-        fs::write(folder.0.join(".config/amsel/amsel.conf"), "[call]\npage=https://home.example.org/\n").unwrap();
+        fs::write(folder.0.join(".config/amsel/amsel.conf"), "[call]\npage=https://home.example.org/\n")
+            .unwrap();
         let env = |name: &str| match name {
             "HOME" => Some(folder.0.clone().into()),
             "XDG_CONFIG_HOME" => Some("relative".into()),

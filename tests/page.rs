@@ -11,7 +11,9 @@ fn amsel(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_amsel"));
     command.arg("call").args(["--no-window", "--camera=test", "--json", "--address=127.0.0.1"]).args(args);
     command.env_remove("AMSEL_PAGE").env("LANGUAGE", "C").env("HOME", home);
-    for (variable, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "")] {
+    for (variable, folder) in
+        [("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "")]
+    {
         command.env(variable, home.join(folder));
     }
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
