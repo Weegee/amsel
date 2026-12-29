@@ -729,6 +729,23 @@ def ringing(browser):
     worker.evaluate(CONTACT, ring)
     check(push(message(sealed[1])) == [["Anna <b>", incoming, f"{origin}/#{sealed[1]}"]] and stored() == 0,
           "a call of a contact is shown with the name and stays closed until the tap")
+    # The first 65 bytes are what the contact keeps; the addresses behind them follow the one who calls.
+    kept = worker.evaluate("""async ([id, call]) => {
+      const own = [...bytes(call).slice(0, 1), ...Array(64).fill(9)];
+      await contacts('readwrite', store => { store.get(id).onsuccess = ({ target }) =>
+        store.put({ ...target.result, link: url([...own, 4, 192, 0, 2, 99, 1, 2]) }); });
+      return url([...own, ...bytes(call).slice(65)]);
+    }""", [ring["contact"], ring["link"]])
+    push(message(sealed[1]))
+    now = worker.evaluate("""async id => {
+      const { link, last } = await contacts('readonly', (store, found) => {
+        store.get(id).onsuccess = ({ target }) => found(target.result);
+      });
+      const seat = [7, 1, 65, 1, 66, 1, 67, 4, 192, 0, 2, 1, 1, 2];
+      return [link, last, moved(link, url([...bytes(link), ...seat])) === link, moved(link, 'BAAA') === link];
+    }""", ring["contact"])
+    check(now == [kept, {"time": ring["messages"][1]["time"], "incoming": True}, True, True],
+          "a call brings the new addresses of the contact along, but no server and no other secret")
 
     # The time of the vectors is long past or still to come, so the clock is set to it.
     def opens(n, seconds, fragment=None):

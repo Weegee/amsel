@@ -26,7 +26,7 @@ amsel call Anna
 
 Anna tippt auf die Mitteilung und nimmt an. Der Link im Fenster gilt weiter, falls die Mitteilung nicht ankommt.
 
-Anna kann auch dich aus ihrer Liste anrufen, aber nur, solange Amsel an deinem Rechner auf einen Gast wartet und dessen Adresse noch dieselbe ist wie beim Hinzufügen.
+Anna kann auch dich aus ihrer Liste anrufen, aber nur, solange Amsel an deinem Rechner auf einen Gast wartet. Hat sich deine Adresse geändert, ruf Anna einmal an: Dann kennt ihr Telefon die neue.
 
 ## Anzeigen und entfernen
 

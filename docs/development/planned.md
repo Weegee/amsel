@@ -36,7 +36,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 
 Noch offen im Betrieb:
 
-- Der Rechner bekommt eine andere Adresse: Der Link im Kontakt zeigt dann ins Leere, die Richtung Telefon zum Rechner fällt aus. Mitteilungen gehen weiter; jeder angenommene Anruf könnte die neue Adresse mitnehmen.
+- Der Rechner bekommt eine andere Adresse: Das Telefon übernimmt sie aus der nächsten Mitteilung (`moved` in `web/sw.js`). Bis dahin fällt die Richtung Telefon zum Rechner aus.
 - Das Telefon entfernt einen von mehreren Kontakten: Dessen Rechner kann weiter Mitteilungen auslösen, aber keinen lesbaren Anruf. Erst mit dem letzten Kontakt endet das Abonnement.
 
 Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:

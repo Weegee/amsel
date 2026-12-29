@@ -26,7 +26,7 @@ amsel call Anna
 
 Anna taps the notification and accepts. The link in the window still works, in case the notification does not arrive.
 
-Anna can also call you from her list, but only while Amsel waits for a guest on your computer, and only as long as its address has not changed since you added each other.
+Anna can also call you from her list, but only while Amsel waits for a guest on your computer. If your address has changed, call Anna once: her phone then knows the new one.
 
 ## List and remove
 

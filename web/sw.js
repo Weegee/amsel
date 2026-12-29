@@ -73,8 +73,21 @@ async function derive(secret, label, size = 32) {
 
 // Name of the caller, time of the call in seconds since 1970 and the link in a message. Nothing is
 // stored yet: `next` is what the contact holds once the message counts as opened.
+const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const url = data => btoa(String.fromCharCode(...data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// The link by which a contact is called, with the addresses it calls from now: they change, the first 65 bytes
+// with the version, the secret and the fingerprint stay. Whatever follows the addresses is for that call only.
+function moved(kept, call) {
+  if (!kept) return kept;
+  const [own, sent] = [bytes(kept), bytes(call)];
+  let end = 65;
+  while (sent[end] === 4 || sent[end] === 6) end += sent[end] === 4 ? 7 : 19;
+  return own[0] === sent[0] && end > 65 && end <= sent.length ? url([...own.slice(0, 65), ...sent.slice(65, end)]) : kept;
+}
+
 async function read(ring) {
-  const b = Uint8Array.from(atob(ring.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const b = bytes(ring);
   if (b.length < 45 || b[0] !== 1) throw new Error('unreadable');
   const id = Array.from(b.slice(1, 9), x => x.toString(16).padStart(2, '0')).join('');
   const contact = await contacts('readonly', (store, found) => {
@@ -88,7 +101,7 @@ async function read(ring) {
   const key = await crypto.subtle.importKey('raw', await derive(chain, 'message'), 'AES-GCM', false, ['decrypt']);
   const plain = new Uint8Array(await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: b.slice(13, 25), additionalData: b.slice(0, 13) }, key, b.slice(25)));
-  const link = btoa(String.fromCharCode(...plain.slice(4))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const link = url(plain.slice(4));
   return { name: contact.name, time: new DataView(plain.buffer).getUint32(0), link,
     next: { contact: id, chain: await derive(chain, 'next'), number: number + 1 } };
 }
@@ -101,7 +114,7 @@ async function open(ring) {
     request.onsuccess = () => {
       const contact = request.result;
       if (!contact || contact.number >= next.number) return;
-      store.put({ ...contact, ...next, last: { time: call.time, incoming: true } });
+      store.put({ ...contact, ...next, link: moved(contact.link, call.link), last: { time: call.time, incoming: true } });
       found(true);
     };
   });
@@ -126,13 +139,14 @@ addEventListener('push', event => event.waitUntil((async () => {
   } catch {}
   let name;
   try {
-    let next, time;
-    ({ name, next, time } = await read(ring));
+    let next, time, link;
+    ({ name, next, time, link } = await read(ring));
     // The list shows a call which nobody took, too.
     await contacts('readwrite', store => {
       const request = store.get(next.contact);
       request.onsuccess = () => {
-        if (request.result) store.put({ ...request.result, last: { time, incoming: true } });
+        const contact = request.result;
+        if (contact) store.put({ ...contact, link: moved(contact.link, link), last: { time, incoming: true } });
       };
     });
   } catch {}
