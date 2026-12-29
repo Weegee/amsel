@@ -9,6 +9,7 @@ mod logcmd;
 mod media;
 mod paint;
 mod platform;
+mod post;
 mod relaycmd;
 mod relaywindow;
 mod report;
@@ -924,6 +925,12 @@ impl Options {
 fn main() -> ExitCode {
     translations();
     no_core_dump();
+    // The process which sends for the program, see post.rs; for people this is no command.
+    let mut words = std::env::args_os().skip(1);
+    let sender = words.next().is_some_and(|word| word == post::COMMAND) && words.next().is_none();
+    if sender && !std::io::stdin().is_terminal() {
+        return post::run();
+    }
     let mut options = match arguments(std::env::args_os().skip(1)) {
         Ok(Task::Call(options)) => options,
         Ok(Task::Report) => return print_report(),

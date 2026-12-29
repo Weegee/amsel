@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use landlock::{
-    ABI, Access, AccessFs, AccessNet, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus, Scope,
+    ABI, Access, AccessFs, AccessNet, NetPort, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus, Scope,
 };
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter, SeccompRule,
@@ -34,11 +34,22 @@ pub struct Needs {
 /// Limits the files this thread and every thread started by it can reach. Returns "full",
 /// "partial" or "none", as far as the kernel enforces it.
 pub fn files(needs: &Needs) -> &'static str {
-    match restrict(needs) {
+    level(restrict(needs))
+}
+
+fn level(restricted: Result<RulesetStatus>) -> &'static str {
+    match restricted {
         Ok(RulesetStatus::FullyEnforced) => "full",
         Ok(RulesetStatus::PartiallyEnforced) => "partial",
         Ok(RulesetStatus::NotEnforced) | Err(_) => "none",
     }
+}
+
+/// The same for the process which sends notifications (`post.rs`): it reads what a name lookup and
+/// TLS load late, writes nothing and reaches `port` over TCP, besides DNS for long answers.
+/// Landlock knows no host names, so which services those are is for the process to check.
+pub fn sender(port: u16) -> &'static str {
+    level(restrict_sender(port))
 }
 
 /// Where the window keeps what it remembers; None without a home directory.
@@ -120,6 +131,35 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
         .add_rules(landlock::path_beneath_rules(readable, read))?
         .add_rules(landlock::path_beneath_rules(writable, all))?
         .add_rules(landlock::path_beneath_rules(connect, AccessFs::ResolveUnix))?
+        .restrict_self()?;
+    Ok(status.ruleset)
+}
+
+fn restrict_sender(port: u16) -> Result<RulesetStatus> {
+    let abi = ABI::V9;
+    // /etc/resolv.conf often points into one of the folders in /run.
+    let readable = [
+        "/usr",
+        "/lib",
+        "/lib64",
+        "/etc/gai.conf",
+        "/etc/host.conf",
+        "/etc/hosts",
+        "/etc/ld.so.cache",
+        "/etc/nsswitch.conf",
+        "/etc/resolv.conf",
+        "/run/NetworkManager",
+        "/run/resolvconf",
+        "/run/systemd/resolve",
+    ];
+    let status = Ruleset::default()
+        .handle_access(AccessFs::from_all(abi))?
+        .handle_access(AccessNet::from_all(abi))?
+        .scope(Scope::from_all(abi))?
+        .create()?
+        .add_rules(landlock::path_beneath_rules(readable, AccessFs::from_read(abi)))?
+        .add_rule(NetPort::new(port, AccessNet::ConnectTcp))?
+        .add_rule(NetPort::new(53, AccessNet::ConnectTcp))?
         .restrict_self()?;
     Ok(status.ruleset)
 }
