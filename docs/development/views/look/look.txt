@@ -1,5 +1,4 @@
 # Amsel: ein gemeinsames Aussehen
-Entry: gq63kr
 
 Gastseite, Android-App und PC-Fenster sollen gleich aussehen. Noch ist nichts gebaut.
 In allen Varianten gleich: Logo, Schrift Atkinson Hyperlegible, Symbole, Wörter, Reihenfolge der Knöpfe, rotes Auflegen.
@@ -34,3 +33,4 @@ Vorschlag ist rund: So sehen die Knöpfe auf allen drei Geräten gleich aus. Eck
 
 ( ) Rund wie auf dem Handy (Vorschlag)
 ( ) Eckig wie in Plasma
+Entry: vb4zjn
