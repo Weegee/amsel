@@ -107,7 +107,7 @@ impl Front for Teller {
             Event::Refused(_) | Event::Trouble { .. } | Event::GuestReport => return,
             Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
             Event::Ready => "ready".into(),
-            Event::Ringing => "ringing".into(),
+            Event::Ringing { .. } => "ringing".into(),
             Event::Accepted => "accepted".into(),
             Event::FirstFrame { .. } => "picture".into(),
             Event::Interrupted => "interrupted".into(),
@@ -196,6 +196,7 @@ fn run(wish: &Wish) -> Result<String> {
         remove_noise: true,
         // The app says nowhere yet who would see the address, and Android hides the router.
         scout: RefCell::new(None),
+        contacts: Default::default(),
         timeline: Default::default(),
     };
     let mut phone = Phone {

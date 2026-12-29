@@ -22,6 +22,7 @@ libc = "0.2"
 pango = { version = "0.22", features = ["v1_44"] }
 pangocairo = "0.22"
 pipewire = { version = "0.10", features = ["v0_3_49"] }
+qrcodegen = "1.8"
 rustix = { version = "1", features = ["process", "termios"] }
 # TLS of the process which sends notifications, with the trust store of the system; see src/post.rs.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

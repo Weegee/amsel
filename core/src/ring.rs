@@ -34,6 +34,13 @@ pub struct Ring {
     number: u32,
 }
 
+/// The key of one message. The ring has moved on already, so its new state can be stored while the
+/// link is not known yet.
+pub struct Once {
+    head: Vec<u8>,
+    key: [u8; 32],
+}
+
 fn derive<const N: usize>(secret: &[u8; 32], label: &str) -> [u8; N] {
     struct Len(usize);
     impl hkdf::KeyType for Len {
@@ -68,28 +75,38 @@ impl Ring {
         (self.contact, self.chain, self.number)
     }
 
+    /// Takes the key of the next message. Store `state` before that message is sent.
+    pub fn once(&mut self) -> Result<Once> {
+        ensure!(self.number < u32::MAX, "this contact has to be added again");
+        let once = Once {
+            head: [&[VERSION], &self.contact[..], &self.number.to_be_bytes()].concat(),
+            key: derive(&self.chain, "amsel ring 1 message"),
+        };
+        self.chain = derive(&self.chain, "amsel ring 1 next");
+        self.number += 1;
+        Ok(once)
+    }
+}
+
+impl Once {
     /// Encrypts the part of a link after `#`, for the address of the guest page. `now` is in
-    /// seconds since 1970. Store `state` before the message is sent.
-    pub fn seal(&mut self, fragment: &str, now: u32) -> Result<String> {
+    /// seconds since 1970.
+    pub fn seal(self, fragment: &str, now: u32) -> Result<String> {
         let mut nonce = [0; 12];
         rand::fill(&mut nonce).context("random numbers")?;
         self.seal_with(fragment, now, nonce)
     }
 
-    fn seal_with(&mut self, fragment: &str, now: u32, nonce: [u8; 12]) -> Result<String> {
+    fn seal_with(self, fragment: &str, now: u32, nonce: [u8; 12]) -> Result<String> {
         let link = URL.decode(fragment).context("link")?;
-        ensure!(self.number < u32::MAX, "this contact has to be added again");
-        let key: [u8; 32] = derive(&self.chain, "amsel ring 1 message");
-        let mut message = [&[VERSION], &self.contact[..], &self.number.to_be_bytes()].concat();
+        let mut message = self.head;
         let mut sealed = [&now.to_be_bytes(), &link[..]].concat();
         // The nonce is random although the key is used once: a restored backup repeats a key.
-        LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key)?).seal_in_place_append_tag(
+        LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &self.key)?).seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(&message),
             &mut sealed,
         )?;
-        self.chain = derive(&self.chain, "amsel ring 1 next");
-        self.number += 1;
         message.extend(nonce);
         message.extend(sealed);
         Ok(format!("{PREFIX}{}", URL.encode(message)))
@@ -117,7 +134,7 @@ mod tests {
         for (n, message) in file["messages"].as_array().unwrap().iter().enumerate() {
             let at = message["time"].as_u64().unwrap() as u32;
             assert_eq!(
-                ring.seal_with(link, at, hex(&message["nonce"])).unwrap(),
+                ring.once().unwrap().seal_with(link, at, hex(&message["nonce"])).unwrap(),
                 message["sealed"],
                 "message {n}"
             );
@@ -131,18 +148,16 @@ mod tests {
     fn no_two_messages_are_alike() {
         let mut ring = Ring::new(&[7; 32]);
         let chain = ring.chain;
-        let first = ring.seal("AwAB", 1).unwrap();
+        let first = ring.once().unwrap().seal("AwAB", 1).unwrap();
         assert_ne!(chain, ring.chain);
-        assert_ne!(first, ring.seal("AwAB", 1).unwrap());
+        assert_ne!(first, ring.once().unwrap().seal("AwAB", 1).unwrap());
         // Even with the same state, as after a restored backup.
-        assert_ne!(first, Ring::new(&[7; 32]).seal("AwAB", 1).unwrap());
+        assert_ne!(first, Ring::new(&[7; 32]).once().unwrap().seal("AwAB", 1).unwrap());
     }
 
     #[test]
     fn a_used_up_chain_and_a_broken_link_are_refused() {
-        assert!(Ring::resume([0; 8], [0; 32], u32::MAX).seal("AwAB", 1).is_err());
-        let mut ring = Ring::new(&[7; 32]);
-        assert!(ring.seal("no link!", 1).is_err());
-        assert_eq!(ring.number, 0);
+        assert!(Ring::resume([0; 8], [0; 32], u32::MAX).once().is_err());
+        assert!(Ring::new(&[7; 32]).once().unwrap().seal("no link!", 1).is_err());
     }
 }

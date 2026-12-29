@@ -19,6 +19,7 @@ use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
 };
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
+use crate::pair::Standing;
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Echo, Speech};
 use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
@@ -66,8 +67,10 @@ pub enum Event<'a> {
     },
     /// As a guest: the own picture is there, and the person has to accept before anything goes out.
     Ready,
-    /// The person has to accept before anything goes out.
-    Ringing,
+    /// The person has to accept before anything goes out. `caller` is the name of a contact.
+    Ringing {
+        caller: Option<&'a str>,
+    },
     Accepted,
     FirstFrame {
         milliseconds: u64,
@@ -103,6 +106,8 @@ pub struct Settings {
     pub source: Source,
     /// The link to open, as a guest. None makes one and waits for the guest.
     pub join: Option<Link>,
+    /// Who may call with an invitation of their own; taken by the call.
+    pub contacts: RefCell<Vec<Standing>>,
     /// Ask before picture and sound go out.
     pub ask: bool,
     /// Remove background noise from the own microphone, from the start of the call.
@@ -516,6 +521,7 @@ pub fn run<P: Platform>(
         Some(link) => Host::join(link, &settings.addresses)?,
         None => Host::new(&settings.addresses, settings.port)?,
     };
+    host.admit(settings.contacts.take());
     let mut receiver = platform.receiver(sounds.as_ref().map(Sounds::hear))?;
     let voice = if sounds.is_some() { Voice::Fed } else { Voice::Tone };
     let mut new_sender = |source: &Source| {
@@ -613,7 +619,7 @@ pub fn run<P: Platform>(
                     // A guest has accepted before it connected.
                     if settings.ask && settings.join.is_none() {
                         preview(&mut sender, &source, &mut camera_on, front)?;
-                        front.event(Event::Ringing);
+                        front.event(Event::Ringing { caller: host.caller() });
                     } else {
                         accept = true;
                     }
@@ -671,6 +677,8 @@ pub fn run<P: Platform>(
                         front.event(Event::GuestReport);
                     }
                 }
+                // Only told while two people become contacts.
+                Happening::Contact(_) => {}
                 Happening::Closed(how) => {
                     if how == End::Lost {
                         watch.set("path", "lost");

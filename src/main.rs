@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amsel: one-to-one voice and video calls by link.
 
+mod contactcmd;
 mod debuglog;
 mod health;
 mod icons;
@@ -34,6 +35,7 @@ use std::sync::{Arc, Mutex};
 use amsel_core::call::{self, Event, Front, Outcome, Summary};
 use amsel_core::media::Source;
 use amsel_core::net::{Reason, mailbox};
+use amsel_core::pair::Standing;
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::{self, Reach, Scout};
 use anyhow::Result;
@@ -86,6 +88,10 @@ fn complain(what: &str, help: &str) {
 #[derive(Debug)]
 struct Options {
     page: String,
+    /// The contact to call.
+    contact: Option<String>,
+    bell: RefCell<Option<contactcmd::Bell>>,
+    contacts: RefCell<Vec<Standing>>,
     addresses: Vec<IpAddr>,
     port: u16,
     relay: Option<String>,
@@ -108,9 +114,10 @@ const TEST: &str = "test";
 
 #[derive(Debug)]
 enum Task {
-    Call(Options),
+    Call(Box<Options>),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
+    Contact(contactcmd::Action),
     /// Print the report of the running call.
     Report,
     /// No command at all: the short help.
@@ -161,6 +168,9 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     use lexopt::prelude::*;
     let mut o = Options {
         page: String::new(),
+        contact: None,
+        bell: RefCell::new(None),
+        contacts: RefCell::default(),
         addresses: Vec::new(),
         port: 0,
         relay: None,
@@ -181,6 +191,9 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     if args.next_if(|a| a == "log").is_some() {
         return Ok(logcmd::arguments(args)?.map_or(Task::Help, Task::Log));
     }
+    if args.next_if(|a| a == "contact").is_some() {
+        return Ok(Task::Contact(contactcmd::arguments(args)?));
+    }
     if args.next_if(|a| a == "relay").is_some() {
         return Ok(Task::Relay(relaycmd::arguments(args)?));
     }
@@ -190,8 +203,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         match arg {
             Short('p') | Long("page") => {
                 let page = value(&mut parser)?;
-                let web = page.starts_with("http://") || page.starts_with("https://");
-                if !web || page.contains('#') || page.contains(char::is_whitespace) {
+                if !contactcmd::page_fits(&page) {
                     let text = gettext("--page needs an http:// or https:// address without “#”, not “{}”.");
                     return Err(fill(text, &[&without_secret(&page)]));
                 }
@@ -256,6 +268,16 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Short('h') | Long("help") => return Ok(Task::Help),
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
+            Value(name) if call && o.contact.is_none() => {
+                let name = name.into_string().map_err(|n| refused(lexopt::Error::NonUnicodeValue(n)))?;
+                // A pasted link is a secret, and never the name of a contact.
+                if name.contains("://") || name.contains('#') {
+                    return Err(gettext(
+                        "A link opens in a browser. “amsel call” takes the name of a contact.",
+                    ));
+                }
+                o.contact = Some(name.trim().into());
+            }
             Value(command) if !call && command == "report" => {
                 return match parser.next().map_err(refused)? {
                     None => Ok(Task::Report),
@@ -273,18 +295,18 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     if !call {
         return Ok(Task::Nothing);
     }
-    if o.page.is_empty() {
+    if o.page.is_empty() && o.contact.is_none() {
         return Err(gettext("“amsel call” needs --page=URL, the address of the guest page."));
     }
-    Ok(Task::Call(o))
+    Ok(Task::Call(Box::new(o)))
 }
 
 fn usage(s: &Style) -> String {
     let (usage, options) = (gettext("Usage:"), gettext("OPTIONS"));
     let indent = " ".repeat(usage.chars().count());
     format!(
-        "{usage} {}{PROG} call --page=URL [{options}]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
-        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
+        "{usage} {}{PROG} call [NAME] --page=URL [{options}]{}\n{indent} {}{PROG} contact [add|remove]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
+        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
     )
 }
 
@@ -301,6 +323,7 @@ fn help() {
     out(&format!("{}\n", gettext("to this computer, or over your own server if you set one up.")));
     out(&format!("{}{}{}", s.bold, gettext("Examples"), s.off));
     example(gettext("Print a link and wait for one guest:"), "amsel call --page=https://example.org/amsel/");
+    example(gettext("Make the phone of a contact ring:"), "amsel call Anna");
     example(
         gettext("Reach a guest outside your network through your own relay:"),
         "amsel call --page=URL --relay=relay.example.org",
@@ -336,6 +359,7 @@ fn help() {
     out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
     out(&gettext("are sent, and what comes in is counted, not shown or played."));
     out(&gettext("“amsel relay” sets up servers which help if a guest outside does not get through."));
+    out(&gettext("“amsel contact” adds the people whose phone rings when you call them."));
     out(&gettext("“amsel log” finds, shows and deletes the debug log; it holds no links."));
 }
 
@@ -491,6 +515,8 @@ fn print_summary(summary: &Summary) {
 pub struct Printer {
     json: bool,
     stats: bool,
+    /// For the phone of the contact this call is for.
+    bell: Option<contactcmd::Bell>,
     /// What the debug log said last about the pictures.
     shape: Option<(i32, i32, &'static str, Option<&'static str>)>,
 }
@@ -621,6 +647,17 @@ impl Front for Printer {
                     note(&text);
                     note(&gettext("“amsel relay check” asks your servers."));
                 }
+                if let Some(bell) = self.bell.take() {
+                    let (url, json) = (url.to_string(), self.json);
+                    // The push service may take a while to answer.
+                    std::thread::spawn(move || {
+                        let (sent, text) = bell.ring(&url);
+                        if json {
+                            out(&serde_json::json!({"event": "notified", "result": sent.word()}).to_string());
+                        }
+                        note(&text);
+                    });
+                }
                 note(&gettext(
                     "Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops.",
                 ));
@@ -648,9 +685,12 @@ impl Front for Printer {
                 self.code(code);
             }
             Event::Ready => self.event_json(event_line("ready")),
-            Event::Ringing => {
+            Event::Ringing { caller } => {
                 self.event_json(event_line("ringing"));
-                note(&gettext("Your guest is here. Accept in the window."));
+                note(&match caller {
+                    Some(name) => fill(gettext("{} is calling. Accept in the window."), &[name]),
+                    None => gettext("Your guest is here. Accept in the window."),
+                });
             }
             Event::Accepted => {
                 self.event_json(event_line("accepted"));
@@ -697,7 +737,7 @@ impl Printer {
                 info!(target: "amsel::call", ms = milliseconds, first, "connected");
             }
             Event::Ready => {}
-            Event::Ringing => info!(target: "amsel::call", "ringing"),
+            Event::Ringing { .. } => info!(target: "amsel::call", "ringing"),
             Event::Accepted => info!(target: "amsel::call", "accepted"),
             Event::FirstFrame { milliseconds } => {
                 info!(target: "amsel::media", ms = milliseconds, "picture.first");
@@ -913,6 +953,7 @@ impl Options {
             scout: RefCell::new(self.scout.take()),
             size: self.size,
             source,
+            contacts: RefCell::new(self.contacts.take()),
             ask,
             remove_noise: true,
             timeline: self.timeline.clone(),
@@ -920,7 +961,7 @@ impl Options {
     }
 
     fn printer(&self) -> Printer {
-        Printer { json: self.json, stats: self.stats, shape: None }
+        Printer { json: self.json, stats: self.stats, bell: self.bell.take(), shape: None }
     }
 }
 
@@ -934,13 +975,14 @@ fn main() -> ExitCode {
         return post::run();
     }
     let mut options = match arguments(std::env::args_os().skip(1)) {
-        Ok(Task::Call(options)) => options,
+        Ok(Task::Call(options)) => *options,
         Ok(Task::Report) => return print_report(),
         Ok(Task::Help) => {
             help();
             return ExitCode::SUCCESS;
         }
         Ok(Task::Log(options)) => return logcmd::run(options),
+        Ok(Task::Contact(action)) => return contactcmd::run(action),
         Ok(Task::Relay(action)) => return relaycmd::run(action),
         Ok(Task::Version) => {
             out(&format!("{PROG} {}", env!("CARGO_PKG_VERSION")));
@@ -970,6 +1012,26 @@ fn main() -> ExitCode {
     plan.router = options.addresses.is_empty();
     if !plan.router {
         plan.public.clear();
+    }
+    if let Some(name) = &options.contact {
+        match contactcmd::Bell::new(name) {
+            Ok(bell) => {
+                if options.page.is_empty() {
+                    options.page = bell.page().into();
+                }
+                options.bell.replace(Some(bell));
+            }
+            Err((what, help)) => {
+                complain(&what, &help);
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let known = contactcmd::known();
+    known.said.iter().for_each(|text| note(text));
+    options.contacts.replace(known.standing);
+    if options.port == 0 {
+        options.port = known.port;
     }
     options.scout.replace(Some(Scout::start(plan)));
     let log = start_log(&options);
