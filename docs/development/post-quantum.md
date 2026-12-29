@@ -85,7 +85,6 @@ Safari 17, Chrome 141, Firefox 130. Ältere bekommen eine Meldung und keinen Anr
 
 ## Offen
 
-- **Doppelte Bilder auf der Gastseite.** Unter Last übergibt Chromium oder WebKit ein Videobild zweimal. Die Seite verwirft das zweite, zählt es aber unter `refused` wie ein gefälschtes. Gemessen am 2026-12-29 mit der App als Gegenseite; dass nachgesendete Pakete die Ursache sind, ist abgeleitet. Auslöser: Die Seite zählt Wiederholungen getrennt.
 - **Transport in Safari.** Im Quelltext von WebKit hängt X25519MLKEM768 für DTLS an einem Schalter von libwebrtc (`WebRTC-EnableDtlsPqc`), den WebKit nicht setzt. Im Programm ist nichts zu tun: Sobald Safari das Verfahren anbietet, wird es benutzt. Auslöser: `tests/call.py webkit` meldet dann keine Warnung mehr.
 - **`core/src/dtls.rs` kürzen.** Auslöser: str0m nutzt selbst dimpl 0.10 oder neuer.
 - **iPhone.** Ein echter Anruf am 2026-12-26 lief rund 20 Minuten, die Schlüsselvereinbarung gelang also (abgeleitet). Offen sind der Vergleich des Prüfcodes und die Zähler `sealed`, `opened` und `refused` mit einem iPhone; Stand in `security.md`, „Nicht geprüft“.

@@ -243,8 +243,10 @@ class MainActivity : Activity() {
             return
         }
         Call.close()
-        // A messenger may send words around the link.
-        val link = text.splitToSequence(' ', '\n', '\r', '\t').firstOrNull { '#' in it } ?: text.trim()
+        // A messenger may send words around the link, some with a "#" of their own, such as "C#" or "#2".
+        val words = text.split(Regex("[\\s\\p{Z}]+")).filter { it.indexOf('#') in 1 until it.lastIndex }
+        val link = words.firstOrNull { Core.check(it) == 0 } ?: words.firstOrNull { Core.check(it) == 2 }
+            ?: words.firstOrNull() ?: text.trim()
         problem = when (Core.check(link)) {
             0 -> 0
             2 -> R.string.link_other_version

@@ -33,9 +33,6 @@ PICTURES = call.ROOT / "target/android"
 SECONDS = 15
 # The emulator does all its video work on the processor, next to a browser.
 FEWEST = SECONDS * 5
-# On a busy machine a browser hands a video frame to the page a second time, after packets were
-# sent again. The page drops it, as it has to. Measured: the frame it had opened just before.
-TWICE = 30
 
 # How far the darkest and the lightest place of the picture are apart, from 0 to 255.
 CONTRAST = """() => {
@@ -58,7 +55,8 @@ class App:
         adb("shell", "am", "force-stop", APP)
         if link:
             adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/link'",
-                text=f"Call me:\n{link} until then")
+                # Words with a "#" of their own, and a non-breaking space before the link.
+                text=f"Call #2 about C#:\u00a0{link} until then")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.TrialActivity", "--ei", "port", str(port), "--ez", "films", str(films).lower())
 
     def events(self, name):
@@ -443,10 +441,7 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
         check(video.get("framesDecoded", 0) >= FEWEST and video["frameHeight"] > video["frameWidth"],
               f"the page shows {video.get('framesDecoded')} upright pictures of {video.get('frameWidth')}×{video.get('frameHeight')}")
         check(audio.get("totalAudioEnergy", 0) > 0.01, f"the page hears the app: energy {audio.get('totalAudioEnergy')}")
-        twice = frames.get("why") == "open video repeated" and frames["refused"] <= TWICE
-        if frames["refused"] and twice:
-            call.report("WARN", f"the page dropped {frames['refused']} video frames which came twice")
-        check(frames["opened"] > 0 and frames["sealed"] > 0 and (frames["refused"] == 0 or twice),
+        check(frames["opened"] > 0 and frames["sealed"] > 0 and frames["refused"] == 0,
               f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
         only_resent(frames, entries)
         check(page.evaluate("pc.code") == code, "both sides show the same check code")
