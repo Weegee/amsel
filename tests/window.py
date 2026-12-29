@@ -275,6 +275,12 @@ def whole_call(desktop, browser, page_url, theme, measure):
         call.check(desktop.heard() == 0, "before the call is accepted nothing of the guest is heard")
         call.check(bool(call.state_says(page, "Wait until the call is accepted", 5)) and waits(page),
                    "until then the guest is told to wait, without a clock")
+        call.check(all(page.is_visible(button) for button in ("#mute", "#camera", "#more", "#leave")),
+                   "the waiting guest has microphone, camera and “More” at hand")
+        page.click("#mute")
+        call.check(bool(call.state_says(page, "Your microphone is off. Wait until", 5)) and waits(page),
+                   "a waiting guest can mute itself")
+        page.click("#mute")
         page.screenshot(path=call.OUT / f"{theme}-guest-waiting.png")
 
         desktop.keys("-M", "ctrl", "-k", "Return", "-m", "ctrl")

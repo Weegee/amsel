@@ -70,6 +70,11 @@ def call(width, height):
       show(); established(); answered(); since = performance.now() - 761000; tick();"""
 
 
+def waiting(width, height):
+    """The same call before the other side has answered."""
+    return call(width, height).split(" since = ")[0].replace(" answered();", "")
+
+
 QUIET = "await new Promise(done => setTimeout(done, 300)); document.body.classList.add('quiet');"
 # A minute of the doctor in one moment.
 JUDGED = "for (let s = 0; s < 60; s++) { const real = performance.now(); performance.now = () => real + 1000; examine(); }"
@@ -78,6 +83,8 @@ ADVANCED = """$('mode').value = 'advanced'; showMode();
 BUILT = {
     "start": "", "ready": "await preview();", "tour": "await preview(); nextStep();",
     "connecting": "await preview(); say(T.connecting); view('connecting');",
+    "waiting": waiting(720, 1280), "waiting-muted": waiting(720, 1280) + "toggleSound();",
+    "waiting-card": waiting(720, 1280) + "sign({ microphone: 'stopped' }); " + JUDGED,
     "call": call(1280, 720), "muted": call(720, 1280) + "toggleSound();",
     "quiet": call(720, 1280) + QUIET, "quiet-muted": call(720, 1280) + "toggleSound();" + QUIET,
     "explain": call(720, 1280) + "describe($('mute'));", "camera-off": call(720, 1280) + "await toggleCamera();",
