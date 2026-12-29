@@ -5,7 +5,7 @@
 # pinned below. prepare() fetches the crates (network), build() and check() run offline.
 
 pkgname=amsel
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc='One-to-one voice and video calls by link'
 arch=('x86_64')
@@ -21,7 +21,7 @@ makedepends=('cargo' 'clang' 'gettext' 'make' 'pkgconf')
 # The C part (aws-lc) must not be GCC LTO objects, which the linker of Rust cannot read.
 options=('!lto')
 source=("$pkgname-$pkgver.tar")
-sha256sums=('64bdf6a1982e3c599ffb7c414ec79342b194b333e2828a60f904bda80e1801d7')
+sha256sums=('9e9f3486161b77ed036895d23f77a878d69c1d4b4b86edb11c2d2f8ebf5f6f97')
 
 prepare() {
 	cd "$pkgname-$pkgver" || exit 1
