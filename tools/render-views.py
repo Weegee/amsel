@@ -7,6 +7,8 @@ the real page in docs/development/views/page/. Both ways measure every state: si
 buttons, contrast, nothing cut off or covered, also with text twice as large. Exit status 1 if
 anything is too small, too faint or cut off.
 """
+import concurrent.futures
+import os
 import pathlib
 import sys
 
@@ -142,40 +144,56 @@ MEASURE = """smallest => {
 }"""
 
 
-def built(browser, write):
+def built(write):
     """The real page: every state in both languages and colours, small and large, also with large text."""
-    faults = []
     if write:
         BUILT_VIEWS.mkdir(exist_ok=True)
         for old in BUILT_VIEWS.glob("*.png"):
             old.unlink()
-    for scheme in ["light", "dark"]:
-        for size, scale in [(PHONE, 100), (SMALL, 100), (PHONE, 200), (SMALL, 200), (DESKTOP, 100)]:
-            for lang in ["de", "en"]:
-                context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang,
-                                              has_touch=size is not DESKTOP, is_mobile=size is not DESKTOP)
-                context.add_init_script(SCENE)
-                for state, steps in BUILT.items():
-                    page = context.new_page()
-                    page.goto(f"{PAGE.as_uri()}#{LINK}")
-                    page.evaluate("seen => seen ? localStorage.setItem('amsel-tour', '1') : localStorage.clear()",
-                                  state != "tour")
-                    page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
-                    page.wait_for_timeout(1300 if state in ("call", "details") else 400)
-                    faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
-                               for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED)]
-                    # German at the usual text size: everything in light colours, three states also in dark.
-                    wanted = scheme == "light" or size is PHONE and state in ("start", "ready", "details")
-                    if write and lang == "de" and scale == 100 and wanted:
-                        name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
-                        page.screenshot(path=BUILT_VIEWS / name)
-                    if state == "details":
-                        # The pictures show the list closed; its values are only measured when it is open.
-                        page.evaluate("document.querySelector('#panel details').open = true")
-                        faults += [f"built values {lang} {scheme} {size['width']} {scale} %: {f}"
-                                   for f in page.evaluate(MEASURE, 12)]
-                    page.close()
-                context.close()
+    views = [(scheme, size, scale, lang)
+             for scheme in ["light", "dark"]
+             for size, scale in [(PHONE, 100), (SMALL, 100), (PHONE, 200), (SMALL, 200), (DESKTOP, 100)]
+             for lang in ["de", "en"]]
+    # Most of the time goes into waiting for the page, so the views wait side by side, each in a browser of
+    # its own, JOBS of them at once.
+    with concurrent.futures.ProcessPoolExecutor(int(os.environ.get("JOBS", 4))) as pool:
+        return [fault for faults in pool.map(one_view, *zip(*views), [write] * len(views)) for fault in faults]
+
+
+def launch(playwright):
+    return playwright.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                                            "--autoplay-policy=no-user-gesture-required"])
+
+
+def one_view(scheme, size, scale, lang, write):
+    faults = []
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang,
+                                      has_touch=size != DESKTOP, is_mobile=size != DESKTOP)
+        context.add_init_script(SCENE)
+        for state, steps in BUILT.items():
+            page = context.new_page()
+            page.goto(f"{PAGE.as_uri()}#{LINK}")
+            page.evaluate("seen => seen ? localStorage.setItem('amsel-tour', '1') : localStorage.clear()",
+                          state != "tour")
+            page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
+            page.wait_for_timeout(1300 if state in ("call", "details") else 400)
+            faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
+                       for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED)]
+            # German at the usual text size: everything in light colours, three states also in dark.
+            wanted = scheme == "light" or size == PHONE and state in ("start", "ready", "details")
+            if write and lang == "de" and scale == 100 and wanted:
+                name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
+                page.screenshot(path=BUILT_VIEWS / name)
+            if state == "details":
+                # The pictures show the list closed; its values are only measured when it is open.
+                page.evaluate("document.querySelector('#panel details').open = true")
+                faults += [f"built values {lang} {scheme} {size['width']} {scale} %: {f}"
+                           for f in page.evaluate(MEASURE, 12)]
+            page.close()
+        context.close()
+        browser.close()
     return faults
 
 
@@ -184,10 +202,10 @@ def main(arguments):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     faults = []
+    # Before the browser of the drafts starts: the pool forks this process.
+    faults += built(not arguments)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-                                                   "--autoplay-policy=no-user-gesture-required"])
-        faults += built(browser, not arguments)
+        browser = launch(playwright)
         for scheme in ["light", "dark"]:
             for size in [PHONE, DESKTOP]:
                 page = browser.new_page(viewport=size, color_scheme=scheme)
