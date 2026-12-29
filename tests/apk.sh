@@ -91,7 +91,7 @@ contrast() {
             }
             return sum + 0.05
         }
-        BEGIN { x = light(a); y = light(b); printf "%.2f", x > y ? x / y : y / x }'
+        BEGIN { x = light(a); y = light(b); printf "%.2f", (x > y ? x / y : y / x) }'
 }
 
 # The colours a wallpaper of the seed colour $1 would give.

@@ -6,6 +6,7 @@ Needs Playwright with Chromium, see tests/Containerfile. Exit: 0 all passed, 1 a
 3 nothing failed but the browser could not run.
 """
 
+import base64
 import functools
 import http.server
 import json
@@ -1111,6 +1112,33 @@ def unanswered(playwright, url):
         browser.close()
 
 
+def local_network_question(playwright, url):
+    """Chromium may hold the first try back with a question: the page says so before and waits longer."""
+    raw = base64.urlsafe_b64decode(FRAGMENT + "=" * (-len(FRAGMENT) % 4))
+    # A link-local address instead of the documentation address: only such a one brings the question.
+    nearby = raw.replace(bytes((192, 0, 2, 1)), bytes((169, 254, 0, 1)))
+    fragment = base64.urlsafe_b64encode(nearby).decode().rstrip("=")
+    browser = playwright.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
+    context = browser.new_context(locale="en-US")
+    context.add_init_script(SEEN_TOUR)
+    context.add_init_script("navigator.permissions.query = () => Promise.resolve({ state: 'prompt' });")
+    page = context.new_page()
+    page.clock.install()
+    page.goto(f"{url}#{fragment}")
+    check(comes(page, "document.getElementById('hint').textContent.includes('local network')"),
+          "the page says before that the browser may ask for the local network")
+    page.click("#preview")
+    page.locator("#join:visible").wait_for()
+    page.click("#join")
+    comes(page, "pc?.iceGatheringState === 'complete'", 5000)
+    page.clock.fast_forward(21000)
+    check(not page.is_visible("#retry"), "while the question may be open, 20 seconds end nothing")
+    page.clock.fast_forward(40000)
+    check(comes(page, "document.getElementById('state').textContent.startsWith('No connection')"),
+          "after a minute without an answer the page gives up")
+    browser.close()
+
+
 def troubles(context, url):
     """The page judges like core/src/trouble.rs, and nothing private can get into its report."""
     page = context.new_page()
@@ -1214,6 +1242,7 @@ def main():
         browser.close()
         ringing_elsewhere(playwright)
         unanswered(playwright, url)
+        local_network_question(playwright, url)
     server.shutdown()
     return 1 if failed else 0
 

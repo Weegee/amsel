@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-FJZT/wTQBmQSDUiPg1bJM/s40JlZBW43I1iy28Hmuy0=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-/SYwo+AiDfJ4C0xRmNXO3y2J9lKFe2p/FzhotSW0OUI=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -460,6 +460,7 @@ const TEXTS = {
     start: 'You are invited to a video call.',
     paste: 'Paste the link you were sent.', linkField: 'Link', open: 'Open link',
     hint: 'Your browser will ask for camera and microphone. The other side sees and hears you only once you join.',
+    hintNetwork: 'It may also ask for access to your local network: that is for calls in the same Wi-Fi.',
     preview: 'Start preview', join: 'Join',
     leave: 'Hang up', retry: 'Try again',
     ready: 'This is how the other side sees you.',
@@ -553,6 +554,7 @@ const TEXTS = {
     start: 'Du bist zu einem Videoanruf eingeladen.',
     paste: 'Füge den Link ein, den du bekommen hast.', linkField: 'Link', open: 'Link öffnen',
     hint: 'Der Browser fragt gleich nach Kamera und Mikrofon. Die andere Seite sieht und hört dich erst, wenn du beitrittst.',
+    hintNetwork: 'Vielleicht fragt er auch nach dem Zugriff auf dein lokales Netzwerk: Das ist für Anrufe im selben WLAN.',
     preview: 'Vorschau starten', join: 'Beitreten',
     leave: 'Auflegen', retry: 'Noch einmal versuchen',
     ready: 'So sieht dich die andere Seite.',
@@ -2166,7 +2168,8 @@ function changed(peer) {
   else if (state === 'disconnected' && connected) interrupted();
   else if (state === 'failed') {
     // The way over the server of the caller may still work; giveUp ends the waiting.
-    if (!connected && link.seat) return;
+    // Nor may the first try end it while the browser's question is open.
+    if (!connected && (link.seat || asking)) return;
     if (!connected) return unreached();
     interrupted();
     reconnect();
@@ -2341,6 +2344,23 @@ async function preview(soundOnly, direct) {
   if (!direct && !stored('amsel-tour')) openTour();
 }
 
+// Chromium asks before a page reaches an address in the local network, when the connection is first
+// tried. Where a browser knows no such question, there is nothing to say and nothing to wait for.
+async function localNetwork() {
+  for (const name of ['local-network', 'local-network-access']) {
+    try {
+      return await navigator.permissions.query({ name });
+    } catch {}
+  }
+  return null;
+}
+
+// Only an address of a local network brings the question up.
+const LOCAL_ADDRESS = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd]|fe[89ab])/i;
+
+// Whether that question may be open; the time it stays open is not the network's fault.
+let asking = false;
+
 async function join() {
   started = true;
   say(T.connecting);
@@ -2349,7 +2369,21 @@ async function join() {
   keys = await deriveKeys(link);
   // One certificate for every connection of this call: by it the program knows the same guest.
   certificate = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
-  giveUp = setTimeout(unreached, link.seat ? 30000 : 20000);
+  const patience = link.seat ? 30000 : 20000;
+  const network = await localNetwork();
+  asking = network?.state === 'prompt' && link.addresses.some(({ ip }) => LOCAL_ADDRESS.test(ip));
+  // Once longer: nothing tells whether the question is on the screen.
+  giveUp = setTimeout(unreached, asking ? patience + 40000 : patience);
+  if (asking) {
+    network.onchange = () => {
+      asking = false;
+      if (over || connected) return;
+      // Answered: the usual time again, and a fresh try, as the first one may have run out.
+      clearTimeout(giveUp);
+      giveUp = setTimeout(unreached, patience);
+      reconnect();
+    };
+  }
   // Directly first, so that no server sees a call which does not need it.
   if (link.seat) detour = setTimeout(reconnect, 4000);
   pc = await connect();
@@ -2361,6 +2395,9 @@ document.documentElement.lang = LANG;
 for (const part of document.querySelectorAll('[data-t]')) part.textContent = T[part.dataset.t];
 for (const part of document.querySelectorAll('[data-label]')) part.setAttribute('aria-label', T[part.dataset.label]);
 $('link').placeholder = T.linkField;
+localNetwork().then(network => {
+  if (network?.state === 'prompt') $('hint').textContent = `${T.hint} ${T.hintNetwork}`;
+});
 $('tip').textContent = hover.matches ? T.hoverTip : T.holdTip;
 $('always').checked = stored('amsel-always') === 'true';
 document.body.dataset.always = $('always').checked;
