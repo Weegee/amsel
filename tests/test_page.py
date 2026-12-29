@@ -620,10 +620,18 @@ def installable(browser):
     page = context.new_page()
     violations = []
     page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
+    # Notes how far the page was when it registered its service worker.
+    page.add_init_script("""{ const real = navigator.serviceWorker?.register;
+      if (real) navigator.serviceWorker.register = function (...given) {
+        window.registeredAt = document.readyState;
+        return real.apply(this, given);
+      }; }""")
     page.goto(url)
     check(says(page, PASTE) and page.is_visible("#link") and page.is_visible("#open") and page.is_hidden("#preview"),
           "without a link the page asks to paste one")
     check(comes(page, "!!navigator.serviceWorker.controller", 10000), "the page keeps itself for a start without network")
+    # Earlier, its fetches can freeze the tab in Firefox while the page still starts.
+    check(page.evaluate("window.registeredAt") == "complete", "the service worker starts only after the page has loaded")
     stop()
     page.reload()
     check(says(page, PASTE), "it starts without network")

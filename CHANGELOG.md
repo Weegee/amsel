@@ -11,6 +11,7 @@
 - In dim light the camera no longer drops to a few pictures per second: below 15 its rate is held, the window says that there is little light, and it tries again when it gets brighter.
 - New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. `amsel log` shows, opens and deletes it; off with `enabled=false` in `~/.config/amsel/amsel.conf`; options `--log-level` and `--log-file`.
 - Android: a first test app for Android 14 and later, as an APK at the release. It only checks itself; calls do not work in it yet.
+- Fixed: in Firefox the guest page could freeze right after it opened, mostly on a slow or busy device.
 - Fixed: connecting to a quick browser took at least 50 ms longer than needed, and on a very small screen with large text the own picture could reach beyond the top edge.
 
 ## 0.5.0 (2026-12-26)

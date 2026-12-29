@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-hGmfN7RUmol7T6eDtoj390HnKq5iPz/S7hSKHUMZfGc=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-ET0ntSkupXNDIsA1AMzjUroB8RykxvEqJZOGKJFWAk4=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1738,7 +1738,9 @@ async function answerRing(ring) {
 
 async function begin() {
   const offline = window.top === window && isSecureContext;
-  if (offline) keepOffline();
+  // Only after the load: a service worker which fetches while the page still starts can freeze
+  // the whole tab in Firefox for good, seen on a slow or busy device.
+  if (offline) addEventListener('load', keepOffline, { once: true });
   let words = '', unreadable = '';
   const ring = location.hash.startsWith('#ring=');
   if (ring && !problem) {
