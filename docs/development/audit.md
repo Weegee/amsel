@@ -8,7 +8,7 @@
 |---|---|---|
 | Verschlüsselung | Bild und Ton auf jedem Weg gleich geschützt. Klartext nur beim Suchen des Wegs (Router, STUN, TURN-Steuerung, eigener Vermittler) | [post-quantum.md](post-quantum.md#wege-von-außen) |
 | Last | keine Verschlechterung | Tabelle unten |
-| Farben des Gastbilds | Fehler liegt an Sway 1.11: Amsel meldet die Kodierung, Sway versteht sie nicht | [window.md](window.md#offen) |
+| Farben des Gastbilds | Decoder meldet die Kodierung richtig; Sway 1.11 kann sie nicht entgegennehmen. Unter KWin sollten die Farben stimmen (abgeleitet) | [window.md](window.md#offen) |
 | Kontakte | nirgends sichtbar oder versprochen; der Unterbau in `core/` wird nicht aufgerufen | Suche in README, CHANGELOG, Hilfe, Gastseite, App, `src/` |
 | Bedienung | Anruf beginnen, beitreten, Vermittler eintragen, auflegen: nichts Blockierendes. Texte Englisch und Deutsch vollständig | Bilder aus `make check`; 310 Meldungen, 62 Texte der Seite, 99 der App |
 
