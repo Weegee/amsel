@@ -23,11 +23,11 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
+	--add-comments=Translators --package-name=amsel src/contactcmd.rs src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
+.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -134,6 +134,10 @@ check-page-views: check-binaries
 check-page-noto: check-binaries
 	$(BOX) offline env JOBS=$(JOBS) tests/noto.sh python3 tools/render-views.py --check
 
+# Program and app become contacts of each other and call.
+check-contacts: check-binaries
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/contacts.py'
+
 # Calls through firewalls and routers, in networks which exist only inside the container.
 check-outside: check-binaries
 	$(BOX) networks python3 tests/outside.py
@@ -164,7 +168,7 @@ check-firefox check-webkit: check-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 # Everything which is not measured. The long ones first, so that none of them starts last.
-check-side: check-troubles check-window check-page-views check-page-noto check-page check-outside check-browsers
+check-side: check-troubles check-window check-page-views check-page-noto check-page check-contacts check-outside check-browsers
 
 # Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
 measure:

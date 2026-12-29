@@ -103,10 +103,18 @@ VECTORS = """async ([vectors, agreement]) => {
   frames();
   const { seal, open, sealPicture, openPicture, pass, lanes, count } = testing;
   const lane = kid => ({ ...agreed.lanes[kid], next: 0, seen: new Set() });
+  const contact = async ({ exported }, card) => {
+    const [guest, host, root] = await Promise.all(['guest contact', 'host contact', 'contact root'].map(exported));
+    const key = await crypto.subtle.importKey('raw', guest, 'AES-GCM', false, ['encrypt']);
+    const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: new Uint8Array(12) }, key, card);
+    return { guest_contact: text(guest), host_contact: text(host), contact_root: text(root),
+      sealed_card: text(new Uint8Array(sealed)) };
+  };
   found.agreement = {
     hello_sha384: await sha384(hello.message), answer_sha384: await sha384(answer), done: text(agreed.done),
     code: agreed.code, sealed_sound: text(await seal(lane(0), [], given.sound)),
     sealed_picture: text(await sealPicture(lane(3), given.picture)), sealed_part: text(await seal(lane(4), [], given.sound)),
+    ...await contact(agreed, given.sound),
   };
 
   // Frames: every one comes back, and nothing changed, repeated or mirrored is accepted.

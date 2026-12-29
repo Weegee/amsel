@@ -101,7 +101,7 @@ async function open(ring) {
     request.onsuccess = () => {
       const contact = request.result;
       if (!contact || contact.number >= next.number) return;
-      store.put({ ...contact, ...next });
+      store.put({ ...contact, ...next, last: { time: call.time, incoming: true } });
       found(true);
     };
   });
@@ -126,7 +126,15 @@ addEventListener('push', event => event.waitUntil((async () => {
   } catch {}
   let name;
   try {
-    ({ name } = await read(ring));
+    let next, time;
+    ({ name, next, time } = await read(ring));
+    // The list shows a call which nobody took, too.
+    await contacts('readwrite', store => {
+      const request = store.get(next.contact);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, last: { time, incoming: true } });
+      };
+    });
   } catch {}
   const address = registration.scope + (ring && `#${RING}${ring}`);
   await registration.showNotification(name ?? 'Amsel', { body: INCOMING, tag: 'call', renotify: true,
