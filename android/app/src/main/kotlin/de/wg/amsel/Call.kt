@@ -73,6 +73,15 @@ object Call {
     private var guest = false
     private var focus: AudioFocusRequest? = null
 
+    /** False while no window of the app is to be seen. */
+    private var visible = true
+
+    /** The camera is off only because nobody sees the app. */
+    private var rested = false
+
+    /** The guest has not joined yet and looks elsewhere: nothing has to be kept alive then. */
+    val idle get() = !visible && stage == Stage.READY
+
     private val listeners = mutableSetOf<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
@@ -85,7 +94,36 @@ object Call {
         listeners -= listener
     }
 
-    private fun tell() = listeners.toList().forEach { it() }
+    private fun tell() {
+        rest()
+        listeners.toList().forEach { it() }
+    }
+
+    /** The window came to be seen, or went. */
+    fun look(context: Context, shown: Boolean) {
+        val idled = idle
+        visible = shown
+        seen(if (shown) "shown" else "hidden")
+        // While it can be seen, the service may take camera and microphone again.
+        if (idled && shown) context.startForegroundService(Intent(context, CallService::class.java))
+        tell()
+    }
+
+    /**
+     * Before the guest joins or is let in, nothing films while nobody sees the app. What the person
+     * chose for the camera stays. The host's camera is off from the waiting on, so that a guest who
+     * arrives does not open it first.
+     */
+    private fun rest() {
+        val unseen = !visible && (stage == Stage.WAITING || stage == Stage.READY || stage == Stage.RINGING)
+        if (unseen && !rested && camera) {
+            rested = true
+            Core.command("camera\toff")
+        } else if (!unseen && rested) {
+            rested = false
+            if (camera && stage.running) Core.command("camera\ton")
+        }
+    }
 
     /** Begins a call: as the guest of a link, or without one as the host with a new link. */
     fun start(context: Context, joined: String, mayFilm: Boolean) {
@@ -101,6 +139,7 @@ object Call {
         stats = emptyList()
         microphone = true
         guest = joined.isNotEmpty()
+        rested = false
         cameras = if (mayFilm && trial?.films != false) camerasOf(app) else emptyList()
         chosen = 0
         camera = trial != null || cameras.isNotEmpty()

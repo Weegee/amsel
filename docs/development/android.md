@@ -35,6 +35,7 @@ Die Werte am Gerät sind noch nicht gemessen.
 - **Bild herein:** Der Dekodierer schreibt direkt in die Fläche der Anzeige (`receiving.rs`). Ist die App nicht zu sehen, nimmt eine Ersatzfläche die Bilder.
 - **Ton:** AAudio mit `VOICE_COMMUNICATION` und Opus (`sound.rs`, `opus.rs`). Ob die Echounterdrückung des Geräts daran greift, ist abgeleitet und muss gemessen werden; Rückfall ist `AudioRecord` in Kotlin. Greift sie, bleibt die im Kern aus, siehe [speech.md](speech.md).
 - **Kotlin:** `Call` hält den einen Anruf, `MainActivity` zeigt ihn, `CallService` hält ihn am Leben, während der Link in einem Messenger verschickt wird.
+- **Im Hintergrund:** Vor dem Beitritt oder dem Hereinlassen ist die Kamera aus, solange die App nicht zu sehen ist (`Call.rest`); das Mikrofon öffnet der Kern erst mit dem Anruf. Beim Gast läuft dann auch der Dienst nicht: Android darf den Prozess beenden, dann öffnet man den Link noch einmal. Der Gastgeber behält den Dienst, sonst käme kein Gast an. Im Anruf läuft alles weiter.
 - **Aussehen:** wie gewählt, [Gastseite A und Fenster](views/).
 - **Wie auf der Gastseite:** `More` (das Blatt „Mehr“ samt Hilfe, Werten und Lautsprecher), `Tour` (Einführung) und `Pictures` (Lage, Tauschen und Ziehen der Bilder). Blatt und Einführung sind Teile des Fensters, keine Dialoge, damit Zurück sie einzeln schließt und der Emulatortest sie erreicht.
 - **Tauschen:** Die beiden Flächen bleiben, nur ihre Größe und Reihenfolge ändern sich (`setZOrderMediaOverlay`); der Kern merkt davon nichts.

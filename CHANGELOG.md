@@ -4,6 +4,7 @@
 
 - Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. Update the guest page for this.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
+- Android: the camera no longer stays on when you switch away before you join or let a guest in.
 
 ## 0.6.0 (2026-12-29)
 

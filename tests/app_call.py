@@ -126,6 +126,26 @@ class App:
     def back(self):
         adb("shell", "input", "keyevent", "BACK")
 
+    def leave(self):
+        adb("shell", "input", "keyevent", "HOME")
+
+    def come_back(self):
+        adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
+
+    def filming(self):
+        """Whether the system says that the app has a camera open now."""
+        said = adb("shell", "dumpsys", "media.camera")
+        return APP in said.partition("Active Camera Clients:")[2].partition("Allowed user IDs:")[0]
+
+    def opened(self):
+        """How often the system has opened a camera for the app, as far as its log reaches back."""
+        said = adb("shell", "dumpsys", "media.camera")
+        return sum(bool(re.search(r"(?<!DIS)CONNECT device", line)) and APP in line for line in said.splitlines())
+
+    def serving(self):
+        """Whether the service which keeps a call alive runs."""
+        return "CallService" in adb("shell", "dumpsys", "activity", "services", APP)
+
     def swipe(self, start, end, milliseconds=400):
         adb("shell", "input", "swipe", *map(str, (*start, *end, milliseconds)))
 
@@ -378,6 +398,31 @@ def camera_on_the_own_picture(app):
     app.press("the next one turns the camera", "turn", "flip")
 
 
+def soon(true, timeout=10):
+    end = time.monotonic() + timeout
+    while not true():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.5)
+    return True
+
+
+def app_looks_away(page_url):
+    """Before the guest joins, another app in front stops the camera and the service."""
+    amsel = Amsel(page_url, 540)
+    try:
+        app = App(link=amsel.link(), films=True)
+        app.need("ready", 30)
+        check(soon(lambda: app.filming() and app.serving()), "the preview before joining uses the camera")
+        app.leave()
+        check(soon(lambda: not app.filming() and not app.serving()),
+              "on the home screen before joining, camera and service are off")
+        app.come_back()
+        check(soon(lambda: app.filming() and app.serving()), "back in the app both are on again")
+    finally:
+        amsel.stop()
+
+
 def app_is_guest(page_url):
     """The Linux program makes the link, the app opens it."""
     amsel = Amsel(page_url, 540)
@@ -421,10 +466,21 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
         threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
     browser = getattr(playwright, kind).launch(args=call.WEBKIT if kind == "webkit" else call.CHROMIUM)
     try:
+        # As while the link is sent with a messenger.
+        # Android tells the app a moment after the key that it is hidden.
+        app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
+        check(not app.filming(), "waiting for the guest while away, no camera is open")
+        opened = app.opened()
         page = Guests(browser, {"browser": kind, "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
         if not app.event("ringing", 30):
             check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
             raise Stop
+        time.sleep(2)
+        seen = (app.filming(), app.opened() - opened, app.serving())
+        check(seen == (False, 0, True),
+              f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
+        app.come_back()
+        check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
         app.own_picture("ringing")
         app.tap("accept")
         code = app.need("connected", 10)[1]
@@ -470,6 +526,7 @@ def main():
     adb("shell", "wm", "density", "168")
     with sync_playwright() as playwright:
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
+                                     ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
                                       lambda: app_is_host(playwright, page_url, address, "webkit"))):

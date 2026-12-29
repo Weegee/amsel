@@ -12,7 +12,10 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
 
-/** Keeps the call alive while another app is in front, for example the messenger the link is sent with. */
+/**
+ * Keeps the call alive while another app is in front, for example the messenger the link is sent with.
+ * A guest who has not joined has nothing to keep alive there.
+ */
 class CallService : Service() {
     private var awake: PowerManager.WakeLock? = null
     private var shown = 0
@@ -50,7 +53,8 @@ class CallService : Service() {
     }
 
     private fun follow() {
-        if (!Call.stage.running) {
+        if (!Call.stage.running || Call.idle) {
+            Call.forget(listener)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         } else if (title() != shown) {

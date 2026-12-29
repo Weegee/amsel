@@ -148,6 +148,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         turned()
+        Call.look(this, true)
         Call.listen(listener)
     }
 
@@ -157,6 +158,7 @@ class MainActivity : Activity() {
         root.removeCallbacks(hide)
         drawn = null
         unexplain()
+        if (!isChangingConfigurations) Call.look(this, false)
         super.onStop()
     }
 
