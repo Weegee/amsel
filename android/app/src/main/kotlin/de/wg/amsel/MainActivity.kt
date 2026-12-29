@@ -420,6 +420,7 @@ class MainActivity : Activity() {
         set(R.id.second, if (blocked || shut) R.string.open_settings else R.string.copy_link)
         show(R.id.third, stage == Stage.WAITING || stage == Stage.PREPARING)
         show(R.id.paste, start)
+        show(R.id.will_ask, lacking(Ask.CALL).isNotEmpty())
     }
 
     private fun drawCall(stage: Stage) {
