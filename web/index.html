@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-/8Bx1lQIP/KhoIIQDc55trm+R2bv0xBwL4QflDJ6tp0=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-l8GvWASKxiOMtbLpCpM9lZWuuh/M3XlOdgcMisYl7m8=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1788,6 +1788,7 @@ async function meet(link, card, certificate, relayed, keep) {
             open = await lane(exported('host contact'), 'decrypt');
             peer.root = await exported('contact root');
             step = 1;
+            patience(30000); // The person there may have to open the keyring.
             channel.send(done);
             channel.send(await seal(utf8(JSON.stringify(card))));
           } else if (step === 1) {

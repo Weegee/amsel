@@ -30,9 +30,16 @@ ADDRESS = "--address=192.0.2.1"
 check = test_page.check
 
 KEYRING = """#!/usr/bin/env python3
-import os, pathlib, sys
+import os, pathlib, sys, time
+if pathlib.Path(os.environ["KEYS"] + "-locked").exists():
+    sys.exit(1)
 action, *rest = [a for a in sys.argv[1:] if not a.startswith("--label")]
 file = pathlib.Path(os.environ["KEYS"], "-".join(rest).replace("/", "_"))
+slow = pathlib.Path(os.environ["KEYS"] + "-slow")
+if action == "store" and slow.exists():
+    seconds = float(slow.read_text())
+    slow.unlink()
+    time.sleep(seconds)
 if action == "store":
     file.write_text(sys.stdin.read())
 elif action == "lookup" and file.exists():
@@ -159,6 +166,14 @@ def main():
         check(page.evaluate("book.list()") == [], "the app on the home screen starts without contacts")
         add = """text => book.add(text).then(() => 'added', error => error.message)"""
 
+        # Without the keyring there is no code, so no phone keeps a contact which nobody can store.
+        locked, slow = home / "keys-locked", home / "keys-slow"
+        locked.touch()
+        closed = Program(env, "contact", "add", "Mia", f"--page={url}", ADDRESS)
+        check(closed.end() == 1 and not closed.lines and any("keyring" in e for e in closed.errors),
+              "a locked keyring is named before any code is shown")
+        locked.unlink()
+
         # The code in the terminal is read by the page's own reader.
         first = Program(env, "contact", "add", "Mia", "--as", "Jo Desk", f"--page={url}", ADDRESS, screen=True)
         link = first.line("#pair=")
@@ -174,18 +189,35 @@ def main():
         page.evaluate("window.allowed = 'granted'")
         check(page.evaluate(add, link.replace("#pair=", "#")) == "link", "the link of a call adds nobody")
         page.evaluate("openAdd()")
-        page.evaluate("link => pair(link)", link)
+        # Longer than the phone waits for the last word of the program.
+        slow.write_text("12")
+        page.evaluate("link => { pair(link); }", link)
         if not test_page.comes(page, "document.body.dataset.view === 'contacts'", 25000):
             print("      ", page.evaluate("$('addWrong').textContent"))
         code = first.end()
-        check(code == 0 and first.line("Added Mia", 1), f"both sides add each other ({code})")
+        check(code == 0 and first.line("Added Mia", 1), f"both sides add each other, also if the keyring takes 12 seconds ({code})")
         people = page.evaluate("book.list()")
         check([(p["name"], p["last"]) for p in people] == [("Jo Desk", None)], "the phone lists the computer by its name")
         check(page.evaluate(add, link) in ("silent", "broken"), "the link works once")
         check([p["name"] for p in page.evaluate("book.list()")] == ["Jo Desk"], "a try without an answer leaves no contact")
 
+        # A phone which leaves while the keys are stored.
+        second = Program(env, "contact", "add", "Eva", f"--page={url}", ADDRESS)
+        again = second.line("#pair=")
+        leaving = context.new_page()
+        leaving.goto(url)
+        test_page.comes(leaving, "document.body.dataset.view === 'contacts'", 10000)
+        slow.write_text("3")
+        leaving.evaluate("link => { book.add(link).catch(() => {}); }", again)
+        while slow.exists() and second.process.poll() is None:
+            time.sleep(.05)
+        leaving.close()
+        code = second.end(60)
+        check(code == 1 and not any("Eva" in key.name for key in (home / "keys").iterdir()),
+              f"a phone which leaves too early leaves no keys behind ({code})")
+
         listed = subprocess.run([PROGRAM, "contact"], env=env, capture_output=True, text=True, check=False)
-        check(listed.returncode == 0 and "Mia" in listed.stdout, "“amsel contact” lists the phone")
+        check(listed.returncode == 0 and "Mia" in listed.stdout and "Eva" not in listed.stdout, "“amsel contact” lists the phone")
         conf = (home / "config/amsel/contacts.conf").read_text()
         stored = "".join(file.read_text() for file in (home / "keys").iterdir())
         check(len(stored) > 300 and not any(len(word) > 40 and word in stored for word in re.split(r"[\s=]+", conf)),
@@ -198,6 +230,18 @@ def main():
         check(bool(waits and told), f"“amsel call Mia” rings and says how it went ({told})")
         if not told:
             print(*[hidden(line) for line in [*call.lines, *call.errors]], sep="\n")
+        # A call beside it cannot have the port of the contacts, and one may name another: neither is kept.
+        kept = page.evaluate("async () => book.link((await book.list())[0].id)")
+        moved = "([kept, call]) => moved(kept, call)"
+        worker = context.service_workers[0]
+        same = json.loads(waits)["url"].split("#")[1]
+        check(worker.evaluate(moved, [kept, same]) == kept, "a call on the port of the contacts keeps their link right")
+        beside = Program(env, "call", "Mia", "--json", "--no-window", "--size=540", ADDRESS)
+        other = beside.line('"event": *"link"')
+        check(bool(other) and worker.evaluate(moved, [kept, json.loads(other)["url"].split("#")[1]]) == kept,
+              "a second call beside it does not change where the phone calls back")
+        beside.process.terminate()
+        beside.end()
         # Meanwhile the contact calls back with what it has stored.
         page.click("text=Jo Desk")
         page.click("#callVideo")

@@ -23,7 +23,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use aws_lc_rs::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use aws_lc_rs::digest;
 use str0m::config::DtlsCert;
@@ -143,45 +143,54 @@ pub struct Agreed {
 }
 
 /// Waits for the phone which opens the link of `host` and exchanges everything with it. `me` is the
-/// name it shows, `contact` the invitation it keeps. `keep` stores the contact; if it fails, the
-/// phone forgets it as well. Gives false if a signal came first.
+/// name it shows, `contact` the invitation it keeps. `hold` puts the keys away before the phone gets an
+/// answer, beside the connection, since it may wait for a person who opens the keyring. `keep` counts the
+/// contact as added once the phone has it, and has to be quick: the phone waits 10 seconds and then forgets
+/// it. Gives false if a signal came first; without true, whatever `hold` stored is of no use.
 pub fn meet(
     host: &mut Host,
     me: &str,
     contact: &Standing,
     signal: &AtomicUsize,
-    keep: impl FnOnce(Agreed) -> Result<()>,
+    hold: impl FnOnce(Agreed) -> Result<()> + Send,
+    keep: impl FnOnce() -> Result<()>,
 ) -> Result<bool> {
     host.pair();
     let (_post, inbox) = mailbox::<()>()?;
-    let mut agreed = None;
-    while signal.load(Relaxed) == 0 {
-        for happening in host.drive()? {
-            match happening {
-                Happening::Contact(text) if agreed.is_none() => {
-                    let card = String::from_utf8(text)?;
-                    Address::read(&card)?;
-                    let root = host.contact_root().context("root")?;
-                    let link = host.standing_fragment(contact);
-                    host.tell_contact(
-                        serde_json::json!({ "name": me, "link": link }).to_string().as_bytes(),
-                    )?;
-                    agreed = Some(Agreed { card, root });
+    std::thread::scope(|scope| {
+        let (mut hold, mut holding, mut told) = (Some(hold), None, false);
+        while signal.load(Relaxed) == 0 {
+            for happening in host.drive()? {
+                match happening {
+                    Happening::Contact(text) => {
+                        if let Some(hold) = hold.take() {
+                            let card = String::from_utf8(text)?;
+                            Address::read(&card)?;
+                            let root = host.contact_root().context("root")?;
+                            holding = Some(scope.spawn(move || hold(Agreed { card, root })));
+                        } else {
+                            ensure!(told && text == KEPT, "last message");
+                            keep()?;
+                            host.hang_up();
+                            return Ok(true);
+                        }
+                    }
+                    Happening::Closed(_) => return Err(Trouble::LeftEarly.into()),
+                    Happening::Expired => return Err(Trouble::Expired.into()),
+                    _ => {}
                 }
-                Happening::Contact(text) => {
-                    ensure!(text == KEPT, "last message");
-                    keep(agreed.take().context("card")?)?;
-                    host.hang_up();
-                    return Ok(true);
-                }
-                Happening::Closed(_) => return Err(Trouble::LeftEarly.into()),
-                Happening::Expired => return Err(Trouble::Expired.into()),
-                _ => {}
             }
+            if let Some(held) = holding.take_if(|held| held.is_finished()) {
+                held.join().map_err(|_| anyhow!("keyring"))??;
+                let link = host.standing_fragment(contact);
+                host.tell_contact(serde_json::json!({ "name": me, "link": link }).to_string().as_bytes())?;
+                told = true;
+            }
+            let pause = if holding.is_some() { 20 } else { 250 };
+            host.wait(&inbox, Duration::from_millis(pause))?;
         }
-        host.wait(&inbox, Duration::from_millis(250))?;
-    }
-    Ok(false)
+        Ok(false)
+    })
 }
 
 #[cfg(test)]
@@ -241,12 +250,24 @@ mod tests {
         let contact = Standing::new("Anna").unwrap();
         let theirs = card("web.push.apple.com");
         let phone = phone(&host.fragment(), vec![theirs.clone(), "kept".into()]);
-        let mut kept = None;
-        let done = meet(&mut host, "Ben", &contact, &AtomicUsize::new(0), |agreed| {
-            kept = Some(agreed);
-            Ok(())
-        });
-        assert!(done.unwrap());
+        let (mut kept, mut counted) = (None, false);
+        let done = meet(
+            &mut host,
+            "Ben",
+            &contact,
+            &AtomicUsize::new(0),
+            |agreed| {
+                // As long as somebody needs to open the keyring.
+                std::thread::sleep(Duration::from_secs(1));
+                kept = Some(agreed);
+                Ok(())
+            },
+            || {
+                counted = true;
+                Ok(())
+            },
+        );
+        assert!(done.unwrap() && counted);
         let (heard, root) = phone.join().unwrap();
         let kept = kept.unwrap();
         assert_eq!((kept.card, Some(kept.root)), (theirs, root));
@@ -280,10 +301,53 @@ mod tests {
         let mut host = Host::new(&LOCAL, 0).unwrap();
         let contact = Standing::new("Anna").unwrap();
         let phone = phone(&host.fragment(), vec![card("example.org"), "kept".into()]);
-        let met = meet(&mut host, "Ben", &contact, &AtomicUsize::new(0), |_| panic!("kept"));
+        let met =
+            meet(&mut host, "Ben", &contact, &AtomicUsize::new(0), |_| panic!("held"), || panic!("kept"));
         assert!(met.is_err());
         host.hang_up();
         assert!(phone.join().unwrap().0.is_empty());
+    }
+
+    #[test]
+    fn a_phone_which_leaves_or_hurries_adds_nobody() {
+        let theirs = card("web.push.apple.com");
+        // The second message comes before the answer; the other phone only waits until the end.
+        for told in [vec![theirs.clone(), "kept".into()], vec![theirs]] {
+            let mut host = Host::new(&LOCAL, 0).unwrap();
+            let (contact, hurries) = (Standing::new("Anna").unwrap(), told.len() == 2);
+            let mut guest = Host::join(&Link::read(&host.fragment()).unwrap(), &LOCAL).unwrap();
+            let phone = std::thread::spawn(move || {
+                guest.pair();
+                guest.connect().unwrap();
+                let (_post, inbox) = mailbox::<()>().unwrap();
+                let end = Instant::now() + Duration::from_secs(10);
+                while Instant::now() < end {
+                    for happening in guest.drive().unwrap() {
+                        match happening {
+                            Happening::Connected => {
+                                told.iter().for_each(|text| guest.tell_contact(text.as_bytes()).unwrap());
+                            }
+                            Happening::Contact(_) => {
+                                guest.hang_up();
+                                return;
+                            }
+                            Happening::Closed(_) | Happening::Failed(_) => return,
+                            _ => {}
+                        }
+                    }
+                    guest.wait(&inbox, Duration::from_millis(20)).unwrap();
+                }
+            });
+            let hold = |_| {
+                std::thread::sleep(Duration::from_millis(300));
+                Ok(())
+            };
+            let met = meet(&mut host, "Ben", &contact, &AtomicUsize::new(0), hold, || panic!("kept"));
+            let left = met.unwrap_err();
+            assert_eq!(matches!(left.downcast_ref(), Some(Trouble::LeftEarly)), !hurries, "{left}");
+            host.hang_up();
+            phone.join().unwrap();
+        }
     }
 
     #[test]

@@ -36,7 +36,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 
 Noch offen im Betrieb:
 
-- Der Rechner bekommt eine andere Adresse: Das Telefon übernimmt sie aus der nächsten Mitteilung (`moved` in `web/sw.js`). Bis dahin fällt die Richtung Telefon zum Rechner aus.
+- Der Rechner bekommt eine andere Adresse: Das Telefon übernimmt sie aus der nächsten Mitteilung (`moved` in `web/sw.js`), sofern der Anruf auf dem Port der Kontakte läuft, also nicht neben einem zweiten oder mit `--port`. Bis dahin fällt die Richtung Telefon zum Rechner aus.
 - Das Telefon entfernt einen von mehreren Kontakten: Dessen Rechner kann weiter Mitteilungen auslösen, aber keinen lesbaren Anruf. Erst mit dem letzten Kontakt endet das Abonnement.
 
 Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:
@@ -64,7 +64,7 @@ Die Ansichten in `web/index.html` kennen nur `book`: vom Startbildschirm aus das
 
 Alle Aufrufe geben ein Promise zurück. Die Seite holt die Liste nach jeder Änderung neu. Ein Anruf per Mitteilung braucht das Objekt nicht: Den Namen liefert der Service Worker.
 
-Vorher zu klären: eine eigene Domain für die Gastseite. Bei github.io teilen sich alle Seiten des Kontos den Speicher und damit die Schlüssel der Kontakte.
+Erst nach dem Umzug der Gastseite nach `https://amsel-app.github.io/` nutzen (eigene Organisation, seit 2026-12-29): Seiten desselben Kontos bei github.io teilen sich den Speicher und damit die Schlüssel der Kontakte.
 
 ## Eigene App für Android
 

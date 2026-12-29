@@ -97,8 +97,10 @@ Web Push verschlüsselt Mitteilungen nur mit P-256 (RFC 8291). Deshalb steckt de
 Der Link hat die gewöhnliche Form, mit `pair=` vor dem Teil nach `#`. Er gilt einmal und 60 Minuten. Über den Datenkanal `keys` läuft zuerst die Schlüsselvereinbarung von oben, danach:
 
 1. Telefon: Adresse für Mitteilungen, deren Schlüssel und der Absenderschlüssel, als JSON.
-2. Programm: sein Name und ein Link, der für diesen Kontakt dauerhaft gilt. Das Telefon speichert den Kontakt.
-3. Telefon: `kept`. Das Programm speichert und schließt die Verbindung. Schließt es nicht binnen 10 Sekunden, löscht das Telefon den Kontakt wieder; so kennt nie nur eine Seite den anderen.
+2. Programm: legt die Schlüssel in den Schlüsselbund und schickt erst dann seinen Namen und einen Link, der für diesen Kontakt dauerhaft gilt. Das Telefon wartet darauf 30 Sekunden und speichert den Kontakt.
+3. Telefon: `kept`. Das Programm trägt den Kontakt in seine Liste ein und schließt die Verbindung. Schließt es nicht binnen 10 Sekunden, löscht das Telefon den Kontakt wieder.
+
+Den Schlüsselbund öffnet das Programm schon vor dem Anzeigen des Codes. Geht das Telefon vor `kept`, nimmt das Programm die Schlüssel wieder heraus. Eine Ausnahme bleibt: Reißt die Verbindung genau zwischen `kept` und dem Schließen, kennt nur der Rechner den Kontakt. Dann hilft `amsel contact remove` und ein neuer Versuch.
 
 - Jede Nachricht ist mit AES-256-GCM verschlüsselt, ein Schlüssel je Richtung (`EXPORTER-amsel guest contact`, `EXPORTER-amsel host contact`), die Nummer der Nachricht ist die Nonce. Das gemeinsame Geheimnis ist `EXPORTER-amsel contact root`. `tests/vectors/agreement.json` bindet beide Seiten.
 - Jeder Kontakt hat einen eigenen dauerhaften Link mit eigenem Geheimnis und eigenem Zertifikat. Wird ein Telefon gestohlen, genügt es, diesen Kontakt zu entfernen.

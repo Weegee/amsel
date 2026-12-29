@@ -733,7 +733,7 @@ def ringing(browser):
     kept = worker.evaluate("""async ([id, call]) => {
       const own = [...bytes(call).slice(0, 1), ...Array(64).fill(9)];
       await contacts('readwrite', store => { store.get(id).onsuccess = ({ target }) =>
-        store.put({ ...target.result, link: url([...own, 4, 192, 0, 2, 99, 1, 2]) }); });
+        store.put({ ...target.result, link: url([...own, 4, 192, 0, 2, 99, ...bytes(call).slice(70, 72)]) }); });
       return url([...own, ...bytes(call).slice(65)]);
     }""", [ring["contact"], ring["link"]])
     push(message(sealed[1]))
@@ -742,10 +742,12 @@ def ringing(browser):
         store.get(id).onsuccess = ({ target }) => found(target.result);
       });
       const seat = [7, 1, 65, 1, 66, 1, 67, 4, 192, 0, 2, 1, 1, 2];
-      return [link, last, moved(link, url([...bytes(link), ...seat])) === link, moved(link, 'BAAA') === link];
+      const beside = url([...bytes(link).slice(0, 65), 4, 192, 0, 2, 99, 1, 2]);
+      return [link, last, moved(link, url([...bytes(link), ...seat])) === link, moved(link, 'BAAA') === link,
+        moved(link, beside) === link];
     }""", ring["contact"])
-    check(now == [kept, {"time": ring["messages"][1]["time"], "incoming": True}, True, True],
-          "a call brings the new addresses of the contact along, but no server and no other secret")
+    check(now == [kept, {"time": ring["messages"][1]["time"], "incoming": True}, True, True, True],
+          "a call brings the new addresses of the contact along, but no server, no other secret and no other port")
 
     # The time of the vectors is long past or still to come, so the clock is set to it.
     def opens(n, seconds, fragment=None):

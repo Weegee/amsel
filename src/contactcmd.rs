@@ -134,11 +134,20 @@ impl Secret {
     }
 
     fn save(&self, name: &str) -> Result<()> {
-        let label = format!("--label=Amsel: {name}");
-        let told = feed(tool(&["store", &label], name), &self.text());
-        ensure!(told.is_some_and(|told| told.status.success()), no_keyring());
-        Ok(())
+        store(name, &self.text())
     }
+}
+
+fn store(name: &str, text: &str) -> Result<()> {
+    let label = format!("--label=Amsel: {name}");
+    let told = feed(tool(&["store", &label], name), text);
+    ensure!(told.is_some_and(|told| told.status.success()), no_keyring());
+    Ok(())
+}
+
+/// Takes what is in the keyring for this name out again; true if that worked.
+fn clear(name: &str) -> bool {
+    tool(&["clear"], name).status().is_ok_and(|status| status.success())
 }
 
 fn no_keyring() -> String {
@@ -389,6 +398,19 @@ fn add(name: &str, page: &str, me: &str, addresses: &[IpAddr]) -> Result<bool> {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
     }
+    // Opens the keyring now, while no phone waits for it.
+    store(name, "-")?;
+    let met = show(name, page, me, addresses, &signal);
+    if matches!(met, Ok(true)) {
+        out(&fill(gettext("Added {}. Call with: amsel call {}"), &[name, &quoted(name)]));
+    } else {
+        clear(name);
+    }
+    met
+}
+
+/// Shows the code and waits for the phone.
+fn show(name: &str, page: &str, me: &str, addresses: &[IpAddr], signal: &AtomicUsize) -> Result<bool> {
     let mut book = Book::load();
     let mut host = Host::new(addresses, book.port)?;
     if addresses.is_empty() {
@@ -408,20 +430,17 @@ fn add(name: &str, page: &str, me: &str, addresses: &[IpAddr]) -> Result<bool> {
     ));
     note(&gettext("The link does the same if you send it. It is valid for 60 minutes. Ctrl+C stops."));
     let (standing, host_port) = (Standing::new(name)?, host.port());
-    let met = pair::meet(&mut host, me, &standing, &signal, |agreed| {
+    let hold = |agreed: pair::Agreed| {
         // Made again from what is stored, since the invitation itself is still in use.
         let (secret, certificate, private) = standing.secrets();
         let standing = Standing::stored(name, *secret, certificate.into(), private.into())?;
-        Secret { ring: Ring::new(&agreed.root), card: agreed.card, page: page.into(), standing }
-            .save(name)?;
+        Secret { ring: Ring::new(&agreed.root), card: agreed.card, page: page.into(), standing }.save(name)
+    };
+    pair::meet(&mut host, me, &standing, signal, hold, || {
         book.names.push(name.into());
         (book.port, book.page) = (host_port, page.into());
         book.save().context(gettext("The list of contacts cannot be written"))
-    })?;
-    if met {
-        out(&fill(gettext("Added {}. Call with: amsel call {}"), &[name, &quoted(name)]));
-    }
-    Ok(met)
+    })
 }
 
 /// For a command to copy.
@@ -480,7 +499,7 @@ fn remove(name: &str, sure: bool) -> u8 {
         }
     }
     book.names.retain(|n| n != name);
-    let gone = tool(&["clear"], name).status().is_ok_and(|status| status.success());
+    let gone = clear(name);
     if !gone || book.save().is_err() {
         complain(&fill(gettext("{} could not be removed."), &[name]), &no_keyring());
         return 1;

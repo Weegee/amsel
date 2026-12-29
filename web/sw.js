@@ -78,12 +78,16 @@ const url = data => btoa(String.fromCharCode(...data)).replace(/\+/g, '-').repla
 
 // The link by which a contact is called, with the addresses it calls from now: they change, the first 65 bytes
 // with the version, the secret and the fingerprint stay. Whatever follows the addresses is for that call only.
+// So is a call on another port, beside one which waits already: the first address names the port of the contacts.
 function moved(kept, call) {
   if (!kept) return kept;
-  const [own, sent] = [bytes(kept), bytes(call)];
+  const [own, sent] = [bytes(kept), bytes(call)], ports = [];
+  const step = (b, at) => ({ 4: 7, 6: 19 })[b[at]];
+  const port = (b, at) => b[at + step(b, at) - 2] << 8 | b[at + step(b, at) - 1];
   let end = 65;
-  while (sent[end] === 4 || sent[end] === 6) end += sent[end] === 4 ? 7 : 19;
-  return own[0] === sent[0] && end > 65 && end <= sent.length ? url([...own.slice(0, 65), ...sent.slice(65, end)]) : kept;
+  for (; step(sent, end); end += step(sent, end)) ports.push(port(sent, end));
+  if (own[0] !== sent[0] || end > sent.length || !ports.includes(port(own, 65))) return kept;
+  return url([...own.slice(0, 65), ...sent.slice(65, end)]);
 }
 
 async function read(ring) {
