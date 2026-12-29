@@ -2,20 +2,15 @@
 
 ## Unreleased
 
-- Your guest no longer hears themselves when you use speakers: the echo is taken out of your microphone.
-- Background noise is removed and your voice gets an even loudness. To keep the noise, for music for example, switch off “Remove background noise” under “More”; Amsel remembers it.
-- Your voice is sent with 64 kbit/s instead of 32, and with 24 on a narrow network.
-- The window needs about 30 % less memory. If something fails, Ctrl+C copies the message. Packages: Cairo, Pango, libxkbcommon and Wayland replace GTK 4 and the GStreamer plugin `gtk4`.
-- The connection itself is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names its protection as `transport` in `stats`. Safari does not offer that yet; picture and sound are safe from end to end there too, and the lock in the window says so.
-- Guest page: can be added to the home screen as an app. It starts without network, asks you to paste the link you were sent, and takes camera and microphone anew after the phone was locked. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
-- Help for people without technical knowledge under “More”, in the window (also with H) and on the guest page, also without network. A hint says how to get the buttons back each time they go; it can be switched off there.
-- “Check” next to the lock until the digits of the call were compared once; a tap or click shows them. In the window also with F2.
-- A tap or click on the small picture exchanges the two pictures (window: also V). On the guest page a sign on the own picture changes the camera during the call.
-- Window: buttons, keyboard focus and the sign for a switched off microphone take the colours of the desktop, also when they change while it is open.
-- In dim light the camera no longer drops to a few pictures per second: below 15 its rate is held, the window says that there is little light, and it tries again when it gets brighter.
-- New: a debug log in `~/.local/state/amsel/log/`, on by default, without links, addresses or what you say and show. It stays on your computer. `amsel log` shows, opens and deletes it; off with `enabled=false` in `~/.config/amsel/amsel.conf`; options `--log-level` and `--log-file`.
-- Android: a first test app for Android 14 and later, as an APK at the release. It creates links, opens them, and makes the call with picture and sound. As on the guest page, it has “More” with help, a short introduction and two pictures to exchange and move.
-- Fixed: connecting to a quick browser took at least 50 ms longer than needed, and on a very small screen with large text the own picture could reach beyond the top edge.
+- Better sound: your guest no longer hears themselves when you use speakers, background noise is removed (switch under “More”, for music for example) and your voice is even and clearer at 64 kbit/s.
+- The connection is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names it as `transport` in `stats`.
+- Window and guest page: help under “More” (window: also H), a hint how the buttons come back, “Check” next to the lock (window: also F2) and a tap on the small picture to exchange the pictures (window: also V).
+- Window: about 30 % less memory, the colours of the desktop, Ctrl+C copies an error, and in dim light the camera keeps at least 15 pictures per second and says so.
+- Packages: Cairo, Pango, libxkbcommon and Wayland replace GTK 4 and the GStreamer plugin `gtk4`.
+- Guest page: can be added to the home screen, starts without network and takes camera and microphone anew after the phone was locked; a button on the own picture changes the camera. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
+- New: a debug log on your computer, on by default, without links, addresses or what you say and show; see `amsel log`.
+- Android: a first test app for Android 14 and later, as an APK at the release, with calls by link, “More”, help and a short introduction.
+- Fixed: connecting to a quick browser took longer than needed, and large text on a very small screen could push the own picture out of the window.
 
 ## 0.5.0 (2026-12-26)
 

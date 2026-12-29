@@ -139,7 +139,9 @@ object Call {
     }
 
     fun hangUp() {
-        if (stage.running) Core.command("hang-up")
+        if (!stage.running) return
+        Core.command("hang-up")
+        seen("hang-up")
     }
 
     /** Leaves the last page of a call. */
@@ -168,6 +170,7 @@ object Call {
         if (cameras.size < 2) return
         chosen = (chosen + 1) % cameras.size
         Core.command("choose-camera\t" + cameras[chosen])
+        seen("flip")
     }
 
     /** Tells the tests what the person sees; only the debug build listens. */

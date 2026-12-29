@@ -26,6 +26,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -199,8 +200,14 @@ class MainActivity : Activity() {
         val open = tour.open || more.open
         val behind =
             if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        findViewById<View>(R.id.call).importantForAccessibility = behind
-        findViewById<View>(R.id.page).importantForAccessibility = behind
+        // Neither a screen reader nor the keyboard reaches what lies behind.
+        fun cover(id: Int, usual: Int) = findViewById<ViewGroup>(id).run {
+            importantForAccessibility = behind
+            descendantFocusability = if (open) ViewGroup.FOCUS_BLOCK_DESCENDANTS else usual
+        }
+        cover(R.id.call, ViewGroup.FOCUS_BEFORE_DESCENDANTS)
+        cover(R.id.page, ViewGroup.FOCUS_AFTER_DESCENDANTS)
+        if (open && !catching) currentFocus?.clearFocus()
         if (open != catching) {
             catching = open
             if (open) {

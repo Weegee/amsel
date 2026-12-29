@@ -170,7 +170,8 @@ class Pictures(private val activity: MainActivity) {
         tap(own, talking && !swapped, R.string.own_picture)
         tap(other, talking && swapped, R.string.other_picture)
 
-        val turns = talking && Call.camera && Call.cameras.size > 1
+        // It goes with the other buttons, as on the guest page.
+        val turns = talking && buttons && Call.camera && Call.cameras.size > 1
         turn.visibility = if (turns) View.VISIBLE else View.GONE
         when {
             swapped -> put(turn, dp(48), dp(48), Gravity.TOP or side(false), edge(false) + dp(16), bars.top + dp(16))

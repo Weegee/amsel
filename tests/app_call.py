@@ -133,15 +133,38 @@ class App:
             time.sleep(0.5)
         return not self.place(name)
 
-    def tool(self, name):
-        """Taps a button of the talk at once: they go after four seconds, and a tap on the
-        picture brings them back."""
-        for _ in range(4):
-            if place := self.place(name):
-                adb("shell", "input", "tap", *map(str, place))
-                return
-            self.tap("call")
-        self.tap(name)
+    def press(self, what, name, *words):
+        """Taps a button of the talk until the window says so. The buttons go after four seconds: a
+        tap which comes too late lands on the picture and only brings them back."""
+        before = self.told(*words)
+        for _ in range(6):
+            place = self.place(name)
+            # Asked after looking: a late answer to the last tap must not lead to a second one.
+            if self.told(*words) > before:
+                break
+            if not place:
+                self.tap("call")
+                continue
+            adb("shell", "input", "tap", *map(str, place))
+            end = time.monotonic() + 1.5
+            while time.monotonic() < end and self.told(*words) <= before:
+                time.sleep(0.2)
+        return check(self.told(*words) > before, what)
+
+    def focused(self):
+        """The names of the views which have the keyboard."""
+        lines = adb("shell", "dumpsys", "activity", APP).splitlines()
+        found = (re.match(r" *[\w.$]+\{\w+ \S+ .F\S* .* #\w+ \S+?:id/(\w+)", line) for line in lines)
+        return {view[1] for view in found if view}
+
+    def keyboard(self, what, presses):
+        """Tab never reaches what lies behind the sheet or the introduction."""
+        reached = set()
+        for _ in range(presses):
+            adb("shell", "input", "keyevent", "TAB")
+            reached |= self.focused()
+        behind = {"accept", "microphone", "camera", "flip", "more", "hang_up", "check", "own", "other", "turn"}
+        check(bool(reached) and not reached & behind, f"{what}: {sorted(reached)}")
 
     def need(self, name, timeout):
         event = self.event(name, timeout)
@@ -221,6 +244,7 @@ def introduction(app):
     """Three steps at the first call, with Back going one of them back."""
     app.ui("the first call starts with the introduction", "tour", "1")
     app.picture("tour")
+    app.keyboard("the keyboard stays in the introduction", 5)
     app.does("“Next” goes to its second step", lambda: app.tap("tour_next"), "tour", "2")
     app.does("Back returns to the first", app.back, "tour", "1")
     app.does("and on", lambda: app.tap("tour_next"), "tour", "2")
@@ -230,7 +254,7 @@ def introduction(app):
 
 def more_of_a_talk(app):
     """“More” with its pages, the check code, holding a button, the two pictures and hidden buttons."""
-    app.does("“More” opens", lambda: app.tool("more"), "more", "MAIN")
+    app.press("“More” opens", "more", "more", "MAIN")
     app.picture("more")
     # The buttons stay from here on, so that the taps below find them.
     app.tap("always")
@@ -253,7 +277,12 @@ def more_of_a_talk(app):
           f"it shows the values of the running call: {last}")
     app.picture("values")
     app.does("Back closes “More”", app.back, "more", "closed")
-    app.does("“Check” opens the check code alone", lambda: app.tool("check"), "more", "CODE")
+    time.sleep(6)
+    check(app.place("stack") is not None, "“Always show the buttons” keeps them")
+    app.press("“More” opens for the keyboard", "more", "more", "MAIN")
+    app.keyboard("the keyboard stays in “More”", 14)
+    app.does("and it closes", app.back, "more", "closed")
+    app.press("“Check” opens the check code alone", "check", "more", "CODE")
     app.picture("code")
     app.does("and Back closes it", app.back, "more", "closed")
 
@@ -276,27 +305,56 @@ def more_of_a_talk(app):
     time.sleep(1)
     app.picture("corner")
 
-    app.does("“More” opens again", lambda: app.tool("more"), "more", "MAIN")
+    app.press("“More” opens again", "more", "more", "MAIN")
     app.tap("always")
+    app.tap("peek_on")
     app.does("“More” closes", app.back, "more", "closed")
-    app.does("the microphone goes off", lambda: app.tool("microphone"), "microphone", "false")
+    hints = app.told("peek")
+    app.press("the microphone goes off", "microphone", "microphone", "false")
     check(app.gone("stack"), "the buttons go after a while")
-    check(app.told("peek") > 0 and app.place("muted_sign") is not None,
-          "with a hint how they come back, and the sign of the muted microphone stays")
+    check(app.told("peek") == hints and app.place("muted_sign") is not None,
+          "without the hint, which is switched off; the sign of the muted microphone stays")
+    app.press("“More” opens from the hidden buttons", "more", "more", "MAIN")
+    app.tap("peek_on")
+    app.does("and closes", app.back, "more", "closed")
+    check(app.gone("stack") and app.told("peek") > hints, "with the hint switched on, it says how they come back")
     app.picture("quiet")
-    app.does("and the microphone on again", lambda: app.tool("microphone"), "microphone", "true")
+    app.press("and the microphone goes on again", "microphone", "microphone", "true")
 
 
 def in_german(app):
     """The new views in the other language, with the camera button on the own picture."""
-    app.does("“Mehr” opens", lambda: app.tool("more"), "more", "MAIN")
+    # The narrowest phone: 320 dp.
+    adb("shell", "wm", "size", "336x900")
+    time.sleep(3)
+    app.press("“Mehr” opens", "more", "more", "MAIN")
     app.picture("more-de")
     app.does("its help", lambda: app.tap("help_open"), "more", "HELP")
     app.picture("help-de")
     app.does("Back", app.back, "more", "MAIN")
     app.does("the introduction can be seen again", lambda: app.tap("tour_again"), "tour", "1")
     app.picture("tour-de")
+    card = app.box("tour_card")
+    check(card is not None and card[0] > 0 and card[2] < 336, f"the introduction fits a narrow screen: {card}")
     app.does("Back closes it", app.back, "tour", "closed")
+    if not app.place("hang_up"):
+        app.tap("call")
+    boxes = [app.box(name) for name in ("microphone", "camera", "more", "hang_up")]
+    check(all(box and box[0] >= 0 and box[2] <= 336 for box in boxes), f"and so do the buttons: {boxes}")
+    adb("shell", "wm", "size", "420x900")
+    time.sleep(3)
+
+
+def camera_on_the_own_picture(app):
+    """The button to turn the camera goes and comes with the other buttons."""
+    if not app.place("turn"):
+        app.tap("call")
+    spot = app.place("turn")
+    check(app.gone("stack") and app.place("turn") is None, "the camera button on the own picture goes with the buttons")
+    turned = app.told("flip")
+    adb("shell", "input", "tap", *map(str, spot))
+    check(app.place("turn") is not None and app.told("flip") == turned, "the first tap there only brings them back")
+    app.press("the next one turns the camera", "turn", "flip")
 
 
 def app_is_guest(page_url):
@@ -315,7 +373,7 @@ def app_is_guest(page_url):
         more_of_a_talk(app)
         time.sleep(SECONDS)
         # The buttons are gone by now; the first tap brings them back.
-        app.tool("hang_up")
+        app.press("“Hang up” ends the call in the app", "hang_up", "hang-up")
         app.judge()
         ended = amsel.event("ended", 20)
         check(ended is not None and ended["reason"] == "guest", "hanging up in the app ends the call of the program")
@@ -351,7 +409,7 @@ def app_is_host(playwright, page_url, address):
         app.need("picture", 30)
         check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
         in_german(app)
-        app.tap("turn")
+        camera_on_the_own_picture(app)
         time.sleep(SECONDS)
         app.picture("host")
         check(page.evaluate(CONTRAST) > 50 and not app.events("camera-failed"), "and what the back camera sees")
