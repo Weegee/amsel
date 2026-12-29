@@ -27,7 +27,7 @@ XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-text check-call check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
+.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -59,7 +59,10 @@ uninstall:
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-deps check-unit check-text check-call check-outside check-window check-troubles check-browsers
+# The measured calls come first and alone. The rest waits for events and then runs side by side,
+# JOBS containers at a time.
+check: check-deps check-call
+	$(MAKE) -j$(JOBS) -Otarget check-side
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
 check-deps:
@@ -110,26 +113,42 @@ check-text: check-unit
 # The calls are measured, so nothing else may run beside them.
 check-call: check-text
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
-	$(BOX) offline python3 tests/test_page.py
-	$(BOX) offline python3 tools/render-views.py --check
-	$(BOX) offline tests/noto.sh python3 tools/render-views.py --check
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
-# Calls through firewalls and routers, in networks which exist only inside the container.
-check-outside: check-call
+# What the checks below run. Built once, before the first of them, and not changed while they run.
+check-binaries:
+	$(BOX) online cargo fetch --locked
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) --workspace
+
+# The guest page: what it does, and every view of it with both fonts.
+check-views: check-page check-page-views check-page-noto
+
+check-page: check-binaries
+	$(BOX) offline python3 tests/test_page.py
+
+check-page-views: check-binaries
+	$(BOX) offline env JOBS=$(JOBS) python3 tools/render-views.py --check
+
+check-page-noto: check-binaries
+	$(BOX) offline env JOBS=$(JOBS) tests/noto.sh python3 tools/render-views.py --check
+
+# Calls through firewalls and routers, in networks which exist only inside the container.
+check-outside: check-binaries
 	$(BOX) networks python3 tests/outside.py
 
-# A call through the window, on a screen and with sound devices which do not exist.
-check-window: check-outside
-	$(BOX) offline bash -c '. tests/net.sh && python3 tests/window.py'
+# A call through the window, on a screen and with sound devices which do not exist. One container for
+# each entry of THEMES in tests/window.py, read from there so that a new one cannot be left out. Should
+# the line change its form, window.py gets a name it does not know and runs all of them in one.
+THEMES := $(or $(shell sed -n 's/^THEMES = (\(.*\))$$/\1/p' tests/window.py | tr -d '",'),all)
+check-window: $(THEMES:%=check-window-%)
+$(THEMES:%=check-window-%): check-window-%: check-binaries
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/window.py $*'
 
-# Devices, pictures and network fail one by one. Nothing is measured, so three run side by side.
+# Devices, pictures and network fail one by one.
 TROUBLES = troubles devices faults interrupted unheard
-check-troubles: check-window
-	$(MAKE) -j3 $(TROUBLES:%=check-trouble-%)
+check-troubles: $(TROUBLES:%=check-trouble-%)
 
-$(TROUBLES:%=check-trouble-%): check-trouble-%:
+$(TROUBLES:%=check-trouble-%): check-trouble-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 # Not part of check: half an hour in which no trouble may be reported. Run it after a change to the rules.
@@ -137,12 +156,13 @@ check-calm:
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py calm'
 
-# Not measured, so these two may run side by side.
-check-browsers: check-troubles
-	$(MAKE) -j2 check-firefox check-webkit
+check-browsers: check-firefox check-webkit
 
-check-firefox check-webkit: check-%:
+check-firefox check-webkit: check-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
+
+# Everything which is not measured. The long ones first, so that none of them starts last.
+check-side: check-window check-page-views check-page-noto check-troubles check-page check-outside check-browsers
 
 # Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
 measure:
