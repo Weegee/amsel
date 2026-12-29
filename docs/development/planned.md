@@ -41,7 +41,7 @@ Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:
 - `Post::send(&push::Request)` gibt `Sent` zurück: `Taken` (angenommen), `Gone` (Adresse gilt nicht mehr, Kontakt neu koppeln), `Refused` (abgelehnt), `Silent` (nicht erreicht, ein zweiter Versuch kann gelingen). Der Aufruf wartet, also nicht im Faden der Oberfläche.
 - Über die Pipes geht je Anfrage eine Zeile JSON hin (`host`, `path`, `headers`, `body` als Zahlen) und eine Zeile mit dem Ergebnis zurück. Vorweg meldet der Prozess `ready`.
 - Er glaubt dem Programm nicht: nur die drei Dienste, nur die Kopfzeilen aus `push.rs`, höchstens 4096 Byte.
-- Gesperrt ist er auf lesende Systemdateien, TCP nur zu den Ports 443 und 53 (Namensauflösung) und dieselben verbotenen Systemaufrufe wie das Programm. Landlock kennt keine Rechnernamen: die Liste der Dienste prüft der Prozess selbst.
+- Gesperrt ist er auf lesende Systemdateien, TCP nur zu den Ports 443 und 53, UDP nur zu Port 53 (Namensauflösung) und dieselben verbotenen Systemaufrufe wie das Programm. UDP sperrt erst Linux 7.2 (Landlock V10); auf älteren Kerneln bleibt es offen, TCP vor 6.7 ebenso. Landlock kennt keine Rechnernamen: die Liste der Dienste prüft der Prozess selbst.
 - Ohne Stellvertreter (`HTTPS_PROXY` wird nicht gelesen).
 
 Vorher zu klären: eine eigene Domain für die Gastseite. Bei github.io teilen sich alle Seiten des Kontos den Speicher und damit die Schlüssel der Kontakte.
