@@ -38,3 +38,6 @@ RUN curl -fsSLo /tmp/mlkem.tgz \
  && echo "807f66de6a4339d2174a3f8c42c141dc8d84b8dce9239ffab2de86572ee03c047f1b1dde3a42058ee6e0af522a68bb09b02f7e5d978e8ef0d88045c8c7417e45  /tmp/mlkem.tgz" \
     | sha512sum -c - \
  && mkdir /opt/mlkem-native && tar -xzf /tmp/mlkem.tgz -C /opt/mlkem-native --strip-components=1 && rm /tmp/mlkem.tgz
+# Routers with a firewall, address translation, PCP and UPnP, and a TURN server, for tests/outside.py.
+RUN apt-get update && apt-get install -y --no-install-recommends nftables miniupnpd-nftables coturn \
+ && rm -rf /var/lib/apt/lists/*

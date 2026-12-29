@@ -34,6 +34,7 @@ pub struct Theme {
     pub border: Colour,
     pub accent: Colour,
     pub error: Colour,
+    pub success: Colour,
     /// As pango reads it, such as “Noto Sans 10”.
     pub font: String,
     pub dpi: f64,
@@ -56,6 +57,7 @@ impl Theme {
             border: pick(0xc6c8c9, 0x4c4e51),
             accent: rgb(0x3daee9),
             error: rgb(0xda4453),
+            success: rgb(0x27ae60),
             font: "Sans 10".into(),
             dpi: 96.0,
         }
@@ -90,6 +92,7 @@ impl Theme {
                 "borders" => &mut theme.border,
                 "theme_selected_bg_color" => &mut theme.accent,
                 "error_color" => &mut theme.error,
+                "success_color" => &mut theme.success,
                 _ => continue,
             };
             *place = colour;

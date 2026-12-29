@@ -6,7 +6,7 @@ Sway draws into memory, PipeWire has a virtual speaker and a virtual microphone,
 the guest with a generated picture and the fake microphone. Run it in the container after
 tests/net.sh:
 
-    bash -c '. tests/net.sh && python3 tests/window.py [--software] [--measure SECONDS]'
+    bash -c '. tests/net.sh && python3 tests/window.py [--software] [--servers] [--measure SECONDS]'
 
 The pictures of all states go to target/e2e/window/.
 """
@@ -60,7 +60,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
-THEMES = ("light", "dark", "scheme", "pointer")
+THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
@@ -112,7 +112,7 @@ class Desktop:
         (config / "gtk-4.0").mkdir(parents=True, exist_ok=True)
         (config / "gtk-4.0/settings.ini").write_text(
             "[Settings]\ngtk-theme-name=Breeze\ngtk-font-name=Noto Sans 10\n"
-            f"gtk-application-prefer-dark-theme={'true' if theme == 'dark' else 'false'}\n")
+            f"gtk-application-prefer-dark-theme={'true' if theme.endswith('dark') else 'false'}\n")
         self.config = config
         if theme == "scheme":
             (config / "gtk-4.0/gtk.css").write_text("@import 'colors.css';\n")
@@ -134,7 +134,8 @@ class Desktop:
         sway = RUN / "sway.conf"
         sway.write_text(f"output HEADLESS-1 resolution {SIZE[0]}x{SIZE[1]}\n"
                         "output HEADLESS-1 background #5a6272 solid_color\n"
-                        "default_border none\nxwayland disable\n")
+                        "default_border none\nxwayland disable\n"
+                        'for_window [title="Eigene Vermittler"] floating enable\n')
         wlroots = {"WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "SWAYSOCK": str(RUN / "sway.sock")}
         self.env.update(wlroots)
         self.processes.append(start(["sway", "-c", str(sway)], "sway.log", self.env))
@@ -619,12 +620,107 @@ def failure(desktop, page_url, theme):
         taken.close()
 
 
+TURN, SILENT = "203.0.113.2", "192.0.2.7"
+KEYRING = """#!/bin/sh
+for server; do :; done
+case $1 in
+store) cat >"KEYS/$server" ;;
+lookup) cat "KEYS/$server" ;;
+clear) rm -f "KEYS/$server" ;;
+esac
+"""
+
+
+def own_servers(desktop, page_url, theme):
+    """The window for the user's own servers, with a TURN server and a keyring which do not exist outside."""
+    keys, tools = RUN / f"keys-{theme}", RUN / "bin"
+    for folder in (keys, tools, desktop.config / "amsel"):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+    (tools / "secret-tool").write_text(KEYRING.replace("KEYS", str(keys)))
+    (tools / "secret-tool").chmod(0o755)
+    env = desktop.env = {**desktop.env, "PATH": f"{tools}:{os.environ['PATH']}"}
+    file = desktop.config / "amsel/relays.conf"
+    run(["ip", "address", "add", f"{TURN}/32", "dev", "lo"], env)
+    turn = start(["turnserver", "-n", "--log-file=stdout", f"--listening-ip={TURN}", f"--relay-ip={TURN}",
+                  "--realm=example.org", "--use-auth-secret", "--static-auth-secret=north", "--no-cli", "--no-tls",
+                  "--no-dtls", f"--pidfile={RUN / 'turn.pid'}"], "turn.log", env)
+    program = [str(call.PROGRAM), "relay", "window"]
+    windows = lambda: run(["swaymsg", "-t", "get_tree"], env).stdout.decode()
+    opened = start(program, "servers.log", env)
+    amsel = None
+    try:
+        wait_for("the window for the servers opens", lambda: "Eigene Vermittler" in windows())
+        time.sleep(1)
+        desktop.shot(f"{theme}-13-servers-empty")
+        desktop.keys(TURN, "-k", "Tab", "south", "-k", "Return")
+        time.sleep(5)
+        desktop.shot(f"{theme}-14-servers-wrong-key")
+        call.check(not file.exists() and not list(keys.iterdir()), "a server which refuses the key is not kept")
+        desktop.keys("-M", "ctrl", "a", "-m", "ctrl", "north", "-k", "Return")
+        kept = lambda: file.exists() and f"turn={TURN}\n" in file.read_text()
+        wait_for("a server which works is kept", kept)
+        key = keys / TURN
+        call.check(key.read_text() == "north" and "north" not in file.read_text(), "its key is only in the keyring")
+        time.sleep(0.5)
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        call.check(opened.wait(5) == 0, "Ctrl+W closes the window for the servers")
+
+        file.write_text(f"only=true\namsel={SILENT}\nturn={TURN}\n")
+        opened = start(program, "servers.log", env)
+        wait_for("it opens again", lambda: "Eigene Vermittler" in windows())
+        time.sleep(5)
+        desktop.shot(f"{theme}-15-servers")
+        # From the address over the kind and “Check again” to the last server.
+        back = ["-M", "shift", "-k", "Tab", "-m", "shift"]
+        desktop.keys(*back, *back, *back, "-k", "space")
+        wait_for("“Remove” takes the server away", lambda: not kept())
+        wait_for("and its key", lambda: not key.exists())
+        time.sleep(0.5)
+        desktop.shot(f"{theme}-16-servers-removed")
+        desktop.keys("-k", "space")
+        wait_for("“Undo” brings it back", kept)
+        call.check(file.read_text() == f"only=true\namsel={SILENT}\nturn={TURN}\n" and key.read_text() == "north",
+                   "at its place and with its key")
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        opened.wait(5)
+
+        amsel = amsel_for(desktop, page_url)
+        amsel.link()
+        time.sleep(1.5)
+        desktop.keys("-k", "Escape")
+        desktop.shot(f"{theme}-17-silent-server")
+        # The first Tab only shows where the keyboard is.
+        desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "space")
+        wait_for("a call opens the window for the servers", lambda: "Eigene Vermittler" in windows())
+        time.sleep(1)
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        wait_for("and it closes alone", lambda: "Eigene Vermittler" not in windows())
+        call.check(amsel.process.poll() is None, "the call goes on")
+        amsel.stop()
+
+        key.unlink()
+        amsel = amsel_for(desktop, page_url)
+        amsel.link()
+        time.sleep(1.5)
+        desktop.keys("-k", "Escape")
+        desktop.shot(f"{theme}-18-no-key")
+    finally:
+        if amsel:
+            amsel.stop()
+        for process in (opened, turn):
+            process.terminate()
+            process.wait(5)
+
+
 def main(arguments):
     measure = 0
     # Naming some of them lets several runs share the work.
     themes = [t for t in THEMES if t in arguments] or THEMES
     if "--software" in arguments:
         call.SOFTWARE = True
+    if "--servers" in arguments:
+        themes = ["servers-light", "servers-dark"]
     if "--measure" in arguments:
         measure = int(arguments[arguments.index("--measure") + 1])
         themes = ["light"]
@@ -645,7 +741,9 @@ def main(arguments):
             desktop = None
             try:
                 desktop = Desktop(theme)
-                if theme == "scheme":
+                if theme.startswith("servers"):
+                    own_servers(desktop, page_url, theme)
+                elif theme == "scheme":
                     own_colours(desktop, browser, page_url)
                 elif theme == "pointer":
                     by_hand(desktop, browser, page_url)

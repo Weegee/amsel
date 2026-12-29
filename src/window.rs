@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use amsel_core::call::{Command, Commands, Event, Front, Message};
 use amsel_core::media::Source;
 use amsel_core::net::{End, mailbox};
+use amsel_core::ways::Reach;
 use anyhow::{Context, Result};
 use calloop::EventLoop;
 use calloop::channel::{Event as Arrival, Sender, channel};
@@ -26,12 +27,13 @@ use crate::layers::{Layer, Spread, Video};
 use crate::media::{self, MissingElement, Own};
 use crate::paint::{Pen, Rect, framed, onto};
 use crate::platform::{self, Desktop};
+use crate::relaywindow::{Desk, Door};
 use crate::sheet::STEPS;
 use crate::sound::Sound;
 use crate::theme::Files;
 use crate::view::{self, Go, Id, Model, PARTS, Panel, Part, Scene, Sheet, View, minutes};
-use crate::wayland::Wayland;
-use crate::{Options, Printer, TEST, advice, complain, debuglog, fill, locale_dir, sandbox};
+use crate::wayland::{self, Wayland};
+use crate::{Options, Printer, TEST, advice, complain, debuglog, fill, locale_dir, outside, sandbox, way};
 
 pub const APP: &str = "io.github.Weegee.Amsel";
 
@@ -48,7 +50,11 @@ const LOOK_AT_THEME: Duration = Duration::from_secs(3);
 
 /// What the call tells the window, owned so that it can change threads.
 enum Notice {
-    Link(String),
+    Link(String, Reach),
+    /// The way the call takes.
+    Path(&'static str),
+    /// Nobody came while the link was valid.
+    Expired,
     Ringing,
     Code(String),
     Accepted,
@@ -69,13 +75,13 @@ struct Ended {
     rang: bool,
 }
 
-/// Passes what happens to the terminal and to the window.
-struct Relay(Printer, Sender<Notice>);
+/// Passes what happens to the terminal and to the window, and keeps the way it told last.
+struct Relay(Printer, Sender<Notice>, Option<&'static str>);
 
 impl Front for Relay {
     fn event(&mut self, event: Event<'_>) {
         let notice = match &event {
-            Event::Link { url, .. } => Some(Notice::Link((*url).to_string())),
+            Event::Link { url, reach, .. } => Some(Notice::Link((*url).to_string(), *reach)),
             Event::Connected { code, .. } => Some(Notice::Code((*code).to_string())),
             // Only a guest is asked before it connects.
             Event::Ready => None,
@@ -87,7 +93,13 @@ impl Front for Relay {
             // A window has no options to name, so the advice for the smallest size does.
             Event::Advice(cause) => Some(Notice::Toast(advice(*cause, 540))),
             Event::CameraFailed(_) => Some(Notice::CameraFailed),
-            Event::Refused(_) | Event::Stats(_) | Event::Expired => None,
+            Event::Stats(stats) => {
+                let path = stats.quality.path.filter(|path| self.2 != Some(*path));
+                self.2 = path.or(self.2);
+                path.map(Notice::Path)
+            }
+            Event::Expired => Some(Notice::Expired),
+            Event::Refused(_) => None,
         };
         if let Some(notice) = notice {
             let _ = self.1.send(notice);
@@ -143,6 +155,8 @@ fn prepare_environment() {
 }
 
 pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
+    // Before the program gives up the right to start others, and with the desktop still in reach.
+    let door = Door::new();
     prepare_environment();
     let devices = video_devices();
     // Before any library starts a thread, which would keep the rights it was born with. The
@@ -165,7 +179,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     if let Err(status) = crate::gstreamer_ready() {
         return status;
     }
-    match window(options, signal.clone(), restricted, devices, connection) {
+    match window(options, signal.clone(), restricted, devices, connection, door) {
         Ok(failed) => match (signal.load(Relaxed), failed) {
             (0, false) => ExitCode::SUCCESS,
             (0, true) => ExitCode::FAILURE,
@@ -196,12 +210,9 @@ fn window(
     restricted: &'static str,
     devices: Vec<PathBuf>,
     connection: Connection,
+    door: Door,
 ) -> Result<bool> {
-    let mut events: EventLoop<'static, App> = EventLoop::try_new()?;
-    let (globals, queue) = registry_queue_init::<App>(&connection)?;
-    let hand = queue.handle();
-    let source = WaylandSource::new(connection.clone(), queue);
-    source.insert(events.handle()).map_err(|e| e.error).context("Wayland")?;
+    let (events, wayland) = open(connection, "Amsel", wayland::SIZE)?;
     let (tell, notices) = channel::<Notice>();
     let hear = |arrival, _: &mut (), app: &mut App| {
         if let Arrival::Msg(notice) = arrival {
@@ -210,18 +221,16 @@ fn window(
     };
     events.handle().insert_source(notices, hear).map_err(|e| e.error).context("notices")?;
 
-    let wayland = Wayland::new(&globals, &hand, &connection, events.handle())?;
-    let surfaces = std::array::from_fn(|_| None);
     let teller = tell.clone();
     let small = move |copy| drop(teller.send(Notice::Small(copy)));
     // Below everything but the window itself.
     let base = wayland.layers.window();
     let video = Video::new(&wayland.layers, options.software, small)?;
-    let mut app = App::new(&options, wayland, video, surfaces, cameras(&devices));
-    app.surfaces[Part::Base as usize] = Some(base);
-    for surface in &mut app.surfaces[1..] {
-        *surface = Some(app.wayland.layers.layer());
-    }
+    let printer = (options.json && options.stats).then(|| options.printer());
+    let camera = options.camera.as_deref();
+    let mut app = App::new(printer, camera, wayland, Some(video), base, cameras(&devices));
+    app.door = door;
+    app.model.told = options.told.clone();
     // Before a camera or a guest is asked for anything: without sound there is no call.
     match Sound::connect(|| {}) {
         Ok(sound) => {
@@ -238,6 +247,40 @@ fn window(
             app.finish(Err(what));
         }
     }
+    show(events, app)
+}
+
+/// The window for the servers of the user, without a call.
+pub fn servers(connection: Connection) -> Result<()> {
+    let (events, wayland) = open(connection, &gettext("Your own servers"), (620, 360))?;
+    let (tell, answers) = channel();
+    let hear = |arrival, _: &mut (), app: &mut App| {
+        if let Arrival::Msg(answer) = arrival {
+            app.answered(answer);
+        }
+    };
+    events.handle().insert_source(answers, hear).map_err(|e| e.error).context("answers")?;
+    let base = wayland.layers.window();
+    let mut app = App::new(None, None, wayland, None, base, Vec::new());
+    app.model.view = View::Servers;
+    // There is no call to end before it closes.
+    app.finished = true;
+    app.open_servers(Desk::new(tell));
+    show(events, app).map(drop)
+}
+
+fn open(connection: Connection, title: &str, size: (i32, i32)) -> Result<(EventLoop<'static, App>, Wayland)> {
+    let events: EventLoop<'static, App> = EventLoop::try_new()?;
+    let (globals, queue) = registry_queue_init::<App>(&connection)?;
+    let hand = queue.handle();
+    let source = WaylandSource::new(connection.clone(), queue);
+    source.insert(events.handle()).map_err(|e| e.error).context("Wayland")?;
+    let wayland = Wayland::new(&globals, &hand, &connection, events.handle(), title, size)?;
+    Ok((events, wayland))
+}
+
+/// Shows it until it is closed.
+fn show(mut events: EventLoop<'static, App>, mut app: App) -> Result<bool> {
     while !app.done {
         let pause = app.deadline().saturating_duration_since(Instant::now());
         events.dispatch(Some(pause), &mut app)?;
@@ -276,15 +319,24 @@ fn remember(name: &str, there: bool) {
 /// The window with everything it remembers.
 pub struct App {
     // First, so that the sink is gone before the connection it draws through.
-    video: Video,
+    /// Only a window with a call has pictures.
+    video: Option<Video>,
     pub wayland: Wayland,
     surfaces: [Option<Layer>; PARTS],
     /// What is on the screen, and the scale it was drawn for.
     drawn: [Option<(Panel, f64)>; PARTS],
-    pen: Pen,
+    pub pen: Pen,
     theme: Files,
     pub model: Model,
-    scene: Scene,
+    pub scene: Scene,
+    /// Opens the window for the servers of the user.
+    door: Door,
+    /// What that window works with.
+    pub desk: Option<Desk>,
+    /// How high it wanted to be so far.
+    liked: f64,
+    /// Who the address is told to.
+    reach: Reach,
     /// Says where the keyboard is, with `--json --stats` only.
     focus_printer: Option<Printer>,
     /// What it said last: whether the menu was open, and on what the keyboard was.
@@ -318,15 +370,19 @@ pub struct App {
 /// What the call says, and what the person wants of it.
 impl App {
     fn new(
-        options: &Options,
+        focus_printer: Option<Printer>,
+        camera: Option<&str>,
         wayland: Wayland,
-        video: Video,
-        surfaces: [Option<Layer>; PARTS],
+        video: Option<Video>,
+        base: Layer,
         cameras: Vec<Camera>,
     ) -> App {
+        let mut base = Some(base);
+        let surfaces =
+            std::array::from_fn(|n| if n == 0 { base.take() } else { Some(wayland.layers.layer()) });
         let mut theme = Files::new();
-        let chosen = options.camera.as_deref().and_then(|d| cameras.iter().position(|c| c.device == d));
-        let offers_camera = options.camera.is_some() || !cameras.is_empty();
+        let chosen = camera.and_then(|d| cameras.iter().position(|c| c.device == d));
+        let offers_camera = camera.is_some() || !cameras.is_empty();
         let there = |name| state_file(name).is_some_and(|file| file.exists());
         let model = Model {
             view: View::Wait,
@@ -371,6 +427,11 @@ impl App {
             reason: String::new(),
             duration: None,
             error: String::new(),
+            told: Vec::new(),
+            offers_servers: true,
+            way: None,
+            expired: false,
+            servers: None,
         };
         App {
             video,
@@ -381,7 +442,11 @@ impl App {
             theme,
             model,
             scene: Scene::default(),
-            focus_printer: (options.json && options.stats).then(|| options.printer()),
+            door: Door::default(),
+            desk: None,
+            liked: 0.0,
+            reach: Reach::default(),
+            focus_printer,
             focus_said: None,
             dirty: true,
             post: None,
@@ -429,7 +494,7 @@ impl App {
         };
         let mut settings = options.settings(source, true);
         settings.remove_noise = self.model.remove_noise;
-        let mut relay = Relay(options.printer(), tell.clone());
+        let mut relay = Relay(options.printer(), tell.clone(), None);
         // One own picture at a time is on its way to the window; more would only queue up.
         let (busy, teller) = (self.own_busy.clone(), tell.clone());
         let show = move |own| {
@@ -439,7 +504,7 @@ impl App {
         };
         let desktop = Desktop {
             software: options.software,
-            picture: Some(self.video.sink.clone()),
+            picture: self.video.as_ref().map(|video| video.sink.clone()),
             own: Some(Arc::new(show)),
             audio: Some(sound),
             restricted,
@@ -474,7 +539,12 @@ impl App {
     fn hear(&mut self, notice: Notice) {
         self.dirty |= !matches!(notice, Notice::Own(_) | Notice::Small(_));
         match notice {
-            Notice::Link(url) => self.model.url = url,
+            Notice::Link(url, reach) => {
+                (self.model.url, self.reach) = (url, reach);
+                self.model.told.extend(outside(reach));
+            }
+            Notice::Path(path) => self.model.way = Some(way(path, self.reach)),
+            Notice::Expired => self.model.expired = true,
             Notice::Code(code) => {
                 self.model.checked &= self.model.code == code;
                 self.model.code = code;
@@ -498,7 +568,7 @@ impl App {
             }
             Notice::FirstFrame => {
                 self.model.picture = true;
-                self.model.video = self.video.size();
+                self.model.video = self.video.as_ref().and_then(Video::size);
                 self.wake();
             }
             Notice::Interrupted(now) => {
@@ -513,7 +583,7 @@ impl App {
             }
             Notice::Own(own) => self.show_own(own),
             Notice::Small(small) => {
-                let size = self.video.size();
+                let size = self.video.as_ref().and_then(Video::size);
                 self.dirty |= std::mem::replace(&mut self.model.video, size) != size;
                 self.last_small = Some(small);
                 self.fill_bars();
@@ -561,6 +631,16 @@ impl App {
             Err(what) => {
                 self.failed = true;
                 self.model.error = what;
+                if self.model.expired {
+                    self.model.error = format!(
+                        "{}\n{}",
+                        gettext("Nobody joined within 60 minutes, so the link has expired."),
+                        gettext(
+                            "If your guest saw “No connection”, set up a server which helps, then call again.",
+                        )
+                    );
+                    self.model.focus = Some(Id::SetUp);
+                }
                 self.model.view = View::Error;
             }
         }
@@ -580,7 +660,9 @@ impl App {
             self.done = true;
         } else if !std::mem::replace(&mut self.closing, true) {
             self.send(Command::HangUp);
-            self.video.clear(&self.wayland.layers);
+            if let Some(video) = &mut self.video {
+                video.clear(&self.wayland.layers);
+            }
             if let Some(base) = &mut self.surfaces[Part::Base as usize] {
                 self.wayland.layers.hide(base);
             }
@@ -634,7 +716,9 @@ impl App {
         if let [Some(strip), Some(own)] = [Part::Strip, Part::Own].map(|p| self.surfaces[p as usize].as_ref())
         {
             layers.restack(own, !self.model.swapped, strip);
-            layers.restack(&self.video.host, self.model.swapped, strip);
+            if let Some(video) = &self.video {
+                layers.restack(&video.host, self.model.swapped, strip);
+            }
         }
         self.fill_bars();
     }
@@ -757,7 +841,9 @@ impl App {
         }
         let reachable = scene.reachable();
         if !reachable.is_empty() && !self.model.focus.is_some_and(|id| reachable.contains(&id)) {
-            self.model.focus = reachable.first().copied();
+            // Never on “Remove” by chance.
+            let name = reachable.iter().find(|id| **id == Id::Name);
+            self.model.focus = name.or(reachable.first()).copied();
             again = true;
         }
         if again {
@@ -792,6 +878,12 @@ impl App {
         let needs = (scene.needs.0.ceil() as i32, scene.needs.1.ceil() as i32);
         if self.wayland.needs(needs) {
             scene = self.compose();
+        }
+        if scene.likes > self.liked {
+            self.liked = scene.likes;
+            if self.wayland.grow(self.liked.ceil() as i32) {
+                scene = self.compose();
+            }
         }
         self.scene = scene;
         let (size, scale) = (self.wayland.size, self.wayland.scale);
@@ -830,7 +922,9 @@ impl App {
             self.draw_own()?;
         }
         let place = self.scene.video.filter(|_| self.model.picture);
-        if self.video.put(&mut self.wayland.layers, place)? || moved {
+        if let Some(video) = &mut self.video
+            && (video.put(&mut self.wayland.layers, place)? || moved)
+        {
             self.fill_bars();
         }
         self.wayland.layers.done();
@@ -884,19 +978,20 @@ impl App {
 
     /// The bars beside the picture of the guest show the same picture, soft and dark.
     fn fill_bars(&mut self) {
+        let Some(video) = &mut self.video else { return };
         let size = self.wayland.size;
         let window = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
         let bars = self.model.view == View::Call
             && self.model.picture
             && !self.model.swapped
             && !self.closing
-            && self.video.leaves_bars(window);
+            && video.leaves_bars(window);
         match &self.last_small {
             Some(small) if bars => {
-                let filled = self.video.fill(&mut self.wayland.layers, small, size, self.wayland.scale);
+                let filled = video.fill(&mut self.wayland.layers, small, size, self.wayland.scale);
                 self.check(filled);
             }
-            _ => self.video.clear(&self.wayland.layers),
+            _ => video.clear(&self.wayland.layers),
         }
         self.wayland.layers.pump();
     }
@@ -993,6 +1088,9 @@ impl App {
             Id::Own => self.drag = Some(at),
             _ => self.model.focus = Some(id),
         }
+        if matches!(id, Id::Name | Id::Key) {
+            self.put_cursor(id, at.0);
+        }
         true
     }
 
@@ -1035,7 +1133,7 @@ impl App {
             Id::More => self.open_menu(),
             Id::Lock => self.open_sheet(Sheet::Code),
             Id::Own => self.swap(),
-            Id::MenuCamera | Id::MenuMicrophone | Id::MenuSpeaker => {
+            Id::MenuCamera | Id::MenuMicrophone | Id::MenuSpeaker | Id::Kind => {
                 self.model.list = Some(id);
                 self.model.scroll[1] = 0.0;
                 self.model.focus = Some(Id::Choice(view::choices(&self.model, id).1));
@@ -1059,6 +1157,14 @@ impl App {
                 self.close_menu();
                 self.wayland.toggle_full_screen();
             }
+            Id::ShowServers => {
+                self.door.open();
+                self.model.offers_servers = false;
+            }
+            Id::SetUp => {
+                self.door.open();
+                self.close();
+            }
             Id::Introduce => self.show_step(1),
             Id::Checked => {
                 self.model.checked = true;
@@ -1067,6 +1173,7 @@ impl App {
             Id::CloseSheet => self.close_sheet(),
             Id::Step(0, _) => self.end_tour(),
             Id::Step(to, _) => self.show_step(to),
+            _ => self.serve(id),
         }
     }
 
@@ -1083,6 +1190,7 @@ impl App {
             at.checked_sub(1).and_then(|at| devices.get(at)).map(|device| device.node.clone())
         };
         match list {
+            Id::Kind => self.choose_kind(at),
             Id::MenuCamera => {
                 if let Some(device) = self.cameras.get(at).filter(|_| self.model.chosen != at) {
                     let device = device.clone();
@@ -1162,7 +1270,9 @@ impl App {
         Some(match self.model.view {
             View::Wait => Id::Copy,
             View::Ring | View::Call => Id::Microphone,
+            View::Error if self.model.expired => Id::SetUp,
             View::Ended | View::Error => Id::Close,
+            View::Servers => Id::Name,
         })
     }
 
@@ -1199,7 +1309,8 @@ impl App {
         }
         let now = list.iter().position(|id| self.model.focus == Some(*id));
         // The first time the ring only shows where the keyboard is.
-        if let Some(now) = now.filter(|_| self.model.focus_visible) {
+        let typing = matches!(self.model.focus, Some(Id::Name | Id::Key));
+        if let Some(now) = now.filter(|_| self.model.focus_visible || typing) {
             let next = if back { now + list.len() - 1 } else { now + 1 };
             self.model.focus = Some(list[next % list.len()]);
             self.keep_in_sight();
@@ -1211,7 +1322,12 @@ impl App {
     /// Scrolls what has the keyboard into the visible part of the menu.
     fn keep_in_sight(&mut self) {
         let which = usize::from(self.model.list.is_some());
-        let Some(panel) = self.scene.panel(if which == 1 { Part::List } else { Part::Popup }) else { return };
+        let part = match self.model.view {
+            _ if which == 1 => Part::List,
+            View::Servers => Part::Base,
+            _ => Part::Popup,
+        };
+        let Some(panel) = self.scene.panel(part) else { return };
         let Some(control) = self.model.focus.and_then(|id| self.scene.control(id)) else { return };
         let body = panel.body.grown(-12.0);
         let above = control.at.y - body.y;
@@ -1221,8 +1337,17 @@ impl App {
     }
 
     /// A key which only makes sense once, and those which go on while they are held.
-    pub fn key(&mut self, key: Keysym, (ctrl, shift, alt): (bool, bool, bool), again: bool) {
+    pub fn key(
+        &mut self,
+        key: Keysym,
+        (ctrl, shift, alt): (bool, bool, bool),
+        again: bool,
+        text: Option<&str>,
+    ) {
         self.wake();
+        if self.model.list.is_none() && self.typed(key, (ctrl, shift, alt), text) {
+            return;
+        }
         self.model.tip = None;
         let page = f64::from(self.wayland.size.1) * 0.7;
         let line = self.pen.em * 3.0;
@@ -1255,7 +1380,7 @@ impl App {
             }
             _ => {}
         }
-        if self.model.sheet.is_some() || self.model.step > 0 {
+        if self.model.sheet.is_some() || self.model.step > 0 || self.model.view == View::Servers {
             return;
         }
         let in_call = matches!(self.model.view, View::Ring | View::Call);

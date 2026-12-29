@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-J6pzmnkvSLAE/2jh/sFth86P+ArH/v3uAKg9Dmo5De8=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-3cfchzPdvPm+Pa2BsP8ZPvxyrptG7Gp+k11cjSlkZ0k=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -299,7 +299,7 @@ const TEXTS = {
     interrupted: 'Connection interrupted. Trying to reconnect\u00a0…',
     lost: 'The connection was lost. For another call, ask for a new link.',
     ended: 'The call has ended. For another call, ask for a new link.',
-    failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.',
+    failed: 'No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can set up a server which helps: in Amsel, under “amsel relay”.',
     link: 'This link is incomplete. Copy it again in full.',
     calls: '{name} is calling you.',
     late: '{name} called you at {time}. If nobody is there any more, ask for a new call.',
@@ -376,7 +376,7 @@ const TEXTS = {
     interrupted: 'Verbindung unterbrochen. Ich verbinde neu\u00a0…',
     lost: 'Die Verbindung ist abgebrochen. Für einen neuen Anruf brauchst du einen neuen Link.',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
-    failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.',
+    failed: 'Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person einen Vermittler einrichten: in Amsel mit „amsel relay“.',
     link: 'Der Link ist unvollständig. Kopiere ihn noch einmal ganz.',
     calls: '{name} ruft dich an.',
     late: '{name} hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
@@ -616,7 +616,7 @@ const VIDEO = 0x1a11a002, RTX = 0x1a11a003;
 const utf8 = text => new TextEncoder().encode(text);
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=+$/, '');
 
-const VERSION = 3;
+const VERSION = 4;
 // After this time, in ms, the page says when a notification was sent: the caller may be gone.
 const LATE = 120000;
 // ML-KEM-768 for browsers without their own: mlkem-native 2.1.0 as WebAssembly, see web/mlkem/.
@@ -900,14 +900,23 @@ function readLink(fragment) {
   const b = Uint8Array.from(text, c => c.charCodeAt(0));
   if (b[0] >= 1 && b[0] < VERSION) throw new Error('old');
   if (b.length < 72 || b[0] !== VERSION) throw new Error('link');
-  const link = { secret: b.slice(1, 33), fingerprint: b.slice(33, 65), port: b[65] << 8 | b[66], addresses: [] };
-  for (let i = 67; i < b.length;) {
+  const link = { secret: b.slice(1, 33), fingerprint: b.slice(33, 65), addresses: [] };
+  for (let i = 65; i < b.length;) {
+    if (b[i] === 7) {
+      // A TURN server of the caller: its name, a user and a password for a day, then the address there.
+      const texts = [];
+      for (i++; texts.length < 3; i += 1 + b[i]) texts.push(String.fromCharCode(...b.slice(i + 1, i + 1 + b[i])));
+      link.turn = texts;
+    }
     const size = { 4: 4, 6: 16 }[b[i]];
-    const a = b.slice(i + 1, i + 1 + size);
-    if (!size || a.length !== size) throw new Error('link');
-    link.addresses.push(size === 4 ? a.join('.')
-      : Array.from({ length: 8 }, (_, n) => (a[2 * n] << 8 | a[2 * n + 1]).toString(16)).join(':'));
-    i += 1 + size;
+    const a = b.slice(i + 1, i + 1 + size), port = b.slice(i + 1 + size, i + 3 + size);
+    if (!size || port.length !== 2) throw new Error('link');
+    const ip = size === 4 ? a.join('.')
+      : Array.from({ length: 8 }, (_, n) => (a[2 * n] << 8 | a[2 * n + 1]).toString(16)).join(':');
+    const address = { ip, port: port[0] << 8 | port[1] };
+    if (link.turn && !link.seat) link.seat = address;
+    else link.addresses.push(address);
+    i += 3 + size;
   }
   return link;
 }
@@ -917,10 +926,11 @@ async function deriveKeys(link) {
   const derive = async info => new Uint8Array(await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: link.fingerprint, info: utf8(info) }, secret, 256));
   return {
-    psk: await derive('amsel 3 keys'),
-    password: base64((await derive('amsel 3 ice')).slice(0, 18)),
-    guest: await crypto.subtle.importKey('raw', await derive('amsel 3 guest'),
+    psk: await derive('amsel 4 keys'),
+    password: base64((await derive('amsel 4 ice')).slice(0, 18)),
+    guest: await crypto.subtle.importKey('raw', await derive('amsel 4 guest'),
       { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
+    cover: await crypto.subtle.importKey('raw', await derive('amsel 4 cover'), 'AES-CTR', false, ['encrypt']),
   };
 }
 
@@ -948,26 +958,65 @@ function readOffer(sdp) {
   };
 }
 
-// The username fragment of the native side carries the signed offer and our ICE password.
-async function packOffer(offer, key) {
-  const data = new DataView(new ArrayBuffer(48));
+// The username fragment of the native side carries the offer and our ICE password, sealed; see
+// core/src/link.rs. A relay hands it on and learns nothing of it.
+async function packOffer(offer, { guest, cover }) {
+  const data = new DataView(new ArrayBuffer(54));
   offer.fingerprint.forEach((x, i) => data.setUint8(i, x));
   [offer.opus, offer.h264, offer.rtx, offer.mid << 4 | offer.twcc].forEach((x, i) => data.setUint8(32 + i, x));
   offer.ssrcs.forEach((x, i) => data.setUint32(36 + 4 * i, x));
-  const bytes = new Uint8Array(data.buffer);
-  const signed = new Uint8Array([...bytes, ...utf8(`${offer.ufrag}:${offer.password}`)]);
-  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, signed));
-  return `amsel${VERSION}` + base64(new Uint8Array([...bytes, ...signature.slice(0, 12)])) + offer.password;
+  if (offer.local) {
+    offer.local.ip.split('.').forEach((x, i) => data.setUint8(48 + i, x));
+    data.setUint16(52, offer.local.port);
+  }
+  // Without the letters it is written in: Firefox has 16 bytes in hexadecimal, the others 18 in Base64.
+  const password = /^[0-9a-f]{32}$/.test(offer.password) ? offer.password.match(/../g).map(x => parseInt(x, 16))
+    : Array.from(atob(offer.password), c => c.charCodeAt(0));
+  const plain = concat(new Uint8Array(data.buffer), password);
+  const text = concat([plain.length], plain, utf8(offer.ufrag));
+  const seal = new Uint8Array(await crypto.subtle.sign('HMAC', guest, text)).slice(0, 12);
+  const covered = await crypto.subtle.encrypt({ name: 'AES-CTR', counter: concat(seal, [0, 0, 0, 0]), length: 32 },
+    cover, plain);
+  return `amsel${VERSION}` + base64(concat(seal, new Uint8Array(covered)));
 }
 
-function buildAnswer(offer, link, ufrag, password) {
+// Where this device is in its own network, so that a call at home stays there even if a firewall
+// at the other side lets nobody in. Browsers tell it once the camera or microphone is allowed.
+async function ownAddress(peer) {
+  let found;
+  const search = () => {
+    found ??= peer.localDescription.sdp.match(/^a=candidate:\S+ 1 udp \d+ (\d+(?:\.\d+){3}) (\d+) typ host/im);
+    return found || peer.iceGatheringState === 'complete';
+  };
+  if (!search()) {
+    await new Promise(resolve => {
+      const look = () => { if (search()) resolve(); };
+      peer.addEventListener('icecandidate', look);
+      peer.addEventListener('icegatheringstatechange', look);
+      setTimeout(resolve, 500);
+    });
+  }
+  return found && { ip: found[1], port: Number(found[2]) };
+}
+
+// The ways to the TURN server of the caller. The last one looks like any other web page to a
+// network which blocks calls; it needs a certificate, so it needs a name.
+function turnServers([server, username, credential]) {
+  const host = server.replace(/:\d+$/, '');
+  const urls = [`turn:${server}?transport=udp`, `turn:${server}?transport=tcp`];
+  if (/[a-z]/i.test(host) && !host.startsWith('[')) urls.push(`turns:${host}:443?transport=tcp`);
+  return [{ urls, username, credential }];
+}
+
+function buildAnswer(offer, link, ufrag, password, relayed) {
   const fingerprint = [...link.fingerprint].map(x => x.toString(16).padStart(2, '0').toUpperCase()).join(':');
   const section = (kind, mid, formats, lines) => [
     `m=${kind} 9 UDP/TLS/RTP/SAVPF ${formats.join(' ')}`, 'c=IN IP4 0.0.0.0', `a=mid:${mid}`,
     `a=ice-ufrag:${ufrag}`, `a=ice-pwd:${password}`, `a=fingerprint:sha-256 ${fingerprint}`,
     'a=setup:passive', 'a=rtcp-mux', 'a=sendrecv', `a=extmap:${offer.mid} ${MID}`, `a=extmap:${offer.twcc} ${TWCC}`,
     ...lines,
-    ...link.addresses.map((a, i) => `a=candidate:${i + 1} 1 udp ${2130706431 - i} ${a} ${link.port} typ host`),
+    ...link.addresses.map(({ ip, port }, i) => `a=candidate:${i + 1} 1 udp ${2130706431 - i} ${ip} ${port} typ host`),
+    ...relayed ? [`a=candidate:99 1 udp 16777215 ${link.seat.ip} ${link.seat.port} typ relay raddr 0.0.0.0 rport 9`] : [],
     'a=end-of-candidates',
   ];
   const { opus, h264, rtx } = offer;
@@ -989,13 +1038,14 @@ function buildAnswer(offer, link, ufrag, password) {
 
 // The connection in use, and while it is interrupted a second one which may replace it.
 let pc, spare, media, link, keys, certificate, wake, started = false, over = false, newLink = false;
-let giveUp, retry, gone, connected = false, broken = false;
+let giveUp, detour, retry, gone, connected = false, broken = false;
 
 // A link is for one call, so only a failed attempt offers another one.
 function end(text, again) {
   if (over) return;
   over = true;
   clearTimeout(giveUp);
+  clearTimeout(detour);
   clearInterval(retry);
   clearTimeout(gone);
   for (const peer of [spare, pc]) if (peer) close(peer);
@@ -1261,6 +1311,7 @@ function established() {
   connected = true;
   broken = false;
   clearTimeout(giveUp);
+  clearTimeout(detour);
   clearInterval(retry);
   clearTimeout(gone);
   if (spare) close(spare);
@@ -1288,12 +1339,12 @@ async function reconnect() {
   spare = null;
   let next;
   try {
-    next = await connect();
+    next = await connect(!!link.seat);
   } catch (error) {
     console.warn(error); // The next tick tries again.
     return;
   }
-  if (mine !== attempt || over || !broken && pc.connectionState === 'connected') close(next);
+  if (mine !== attempt || over || !broken && connected) close(next);
   else spare = next;
 }
 
@@ -1323,6 +1374,8 @@ function changed(peer) {
   if (state === 'connected') established();
   else if (state === 'disconnected' && connected) interrupted();
   else if (state === 'failed') {
+    // The way over the server of the caller may still work; giveUp ends the waiting.
+    if (!connected && link.seat) return;
     if (!connected) return end(T.failed, true);
     interrupted();
     reconnect();
@@ -1427,9 +1480,10 @@ function agree(peer, hello, prints) {
   };
 }
 
-async function connect() {
+// With `relayed` also over the TURN server of the caller, if there is one.
+async function connect(relayed = false) {
   const hello = await makeHello();
-  const peer = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle', certificates: [certificate] });
+  const peer = new RTCPeerConnection({ iceServers: relayed ? turnServers(link.turn) : [], bundlePolicy: 'max-bundle', certificates: [certificate] });
   peer.stream = new MediaStream();
   peer.worker = startWorker();
   peer.ontrack = ({ receiver, track }) => {
@@ -1451,8 +1505,9 @@ async function connect() {
   const transport = peer.getSenders()[0].transport;
   transport.onstatechange = () => { if (transport.state === 'closed' && peer === pc) end(T.ended); };
   offer = readOffer(peer.localDescription.sdp);
-  const ufrag = await packOffer(offer, keys.guest);
-  await peer.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password) });
+  offer.local = await ownAddress(peer);
+  const ufrag = await packOffer(offer, keys);
+  await peer.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password, relayed) });
   return peer;
 }
 
@@ -1476,7 +1531,9 @@ async function join() {
   keys = await deriveKeys(link);
   // One certificate for every connection of this call: by it the program knows the same guest.
   certificate = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
-  giveUp = setTimeout(() => end(T.failed, true), 20000);
+  giveUp = setTimeout(() => end(T.failed, true), link.seat ? 30000 : 20000);
+  // Directly first, so that no server sees a call which does not need it.
+  if (link.seat) detour = setTimeout(reconnect, 4000);
   pc = await connect();
   show();
   $('remote').requestVideoFrameCallback?.(() => performance.mark('first-frame'));

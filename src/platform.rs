@@ -93,7 +93,9 @@ fn in_words(error: anyhow::Error) -> anyhow::Error {
         Trouble::Expired => format!(
             "{}\n{}",
             gettext("Nobody joined within 60 minutes, so the link has expired."),
-            gettext("Start the call again to get a new link.")
+            gettext(
+                "Start the call again to get a new link. If your guest saw “No connection”, set up a server which helps: amsel relay window"
+            )
         ),
         Trouble::LeftEarly => gettext("The guest left before the connection was complete."),
         // Only a guest meets these, and this program always is the one who made the link.

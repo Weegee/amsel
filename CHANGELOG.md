@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Guests outside your network get in without `--address` and `--port`: your router opens the port, or a public server of Cloudflare helps, which sees your IP address. If neither is enough, add a server of your own with `amsel relay window` or `amsel relay`, see `docs/outside.md`. Links have a new format: replace `web/index.html` together with the program.
 - Better sound: your guest no longer hears themselves when you use speakers, background noise is removed (switch under “More”, for music for example) and your voice is even and clearer at 64 kbit/s.
 - The connection is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names it as `transport` in `stats`.
 - Window and guest page: help under “More” (window: also H), a hint how the buttons come back, “Check” next to the lock (window: also F2) and a tap on the small picture to exchange the pictures (window: also V).
@@ -10,7 +11,7 @@
 - Guest page: can be added to the home screen, starts without network and takes camera and microphone anew after the phone was locked; a button on the own picture changes the camera. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
 - New: a debug log on your computer, on by default, without links, addresses or what you say and show; see `amsel log`.
 - Android: a first test app for Android 14 and later, as an APK at the release, with calls by link, “More”, help and a short introduction.
-- Fixed: connecting to a quick browser took longer than needed, and large text on a very small screen could push the own picture out of the window.
+- Fixed: connecting to a quick browser took longer than needed, and large text on a very small screen could push the own picture off the guest page.
 
 ## 0.5.0 (2026-12-26)
 

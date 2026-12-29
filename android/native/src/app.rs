@@ -4,6 +4,7 @@
 //! An event is a word and its values, separated by tabs. A link is only in the event `link`, which
 //! the app shows and shares and never logs.
 
+use std::cell::RefCell;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver as Inlet, Sender as Outlet, channel};
@@ -179,6 +180,8 @@ fn run(wish: &Wish) -> Result<String> {
         join,
         ask: true,
         remove_noise: true,
+        // The app says nowhere yet who would see the address, and Android hides the router.
+        scout: RefCell::new(None),
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,
@@ -199,7 +202,7 @@ fn text(env: &mut JNIEnv, string: &JString) -> String {
 fn self_test_core() -> Result<()> {
     let invite = Invite::new([0; 32])?;
     let address = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
-    let fragment = invite.fragment(4000, &[address]);
+    let fragment = invite.fragment(&[(address, 4000).into()], None);
     ensure!(Link::read(&fragment).is_ok_and(|link| link.invite.password() == invite.password()), "link");
     ensure!(invite.check(&[0]) == Err(Refusal::Noise), "noise is taken for a guest");
     Ok(())

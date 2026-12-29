@@ -45,9 +45,6 @@ msgstr "„{} --help“ zeigt die Optionen."
 msgid "Call someone who opens a link in a browser. Audio and video go directly"
 msgstr "Jemanden anrufen, der einen Link im Browser öffnet. Bild und Ton gehen"
 
-msgid "to this computer; no server takes part."
-msgstr "direkt an diesen Rechner; kein Server ist beteiligt."
-
 msgid "Examples"
 msgstr "Beispiele"
 
@@ -72,9 +69,6 @@ msgstr "Diesen UDP-Port öffnen, 1024 bis 65535"
 msgid "Send pictures 540 or 720 high (default: 720)"
 msgstr "Bilder mit 540 oder 720 Zeilen senden (Vorgabe: 720)"
 
-msgid "Send the camera instead of the test picture"
-msgstr "Die Kamera statt des Testbilds senden"
-
 msgid "Encode and decode without the GPU"
 msgstr "Ohne Grafikeinheit kodieren und dekodieren"
 
@@ -95,15 +89,6 @@ msgstr "Diese Hilfe zeigen"
 
 msgid "Show the version"
 msgstr "Die Version zeigen"
-
-msgid "Without --address the link names the addresses of this computer."
-msgstr "Ohne --address nennt der Link die Adressen dieses Rechners."
-
-msgid "Without --camera a moving test picture and a test tone are sent."
-msgstr "Ohne --camera werden ein bewegtes Testbild und ein Testton gesendet."
-
-msgid "Incoming pictures and sound are decoded and counted, not shown or played."
-msgstr "Empfangenes wird dekodiert und gezählt, nicht gezeigt oder abgespielt."
 
 # Translators: the decimal separator of numbers.
 msgctxt "decimal separator"
@@ -215,9 +200,6 @@ msgstr "Versuche es noch einmal mit --software."
 
 msgid "Nobody joined within 60 minutes, so the link has expired."
 msgstr "Niemand ist innerhalb von 60 Minuten beigetreten, der Link ist abgelaufen."
-
-msgid "Start the call again to get a new link."
-msgstr "Starte den Anruf neu, dann bekommst du einen neuen Link."
 
 msgid "This kernel cannot restrict what the program may access."
 msgstr "Dieser Kernel kann nicht einschränken, worauf das Programm zugreifen darf."
@@ -462,9 +444,6 @@ msgstr "Knöpfe im Anruf"
 msgid "They hide after four seconds. Move the mouse or press a key and they are back."
 msgstr "Sie verschwinden nach vier Sekunden. Bewege die Maus oder drücke eine Taste, dann sind sie wieder da."
 
-msgid "There you choose camera, microphone and speaker, and find the check code."
-msgstr "Dort wählst du Kamera, Mikrofon und Lautsprecher und findest die Prüfzahl."
-
 msgid "{} of {}"
 msgstr "{} von {}"
 
@@ -659,3 +638,442 @@ msgstr "Das Fenster lässt sich nicht zeigen: {}"
 
 msgid "Ctrl+C copies this message."
 msgstr "Strg+C kopiert diese Meldung."
+
+msgid "--relay needs a name or an IP address, not “{}”."
+msgstr "--relay braucht einen Namen oder eine IP-Adresse, nicht „{}“."
+
+msgid "to this computer, or over your own server if you set one up."
+msgstr ""
+"direkt zu diesem Rechner, oder über deinen eigenen Vermittler, wenn du einen "
+"einrichtest."
+
+msgid "Reach a guest outside your network through your own relay:"
+msgstr "Einen Gast außerhalb deines Netzes über deinen Vermittler erreichen:"
+
+msgid "Let this relay tell from where the guest calls"
+msgstr "Diesen Vermittler sagen lassen, von wo der Gast anruft"
+
+msgid ""
+"Without --address the link names the addresses of this computer, and Amsel "
+"asks"
+msgstr ""
+"Ohne --address nennt der Link die Adressen dieses Rechners, und Amsel bittet"
+
+msgid "the router to open the port for this call."
+msgstr "den Router, den Port für diesen Anruf zu öffnen."
+
+msgid ""
+"“amsel relay” sets up servers which help if a guest outside does not get "
+"through."
+msgstr ""
+"„amsel relay“ richtet Vermittler ein, die helfen, wenn ein Gast von außen "
+"nicht durchkommt."
+
+msgid "through the server you have set up, which sees both IP addresses"
+msgstr ""
+"über den Vermittler, den du eingerichtet hast; er sieht beide IP-Adressen"
+
+msgid "Only your guest sees your IP address."
+msgstr "Nur dein Gast sieht deine IP-Adresse."
+
+msgid "Your guest and your own server see your IP address."
+msgstr "Dein Gast und dein eigener Vermittler sehen deine IP-Adresse."
+
+msgid "Your guest and {} see your IP address."
+msgstr "Dein Gast und {} sehen deine IP-Adresse."
+
+msgid "Your guest, your own server and {} see your IP address."
+msgstr "Dein Gast, dein eigener Vermittler und {} sehen deine IP-Adresse."
+
+msgid ""
+"One of your servers does not answer. A guest outside your network can still "
+"get through without it."
+msgstr ""
+"Einer deiner Vermittler antwortet nicht. Ein Gast außerhalb deines Netzes "
+"kommt vielleicht auch ohne ihn durch."
+
+msgid ""
+"Your server does not answer. A guest outside your network may not get "
+"through."
+msgstr ""
+"Dein Vermittler antwortet nicht. Ein Gast außerhalb deines Netzes kommt "
+"vielleicht nicht durch."
+
+msgid "“amsel relay check” asks your servers."
+msgstr "„amsel relay check“ fragt deine Vermittler ab."
+
+msgid ""
+"Start the call again to get a new link. If your guest saw “No connection”, "
+"set up a server which helps: amsel relay window"
+msgstr ""
+"Starte den Anruf neu, dann bekommst du einen neuen Link. Hat dein Gast "
+"„Keine Verbindung“ gesehen, richte einen Vermittler ein: amsel relay window"
+
+msgid "tells from where your guest calls; sees both IP addresses"
+msgstr "sagt, von wo dein Gast anruft; sieht beide IP-Adressen"
+
+msgid ""
+"passes the encrypted call on if nothing else works; sees both IP addresses"
+msgstr ""
+"leitet den verschlüsselten Anruf weiter, wenn sonst nichts geht; sieht beide "
+"IP-Adressen"
+
+msgid "tells how the internet sees you; sees your IP address"
+msgstr "sagt, wie das Internet dich sieht; sieht deine IP-Adresse"
+
+msgid "like turn, with your own Cloudflare account"
+msgstr "wie turn, mit deinem eigenen Cloudflare-Konto"
+
+msgid ""
+"The keyring does not give out the key for {}, so this call does without it."
+msgstr ""
+"Der Schlüsselbund gibt den Schlüssel für {} nicht heraus, deshalb geht "
+"dieser Anruf ohne ihn."
+
+msgid "{} works."
+msgstr "{} funktioniert."
+
+msgid "There is no server named {}. Check the spelling and your connection."
+msgstr ""
+"Es gibt keinen Server namens {}. Prüfe die Schreibweise und deine Verbindung."
+
+msgid ""
+"{} does not answer. Check that it runs and that its firewall lets Amsel "
+"through."
+msgstr ""
+"{} antwortet nicht. Prüfe, ob der Server läuft und seine Firewall Amsel "
+"durchlässt."
+
+msgid ""
+"{} takes the key, but does not let you and your guest meet there. For "
+"coturn, add its own address as allowed-peer-ip."
+msgstr ""
+"{} nimmt den Schlüssel an, lässt dich und deinen Gast dort aber nicht "
+"zusammen. Trage bei coturn seine eigene Adresse als allowed-peer-ip ein."
+
+msgid ""
+"{} refuses the key. Check the key, or ask whoever runs the server whether it "
+"gives access by key."
+msgstr ""
+"{} lehnt den Schlüssel ab. Prüfe den Schlüssel, oder frag, wer den Server "
+"betreibt, ob er Zugang per Schlüssel gibt."
+
+msgid "The ID of a Cloudflare key has only letters and digits, not “{}”."
+msgstr ""
+"Die ID eines Cloudflare-Schlüssels hat nur Buchstaben und Ziffern, nicht "
+"„{}“."
+
+msgid "A server needs a name or an IP address, not “{}”."
+msgstr "Ein Vermittler braucht einen Namen oder eine IP-Adresse, nicht „{}“."
+
+msgid "A server is one of amsel, turn, stun and cloudflare, not “{}”."
+msgstr "Ein Vermittler ist amsel, turn, stun oder cloudflare, nicht „{}“."
+
+msgid ""
+"Give only kind and address. Amsel asks for the key, so that no list of "
+"commands keeps it."
+msgstr ""
+"Gib nur Art und Adresse an. Amsel fragt nach dem Schlüssel, damit keine "
+"Befehlsliste ihn behält."
+
+msgid ""
+"“amsel relay” knows add KIND ADDRESS, remove ADDRESS, check, only on, only "
+"off and window."
+msgstr ""
+"„amsel relay“ kennt add ART ADRESSE, remove ADRESSE, check, only on, only "
+"off und window."
+
+msgid "Do all this in a window"
+msgstr "Alles das in einem Fenster tun"
+
+msgid "Ask public servers again"
+msgstr "Öffentliche Vermittler wieder fragen"
+
+msgid "Never ask a public server"
+msgstr "Nie einen öffentlichen Vermittler fragen"
+
+msgid "COMMAND"
+msgstr "BEFEHL"
+
+msgid ""
+"Set up servers which help if a guest outside your home does not get through."
+msgstr ""
+"Richtet Vermittler ein, die helfen, wenn ein Gast außerhalb deines Zuhauses "
+"nicht durchkommt."
+
+msgid "Amsel asks for a key itself and keeps it in the keyring."
+msgstr ""
+"Einen Schlüssel fragt Amsel selbst ab und legt ihn in den Schlüsselbund."
+
+msgid "Commands"
+msgstr "Befehle"
+
+msgid "Show your servers"
+msgstr "Deine Vermittler zeigen"
+
+msgid "Ask each of them now"
+msgstr "Jeden jetzt abfragen"
+
+msgid "Remove one"
+msgstr "Einen entfernen"
+
+msgid "No server of your own"
+msgstr "Kein eigener Vermittler"
+
+msgid "You need one only if a guest outside your home does not get through."
+msgstr ""
+"Du brauchst nur einen, wenn ein Gast außerhalb deines Zuhauses nicht "
+"durchkommt."
+
+msgid "Your servers, asked in this order"
+msgstr "Deine Vermittler, in dieser Reihenfolge gefragt"
+
+msgid "Public servers are off: only your own ones are asked."
+msgstr "Öffentliche Vermittler sind aus: Nur deine eigenen werden gefragt."
+
+msgid ""
+"If your router does not help, Amsel also asks {}, which then sees your IP "
+"address."
+msgstr ""
+"Hilft dein Router nicht, fragt Amsel auch {}; der Dienst sieht dann deine IP-"
+"Adresse."
+
+msgid "The list of servers cannot be saved: {}"
+msgstr "Die Liste der Vermittler lässt sich nicht speichern: {}"
+
+msgid "Nothing was added."
+msgstr "Nichts wurde hinzugefügt."
+
+msgid "The key cannot be kept in the keyring, so nothing was added."
+msgstr ""
+"Der Schlüssel lässt sich nicht im Schlüsselbund ablegen, deshalb wurde "
+"nichts hinzugefügt."
+
+msgid ""
+"Check that secret-tool (libsecret) is installed and the keyring is open."
+msgstr ""
+"Prüfe, ob secret-tool (libsecret) installiert und der Schlüsselbund offen "
+"ist."
+
+msgid "API token of this key:"
+msgstr "API-Token dieses Schlüssels:"
+
+msgid "Key of the server (static-auth-secret):"
+msgstr "Schlüssel des Servers (static-auth-secret):"
+
+msgid "Without a key this server gives no access."
+msgstr "Ohne Schlüssel gibt dieser Server keinen Zugang."
+
+msgid "{} works and helps from the next call on."
+msgstr "{} funktioniert und hilft ab dem nächsten Anruf."
+
+msgid "There is no server {}."
+msgstr "Es gibt keinen Vermittler {}."
+
+msgid "“amsel relay” lists them."
+msgstr "„amsel relay“ zeigt sie."
+
+msgid "Removed {}."
+msgstr "{} ist entfernt."
+
+msgid "There is no server of your own."
+msgstr "Du hast keinen eigenen Vermittler."
+
+msgid "From the next call on only your own servers are asked."
+msgstr "Ab dem nächsten Anruf werden nur deine eigenen Vermittler gefragt."
+
+msgid ""
+"From the next call on public servers are asked if your router does not help."
+msgstr ""
+"Ab dem nächsten Anruf werden öffentliche Vermittler gefragt, wenn dein "
+"Router nicht hilft."
+
+msgid "TURN server"
+msgstr "TURN-Server"
+
+msgid "Cloudflare account"
+msgstr "Konto bei Cloudflare"
+
+msgid "Amsel relay"
+msgstr "amsel-relay"
+
+msgid "STUN server"
+msgstr "STUN-Server"
+
+msgid ""
+"Helps in almost every network. It passes the encrypted call on and sees both "
+"IP addresses."
+msgstr ""
+"Hilft in fast jedem Netz. Er leitet den verschlüsselten Anruf weiter und "
+"sieht beide IP-Adressen."
+
+msgid ""
+"Helps in almost every network, without a server of your own. Cloudflare "
+"passes the encrypted call on, sees both IP addresses and may charge you for "
+"it."
+msgstr ""
+"Hilft in fast jedem Netz, ohne eigenen Server. Cloudflare leitet den "
+"verschlüsselten Anruf weiter, sieht beide IP-Adressen und kann Geld dafür "
+"verlangen."
+
+msgid ""
+"Helps behind most routers at home. It sees both IP addresses, but the call "
+"does not pass it."
+msgstr ""
+"Hilft bei den meisten Routern zu Hause. Er sieht beide IP-Adressen, der "
+"Anruf läuft aber nicht über ihn."
+
+msgid ""
+"Helps only if you have forwarded a port at your router yourself. It sees "
+"your IP address."
+msgstr ""
+"Hilft nur, wenn du an deinem Router selbst einen Port weitergeleitet hast. "
+"Er sieht deine IP-Adresse."
+
+msgid "Now Amsel also asks {} if your router does not help."
+msgstr "Jetzt fragt Amsel auch {}, wenn dein Router nicht hilft."
+
+msgid "Now Amsel asks no public server."
+msgstr "Jetzt fragt Amsel keinen öffentlichen Server."
+
+msgid "Now Amsel asks no public server, and you have none which works."
+msgstr ""
+"Jetzt fragt Amsel keinen öffentlichen Server, und von deinen funktioniert "
+"keiner."
+
+msgid "Checking {} …"
+msgstr "{} wird geprüft …"
+
+msgid "“amsel relay” does the same in the terminal."
+msgstr "„amsel relay“ kann dasselbe im Terminal."
+
+msgid "Set up a server"
+msgstr "Vermittler einrichten"
+
+msgid "Hide what you typed"
+msgstr "Eingabe verbergen"
+
+msgid "Show what you typed"
+msgstr "Eingabe anzeigen"
+
+msgid "Checking …"
+msgstr "Wird geprüft …"
+
+msgid "Works"
+msgstr "Funktioniert"
+
+msgid "Does not help"
+msgstr "Hilft nicht"
+
+# Translators: a button; the server is removed from the list.
+#. Translators: a button; the server is removed from the list.
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Remove {}"
+msgstr "{} entfernen"
+
+msgid "Use only your own servers"
+msgstr "Nur eigene Vermittler verwenden"
+
+msgid ""
+"A server set up here helps if somebody outside your home does not get "
+"through to you. It can neither see nor hear the call."
+msgstr ""
+"Ein Vermittler ist ein Server, der hilft, wenn dich jemand von unterwegs "
+"nicht erreicht. Bild und Ton kann er nicht sehen oder hören."
+
+msgid "You have not set up a server."
+msgstr "Du hast noch keinen Vermittler eingerichtet."
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Add a server"
+msgstr "Hinzufügen"
+
+msgid "Kind"
+msgstr "Art"
+
+msgid "Key ID"
+msgstr "Schlüssel-ID"
+
+msgid "Address, for example turn.example.org"
+msgstr "Adresse, zum Beispiel turn.example.org"
+
+msgid "API token"
+msgstr "API-Token"
+
+msgid "Key"
+msgstr "Schlüssel"
+
+msgid ""
+"The dashboard of Cloudflare shows both under “Realtime”. The token stays in "
+"your keyring."
+msgstr ""
+"Beides zeigt das Dashboard von Cloudflare unter „Realtime“. Der Token bleibt "
+"in deinem Schlüsselbund."
+
+msgid ""
+"Whoever runs the server knows it; coturn calls it static-auth-secret. It "
+"stays in your keyring."
+msgstr ""
+"Ihn kennt, wer den Server betreibt; bei coturn heißt er static-auth-secret. "
+"Er bleibt in deinem Schlüsselbund."
+
+msgid "Check and add"
+msgstr "Prüfen und hinzufügen"
+
+msgid "Your own servers"
+msgstr "Eigene Vermittler"
+
+msgid ""
+"If your guest saw “No connection”, set up a server which helps, then call "
+"again."
+msgstr ""
+"Hat dein Gast „Keine Verbindung“ gesehen, richte einen Vermittler ein und "
+"rufe dann erneut an."
+
+msgid ""
+"Tell Amsel from where a guest calls, so that both reach each other through"
+msgstr ""
+"Amsel sagen, von wo ein Gast anruft, damit sich beide durch ihre Router"
+
+msgid ""
+"their routers. Picture and sound do not pass this relay, and it stores "
+"nothing."
+msgstr ""
+"erreichen. Bild und Ton laufen nicht hier durch, und gespeichert wird nichts."
+
+msgid "Use UDP port 3478 for programs and 40000 to 40099 for guests:"
+msgstr "UDP-Port 3478 für Programme und 40000 bis 40099 für Gäste nutzen:"
+
+msgid "Start a call which uses it:"
+msgstr "Einen Anruf darüber starten:"
+
+msgid "Listen on this UDP port for programs (default: 3478)"
+msgstr "Auf diesem UDP-Port auf Programme warten (Vorgabe: 3478)"
+
+msgid "Use these UDP ports for guests, one for each call"
+msgstr "Diese UDP-Ports für Gäste nutzen, je Anruf einen"
+
+msgid "(default: 40000-40099)"
+msgstr "(Vorgabe: 40000-40099)"
+
+msgid "--port needs a number from 1 to 65535, not “{}”."
+msgstr "--port braucht eine Zahl von 1 bis 65535, nicht „{}“."
+
+msgid "--guests needs two ports from 1024 on, such as 40000-40099, not “{}”."
+msgstr "--guests braucht zwei Ports ab 1024, etwa 40000-40099, nicht „{}“."
+
+msgid "--port={} is one of the ports for guests."
+msgstr "--port={} ist einer der Ports für Gäste."
+
+msgid "UDP port {} cannot be used: {}"
+msgstr "Der UDP-Port {} lässt sich nicht nutzen: {}"
+
+msgid "Waiting on UDP port {}, guests on {} to {}. Ctrl+C stops."
+msgstr "Warte auf UDP-Port {}, Gäste auf {} bis {}. Strg+C beendet."

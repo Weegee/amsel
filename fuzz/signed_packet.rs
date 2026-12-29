@@ -5,8 +5,14 @@
 #[path = "../core/src/link.rs"]
 #[allow(dead_code)]
 mod link;
+#[path = "../core/src/turn.rs"]
+#[allow(dead_code)]
+mod turn;
 
 use std::sync::LazyLock;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD_NO_PAD as ICE;
 
 static INVITE: LazyLock<link::Invite> = LazyLock::new(|| link::Invite::new([7; 32]).expect("random numbers"));
 
@@ -19,7 +25,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let guest = link::Guest {
         local_ufrag: String::new(),
         ufrag: text(&ufrag[..ufrag.len().min(8)]),
-        password: text(&password[..password.len().min(32)]),
+        password: if password.len() < 18 { "00112233445566778899aabbccddeeff".into() } else { ICE.encode(&password[..18]) },
         fingerprint: numbers[..32].to_vec(),
         opus: numbers[32],
         h264: numbers[33],
@@ -29,6 +35,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         audio_ssrc: number(36),
         video_ssrc: number(40),
         rtx_ssrc: Some(number(44)),
+        local: rest.first_chunk().map(|a: &[u8; 4]| std::net::SocketAddrV4::new((*a).into(), number(44) as u16)),
     };
     let name = format!("{}:{}", INVITE.pack(&guest), guest.ufrag);
     if name.len() <= 128 {

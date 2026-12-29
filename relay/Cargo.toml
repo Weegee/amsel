@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The relay for a computer with a public address, and what it speaks with the program.
+[package]
+name = "amsel-relay"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "GPL-3.0-or-later"
+description = "Tells Amsel from where a guest calls"
+publish = false
+
+[features]
+default = ["program"]
+# The program itself; amsel-core needs only the library.
+program = ["dep:gettext-rs", "dep:lexopt"]
+
+[[bin]]
+name = "amsel-relay"
+path = "src/main.rs"
+required-features = ["program"]
+
+[dependencies]
+gettext-rs = { version = "0.9", features = ["gettext-system"], optional = true }
+lexopt = { version = "0.3", optional = true }
+rustix = { version = "1", features = ["event"] }

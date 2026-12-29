@@ -35,6 +35,8 @@ use crate::keys::{Exchange, Keys};
 use crate::link::{Guest, Invite, Link, Refusal};
 use crate::media::{Frame, Kind};
 use crate::sframe::{self, Opener, Sealer};
+use crate::turn::Access;
+use crate::ways::{Heard, PATIENCE, Plan, Reach, Scout, Ways};
 
 /// SSRCs of what the native side sends; the guest page does not need to know them.
 const AUDIO: u32 = 0x1a11_a001;
@@ -51,6 +53,9 @@ const GUEST_TWCC: u8 = 3;
 /// How long a guest waits for the first answer, and how long between two connections it opens.
 const ANSWER: Duration = Duration::from_secs(30);
 const AGAIN: Duration = Duration::from_secs(8);
+/// A guest tries for so long without the TURN server of the link, so that no server sees a call
+/// which does not need it.
+const DETOUR: Duration = Duration::from_secs(4);
 /// How long an invited guest may take to finish the handshake.
 const HANDSHAKE: Duration = Duration::from_secs(15);
 /// Silence after which a call counts as interrupted, and after which the guest may replace the
@@ -72,6 +77,8 @@ const SOURCES: usize = 1024;
 const REMEMBER: usize = 64;
 /// Key agreements one link answers. Each is one guess at the six digits of the check code.
 const AGREEMENTS: u32 = 64;
+/// Addresses of one guest the relay may name.
+const SEEN: usize = 8;
 /// Bytes of the longest message of the key agreement.
 const MESSAGE: u32 = 4096;
 
@@ -160,7 +167,7 @@ pub struct Quality {
     /// Packets of the picture the guest asked for again, and full pictures it asked for.
     pub nacks: u64,
     pub keyframes_asked: u64,
-    /// "local", "internet-v4" or "internet-v6".
+    /// "local", "internet-v4", "internet-v6", or "relay" over a TURN server.
     pub path: Option<&'static str>,
     /// Frames encrypted for the guest, decrypted from the guest, and refused.
     pub sealed: u64,
@@ -398,6 +405,12 @@ struct Session {
     /// Where its first packet came from.
     source: SocketAddr,
     fingerprint: Vec<u8>,
+    /// The ICE name the guest gave this side.
+    name: String,
+    /// Whether anything came from the guest itself, not only over the relay.
+    direct: bool,
+    /// Where the relay has seen this guest.
+    seen: HashSet<SocketAddr>,
     channel: ChannelId,
     /// Of the picture sent to the other side.
     video: u32,
@@ -464,14 +477,20 @@ impl Session {
 struct Visit {
     /// The addresses of the link.
     remote: Vec<SocketAddr>,
+    /// Where the other side is on its TURN server, and the access to that server.
+    seat: Option<(SocketAddr, Access)>,
+    /// Whether that server was asked, and whether the connection may go over it.
+    asked: bool,
+    seated: bool,
     /// Since when it tries to get through; None before `connect` and after giving up.
     begun: Option<Instant>,
     tried: Option<Instant>,
     /// Take the own addresses anew for each connection: a phone moves from one network to another.
     roaming: bool,
-    /// `ANSWER` and `AGAIN`, shorter only in tests.
+    /// `ANSWER`, `AGAIN` and `DETOUR`, shorter only in tests.
     answer: Duration,
     again: Duration,
+    detour: Duration,
 }
 
 /// A call which has begun. It outlives the connection, which the guest may open anew.
@@ -492,8 +511,10 @@ fn since_boot() -> Duration {
 pub struct Host {
     visit: Option<Visit>,
     sockets: Vec<(UdpSocket, SocketAddr)>,
-    /// The addresses the link names.
+    /// The own addresses the link names.
     addresses: Vec<IpAddr>,
+    /// What else leads to these sockets.
+    ways: Ways,
     invite: Invite,
     /// Of the own certificate.
     fingerprint: Vec<u8>,
@@ -543,11 +564,15 @@ impl Host {
     fn open(addresses: &[IpAddr], port: u16, link: Option<&Link>) -> Result<Host> {
         let visit = link.map(|link| Visit {
             remote: link.addresses.clone(),
+            seat: link.seat.clone(),
+            asked: false,
+            seated: false,
             begun: None,
             tried: None,
             roaming: addresses.is_empty(),
             answer: ANSWER,
             again: AGAIN,
+            detour: DETOUR,
         });
         let addresses = if addresses.is_empty() { own_addresses() } else { addresses.to_vec() };
         let sockets = bind(&addresses, port)?;
@@ -562,6 +587,7 @@ impl Host {
             visit,
             sockets,
             addresses,
+            ways: Ways::default(),
             invite,
             fingerprint: hash.as_ref().into(),
             agreements: 0,
@@ -588,6 +614,26 @@ impl Host {
         })
     }
 
+    /// Looks for ways for a guest from outside, and waits a moment for the answers. Without this
+    /// nothing is sent before a guest comes.
+    pub fn open_ways(&mut self, scout: Scout) -> Result<()> {
+        let own: Vec<SocketAddr> = self.sockets.iter().map(|(_, a)| *a).collect();
+        self.ways = Ways::new(&own, Some(scout))?;
+        let end = Instant::now() + PATIENCE;
+        let (_post, inbox) = mailbox::<()>()?;
+        while Instant::now() < end && !self.ways.settled(Instant::now()) {
+            // No guest knows the link yet, so nothing else can happen.
+            self.drive()?;
+            self.wait(&inbox, Duration::from_millis(20))?;
+        }
+        self.ways.close();
+        Ok(())
+    }
+
+    pub fn reach(&self) -> Reach {
+        self.ways.reach()
+    }
+
     /// Whether the link is too old to admit a guest.
     fn outdated(&self) -> bool {
         since_boot().saturating_sub(self.opened) >= self.valid
@@ -595,7 +641,14 @@ impl Host {
 
     /// The part of the link after `#`.
     pub fn fragment(&self) -> String {
-        self.invite.fragment(self.sockets[0].1.port(), &self.addresses)
+        let port = self.sockets[0].1.port();
+        let mut addresses: Vec<_> = self.addresses.iter().map(|ip| SocketAddr::new(*ip, port)).collect();
+        for address in self.ways.addresses() {
+            if !addresses.contains(&address) {
+                addresses.push(address);
+            }
+        }
+        self.invite.fragment(&addresses, self.ways.seat())
     }
 
     /// When the first valid packet of the current guest arrived.
@@ -634,14 +687,24 @@ impl Host {
             if !addresses.is_empty() && addresses != self.addresses {
                 self.sockets = bind(&addresses, 0)?;
                 self.addresses = addresses;
+                // The place on the TURN server belonged to the old sockets.
+                self.ways = Ways::default();
+                visit.asked = false;
             }
         }
-        let mut random = [0; 26];
+        visit.seated = self.ways.seat().is_some();
+        // Where it is in its own network, in case a relay of the other side hands this on.
+        let local = self.sockets.iter().find_map(|(_, a)| match a {
+            SocketAddr::V4(a) => Some(*a),
+            SocketAddr::V6(_) => None,
+        });
+        // Both names together have to fit into 128 characters, see `link.rs`.
+        let mut random = [0; 24];
         aws_lc_rs::rand::fill(&mut random).context("random numbers")?;
         let mut guest = Guest {
             local_ufrag: String::new(),
-            ufrag: crate::link::name(&random[..8]),
-            password: crate::link::name(&random[8..]),
+            ufrag: crate::link::name(&random[..6]),
+            password: crate::link::name(&random[6..]),
             fingerprint: self.fingerprint.clone(),
             opus: GUEST_OPUS,
             h264: GUEST_H264,
@@ -651,6 +714,7 @@ impl Host {
             audio_ssrc: GUEST_SSRCS[0],
             video_ssrc: GUEST_SSRCS[1],
             rtx_ssrc: Some(GUEST_SSRCS[2]),
+            local,
         };
         guest.local_ufrag = self.invite.pack(&guest);
         let session = self.session(&guest, first, now)?;
@@ -675,7 +739,21 @@ impl Host {
             }
             None => self.session.is_none(),
         };
-        if gone && visit.tried.is_none_or(|t| now >= t + visit.again) {
+        // A connection may still be open which gets no answer.
+        let alone = gone || self.call.is_none() && !self.session.as_ref().is_some_and(Session::secure);
+        let late = self.call.is_some() || now >= begun + visit.detour;
+        if alone
+            && late
+            && !visit.asked
+            && let Some((_, access)) = &visit.seat
+        {
+            visit.asked = true;
+            let own: Vec<SocketAddr> = self.sockets.iter().map(|(_, a)| *a).collect();
+            let plan = Plan { turn: vec![access.clone()], ..Default::default() };
+            self.ways = Ways::new(&own, Some(Scout::start(plan)))?;
+        }
+        let ready = !visit.seated && self.ways.seat().is_some();
+        if alone && ready || gone && visit.tried.is_none_or(|t| now >= t + visit.again) {
             self.knock(now)?;
         }
         Ok(())
@@ -706,6 +784,12 @@ impl Host {
         for address in self.visit.iter().flat_map(|v| &v.remote) {
             rtc.add_remote_candidate(Candidate::host(*address, "udp")?);
         }
+        if let Some((seat, _)) = self.visit.as_ref().filter(|v| v.seated).and_then(|v| v.seat.as_ref()) {
+            rtc.add_remote_candidate(Candidate::relayed(*seat, *seat, "udp")?);
+        }
+        if let Some((seat, _)) = self.ways.seat() {
+            rtc.add_local_candidate(Candidate::relayed(seat, seat, "udp")?);
+        }
         let mut api = rtc.direct_api();
         api.set_ice_controlling(visiting);
         api.set_remote_ice_credentials(other_ice);
@@ -731,6 +815,9 @@ impl Host {
             since: now,
             source,
             fingerprint: other.into(),
+            name: guest.local_ufrag.clone(),
+            direct: false,
+            seen: HashSet::new(),
             channel,
             video: out.1,
             keys: if visiting { Agreement::Asked(Box::new(hello()?)) } else { Agreement::Waiting },
@@ -796,13 +883,28 @@ impl Host {
         if self.drain(&mut out).is_err() {
             self.damaged(&mut out);
         }
+        self.ask_ways()?;
         let mut failure = None;
         let mut buf = [0u8; 2000];
         for i in 0..self.sockets.len() {
             // A flood must not keep the loop from its other work.
             for _ in 0..256 {
                 match self.sockets[i].0.recv_from(&mut buf) {
-                    Ok((n, source)) => self.packet(&buf[..n], source, self.sockets[i].1, &mut out)?,
+                    Ok((n, source)) => {
+                        let destination = self.sockets[i].1;
+                        match self.ways.receive(i, source, &buf[..n], Instant::now()) {
+                            Heard::Other => self.packet(&buf[..n], source, destination, false, &mut out)?,
+                            Heard::Guest { from, at } if from.is_ipv4() == destination.is_ipv4() => {
+                                self.packet(&buf[at..n], from, destination, true, &mut out)?;
+                            }
+                            Heard::Guest { .. } => {}
+                            Heard::Passed { from, to, at } => {
+                                self.packet(&buf[at], from, to, false, &mut out)?
+                            }
+                            // The relay may have told a cookie, which goes back at once.
+                            Heard::Mine => self.ask_ways()?,
+                        }
+                    }
                     Err(e) if e.kind() == ErrorKind::WouldBlock => break,
                     Err(e) if e.kind() == ErrorKind::Interrupted || passing(e.kind()) => continue,
                     // Try again in the next round; the socket may recover.
@@ -844,17 +946,48 @@ impl Host {
         Ok(out)
     }
 
+    fn ask_ways(&mut self) -> Result<()> {
+        let own: Vec<SocketAddr> = self.sockets.iter().map(|(_, a)| *a).collect();
+        for (socket, to, question) in self.ways.due(&own, Instant::now())? {
+            let _ = self.sockets[socket].0.send_to(&question, to);
+        }
+        Ok(())
+    }
+
+    /// Sends to where the relay has seen this guest, which opens the way for what the guest sends
+    /// directly. Its packet itself is not answered: an answer has to come from where the question
+    /// went to, and that was the relay.
+    fn seen(&mut self, guest: &Guest, from: SocketAddr, out: &mut Vec<Happening>) -> Result<()> {
+        let local = guest.local.filter(|a| a.ip().is_private() && self.ways.at_home(from.ip()));
+        let Some(s) = self.session.as_mut().filter(|s| s.name == guest.local_ufrag) else { return Ok(()) };
+        for address in [Some(from), local.map(SocketAddr::V4)].into_iter().flatten() {
+            if s.seen.len() < SEEN
+                && s.seen.insert(address)
+                && let Ok(candidate) = Candidate::host(address, "udp")
+            {
+                s.rtc.add_remote_candidate(candidate);
+            }
+        }
+        self.feed(Input::Timeout(Instant::now()), out)
+    }
+
+    /// A packet of a guest, which the relay may have handed on.
     fn packet(
         &mut self,
         data: &[u8],
         source: SocketAddr,
         destination: SocketAddr,
+        relayed: bool,
         out: &mut Vec<Happening>,
     ) -> Result<()> {
         let Ok(contents) = data.try_into() else { return Ok(()) };
         let now = Instant::now();
         let input = Input::Receive(now, Receive { proto: Protocol::Udp, source, destination, contents });
-        if self.session.as_ref().is_some_and(|s| s.rtc.accepts(&input) || s.begins(data, source)) {
+        if !relayed && self.session.as_ref().is_some_and(|s| s.rtc.accepts(&input) || s.begins(data, source))
+        {
+            if let Some(s) = &mut self.session {
+                s.direct = true;
+            }
             if self.session.as_ref().is_some_and(Session::secure) {
                 self.heard(now);
             }
@@ -876,6 +1009,9 @@ impl Host {
             }
             Err(Refusal::Noise) => return Ok(()),
         };
+        if relayed && self.session.as_ref().is_some_and(|s| s.name == guest.local_ufrag) {
+            return self.seen(&guest, source, out);
+        }
         if !waiting {
             let known =
                 self.call.as_ref().map(|c| &c.fingerprint).or(self.session.as_ref().map(|s| &s.fingerprint));
@@ -884,7 +1020,11 @@ impl Host {
                 return Ok(());
             }
             // The guest itself: a new connection replaces one which has gone quiet.
-            let quiet = self.call.as_ref().is_some_and(|c| !c.closed && now >= c.heard + self.quiet);
+            let quiet = match &self.call {
+                Some(c) => !c.closed && now >= c.heard + self.quiet,
+                // The relay knows this guest, but only the way it tries now leads here.
+                None => !relayed && self.session.as_ref().is_some_and(|s| !s.direct),
+            };
             if !quiet || self.used.contains(&guest.local_ufrag) || self.used.len() >= RECONNECTS {
                 return Ok(());
             }
@@ -893,9 +1033,9 @@ impl Host {
         }
         // Numbers str0m cannot work with end this attempt, not the program.
         let Ok(session) = self.session(&guest, source, now) else { return Ok(()) };
-        self.used.insert(guest.local_ufrag);
+        self.used.insert(guest.local_ufrag.clone());
         self.session = Some(session);
-        self.feed(input, out)
+        if relayed { self.seen(&guest, source, out) } else { self.feed(input, out) }
     }
 
     fn heard(&mut self, now: Instant) {
@@ -955,6 +1095,10 @@ impl Host {
                     // UDP may drop; a full buffer or a closed peer is handled like packet loss.
                     if let Some((socket, _)) = socket {
                         let _ = socket.send_to(&t.contents, t.destination);
+                    } else if let Some((socket, to, data)) =
+                        self.ways.wrap(t.source, t.destination, &t.contents)
+                    {
+                        let _ = self.sockets[socket].0.send_to(&data, to);
                     }
                 }
                 Output::Event(event) => match event {
@@ -1031,7 +1175,9 @@ impl Host {
                         quality.estimate_kbit = p.bwe_tx.map(|b| (b.as_u64() / 1000) as u32);
                         if let Some(pair) = pair {
                             let own = self.addresses.clone();
-                            quality.path = Some(path_to(pair.remote.addr.ip(), &own));
+                            let passed = self.ways.seat().is_some_and(|(seat, _)| seat == pair.local.addr);
+                            let path = if passed { "relay" } else { path_to(pair.remote.addr.ip(), &own) };
+                            quality.path = Some(path);
                         }
                     }
                     Event::MediaEgressStats(m) if m.mid == mids().1 => {
@@ -1083,6 +1229,7 @@ impl Host {
                 return Ok(());
             }
         };
+        self.ways.joined();
         self.code = keys.code;
         let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());
         match &mut self.call {
@@ -1118,7 +1265,8 @@ impl Host {
 
     /// Sleeps until a packet, a message or a deadline is due.
     pub fn wait<T>(&self, inbox: &Inbox<T>, limit: Duration) -> Result<()> {
-        let sleep = self.next.saturating_duration_since(Instant::now()).min(limit);
+        let next = self.ways.next().map_or(self.next, |t| t.min(self.next));
+        let sleep = next.saturating_duration_since(Instant::now()).min(limit);
         let timeout = Timespec { tv_sec: sleep.as_secs() as _, tv_nsec: sleep.subsec_nanos() as _ };
         let mut fds = vec![PollFd::from_borrowed_fd(inbox.fd.as_fd(), PollFlags::IN)];
         fds.extend(self.sockets.iter().map(|(socket, _)| PollFd::new(socket, PollFlags::IN)));
@@ -1137,6 +1285,7 @@ impl Host {
 mod tests {
     use super::*;
     use crate::link::request;
+    use crate::ways::Plan;
     use str0m::rtp::RtpWrite;
 
     const LOCAL: &str = "127.0.0.1";
@@ -1178,20 +1327,21 @@ mod tests {
 
         fn at(ip: &str, host: &Host, ufrag: &str, named: Option<[u8; 32]>) -> Self {
             let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
-            Self::with(certificate, ip, host, ufrag, named, DtlsVersion::Auto)
+            Self::with(certificate, ip, host, ufrag, named, DtlsVersion::Auto, None)
         }
 
         /// The same page with a new connection, as after a network change.
         fn again(&self, host: &Host, ufrag: &str) -> Self {
-            Self::with(self.certificate.clone(), LOCAL, host, ufrag, None, DtlsVersion::Auto)
+            Self::with(self.certificate.clone(), LOCAL, host, ufrag, None, DtlsVersion::Auto, None)
         }
 
         /// A browser which begins the handshake in its own way.
         fn speaking(version: DtlsVersion, host: &Host) -> Self {
             let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
-            Self::with(certificate, LOCAL, host, "abcd", None, version)
+            Self::with(certificate, LOCAL, host, "abcd", None, version, None)
         }
 
+        /// `door` is the only address of the host it knows.
         fn with(
             certificate: DtlsCert,
             ip: &str,
@@ -1199,6 +1349,7 @@ mod tests {
             ufrag: &str,
             named: Option<[u8; 32]>,
             version: DtlsVersion,
+            door: Option<SocketAddr>,
         ) -> Self {
             let socket = UdpSocket::bind((ip, 0)).unwrap();
             socket.set_nonblocking(true).unwrap();
@@ -1217,6 +1368,7 @@ mod tests {
                 audio_ssrc: 1001,
                 video_ssrc: 1002,
                 rtx_ssrc: Some(1003),
+                local: None,
             };
             guest.local_ufrag = host.invite.pack(&guest);
             let (audio, video) = mids();
@@ -1229,7 +1381,7 @@ mod tests {
                 })
                 .build(now);
             rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-            rtc.add_remote_candidate(Candidate::host(host.sockets[0].1, "udp").unwrap());
+            rtc.add_remote_candidate(Candidate::host(door.unwrap_or(host.sockets[0].1), "udp").unwrap());
             let remote = digest::digest(&digest::SHA256, &host.certificate.certificate);
             let mut api = rtc.direct_api();
             api.set_ice_controlling(true);
@@ -1466,6 +1618,47 @@ mod tests {
         assert_eq!(guest.hellos, 2);
     }
 
+    /// A relay on this computer until the test ends.
+    fn relay(ports: std::ops::RangeInclusive<u16>) -> (String, Sender<()>) {
+        let mut server = amsel_relay::Server::new(0, ports).unwrap();
+        let name = format!("{LOCAL}:{}", server.port().unwrap());
+        let (stop, stopped) = channel();
+        std::thread::spawn(move || {
+            while stopped.try_recv() != Err(std::sync::mpsc::TryRecvError::Disconnected) {
+                server.serve(Duration::from_millis(20)).unwrap();
+            }
+        });
+        (name, stop)
+    }
+
+    #[test]
+    fn a_guest_known_only_to_the_relay_gets_through() {
+        let (name, _stop) = relay(47100..=47109);
+        let mut host = host();
+        host.open_ways(Scout::start(Plan { relays: vec![name], ..Default::default() })).unwrap();
+        assert_eq!(host.reach(), Reach { relay: Some(true), own: true, ..Default::default() });
+        let door = *host.ways.addresses().last().unwrap();
+        assert!((47100..=47109).contains(&door.port()));
+        let certificate = host.provider.dtls_provider.generate_certificate().unwrap();
+        let mut guest =
+            TestGuest::with(certificate, LOCAL, &host, "abcd", None, DtlsVersion::Auto, Some(door));
+        connect(&mut host, &mut guest);
+        assert_eq!(host.code(), guest.code);
+    }
+
+    #[test]
+    fn a_silent_relay_holds_the_link_up_only_briefly() {
+        let silent = UdpSocket::bind((LOCAL, 0)).unwrap();
+        let mut host = host();
+        let since = Instant::now();
+        let relays = vec![silent.local_addr().unwrap().to_string()];
+        host.open_ways(Scout::start(Plan { relays, ..Default::default() })).unwrap();
+        assert!(since.elapsed() < PATIENCE + Duration::from_secs(1), "{:?}", since.elapsed());
+        assert_eq!(host.reach(), Reach { relay: Some(false), own: true, ..Default::default() });
+        let mut guest = TestGuest::new(&host, "abcd", None);
+        connect(&mut host, &mut guest);
+    }
+
     #[test]
     fn both_sides_show_the_same_code() {
         let mut host = host();
@@ -1559,6 +1752,31 @@ mod tests {
     }
 
     #[test]
+    fn amsel_as_the_guest_takes_the_way_over_the_server_of_the_link() {
+        let (access, _stop) = crate::turn::tests::server();
+        let mut host = host();
+        host.open_ways(Scout::start(Plan { turn: vec![access], ..Default::default() })).unwrap();
+        assert_eq!(host.reach().turn, Some(true));
+        let mut link = Link::read(&host.fragment()).unwrap();
+        // Nobody answers at the only address of the host itself.
+        let silent = UdpSocket::bind((LOCAL, 0)).unwrap();
+        link.addresses = vec![silent.local_addr().unwrap()];
+        let mut guest = Host::join(&link, &[LOCAL.parse().unwrap()]).unwrap();
+        guest.visit.as_mut().unwrap().detour = Duration::from_millis(300);
+        guest.connect().unwrap();
+        visit(&mut host, &mut guest, |here, there| connected(here) && connected(there));
+        assert_eq!(host.code(), guest.code());
+        // Without such a server in the link nobody gets through.
+        link.seat = None;
+        let mut lost = Host::join(&link, &[LOCAL.parse().unwrap()]).unwrap();
+        lost.visit.as_mut().unwrap().answer = Duration::from_millis(600);
+        lost.connect().unwrap();
+        visit(&mut host, &mut lost, |_, there| {
+            there.iter().any(|h| matches!(h, Happening::Failed(Trouble::NoAnswer)))
+        });
+    }
+
+    #[test]
     fn a_guest_opens_a_new_connection_when_the_old_one_is_gone() {
         let mut host = host();
         let mut guest = visitor(&host);
@@ -1582,7 +1800,7 @@ mod tests {
         let mut host = host();
         // Another secret, and the certificate of this link.
         let other = Invite::new(host.fingerprint.clone().try_into().unwrap()).unwrap();
-        let fragment = other.fragment(host.sockets[0].1.port(), &host.addresses);
+        let fragment = other.fragment(&[host.sockets[0].1], None);
         let mut guest = Host::join(&Link::read(&fragment).unwrap(), &[LOCAL.parse().unwrap()]).unwrap();
         guest.visit.as_mut().unwrap().answer = Duration::from_millis(300);
         guest.connect().unwrap();
@@ -1618,7 +1836,7 @@ mod tests {
         let mut host = host();
         let other = Invite::new([0; 32]).unwrap();
         let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
-        let name = format!("amsel3{}:abcd", "A".repeat(104));
+        let name = format!("amsel4{}:abcd", "A".repeat(112));
         for _ in 0..10 {
             socket.send_to(&request(&name, other.password()), host.sockets[0].1).unwrap();
         }
@@ -1632,7 +1850,7 @@ mod tests {
     /// A request with a well formed name, signed with another secret.
     fn forged() -> Vec<u8> {
         let other = Invite::new([0; 32]).unwrap();
-        request(&format!("amsel3{}:abcd", "A".repeat(104)), other.password())
+        request(&format!("amsel4{}:abcd", "A".repeat(112)), other.password())
     }
 
     fn silent(socket: &UdpSocket) -> bool {

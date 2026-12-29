@@ -2,6 +2,8 @@
 //! What the window shows: from the state of the call to boxes, words and buttons with a place.
 //! Nothing here knows Wayland, and nothing changes the state.
 
+pub mod servers;
+
 use std::time::Instant;
 
 use gettextrs::gettext;
@@ -28,6 +30,8 @@ pub enum View {
     Call,
     Ended,
     Error,
+    /// The servers of the user, in a window without a call.
+    Servers,
 }
 
 /// Everything that can be pressed.
@@ -57,6 +61,20 @@ pub enum Id {
     Introduce,
     Checked,
     CloseSheet,
+    /// Opens the window for the servers of the user, which then stand in the ones below.
+    ShowServers,
+    /// The same after a call nobody came to; this window goes.
+    SetUp,
+    /// Removes the server in this line.
+    Take(usize),
+    Undo,
+    Again,
+    Kind,
+    Name,
+    Key,
+    Peek,
+    Add,
+    Only,
     /// The step to show next; 0 ends the introduction.
     Step(usize, Go),
 }
@@ -128,6 +146,15 @@ pub struct Model {
     pub reason: String,
     pub duration: Option<String>,
     pub error: String,
+    /// What to know about the user's own servers before a guest comes.
+    pub told: Vec<String>,
+    /// They can be shown from here; it works once.
+    pub offers_servers: bool,
+    /// The way the call takes, and who sees the address.
+    pub way: Option<String>,
+    /// Nobody came while the link was valid.
+    pub expired: bool,
+    pub servers: Option<servers::Page>,
 }
 
 /// The parts of the window, each on a surface of its own, from below to above.
@@ -184,6 +211,8 @@ pub struct Scene {
     pub scroll: [f64; 2],
     /// The least size of the window for this view.
     pub needs: (f64, f64),
+    /// So high the window gets by itself where there is room.
+    pub likes: f64,
 }
 
 impl Scene {
@@ -534,6 +563,7 @@ pub fn scene(model: &Model, pen: &Pen, (width, height): (i32, i32)) -> Scene {
     let mut scene = Scene { needs: (480.0, 360.0), ..Scene::default() };
     match model.view {
         View::Call => call(model, pen, window, &mut scene),
+        View::Servers => servers::servers(model, pen, window, &mut scene),
         _ => page(model, pen, window, &mut scene),
     }
     if model.step > 0 {
@@ -585,6 +615,15 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 (Id::Cancel, gettext("Cancel"), Look::Plain, end),
             ];
             stack.buttons(buttons, 20.0, Align::Middle);
+            for (n, told) in model.told.iter().enumerate() {
+                stack.space(if n == 0 { 24.0 } else { 8.0 });
+                stack.text(words(&stack, told.clone()), Align::Middle);
+            }
+            if model.offers_servers && !model.told.is_empty() {
+                stack.space(8.0);
+                let show = (Id::ShowServers, gettext("Show your servers"), Look::Plain, String::new());
+                stack.buttons(vec![show], 0.0, Align::Middle);
+            }
         }
         View::Ring => {
             // On a window too low for all of it the own picture gives way, then the last line.
@@ -618,7 +657,12 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
             hint.colour = stack.dimmed();
             stack.text(hint, Align::Middle);
             stack.space(20.0);
-            stack.buttons(vec![close(Id::Close)], 0.0, Align::Middle);
+            let set_up = (Id::SetUp, gettext("Set up a server"), Look::Suggested, String::new());
+            let mut buttons = vec![close(Id::Close)];
+            if model.expired {
+                buttons.insert(0, set_up);
+            }
+            stack.buttons(buttons, 20.0, Align::Middle);
         }
     }
     if model.view != View::Ring {
@@ -995,6 +1039,10 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
 
 /// What a list offers, which line counts now, and whether there is anything to choose.
 pub fn choices(model: &Model, list: Id) -> (Vec<String>, usize, bool) {
+    if list == Id::Kind {
+        let now = model.servers.as_ref().map_or(0, |page| page.kind);
+        return (crate::relaywindow::KINDS.map(crate::relaywindow::title).to_vec(), now, true);
+    }
     if list == Id::MenuCamera {
         if model.cameras.is_empty() {
             // An empty list would say nothing.
@@ -1028,7 +1076,9 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         (gettext("Microphone"), Some(Id::MenuMicrophone)),
         (gettext("Speaker"), Some(Id::MenuSpeaker)),
     ];
-    let names = rows.iter().map(|(name, _)| pen.measure(&inner.plain(name.clone())).0).fold(0.0, f64::max);
+    let connection = gettext("Connection");
+    let titles = rows.iter().map(|(name, _)| name).chain([&connection]);
+    let names = titles.map(|name| pen.measure(&inner.plain(name.clone())).0).fold(0.0, f64::max);
     let height = inner.button_size("X").1;
     for (name, id) in rows {
         let middle = inner.y + height / 2.0;
@@ -1043,6 +1093,17 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
             }
         }
         inner.space(height + 8.0);
+        if id.is_none() {
+            // Two sentences beside their name, which stands at the first line.
+            let own = pen.measure(&inner.plain(connection.clone())).0;
+            let (x, y) = (left + names - own, inner.y);
+            inner.items.push(Item::Text { x, y, text: inner.plain(connection.clone()) });
+            let way = inner.plain(model.way.clone().unwrap_or_else(|| "…".into()));
+            let way = way.within(at.w, Align::Start);
+            let tall = pen.measure(&way).1;
+            inner.items.push(Item::Text { x: at.x, y, text: way });
+            inner.space(tall + 12.0);
+        }
     }
     inner.checkbox(Id::Noise, model.remove_noise, gettext("Remove background noise"));
     inner.space(4.0);
@@ -1169,6 +1230,11 @@ mod tests {
             reason: "The connection was lost.".into(),
             duration: None,
             error: "Another program uses this port.".into(),
+            told: Vec::new(),
+            offers_servers: true,
+            way: None,
+            expired: false,
+            servers: None,
         }
     }
 
@@ -1203,6 +1269,50 @@ mod tests {
                             control.id
                         );
                     }
+                }
+            }
+        }
+    }
+
+    /// The terminal is not seen by whoever starts the program from the menu.
+    #[test]
+    fn a_server_which_cannot_help_is_told_while_waiting() {
+        let mut model = model(View::Wait);
+        let pen = Pen::new(crate::theme::Theme::default());
+        assert!(scene(&model, &pen, (960, 640)).control(Id::ShowServers).is_none());
+        model.told = vec!["The keyring does not give out the key for turn.example.org.".into()];
+        let scene = scene(&model, &pen, (960, 640));
+        assert!(scene.control(Id::ShowServers).is_some());
+        let told = |item: &Item| matches!(item, Item::Text { text, .. } if text.words == model.told[0]);
+        assert!(scene.panels[0].items.iter().any(told));
+    }
+
+    /// What does not fit is reached by scrolling, and nothing of it is lost for the keyboard.
+    #[test]
+    fn the_page_for_servers_works_in_a_low_window_and_for_every_kind() {
+        let row = || servers::Row {
+            name: "a-long-name-of-a-server.example.org".into(),
+            kind: "TURN server".into(),
+            works: Some(false),
+            detail: "It does not answer. Check whether it runs.".into(),
+        };
+        for dpi in [96.0, 192.0] {
+            let pen = Pen::new(crate::theme::Theme { dpi, ..Default::default() });
+            for kind in 0..4 {
+                let mut model = model(View::Servers);
+                model.servers = Some(servers::Page { rows: vec![row(), row()], kind, ..Default::default() });
+                model.scroll[0] = f64::MAX / 2.0;
+                let scene = scene(&model, &pen, (480, 360));
+                let secret = [Id::Key, Id::Peek].into_iter().filter(|_| kind < 2);
+                let first = [Id::Take(0), Id::Take(1), Id::Again, Id::Kind, Id::Name].into_iter();
+                let order: Vec<Id> = first.chain(secret).chain([Id::Add, Id::Only]).collect();
+                assert_eq!(scene.reachable(), order);
+                assert!(scene.scroll[0] > 0.0);
+                let last = scene.control(Id::Only).unwrap().at;
+                assert!(last.y + last.h <= 360.0, "{last:?}");
+                for control in &scene.panels[0].controls {
+                    let at = control.at;
+                    assert!(at.x >= 0.0 && at.x + at.w <= 480.0, "{control:?}");
                 }
             }
         }

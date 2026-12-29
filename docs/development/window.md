@@ -1,6 +1,6 @@
 # Fenster
 
-Stand 2026-12-28. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum, steht in [konzept.md](konzept.md#fenster); die Messwerte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
+Stand 2026-12-29. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum, steht in [konzept.md](konzept.md#fenster); die Messwerte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
 
 ## Aufbau
 
@@ -8,6 +8,7 @@ Stand 2026-12-28. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum,
 |---|---|
 | `src/window.rs` | Zustand, Ereignisse des Anrufs, Bedienung, was wann neu gezeichnet wird |
 | `src/view.rs` | Aus dem Zustand werden Flächen, Texte und Knöpfe mit einem Platz; kennt kein Wayland |
+| `src/view/servers.rs` | Die Seite „Eigene Vermittler“ mit Textfeldern; was sie tut, steht in `src/relaywindow.rs` |
 | `src/paint.rs` | Zeichnet sie mit Cairo und Pango |
 | `src/layers.rs` | Ebenen (Subsurfaces), Bild des Gastes über `waylandsink`, eigenes Bild, unscharfer Rand |
 | `src/wayland.rs` | Größe, Skalierung, Tasten, Zeiger, Finger, Zwischenablage |
@@ -16,6 +17,7 @@ Stand 2026-12-28. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum,
 - Jeder Teil einer Ansicht (`Part`) hat eine eigene Ebene. Neu gezeichnet wird nur, was sich geändert hat. Das eigene Bild und das Bild des Gastes ändern keine andere Ebene.
 - Es gibt keinen festen Takt: Die Schleife schläft bis zum nächsten Ereignis oder Zeitpunkt (`deadline`).
 - Farben und Schrift liest Amsel aus `gtk-4.0/settings.ini`, `gtk.css` und `colors.css`. KDE schreibt sie dort für Programme ohne Qt; GTK braucht es dafür nicht.
+- „Eigene Vermittler“ ist ein eigener Prozess mit demselben `App`, nur ohne Bild des Gastes (`window::servers`). Netz und Schlüsselbund fragt er in Threads, die Antworten kommen als `Answer` zurück.
 - Eine neue Ansicht: Zustand in `Model`, Aussehen in `view::scene`, Bedienung in `App::act` und `App::key`.
 
 ## Abweichungen

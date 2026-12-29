@@ -44,6 +44,7 @@ Stand 2026-12-28.
 - **Heimnetz:** Eine App für Android 17 (API 37) braucht die Erlaubnis `ACCESS_LOCAL_NETWORK`, sonst ist das lokale Netz gesperrt; die App fragt danach vor dem ersten Anruf ([Android](https://developer.android.com/privacy-and-security/local-network-permission)). Ohne sie scheitert ein Anruf im selben WLAN vermutlich.
 - **Hintergrund:** Mikrofon und Kamera gehen nur, wenn der Dienst startet, solange die App sichtbar ist. Er braucht ab Android 14 seine Arten im Manifest ([Android](https://developer.android.com/develop/background-work/services/fgs/service-types)).
 - **Zeit:** Der Anruf läuft in einem eigenen Thread mit hoher Priorität. `measure` zählt bisher den ersten Thread des Prozesses als Netz, das stimmt in einer App nicht.
+- **Anrufe von außen:** Ein Link aus der App nennt nur die Adressen des Telefons. Router, eigene Vermittler und öffentlichen STUN-Server fragt sie noch nicht (`scout` in `app.rs`): Android gibt den Router nicht über `/proc/net` heraus, und die App sagt noch nirgends, wer die IP-Adresse sieht. Als Gast nimmt sie den TURN-Server aus dem Link.
 - **Rechte:** Landlock und seccomp des Linux-Programms gelten hier nicht. Ersatz ist die Sandbox von Android; ein eigener Prozess für die Dekodierer wäre ein weiterer Schritt.
 
 ## Braucht den Nutzer

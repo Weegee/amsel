@@ -2,7 +2,7 @@
 
 Stand 2026-12-28.
 
-**Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Alles mit Vermittler, Kontakten und Verschieben braucht einen Dienst, der Nachrichten weitergibt.
+**Ergebnis:** Zuerst Sprachkette und Klingelton, weil beides ohne Server geht. Der eigene Vermittler ist gebaut, läuft aber noch nirgends. Kontakte und Verschieben brauchen einen Dienst, der Nachrichten weitergibt.
 
 Aufwand: S bis eine Sitzung, M zwei bis drei, L mehr. Die Schätzungen sind nicht gemessen.
 
@@ -73,13 +73,13 @@ Gebaut am 2026-12-28: ein eigenes Wayland-Fenster mit allen Ansichten ([window.m
 - Aufwand: L. Android-App, Hintergrunddienst und ein Weg, der die Geräte erreicht.
 - Stand der Belege: nur teilweise belegt, nicht auf Geräten geprüft. Quellen: [UnifiedPush für Android](https://unifiedpush.org/developers/spec/android/), [Vollbild-Grenzen in Android](https://source.android.com/docs/core/permissions/fsi-limits), [Mitteilungs-Portal](https://raw.githubusercontent.com/flatpak/xdg-desktop-portal/HEAD/data/org.freedesktop.portal.Notification.xml), [Apple zu Web-Push](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers).
 
-## Dreistufiger Verbindungsaufbau
+## Wege von außen
 
-- Nutzen: Anrufe klappen auch hinter Routern ohne offenen Port.
-- Weg: 1. direkt mit den Adressen aus dem Link (bis 3 s), 2. eigener Heimserver (bis 5 s), 3. öffentliche Vermittler, mehrere zugleich. Sie geben nur verschlüsselte Verbindungsdaten weiter; Bild und Ton laufen direkt.
-- Aufwand: L. Vermittler, Format im Link, Verschlüsselung der Daten, Tests mit NAT.
-- Offen: Welche öffentlichen Vermittler, und zu welchen Bedingungen? Ohne TURN scheitern manche Netze weiter.
-- Sicherheit: Ein Vermittler erfährt beide Internetadressen, Zeitpunkt und Größe der Nachrichten, nicht den Inhalt.
+Gebaut ist die Kette aus Router, eigenen Vermittlern und öffentlichem STUN-Server, siehe [relays.md](relays.md).
+
+- Offen: Probe an echten Routern, im Mobilfunk, mit einem iPhone und mit einem Konto bei Cloudflare.
+- Offen: Es läuft noch kein eigener Vermittler. Einen Server mietet nur der Nutzer.
+- Idee ohne jeden Server: Der Gast schickt einen kurzen Code zurück, dann kennen beide Seiten ihre Adressen. Das bringt übliche Heimrouter zusammen, kostet aber einen Schritt mehr.
 
 ## Kontakte mit einem Tipp
 
@@ -114,7 +114,7 @@ Vom Nutzer festgelegt, 2026-12-27.
 1. Web-App für das iPhone: zuerst alles, was ohne Server geht, dann die Prüfung auf einem echten iPhone.
 2. Gemeinsamer Kern in Rust, danach die App für Android.
 3. Fenster ohne GTK, vor jeder neuen Ansicht im Fenster; sonst wird sie zweimal gebaut. Gebaut am 2026-12-28. Version 0.6.0 mit den Ansichten für Störungen wartet darauf.
-4. Sprachkette, Klingelton und „Es klingelt“, Vermittler, Kontakte, Verschieben.
+4. Sprachkette, Klingelton und „Es klingelt“, Kontakte, Verschieben.
 5. Abschluss-Audit über Android-App, Web-App und Linux-Programm: Leistung, Auslastung, Bild und Ton, Bedienung, Verschlüsselung.
 
 Quantensicherer Transport am iPhone kommt von selbst dazu, sobald Safari ihn anbietet ([post-quantum.md](post-quantum.md)).

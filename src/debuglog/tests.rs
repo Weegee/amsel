@@ -318,7 +318,11 @@ fn secrets_never_reach_the_file() {
         config.redactor = Redactor::new(redact, "/home/exampleuser", "exampleuser", "examplehost");
         run(config, |log| {
             let mut printer = Printer { json: false, stats: false, size: 720, shape: None };
-            printer.event(Event::Link { url: &link, sandbox: "full" });
+            printer.event(Event::Link {
+                url: &link,
+                sandbox: "full",
+                reach: amsel_core::ways::Reach::default(),
+            });
             printer.event(Event::Connected { milliseconds: 5, code: "445566", first: true });
             printer.event(Event::CameraFailed(camera));
             tracing::error!(target: "amsel::call", error = error.as_str(), "call.failed");

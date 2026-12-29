@@ -32,13 +32,7 @@ Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. D
 
 ## Keine Verbindung
 
-Der Link enthält die Adressen deines Rechners. Außerhalb deines Netzes erreicht dein Gast sie nicht. Leite im Router einen UDP-Port weiter und gib beides an:
-
-```sh
-amsel call --page=URL --address=203.0.113.7 --port=40000
-```
-
-Manche Mobilfunk- und Firmennetze sperren den Anruf trotzdem. Es gibt keinen Vermittler.
+Amsel bittet deinen Router, den Port zu öffnen. Kommt ein Gast außerhalb deines Netzes trotzdem nicht durch, hilft ein eigener Vermittler, siehe [Jemanden außerhalb deines Netzes anrufen](docs/de/outside.md). Manche Mobilfunk- und Firmennetze sperren den Anruf auch dann.
 
 ## Mehr
 

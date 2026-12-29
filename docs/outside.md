@@ -1,0 +1,74 @@
+English | [Deutsch](de/outside.md)
+
+# Call someone outside your network
+
+Start the call as always: `amsel call --page=URL`. `URL` is the https address where your guest page lies.
+
+Amsel tries every way by itself: your home network, IPv6, and your router, which it asks to open the port. If the router does not, Amsel asks a public server of Cloudflare from where the internet sees you, also if your guest turns out to be at home with you. That server learns your IP address and nothing else.
+
+## If your guest sees “No connection”
+
+1. Open the settings page of your router and look for “port forwarding” or “UPnP”. If there is a switch which lets a device open ports by itself, turn it on for your computer.
+2. Call again with a new link.
+3. If that does not help, set up a server of your own. One of these is enough:
+
+| Server | Helps | You need |
+|---|---|---|
+| `turn` | in every network, also mobile and company networks; the encrypted call passes it | a TURN server such as coturn |
+| `cloudflare` | like `turn` | an account at Cloudflare |
+| `amsel` | behind most home routers; picture and sound do not pass it | a computer with a public address |
+| `stun` | if you forward a port at your router yourself | a STUN server |
+
+Only you set this up, never your guest. Picture and sound stay encrypted from end to end on every way.
+
+## Add a server
+
+1. Open the window: `amsel relay window`
+2. Choose the kind and type the address and the key. The key goes into the keyring of your desktop.
+3. Press “Check and add”.
+
+Amsel tries the server at once and adds it only if it works. With “Use only your own servers” it never asks a public server.
+
+The same works in the terminal: `amsel relay add turn turn.example.org` adds a server, `amsel relay --help` shows the rest.
+
+### TURN server
+
+Turn on access by key. For coturn this is in `turnserver.conf`:
+
+```
+use-auth-secret
+static-auth-secret=KEY
+realm=example.org
+```
+
+If the configuration forbids addresses with `denied-peer-ip`, also add the address of the server as `allowed-peer-ip`, since you and your guest meet there.
+
+Your guest gets access for one day with the link, never the key. A server with a fixed name and password does not work, since the password would have to be in the link. For networks which only let web pages through, the server also needs a certificate and TLS on port 443; this way is not tried yet.
+
+### Cloudflare
+
+1. Create a TURN key in the dashboard of Cloudflare under “Realtime”.
+2. Open `amsel relay window` and choose “Cloudflare account”.
+3. Paste the ID and the API token of the key, then press “Check and add”.
+
+Cloudflare may charge you above its free amount. This is built after its documentation and not tried with a real account yet.
+
+### Amsel's own relay
+
+1. On your computer, in the folder of Amsel, build it: `make relay`
+2. Copy `target/release/amsel-relay` to `/usr/local/bin/` on the server.
+3. Copy `data/amsel-relay.service` to `/etc/systemd/system/` there.
+4. Open UDP 3478 and UDP 40000 to 40099 in the firewall of the server, with ufw: `sudo ufw allow 3478/udp && sudo ufw allow 40000:40099/udp`. Some providers have a second firewall on their website.
+5. Start it: `sudo systemctl enable --now amsel-relay`
+6. On your computer: `amsel relay add amsel relay.example.org`
+
+These steps are not tried on a rented server yet. For one call alone `--relay=HOST` does the same.
+
+## If there is still no call
+
+| If | Then |
+|---|---|
+| Your router opens ports, but nobody gets through | A firewall on your own computer may be in the way. Open one port there and call with it. With ufw: `sudo ufw allow 40000/udp`, then `amsel call --page=URL --port=40000` |
+| You have forwarded a port yourself | Call with `--port=PORT`; if Amsel does not find your public address, add `--address=203.0.113.7` with the one your router shows |
+| Amsel says that your server does not answer | Check the service and the firewall of the server |
+| The page says the link is from an older version | Update the page together with Amsel |

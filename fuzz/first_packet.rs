@@ -5,6 +5,9 @@
 #[path = "../core/src/link.rs"]
 #[allow(dead_code)]
 mod link;
+#[path = "../core/src/turn.rs"]
+#[allow(dead_code)]
+mod turn;
 
 use std::sync::LazyLock;
 

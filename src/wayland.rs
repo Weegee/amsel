@@ -2,7 +2,7 @@
 //! What the compositor says and what it is asked for: size, keys, pointer, fingers, clipboard. What
 //! any of it means for the call is decided in `window`.
 
-use std::io::Write;
+use std::io::{Read, Write};
 
 use anyhow::Result;
 use calloop::LoopHandle;
@@ -49,8 +49,8 @@ use crate::window::{APP, App};
 
 type Hand = QueueHandle<App>;
 
-/// The size of a new window.
-const SIZE: (i32, i32) = (960, 640);
+/// The size of a new window with a call.
+pub const SIZE: (i32, i32) = (960, 640);
 /// How far one step of a mouse wheel goes.
 const NOTCH: f64 = 53.0;
 
@@ -128,6 +128,8 @@ impl Wayland {
         hand: &Hand,
         connection: &Connection,
         events: LoopHandle<'static, App>,
+        title: &str,
+        size: (i32, i32),
     ) -> Result<Wayland> {
         let compositor = CompositorState::bind(globals, hand)?;
         let shell = XdgShell::bind(globals, hand)?;
@@ -135,7 +137,7 @@ impl Wayland {
         let fraction = globals.bind::<WpFractionalScaleManagerV1, _, _>(hand, 1..=1, Fraction).ok();
         let fraction = fraction.map(|manager| manager.get_fractional_scale(&surface, hand, Fraction));
         let window = shell.create_window(surface, WindowDecorations::RequestServer, hand);
-        window.set_title("Amsel");
+        window.set_title(title);
         window.set_app_id(APP);
         window.commit();
         Ok(Wayland {
@@ -165,7 +167,7 @@ impl Wayland {
             floating: true,
             bare: false,
             configured: false,
-            size: SIZE,
+            size,
             scale: 1.0,
             shaped: (0, 0),
             least: (0, 0),
@@ -182,6 +184,15 @@ impl Wayland {
         let grows = self.floating && size != self.size;
         if grows {
             self.size = size;
+        }
+        grows
+    }
+
+    /// Makes room for what was added, so that nobody has to look for it. True if it did.
+    pub fn grow(&mut self, height: i32) -> bool {
+        let grows = self.floating && height > self.size.1;
+        if grows {
+            self.size.1 = height;
         }
         grows
     }
@@ -220,6 +231,25 @@ impl Wayland {
             source.set_selection(device, self.serial);
             self.copied = Some((source, what));
         }
+    }
+
+    /// Gives the words of the clipboard to `then`, on a thread of its own: whoever offers them may
+    /// take his time, or be this program.
+    pub fn paste(&self, then: impl FnOnce(String) + Send + 'static) {
+        let Some(offer) = self.device.as_ref().and_then(|device| device.data().selection_offer()) else {
+            return;
+        };
+        let kinds = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
+        let kind =
+            offer.with_mime_types(|there| kinds.into_iter().find(|kind| there.iter().any(|t| t == kind)));
+        let Some(pipe) = kind.and_then(|kind| offer.receive(kind.into()).ok()) else { return };
+        std::thread::spawn(move || {
+            let mut what = Vec::new();
+            // No address and no key is longer.
+            if pipe.take(4096).read_to_end(&mut what).is_ok() {
+                then(String::from_utf8_lossy(&what).into_owned());
+            }
+        });
     }
 
     /// Somebody calls: the window comes to the front, or its entry in the task bar lights up.
@@ -284,12 +314,12 @@ impl KeyboardHandler for App {
     fn press_key(&mut self, _: &Connection, _: &Hand, _: &WlKeyboard, serial: u32, event: KeyEvent) {
         self.wayland.serial = serial;
         let held = self.wayland.modifiers;
-        self.key(event.keysym, (held.ctrl, held.shift, held.alt), false);
+        self.key(event.keysym, (held.ctrl, held.shift, held.alt), false, event.utf8.as_deref());
     }
 
     fn repeat_key(&mut self, _: &Connection, _: &Hand, _: &WlKeyboard, _: u32, event: KeyEvent) {
         let held = self.wayland.modifiers;
-        self.key(event.keysym, (held.ctrl, held.shift, held.alt), true);
+        self.key(event.keysym, (held.ctrl, held.shift, held.alt), true, event.utf8.as_deref());
     }
 
     fn release_key(&mut self, _: &Connection, _: &Hand, _: &WlKeyboard, _: u32, _: KeyEvent) {}
@@ -399,7 +429,8 @@ impl SeatHandler for App {
                 let events = wayland.events.clone();
                 let again = Box::new(|app: &mut App, _: &WlKeyboard, event: KeyEvent| {
                     let held = app.wayland.modifiers;
-                    app.key(event.keysym, (held.ctrl, held.shift, held.alt), true);
+                    let held = (held.ctrl, held.shift, held.alt);
+                    app.key(event.keysym, held, true, event.utf8.as_deref());
                 });
                 wayland.keyboard =
                     wayland.seats.get_keyboard_with_repeat(hand, &seat, None, events, again).ok();
@@ -463,7 +494,7 @@ impl DataSourceHandler for App {
     fn action(&mut self, _: &Connection, _: &Hand, _: &WlDataSource, _: DndAction) {}
 }
 
-/// Nothing is ever dropped onto the window or pasted into it.
+/// Nothing is ever dropped onto the window; what is pasted is asked for by `paste`.
 impl DataDeviceHandler for App {
     fn enter(&mut self, _: &Connection, _: &Hand, _: &WlDataDevice, _: f64, _: f64, _: &WlSurface) {}
     fn leave(&mut self, _: &Connection, _: &Hand, _: &WlDataDevice) {}
