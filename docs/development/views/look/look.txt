@@ -21,7 +21,7 @@ Material You ist mit einem grünen Hintergrundbild gezeigt, Plasma mit dem übli
 Vorschlag ist B: Man erkennt Amsel überall am selben Knopf, und die App passt trotzdem zum Gerät.
 
 ( ) A, Rosa überall
-( ) B, Rosa für den einen Knopf (Vorschlag)
+(x) B, Rosa für den einen Knopf (Vorschlag)
 ( ) C, Farben des Geräts
 ( ) Keine davon
 
@@ -31,6 +31,6 @@ Vorschlag ist B: Man erkennt Amsel überall am selben Knopf, und die App passt t
 
 Vorschlag ist rund: So sehen die Knöpfe auf allen drei Geräten gleich aus. Eckig passt besser zu anderen Programmen unter Plasma.
 
-( ) Rund wie auf dem Handy (Vorschlag)
+(x) Rund wie auf dem Handy (Vorschlag)
 ( ) Eckig wie in Plasma
 Entry: vb4zjn
