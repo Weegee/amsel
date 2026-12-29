@@ -359,6 +359,17 @@ pub fn request(username: &str, password: &str) -> Vec<u8> {
     buf
 }
 
+/// The guest page a link points at as long as its maker names no other one.
+pub const PAGE: &str = "https://weegee.github.io/amsel-guest/";
+
+/// Whether `page` may stand in front of the “#” of a link for good: an https address with a host
+/// and without “#”, spaces or control characters. Browsers give camera and microphone to no other.
+pub fn page_ok(page: &str) -> bool {
+    let Some(rest) = page.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    !host.is_empty() && !page.contains(|c: char| c == '#' || c.is_whitespace() || c.is_control())
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -371,6 +382,25 @@ pub mod tests {
 
     fn invite() -> Invite {
         Invite::with_secret(std::array::from_fn(|i| i as u8), [0x11; 32])
+    }
+
+    #[test]
+    fn only_a_whole_https_address_can_be_the_page() {
+        for good in [PAGE, "https://example.org", "https://example.org:8443/amsel/?lang=de"] {
+            assert!(page_ok(good), "{good}");
+        }
+        for bad in [
+            "",
+            "https://",
+            "https:///amsel/",
+            "http://example.org/",
+            "example.org",
+            "https://example.org/#",
+            "https://example.org/a b",
+            "https://example.org/\u{7}",
+        ] {
+            assert!(!page_ok(bad), "{bad}");
+        }
     }
 
     #[test]

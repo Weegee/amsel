@@ -17,9 +17,6 @@ import kotlin.concurrent.thread
 
 /** The one call of this app. It outlives the window; everything but the two threads is on the main thread. */
 object Call {
-    /** The guest page. A link is its address and a fragment, which no server ever sees. */
-    private const val PAGE = "https://weegee.github.io/amsel-guest/"
-
     enum class Stage {
         START, PREPARING, WAITING, READY, CONNECTING, RINGING, TALKING, OVER;
 
@@ -129,8 +126,11 @@ object Call {
         }
     }
 
-    /** Begins a call: as the guest of a link, or without one as the host with a new link. */
-    fun start(context: Context, joined: String, mayFilm: Boolean) {
+    /**
+     * Begins a call: as the guest of a link, or without one as the host with a new link to the
+     * guest page `page`. A link is that address and a fragment, which no server ever sees.
+     */
+    fun start(context: Context, joined: String, mayFilm: Boolean, page: String) {
         if (stage.running) return
         val app = context.applicationContext
         val trial = trial
@@ -165,7 +165,7 @@ object Call {
         thread(name = "call") {
             // Sound and pictures leave from this thread.
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            val last = Core.run(joined, PAGE, first, trial != null, trial?.port ?: 0)
+            val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0)
             // The next call has events of its own; this one has to have read all of its.
             events.join()
             main.post { heard(app, last ?: "failed\tother") }

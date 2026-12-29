@@ -64,7 +64,7 @@ fn help() -> String {
         gettext("their routers. Picture and sound do not pass this relay, and it stores nothing."),
         format!("\n{bold}{}{off}", gettext("Examples")),
         example(gettext("Use UDP port 3478 for programs and 40000 to 40099 for guests:"), PROG),
-        example(gettext("Start a call which uses it:"), "amsel call --page=URL --relay=relay.example.org"),
+        example(gettext("Start a call which uses it:"), "amsel call --relay=relay.example.org"),
         format!("\n{bold}{}{off}", gettext("Options")),
         option("-P, --port=PORT", gettext("Listen on this UDP port for programs (default: 3478)")),
         option("-g, --guests=FROM-TO", gettext("Use these UDP ports for guests, one for each call")),

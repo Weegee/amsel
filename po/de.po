@@ -30,8 +30,24 @@ msgstr "--size braucht 540 oder 720, nicht „{}“."
 msgid "There is no command “{}”."
 msgstr "Den Befehl „{}“ gibt es nicht."
 
-msgid "“amsel call” needs --page=URL, the address of the guest page."
-msgstr "„amsel call“ braucht --page=URL, die Adresse der Gastseite."
+msgid ""
+"Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\n"
+"in {}, or else {}."
+msgstr ""
+"Ohne --page öffnet der Link die Seite aus AMSEL_PAGE, aus „page=“ unter [call]\n"
+"in {}, sonst {}."
+
+msgid "{} needs an https:// address without “#” or spaces, not “{}”."
+msgstr "{} braucht eine Adresse mit https:// ohne „#“ und Leerzeichen, nicht „{}“."
+
+msgid "Correct the variable, or unset it to use the settings file or {}."
+msgstr "Berichtige die Variable oder entferne sie, dann gilt die Einstellungsdatei oder {}."
+
+msgid "“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”."
+msgstr "„page“ unter [call] in {} braucht eine Adresse mit https:// ohne „#“ und Leerzeichen, nicht „{}“."
+
+msgid "Correct the line, or remove it to use {}."
+msgstr "Berichtige die Zeile oder entferne sie, dann gilt {}."
 
 msgid "Usage:"
 msgstr "Aufruf:"

@@ -1,0 +1,30 @@
+English | [Deutsch](de/guest-page.md)
+
+# Use your own guest page
+
+Your links open <https://weegee.github.io/amsel-guest/> unless you name another page. Do this only if you want to host the page yourself.
+
+## Put the page online
+
+Copy the files of `web/` (without `mlkem/`) to any web space with https. Take them from the same version as your Amsel, and copy them again after every update.
+
+## On the computer
+
+Add to `~/.config/amsel/amsel.conf`:
+
+```ini
+[call]
+page=https://example.org/amsel/
+```
+
+For one call, use `amsel call --page=URL`. The variable `AMSEL_PAGE` sets it for one shell. `--page` wins over `AMSEL_PAGE`, which wins over the file.
+
+## On the phone
+
+1. On the start page, tap “Settings”. In a call, it is under “More”.
+2. Enter the address under “Guest page”.
+3. Tap “Save”.
+
+“Restore default” goes back to the page above.
+
+A tap on a link to your own page does not open the app. Paste the link on the start page or share it to Amsel.

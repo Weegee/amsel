@@ -323,6 +323,13 @@
                     android:text="@string/will_ask"
                     android:textColor="@color/ink"
                     android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/settings"
+                    style="@style/Pill.Wide"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/settings"
+                    android:textColor="@color/ink" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
