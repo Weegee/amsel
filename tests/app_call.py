@@ -408,17 +408,33 @@ def app_without_home_network(page_url):
         check(dialog("button1"), "the call explains the home network once more")
         answers(DENY)
         check(app.event("ready", 30) is not None, "refused, the call goes on")
+        # The emulator lets the home network through all the same, so the program goes away: the
+        # message of a call which finds no way is what is tested here.
+        amsel.stop()
         app.tap("accept")
-        end = time.monotonic() + 90
-        while time.monotonic() < end and not (app.events("connected") or app.place("second")):
+        end = time.monotonic() + 60
+        while time.monotonic() < end and not app.place("second"):
             time.sleep(2)
-        if app.events("connected"):
-            print("INFO     app: the emulator connects without the home network", flush=True)
-        else:
-            app.picture("no-home-network")
-            check(app.place("second") is not None, "a call which finds no way offers the settings")
+        app.picture("no-home-network")
+        check(app.place("second") is not None, "a call which finds no way offers the settings")
     finally:
         amsel.stop()
+
+
+def app_updates():
+    """After 0.6.0, which kept only that the introduction was seen: the missing steps alone."""
+    fresh("CAMERA", "RECORD_AUDIO")
+    adb("shell", f"run-as {APP} sh -c 'mkdir -p shared_prefs; cat > shared_prefs/MainActivity.xml'",
+        text='<?xml version="1.0" encoding="utf-8"?>\n<map><boolean name="introduced" value="true" /></map>\n')
+    app = App()
+    app.ui("after an update the introduction comes once more", "tour", "1")
+    app.tap("tour_next")
+    check(answers(ALLOW) == 1, "it asks for notifications, which are missing")
+    app.ui("then comes the home network", "tour", "2")
+    app.does("and nothing about a call", lambda: (app.tap("tour_next"), answers(ALLOW)), "tour", "closed")
+    app = App()
+    time.sleep(5)
+    check(not app.events("ui") or not app.told("tour"), "it does not come a second time")
 
 
 def more_of_a_talk(app):
@@ -662,7 +678,8 @@ def main():
                                      ("app-allows", lambda: app_allows(page_url)),
                                      ("app-refuses", app_refuses),
                                      ("app-skips", lambda: app_skips(page_url)),
-                                     ("app-no-home-network", lambda: app_without_home_network(page_url))):
+                                     ("app-no-home-network", lambda: app_without_home_network(page_url)),
+                                     ("app-updates", app_updates)):
             try:
                 case()
             except Stop:
