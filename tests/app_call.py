@@ -183,8 +183,8 @@ class App:
             spot = at if state == "G" else middle(box)
             if spot and state == "V":
                 adb("shell", "input", "tap", *map(str, spot))
-            elif spot:
-                self.wake_and_tap(self.place("call"), spot)
+            elif spot and (picture := self.place("call")):
+                self.wake_and_tap(picture, spot)
             # Longer than the buttons stay: after it, they are hidden or the tap has arrived.
             soon(lambda: self.told(*words) > before, 5)
         if self.told(*words) <= before:
@@ -427,7 +427,10 @@ def camera_on_the_own_picture(app):
     if not app.place("turn"):
         app.tap("call")
     # Its last place, also if the buttons are hidden again by now.
-    spot = middle(app.look("turn")[0])
+    box = app.look("turn")[0]
+    if not check(box is not None, "the camera button is on the own picture"):
+        raise Stop
+    spot = middle(box)
     check(app.gone("stack") and app.place("turn") is None, "the camera button on the own picture goes with the buttons")
     turned = app.told("flip")
     adb("shell", "input", "tap", *map(str, spot))
