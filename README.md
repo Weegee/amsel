@@ -4,7 +4,7 @@ English | [Deutsch](README.de.md)
 
 Amsel makes one-to-one video calls by link: you create the link, the other person opens it in a browser, and audio and video go directly between the two computers. It is not yet a phone replacement: nothing rings, and you start every call yourself.
 
-For Linux. Your guest needs Safari or Chrome, no account and no app. The name is German for the common blackbird, a songbird.
+For Linux, and as a first test app for Android. Your guest needs Safari, Chrome or Firefox, no account and no app. The name is German for the common blackbird, a songbird.
 
 ## Install
 
@@ -29,6 +29,10 @@ A window opens with the link. Send it to your guest with any messenger. The gues
 - In the call: M microphone, C camera, F full screen, H help, F2 check code, I how the call is doing, V exchanges the two pictures, Ctrl+W hang up. If something fails, Ctrl+C copies the message. “More” chooses camera, microphone and speaker, and switches the noise removal off.
 - `amsel call --page=URL --no-window` runs without a window, sends test sound and picture and counts what arrives.
 - `amsel --help` lists all options.
+
+## Android
+
+A first test app for phones with Android 14 or later (arm64-v8a): download `amsel-VERSION.apk` from the [latest release](../../releases/latest) and open it on the phone. A link created on the phone works only if the guest can reach the phone directly, for example in the same Wi-Fi.
 
 ## No connection
 

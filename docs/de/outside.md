@@ -19,7 +19,7 @@ Amsel probiert jeden Weg selbst: dein Heimnetz, IPv6 und deinen Router, den es b
 | `amsel` | hinter den meisten Heimroutern; Bild und Ton laufen nicht über ihn | einen Rechner mit öffentlicher Adresse |
 | `stun` | wenn du am Router selbst einen Port weiterleitest | einen STUN-Server |
 
-Einrichten musst nur du etwas, nie dein Gast. Bild und Ton bleiben auf jedem Weg von Ende zu Ende verschlüsselt.
+Einrichten musst nur du etwas, nie dein Gast. Bild und Ton sind auf jedem Weg von Ende zu Ende verschlüsselt, aber dein Router, diese Server und die Netze dazwischen können Internetadressen und Zeitpunkte sehen, auch schon während Amsel den Weg noch sucht.
 
 ## Vermittler hinzufügen
 

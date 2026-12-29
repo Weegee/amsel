@@ -4,7 +4,7 @@
 
 Amsel führt Videoanrufe zu zweit per Link: Du erzeugst den Link, die andere Person öffnet ihn im Browser, und Ton und Bild laufen direkt zwischen beiden Rechnern. Ein Ersatz fürs Telefon ist es noch nicht: Nichts klingelt, und jeden Anruf startest du selbst.
 
-Für Linux. Dein Gast braucht Safari oder Chrome, kein Konto und keine App. Benannt ist das Programm nach dem Singvogel Amsel.
+Für Linux, und als erste Test-App für Android. Dein Gast braucht Safari, Chrome oder Firefox, kein Konto und keine App. Benannt ist das Programm nach dem Singvogel Amsel.
 
 ## Installieren
 
@@ -29,6 +29,10 @@ Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. D
 - Im Anruf: M Mikrofon, C Kamera, F Vollbild, H Hilfe, F2 Prüfcode, I wie es dem Anruf geht, V tauscht die zwei Bilder, Strg+W auflegen. Geht etwas schief, kopiert Strg+C die Meldung. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und schaltest das Entfernen der Geräusche ab.
 - `amsel call --page=URL --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.
 - `amsel --help` nennt alle Optionen.
+
+## Android
+
+Eine erste Test-App für Handys ab Android 14 (arm64-v8a): Lade `amsel-VERSION.apk` aus dem [neuesten Release](../../releases/latest) und öffne die Datei am Handy. Ein am Handy erzeugter Link geht nur, wenn der Gast das Handy direkt erreicht, zum Beispiel im selben WLAN.
 
 ## Keine Verbindung
 

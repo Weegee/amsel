@@ -19,7 +19,7 @@ Amsel tries every way by itself: your home network, IPv6, and your router, which
 | `amsel` | behind most home routers; picture and sound do not pass it | a computer with a public address |
 | `stun` | if you forward a port at your router yourself | a STUN server |
 
-Only you set this up, never your guest. Picture and sound stay encrypted from end to end on every way.
+Only you set this up, never your guest. Picture and sound are encrypted from end to end on every way, but your router, these servers and the networks in between can see internet addresses and times, also while Amsel is still looking for the way.
 
 ## Add a server
 

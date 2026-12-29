@@ -1,18 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-29)
 
-- Guests outside your network get in without `--address` and `--port`: your router opens the port, or a public server of Cloudflare helps, which sees your IP address. If neither is enough, add a server of your own with `amsel relay window` or `amsel relay`, see `docs/outside.md`. Links have a new format: replace `web/index.html` together with the program.
-- Amsel notices troubles in a call, repairs what it can and otherwise says what helps, in the window and on the guest page; “Advanced” under “More” shows the values. `amsel report` prints a report without links, addresses, picture or sound, also of the guest ([Find a fault](docs/troubles.md)). `--json`: new events `trouble` and `report`.
-- Better sound: your guest no longer hears themselves when you use speakers, background noise is removed (switch under “More”, for music for example) and your voice is even and clearer at 64 kbit/s.
+- Guests outside your network get in without `--address` and `--port`: your router opens the port, or a public server of Cloudflare helps, which sees your IP address. If neither is enough, add your own server with `amsel relay window` or `amsel relay`, see `docs/outside.md`.
+- Links have a new format: update the guest page together with the program.
+- Amsel notices troubles in a call, repairs what it can and otherwise says what helps. `amsel report` prints a report without links, addresses, picture or sound, also of the guest. `--json`: new events `trouble` and `report`.
+- Better sound: your guest no longer hears themselves when you use speakers, background noise is removed (switch under “More”) and your voice is more even and clearer.
 - The connection is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names it as `transport` in `stats`.
-- Window and guest page: help under “More” (window: also H), a hint how the buttons come back, “Check” next to the lock (window: also F2) and a tap on the small picture to exchange the pictures (window: also V).
-- Window: about 30 % less memory, the colours of the desktop, Ctrl+C copies an error, and in dim light the camera keeps at least 15 pictures per second and says so.
-- Packages: Cairo, Pango, libxkbcommon and Wayland replace GTK 4 and the GStreamer plugin `gtk4`.
-- Guest page: can be added to the home screen, starts without network and takes camera and microphone anew after the phone was locked; a button on the own picture changes the camera. A copy of the page needs `manifest.webmanifest`, `sw.js` and the three PNG files of `web/` beside it.
+- Window and guest page: help under “More” (window: also H), “Check” next to the lock (window: also F2), a tap on the small picture exchanges the pictures (window: also V).
+- Window: about 30 % less memory, the colours of the desktop, Ctrl+C copies an error. Packages now need Cairo, Pango, libxkbcommon and Wayland instead of GTK 4 and the GStreamer plugin `gtk4`.
+- Guest page: can be added to the home screen and starts without network (a copy needs all files of `web/` except `mlkem/`), has a button to change the camera and takes camera and microphone anew after the phone was locked.
 - New: a debug log on your computer, on by default, without links, addresses or what you say and show; see `amsel log`.
-- Android: a first test app for Android 14 and later, as an APK at the release, with calls by link, “More”, help and a short introduction.
-- Fixed: connecting to a quick browser took longer than needed, and large text on a very small screen could push the own picture off the guest page.
+- Android: a first test app (arm64-v8a, Android 14 or later) as an APK at the release, with calls by link.
+- Fixed: connecting to a quick browser took longer than needed, and large text on a very small screen could push your picture off the guest page.
 
 ## 0.5.0 (2026-12-26)
 
