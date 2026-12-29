@@ -1530,7 +1530,9 @@ mod tests {
     #[test]
     fn a_guest_who_cannot_get_in_leads_to_the_servers() {
         let pen = Pen::new(crate::theme::Theme::default());
-        for (id, offered) in [("nobody-heard", true), ("keys-refused", false)] {
+        for (id, offered) in
+            [("nobody-heard", true), ("vpn-closed", true), ("vpn-unheard", true), ("keys-refused", false)]
+        {
             let mut model = model(View::Wait);
             model.health = crate::health::tests::ill(&[id]);
             let scene = scene(&model, &pen, (960, 640));

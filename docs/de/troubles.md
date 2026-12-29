@@ -31,7 +31,7 @@ Dein Gegenüber bekommt mit `amsel report` beide Berichte; der des Gastes steht 
 
 - Zahlen wie Datenrate, Verzögerung und Verlust, alle fünf Sekunden.
 - Was schiefging, was Amsel versucht hat und ob es half.
-- Die Art von Browser, System und Netz, zum Beispiel „firefox“ oder „internet-v6“.
+- Die Art von Browser, System und Netz, zum Beispiel „firefox“, „wlan“, „tunnel“ (ein VPN) oder „internet-v6“.
 
 Nie darin: Link, Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Von selbst wird nichts verschickt.
 

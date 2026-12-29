@@ -24,6 +24,29 @@ Stand 2026-12-28.
 - Der Gast bekommt zuerst `Event::Ready` und sieht nur sich. Erst `Command::Accept` stellt die Verbindung her.
 - Bisher nutzt nur die App die Rolle des Gastes; das Programm für Linux hat dafür noch keinen Befehl.
 
+## Mehrere Schnittstellen und VPN
+
+`core/src/place.rs` liest mit `getifaddrs`, welche Adressen das Gerät hat, und fragt den Kern des Systems, welche es zu einem Ziel nähme. Android braucht dafür keine weitere Erlaubnis. Je Adresse gibt es einen eigenen Socket.
+
+- **Hinaus:** die Adresse, über die das Gerät ins Internet geht, mit VPN die des Tunnels. Nur diese Sockets fragen STUN, Vermittler und TURN.
+- **Nah:** private Adressen der übrigen Schnittstellen. Sie sprechen nur mit privaten Adressen, sonst mit niemandem.
+- **Mit VPN** kommt die öffentliche IPv6-Adresse des WLAN nie in den Link, und der Router wird nicht gefragt: PCP und UPnP nennten die Adresse, die das VPN verbirgt.
+- **Der Gast** sucht zu jeder Adresse des Links die passende eigene und tut das bei jedem Anklopfen neu. Schaltet er sein VPN im Anruf ein, geht es deshalb weiter. Wechselt der Anrufer, stimmt der Link nicht mehr, und das Programm sagt es.
+- **Sperrt das VPN das Heimnetz**, hilft nur ein Vermittler; `vpn-closed` nennt die Einstellung.
+
+Browser wählen ihre Adressen selbst, die Gastseite kann daran nichts ändern (gemessen 2026-12-29 im Container, `tests/outside.py`):
+
+| Browser, Gast mit VPN | Bietet an | Im selben WLAN |
+|---|---|---|
+| Chromium 161 mit freigegebener Kamera | Tunnel und WLAN | verbindet direkt; schickt dabei einzelne Pakete mit der Adresse des Tunnels ins WLAN |
+| Firefox 162 | nur den Tunnel | nur mit Vermittler |
+
+Grenzen:
+
+- Als Tunnel gilt eine Punkt-zu-Punkt-Schnittstelle oder ein üblicher Name (`tun`, `wg` und ähnliche). Ein VPN als Netzwerkkarte mit eigenem Namen erkennt Amsel nicht.
+- Die App als Anrufer fragt weder STUN noch Vermittler; mit VPN ist sie nur im selben Netz erreichbar.
+- Mit echtem Mullvad auf einem Handy ist es noch nicht gemessen.
+
 ## Prüfen
 
 - `make check` prüft Kern und Programm für Linux.
@@ -32,7 +55,7 @@ Stand 2026-12-28.
 ## Offen
 
 - **Opus** steckt für Linux in GStreamer, für Android in `android/native/src/opus.rs`. Ob das Linux-Programm die eigene Anbindung auch nutzt, entscheidet eine Messung; dann zieht sie in den Kern.
-- **Eigene Adressen:** Wo `/proc/net/if_inet6` nicht lesbar ist, nimmt `net::own_addresses` die IPv6-Adresse, über die das Gerät hinausgeht.
+- **Eigene Adressen:** Wo `/proc/net/if_inet6` nicht lesbar ist, nimmt `core/src/place.rs` die IPv6-Adresse, über die das Gerät hinausgeht.
 - **iOS:** nicht übersetzt. An Linux und Android hängen im Kern nur `eventfd` und die Uhr seit dem Start (`net.rs`) sowie `/proc` (`net.rs`, `measure.rs`).
 
 Der Plan für die App steht in [android.md](android.md).

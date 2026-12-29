@@ -1454,6 +1454,39 @@ msgstr "Das eigene Bild ist sehr dunkel, aber nicht schwarz."
 msgid "Nothing has arrived from your guest yet."
 msgstr "Von deinem Gast ist noch nichts angekommen."
 
+msgid "Your network has changed, so the connection broke."
+msgstr "Dein Netz hat gewechselt, deshalb ist die Verbindung abgerissen."
+
+msgid "If you have just turned a VPN on or off, undo that within 30 seconds. Otherwise start a new call."
+msgstr "Hast du gerade ein VPN ein- oder ausgeschaltet, mach das innerhalb von 30 Sekunden rückgängig. Sonst starte einen neuen Anruf."
+
+msgid "The address the link names has gone, or a VPN has come or gone since. The guest knows no other address."
+msgstr "Die Adresse im Link gibt es nicht mehr, oder ein VPN kam oder ging seitdem. Der Gast kennt keine andere Adresse."
+
+msgid "Your network has changed since the link was made."
+msgstr "Dein Netz hat gewechselt, seit der Link entstand."
+
+msgid "The link may not work any more. Start the call again and send the new one."
+msgstr "Vielleicht geht der Link nicht mehr. Starte den Anruf neu und schick den neuen Link."
+
+msgid "The address the link names has gone, or a VPN has come or gone since."
+msgstr "Die Adresse im Link gibt es nicht mehr, oder ein VPN kam oder ging seitdem."
+
+msgid "Your VPN shuts off your home network, so a guest beside you may not get through."
+msgstr "Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch."
+
+msgid "Allow access to the local network in the settings of the VPN, in Mullvad “Local network sharing”. Then start the call again."
+msgstr "Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz, bei Mullvad „Teilen im lokalen Netzwerk“. Starte dann den Anruf neu."
+
+msgid "The tunnel takes what goes to the home network as well, or the VPN blocks it. Only a relay helps then."
+msgstr "Der Tunnel nimmt auch, was ins Heimnetz geht, oder das VPN sperrt es. Dann hilft nur ein Vermittler."
+
+msgid "If your guest has tapped “Join” already, your VPN may block the call. Allow access to the local network in its settings or turn it off, then start the call again."
+msgstr "Hat dein Gast schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf. Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann starte den Anruf neu."
+
+msgid "No packet of a guest has arrived since the link was made, and a VPN carries what goes to the internet."
+msgstr "Seit der Link entstand, kam kein Paket eines Gastes an, und ein VPN trägt, was ins Internet geht."
+
 msgid "That is over, all is well again."
 msgstr "Das ist vorbei, alles ist wieder gut."
 

@@ -47,6 +47,9 @@ object Call {
 
     /** The sentence for what is wrong, or for how the call ended; 0 for none. */
     var notice = 0
+
+    /** What the person should do about their network, 0 if there is nothing. */
+    var advice = 0
         private set
 
     /** The shape of the other picture; 0 before the first one. */
@@ -96,6 +99,7 @@ object Call {
         code = ""
         checked = false
         notice = 0
+        advice = 0
         width = 0
         height = 0
         stats = emptyList()
@@ -193,6 +197,7 @@ object Call {
                 if (guest) talk()
             }
             "accepted" -> talk()
+            "advice" -> advice = advice(said[1])
             "interrupted" -> notice = R.string.interrupted
             "resumed" -> notice = 0
             "size" -> {
@@ -222,12 +227,21 @@ object Call {
         since = SystemClock.elapsedRealtime()
     }
 
+    private fun advice(trouble: String) = when (trouble) {
+        "vpn-closed" -> R.string.vpn_closed
+        "vpn-unheard" -> R.string.vpn_unheard
+        "link-outdated" -> R.string.link_outdated
+        "network-changed" -> R.string.network_changed
+        else -> 0
+    }
+
     private fun sentence(reason: String) = when (reason) {
         "network" -> R.string.failed_network
         "camera" -> R.string.camera_failed
         "expired" -> R.string.failed_expired
         "left" -> R.string.failed_left
         "no-answer" -> R.string.failed_no_answer
+        "no-answer-vpn" -> R.string.failed_no_answer_vpn
         "unconfirmed" -> R.string.failed_unconfirmed
         else -> R.string.failed_other
     }

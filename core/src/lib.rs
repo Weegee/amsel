@@ -12,6 +12,7 @@ pub mod link;
 pub mod measure;
 pub mod media;
 pub mod net;
+mod place;
 mod playout;
 pub mod push;
 pub mod rate;
@@ -40,6 +41,8 @@ pub enum Trouble {
     LeftEarly,
     /// As a guest: nobody answered at the addresses of the link.
     NoAnswer,
+    /// The same, and a VPN on this device carries what goes to the internet.
+    NoAnswerVpn,
     /// As a guest: the key agreement failed, so nothing was sent.
     Unconfirmed,
     /// The pictures of the guest cannot be decoded, with what the decoder said.
@@ -57,6 +60,7 @@ impl std::fmt::Display for Trouble {
             Trouble::Expired => "the link has expired",
             Trouble::LeftEarly => "the guest left before the connection was complete",
             Trouble::NoAnswer => "nobody answers at the addresses of the link",
+            Trouble::NoAnswerVpn => "nobody answers at the addresses of the link, and a VPN is on",
             Trouble::Unconfirmed => "the encryption could not be confirmed",
             Trouble::Decoder(_) => "the pictures of the guest cannot be decoded",
         })

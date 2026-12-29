@@ -31,7 +31,7 @@ The other side gets both reports with `amsel report`; the one of the guest is un
 
 - Numbers such as data rate, delay and loss, every five seconds.
 - What went wrong, what Amsel tried and whether it helped.
-- The kind of browser, system and network, for example “firefox” or “internet-v6”.
+- The kind of browser, system and network, for example “firefox”, “wlan”, “tunnel” (a VPN) or “internet-v6”.
 
 Never in it: link, key, check code, address, name, picture or sound. Nothing is sent by itself.
 

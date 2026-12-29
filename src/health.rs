@@ -161,9 +161,10 @@ impl Health {
         Some((if rule.level == Level::Hint { Mood::Warn } else { Mood::Bad }, said(rule)))
     }
 
-    /// Whether a server of the user may help, because nothing has come from the guest.
+    /// Whether a server of the user may help, because nothing has come from the guest or can.
     pub fn wants_server(&self) -> bool {
-        self.found.iter().any(|(rule, told)| *told && rule.id == "nobody-heard")
+        const SERVER: [&str; 3] = ["nobody-heard", "vpn-closed", "vpn-unheard"];
+        self.found.iter().any(|(rule, told)| *told && SERVER.contains(&rule.id.as_str()))
     }
 
     /// The line over the values. A card says what is wrong, so this says why. A trouble the

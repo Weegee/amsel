@@ -21,6 +21,14 @@ Amsel tries every way by itself: your home network, IPv6, and your router, which
 
 Only you set this up, never your guest. Picture and sound are encrypted from end to end on every way, but your router, these servers and the networks in between can see internet addresses and times, also while Amsel is still looking for the way.
 
+## If you or your guest use a VPN
+
+1. Allow the local network in the settings of the VPN, in Mullvad “Local network sharing”. Then a call in the same Wi-Fi works.
+2. Turn the VPN on before you make the link, and leave it as it is during the call.
+3. If a guest in another network or one who uses Firefox with a VPN does not get through, set up a server from the table above.
+
+With a VPN, Amsel tells a guest only your address in the home network and the one of the VPN, never the public address the VPN hides.
+
 ## Add a server
 
 1. Open the window: `amsel relay window`

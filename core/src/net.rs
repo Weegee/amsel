@@ -34,6 +34,7 @@ use crate::keys::guest::{Hello, finish, hello};
 use crate::keys::{Exchange, Keys};
 use crate::link::{Guest, Invite, Link, Refusal};
 use crate::media::{Frame, Kind};
+use crate::place::{Kind as Interface, Place, Vpn, is_near};
 use crate::sframe::{self, Opener, Sealer};
 use crate::turn::Access;
 use crate::ways::{Heard, PATIENCE, Plan, Reach, Scout, Ways};
@@ -169,6 +170,8 @@ pub struct Quality {
     pub keyframes_asked: u64,
     /// "local", "internet-v4", "internet-v6", or "relay" over a TURN server.
     pub path: Option<&'static str>,
+    /// "wlan", "lan", "mobile", "tunnel" or "other": what the packets of the call leave through.
+    pub interface: Option<&'static str>,
     /// Frames encrypted for the guest, decrypted from the guest, and refused.
     pub sealed: u64,
     pub opened: u64,
@@ -181,49 +184,14 @@ pub struct Quality {
 pub fn path_to(remote: IpAddr, own: &[IpAddr]) -> &'static str {
     let network = |a: &Ipv6Addr| a.segments()[..4].to_vec();
     match remote.to_canonical() {
-        IpAddr::V4(a) if a.is_private() || a.is_link_local() || a.is_loopback() => "local",
+        ip if is_near(ip) => "local",
         IpAddr::V4(_) => "internet-v4",
-        IpAddr::V6(a) if a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local() => "local",
         // Two global addresses with the same first half are in the same network.
         IpAddr::V6(a) if own.iter().any(|o| matches!(o, IpAddr::V6(o) if network(o) == network(&a))) => {
             "local"
         }
         IpAddr::V6(_) => "internet-v6",
     }
-}
-
-/// The first stable global IPv6 address in the text of /proc/net/if_inet6; a temporary privacy
-/// address only if there is no other.
-fn stable_ipv6(text: &str) -> Option<Ipv6Addr> {
-    let usable = text.lines().filter_map(|line| {
-        let mut columns = line.split_whitespace();
-        let address = Ipv6Addr::from(u128::from_str_radix(columns.next()?, 16).ok()?);
-        let scope = u8::from_str_radix(columns.nth(2)?, 16).ok()?;
-        let flags = u8::from_str_radix(columns.next()?, 16).ok()?;
-        let unique_local = address.octets()[0] & 0xfe == 0xfc;
-        // Deprecated, tentative and duplicate addresses do not work.
-        (scope == 0 && !unique_local && flags & 0x68 == 0).then_some((flags & 1, address))
-    });
-    usable.min_by_key(|(temporary, _)| *temporary).map(|(_, address)| address)
-}
-
-/// The addresses of this computer a guest could reach. Nothing is sent to find them.
-fn own_addresses() -> Vec<IpAddr> {
-    // Connecting a UDP socket only chooses the route and with it the source address.
-    let routed = |from: &str, to: &str| {
-        let socket = UdpSocket::bind(from).ok()?;
-        socket.connect(to).ok()?;
-        let ip = socket.local_addr().ok()?.ip();
-        (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
-    };
-    let v4 = routed("0.0.0.0:0", "192.0.2.1:9");
-    // Android keeps the list from its apps; there it is the address the system would take.
-    let v6 = std::fs::read_to_string("/proc/net/if_inet6").map(|t| stable_ipv6(&t).map(IpAddr::V6));
-    let v6 = v6.unwrap_or_else(|_| {
-        routed("[::]:0", "[2001:db8::1]:9")
-            .filter(|ip| matches!(ip, IpAddr::V6(a) if a.segments()[0] & 0xe000 == 0x2000))
-    });
-    v4.into_iter().chain(v6).collect()
 }
 
 /// Binds one socket per address, all on the same port. An address that is not ours (the public
@@ -255,7 +223,7 @@ fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>>
         }
     }
     if !elsewhere.is_empty() {
-        for ip in own_addresses().into_iter().filter(|ip| elsewhere.contains(&ip.is_ipv4())) {
+        for ip in Place::find(&[]).outward.into_iter().filter(|ip| elsewhere.contains(&ip.is_ipv4())) {
             open(ip, &mut sockets)?;
         }
     }
@@ -263,6 +231,26 @@ fn bind(addresses: &[IpAddr], port: u16) -> Result<Vec<(UdpSocket, SocketAddr)>>
         bail!(Trouble::NoAddress);
     }
     Ok(sockets)
+}
+
+/// Opens the sockets for a place: first those which reach the internet, whose number comes back as
+/// well, then those for the home network alone. An address there which cannot be opened is left out.
+fn settle(place: &mut Place, port: u16) -> Result<(Vec<(UdpSocket, SocketAddr)>, usize)> {
+    let mut sockets = if place.outward.is_empty() { Vec::new() } else { bind(&place.outward, port)? };
+    let outward = sockets.len();
+    place.near.retain(|&ip| {
+        let port = sockets.first().map_or(port, |(_, a)| a.port());
+        let Ok(more) = bind(&[ip], port) else { return false };
+        // Another address than this one is no help.
+        let own = more.into_iter().filter(|(_, a)| a.ip() == ip).collect::<Vec<_>>();
+        let opened = !own.is_empty();
+        sockets.extend(own);
+        opened
+    });
+    if sockets.is_empty() {
+        bail!(Trouble::NoAddress);
+    }
+    Ok((sockets, outward))
 }
 
 /// Limits how many packets of strangers are looked at, in windows of one second.
@@ -523,6 +511,10 @@ impl Session {
     }
 }
 
+fn goals(link: &Link) -> Vec<IpAddr> {
+    link.addresses.iter().map(SocketAddr::ip).collect()
+}
+
 /// What a guest knows about its way to the other side.
 struct Visit {
     /// The addresses of the link.
@@ -561,8 +553,13 @@ fn since_boot() -> Duration {
 pub struct Host {
     visit: Option<Visit>,
     sockets: Vec<(UdpSocket, SocketAddr)>,
-    /// The own addresses the link names.
-    addresses: Vec<IpAddr>,
+    /// The first ones of `sockets`, which may speak with the internet; the rest is for the home
+    /// network alone.
+    outward: usize,
+    /// The own addresses, which the link names.
+    place: Place,
+    /// Whether the person has named the addresses.
+    named: bool,
     /// What else leads to these sockets.
     ways: Ways,
     invite: Invite,
@@ -630,8 +627,13 @@ impl Host {
             again: AGAIN,
             detour: DETOUR,
         });
-        let addresses = if addresses.is_empty() { own_addresses() } else { addresses.to_vec() };
-        let sockets = bind(&addresses, port)?;
+        let named = !addresses.is_empty();
+        let mut place = if named {
+            Place::named(addresses.to_vec())
+        } else {
+            Place::find(&link.map(goals).unwrap_or_default())
+        };
+        let (sockets, outward) = settle(&mut place, port)?;
         let provider = Arc::new(dtls::provider());
         let certificate = provider.dtls_provider.generate_certificate().context("certificate")?;
         let hash = digest::digest(&digest::SHA256, &certificate.certificate);
@@ -642,7 +644,9 @@ impl Host {
         Ok(Host {
             visit,
             sockets,
-            addresses,
+            outward,
+            place,
+            named,
             ways: Ways::default(),
             invite,
             fingerprint: hash.as_ref().into(),
@@ -676,8 +680,7 @@ impl Host {
     /// Looks for ways for a guest from outside, and waits a moment for the answers. Without this
     /// nothing is sent before a guest comes.
     pub fn open_ways(&mut self, scout: Scout) -> Result<()> {
-        let own: Vec<SocketAddr> = self.sockets.iter().map(|(_, a)| *a).collect();
-        self.ways = Ways::new(&own, Some(scout))?;
+        self.ways = Ways::new(&self.outward(), Some(scout))?;
         let end = Instant::now() + PATIENCE;
         let (_post, inbox) = mailbox::<()>()?;
         while Instant::now() < end && !self.ways.settled(Instant::now()) {
@@ -687,6 +690,23 @@ impl Host {
         }
         self.ways.close();
         Ok(())
+    }
+
+    /// Where servers and routers are asked from. An address of the home network never is: with a
+    /// VPN the answer would be what the VPN hides.
+    fn outward(&self) -> Vec<SocketAddr> {
+        self.sockets[..self.outward].iter().map(|(_, a)| *a).collect()
+    }
+
+    /// What a VPN on this device does to the call.
+    pub fn vpn(&self) -> Vpn {
+        self.place.vpn
+    }
+
+    /// Whether this device has got another way to the internet since the link was made, which the
+    /// link does not name. None while there is no network.
+    pub fn moved(&self) -> Option<bool> {
+        if self.named { Some(false) } else { self.place.changed() }
     }
 
     pub fn reach(&self) -> Reach {
@@ -701,7 +721,8 @@ impl Host {
     /// The part of the link after `#`.
     pub fn fragment(&self) -> String {
         let port = self.sockets[0].1.port();
-        let mut addresses: Vec<_> = self.addresses.iter().map(|ip| SocketAddr::new(*ip, port)).collect();
+        let own = self.place.outward.iter().chain(&self.place.near);
+        let mut addresses: Vec<_> = own.map(|ip| SocketAddr::new(*ip, port)).collect();
         for address in self.ways.addresses() {
             if !addresses.contains(&address) {
                 addresses.push(address);
@@ -751,11 +772,13 @@ impl Host {
         visit.tried = Some(now);
         let first = visit.remote[0];
         if visit.roaming {
-            let addresses = own_addresses();
+            let remote: Vec<IpAddr> = visit.remote.iter().map(SocketAddr::ip).collect();
+            let mut place = Place::find(&remote);
             // Without a network the old ones stay, until the next time.
-            if !addresses.is_empty() && addresses != self.addresses {
-                self.sockets = bind(&addresses, 0)?;
-                self.addresses = addresses;
+            let away = place.outward.is_empty() && place.near.is_empty();
+            if !away && !place.same(&self.place) {
+                (self.sockets, self.outward) = settle(&mut place, 0)?;
+                self.place = place;
                 // The place on the TURN server belonged to the old sockets.
                 self.ways = Ways::default();
                 visit.asked = false;
@@ -763,7 +786,9 @@ impl Host {
         }
         visit.seated = self.ways.seat().is_some();
         // Where it is in its own network, in case a relay of the other side hands this on.
-        let local = self.sockets.iter().find_map(|(_, a)| match a {
+        // With a VPN that is not the address of the tunnel.
+        let (outward, near) = self.sockets.split_at(self.outward);
+        let local = near.iter().chain(outward).find_map(|(_, a)| match a {
             SocketAddr::V4(a) => Some(*a),
             SocketAddr::V6(_) => None,
         });
@@ -803,7 +828,8 @@ impl Host {
             None if now >= begun + visit.answer => {
                 visit.begun = None;
                 self.session = None;
-                out.push(Happening::Failed(Trouble::NoAnswer));
+                let vpn = self.place.vpn != Vpn::Off;
+                out.push(Happening::Failed(if vpn { Trouble::NoAnswerVpn } else { Trouble::NoAnswer }));
                 return Ok(());
             }
             None => self.session.is_none(),
@@ -817,7 +843,7 @@ impl Host {
             && let Some((_, access)) = &visit.seat
         {
             visit.asked = true;
-            let own: Vec<SocketAddr> = self.sockets.iter().map(|(_, a)| *a).collect();
+            let own: Vec<SocketAddr> = self.sockets[..self.outward].iter().map(|(_, a)| *a).collect();
             let plan = Plan { turn: vec![access.clone()], ..Default::default() };
             self.ways = Ways::new(&own, Some(Scout::start(plan)))?;
         }
@@ -847,7 +873,9 @@ impl Host {
         let ([own_ice, other_ice], [out, into]) = (ice, streams);
         let mut rtc =
             config(guest, &self.provider, &self.certificate).set_local_ice_credentials(own_ice).build(now);
-        for (_, address) in &self.sockets {
+        // The first ones are preferred: the short way at home, if there is one.
+        let (outward, near) = self.sockets.split_at(self.outward);
+        for (_, address) in near.iter().chain(outward) {
             rtc.add_local_candidate(Candidate::host(*address, "udp")?);
         }
         for address in self.visit.iter().flat_map(|v| &v.remote) {
@@ -962,6 +990,9 @@ impl Host {
                 match self.sockets[i].0.recv_from(&mut buf) {
                     Ok((n, source)) => {
                         let destination = self.sockets[i].1;
+                        if !self.place.allows(destination.ip(), source.ip()) {
+                            continue;
+                        }
                         let heard = self.ways.receive(i, source, &buf[..n], Instant::now());
                         // An answer of a router or a server is no sign of a guest.
                         self.reached |= !matches!(heard, Heard::Mine);
@@ -1022,7 +1053,7 @@ impl Host {
     }
 
     fn ask_ways(&mut self) -> Result<()> {
-        let own: Vec<SocketAddr> = self.sockets.iter().map(|(_, a)| *a).collect();
+        let own = self.outward();
         for (socket, to, question) in self.ways.due(&own, Instant::now())? {
             let _ = self.sockets[socket].0.send_to(&question, to);
         }
@@ -1170,8 +1201,10 @@ impl Host {
                 Output::Transmit(t) => {
                     let socket = self.sockets.iter().find(|(_, a)| *a == t.source);
                     // UDP may drop; a full buffer or a closed peer is handled like packet loss.
-                    if let Some((socket, _)) = socket {
-                        let _ = socket.send_to(&t.contents, t.destination);
+                    if let Some((socket, own)) = socket {
+                        if self.place.allows(own.ip(), t.destination.ip()) {
+                            let _ = socket.send_to(&t.contents, t.destination);
+                        }
                     } else if let Some((socket, to, packets)) =
                         self.ways.wrap(t.source, t.destination, &t.contents)
                     {
@@ -1260,10 +1293,15 @@ impl Host {
                         quality.loss_in = p.ingress_loss_fraction.or(quality.loss_in);
                         quality.estimate_kbit = p.bwe_tx.map(|b| (b.as_u64() / 1000) as u32);
                         if let Some(pair) = pair {
-                            let own = self.addresses.clone();
                             let passed = self.ways.seat().is_some_and(|(seat, _)| seat == pair.local.addr);
-                            let path = if passed { "relay" } else { path_to(pair.remote.addr.ip(), &own) };
+                            let far = pair.remote.addr.ip();
+                            let path = if passed { "relay" } else { path_to(far, &self.place.outward) };
                             quality.path = Some(path);
+                            // To a TURN server the packets leave where the internet is reached.
+                            let first = self.place.outward.first().copied();
+                            let from = if passed { first } else { Some(pair.local.addr.ip()) };
+                            let kind = from.and_then(|ip| self.place.kind(ip));
+                            quality.interface = kind.map(Interface::word).or(quality.interface);
                         }
                     }
                     Event::MediaEgressStats(m) if m.mid == mids().1 => {
@@ -2330,19 +2368,5 @@ mod tests {
         ] {
             assert_eq!(path_to(remote.parse().unwrap(), &own), path, "{remote}");
         }
-    }
-
-    #[test]
-    fn only_stable_global_ipv6_addresses_are_offered() {
-        let lines = "\
-            00000000000000000000000000000001 01 80 10 80       lo\n\
-            fd000000000000000000000000000001 02 40 00 80     eth0\n\
-            20010db8000000000000000000000002 02 40 00 01     eth0\n\
-            20010db8000000000000000000000003 02 40 00 20     eth0\n\
-            20010db8000000000000000000000001 02 40 00 00     eth0\n";
-        assert_eq!(stable_ipv6(lines), Some("2001:db8::1".parse().unwrap()));
-        let temporary = "20010db8000000000000000000000002 02 40 00 01 eth0\n";
-        assert_eq!(stable_ipv6(temporary), Some("2001:db8::2".parse().unwrap()));
-        assert_eq!(stable_ipv6(""), None);
     }
 }

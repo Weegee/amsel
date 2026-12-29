@@ -18,6 +18,7 @@ use anyhow::{Context, Result};
 use aws_lc_rs::rand;
 
 use crate::cover::Cover;
+use crate::place;
 use crate::turn::{self, Access, Allocation, Came};
 use crate::upnp;
 
@@ -109,7 +110,10 @@ impl Scout {
     pub fn start(plan: Plan) -> Scout {
         let (tx, found) = channel();
         let (inside, port) = channel();
-        let (relay, turn, router) = (!plan.relays.is_empty(), !plan.turn.is_empty(), plan.router);
+        let (relay, turn) = (!plan.relays.is_empty(), !plan.turn.is_empty());
+        // With a VPN the router would open a port of the connection the VPN hides, for an address
+        // it does not know. Its answer must not get into a link.
+        let router = plan.router && !place::behind_vpn();
         let own = relay || turn || !plan.stun.is_empty();
         let look_up = |helper: Helper, name: String| {
             let tx = tx.clone();

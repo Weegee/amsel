@@ -41,6 +41,9 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 | Netz weg oder gewechselt | `interrupted`, `offline`, `call-lost` | Anruf (`interrupted`, `faults`) |
 | Netz verliert Pakete, langsam, schmal | `loss`, `loss-out`, `sound-gaps`, `delay`, `network-narrow` | Anruf (`troubles`, `devices`, `faults`) |
 | Gegenseite nicht da, Router oder Firewall sperrt | `no-answer`, `nobody-heard` | Anruf (`unheard`) |
+| VPN sperrt das Heimnetz | `vpn-closed` | Anruf (`tests/outside.py vpn-closed`) |
+| Mit VPN kommt nichts vom Gast | `vpn-unheard` statt `nobody-heard` | Verlauf |
+| Netz oder VPN des Anrufers wechselt | im Anruf `network-changed`, davor `link-outdated` | Anruf (`tests/outside.py vpn-late`), Verlauf (`link-outdated`) |
 | Link abgelaufen, benutzt, falsch kopiert, alt | `no-answer`, `link-broken`, `link-old` | `tests/test_page.py`, `tests/call.py` |
 | Browser zu alt, eingebauter Browser, unsichere Seite | `page-*` | `tests/test_page.py` |
 | Gerät überlastet oder heiß, Akku, kleines Bild | `device-busy`, `battery-low`, `picture-small` | Anruf (`devices`, `faults`); Akku und Überlast meldet dabei ein nachgestellter Browser |
@@ -57,6 +60,7 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 - `at` zählt auf beiden Seiten Sekunden ab dem Moment der ersten Verbindung.
 
 - `router`, `stun` und `server` nennen die Wege für einen Gast von außen: ob der Router den Port geöffnet hat (`pcp`, `upnp`, `none`), ob ein STUN-Server geantwortet hat und ob ein eigener Vermittler antwortet (`up`, `silent`). `way` ist der benutzte Weg, `relay` der über TURN.
+- `interface` nennt die Art der Schnittstelle, über die der Anruf läuft (`wlan`, `lan`, `mobile`, `tunnel`, `other`), `vpn` den Zustand des VPN (`off`, `on`, `closed`) und `network`, ob das Netz noch das des Links ist (`same`, `changed`). Adressen und Namen von Schnittstellen stehen nicht darin.
 
 ## Nachrichten nach der Schlüsselvereinbarung
 
@@ -82,7 +86,7 @@ Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die K
 
 ## Offen
 
-- **Android:** Karte und Werte fehlen in der App.
+- **Android:** Karte und Werte fehlen in der App. Nur `vpn-closed`, `vpn-unheard`, `link-outdated` und `network-changed` zeigt sie als Satz (`ADVICE` in `android/native/src/app.rs`).
 - **„An <Kontaktname> senden“:** Der Knopf heißt immer „An mein Gegenüber senden“, bis es Kontakte gibt und der Link einen Namen trägt.
 - **Programm:** erkennt schwarze und dunkle Bilder, einen Neustart von PipeWire und falsche Geräte nicht. Nach dem Neustart von PipeWire kann es wegen seiner eingeschränkten Rechte keine neue Verbindung öffnen.
 - **Echo und Übersteuern:** kommen mit der Sprachkette als weitere Regeln.

@@ -342,7 +342,7 @@ class MainActivity : Activity() {
         set(R.id.title, if (stage == Stage.WAITING) R.string.waiting else R.string.app_name)
         set(
             R.id.text, when {
-                stage == Stage.WAITING -> R.string.waiting_text
+                stage == Stage.WAITING -> if (Call.advice != 0) Call.advice else R.string.waiting_text
                 stage == Stage.PREPARING -> R.string.preparing
                 stage == Stage.OVER -> Call.notice
                 problem != 0 -> problem
@@ -369,6 +369,7 @@ class MainActivity : Activity() {
         val ringing = stage == Stage.RINGING
         val state = when {
             ringing -> R.string.accept_question
+            Call.advice != 0 -> Call.advice
             Call.notice != 0 -> Call.notice
             stage == Stage.CONNECTING -> R.string.connecting
             stage == Stage.READY -> if (Call.camera) R.string.ready else R.string.ready_no_camera

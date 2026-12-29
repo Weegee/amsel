@@ -120,6 +120,7 @@ check-call: check-text
 check-binaries:
 	$(BOX) online cargo fetch --locked
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) --workspace
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) -p amsel-core --example visit
 
 # The guest page: what it does, and every view of it with both fonts.
 check-views: check-page check-page-views check-page-noto

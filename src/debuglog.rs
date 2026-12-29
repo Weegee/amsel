@@ -63,6 +63,7 @@ const FIELDS: &[&str] = &[
     "height",
     "height_in",
     "height_out",
+    "interface",
     "json",
     "kbit_in",
     "kbit_out",

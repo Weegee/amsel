@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.
+- With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
+- Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.
+- `--json`: `stats` and `ended` name in `interface` what the call runs over: `wlan`, `lan`, `mobile`, `tunnel` or `other`. The report names it as well, without addresses.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
 
 ## 0.6.0 (2026-12-29)

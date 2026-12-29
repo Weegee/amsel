@@ -50,6 +50,11 @@
     <string name="failed_expired">The link has expired. Create a new one.</string>
     <string name="failed_left">Your guest left before the call began. Create a new link.</string>
     <string name="failed_no_answer">No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.</string>
+    <string name="failed_no_answer_vpn">No connection. Your VPN may block it: allow local network sharing in its settings or turn it off, then try again. The link may also have expired.</string>
+    <string name="vpn_closed">Your VPN shuts off your home network, so a guest beside you may not get through. Allow local network sharing in the settings of the VPN, then create a new link.</string>
+    <string name="vpn_unheard">Nothing has arrived from your guest yet. If they have tapped “Join” already, your VPN may block the call: allow local network sharing in its settings or turn it off, then create a new link.</string>
+    <string name="link_outdated">Your network has changed since the link was made, so it may not work any more. Create a new link.</string>
+    <string name="network_changed">Your network has changed. If you have just turned a VPN on or off, undo that. Otherwise start a new call.</string>
     <string name="failed_unconfirmed">The encryption could not be confirmed, so the call did not start. Ask for a new link.</string>
     <string name="failed_other">Something went wrong. Start the call again.</string>
     <string name="done">Back to the start</string>

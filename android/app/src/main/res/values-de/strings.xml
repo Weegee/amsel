@@ -49,6 +49,11 @@
     <string name="failed_expired">Der Link ist abgelaufen. Erzeuge einen neuen.</string>
     <string name="failed_left">Dein Gast ging, bevor der Anruf begann. Erzeuge einen neuen Link.</string>
     <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.</string>
+    <string name="failed_no_answer_vpn">Keine Verbindung. Vielleicht sperrt dein VPN sie: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann versuche es noch einmal. Der Link kann auch abgelaufen sein.</string>
+    <string name="vpn_closed">Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch. Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz und erzeuge dann einen neuen Link.</string>
+    <string name="vpn_unheard">Von deinem Gast ist noch nichts angekommen. Hat er schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann erzeuge einen neuen Link.</string>
+    <string name="link_outdated">Dein Netz hat gewechselt, seit der Link entstand. Vielleicht geht er nicht mehr. Erzeuge einen neuen Link.</string>
+    <string name="network_changed">Dein Netz hat gewechselt. Hast du gerade ein VPN ein- oder ausgeschaltet, mach das rückgängig. Sonst starte einen neuen Anruf.</string>
     <string name="failed_unconfirmed">Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen. Bitte um einen neuen Link.</string>
     <string name="failed_other">Etwas ist schiefgegangen. Starte den Anruf noch einmal.</string>
     <string name="done">Zurück zum Anfang</string>

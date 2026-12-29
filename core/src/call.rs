@@ -149,6 +149,9 @@ impl Stats {
         if let Some(way) = quality.path {
             signs.insert("way", Value::Word(way));
         }
+        if let Some(interface) = quality.interface {
+            signs.insert("interface", Value::Word(interface));
+        }
     }
 }
 
@@ -294,6 +297,7 @@ pub struct Summary {
     pub loss_in: Option<f64>,
     pub audio_delay_ms: Option<f64>,
     pub path: Option<&'static str>,
+    pub interface: Option<&'static str>,
 }
 
 /// How a call ended.
@@ -763,7 +767,9 @@ pub fn run<P: Platform>(
                 let values: Vec<_> = signs.iter().map(|(name, value)| (*name, *value)).collect();
                 watch.timeline().note(&values);
                 // Values which are not known any more must not stay.
-                watch.signs.retain(|name, _| matches!(*name, "path" | "camera" | "microphone"));
+                watch
+                    .signs
+                    .retain(|name, _| matches!(*name, "path" | "camera" | "microphone" | "vpn" | "network"));
                 watch.signs.extend(signs);
             }
             watch.set("camera", if camera_on { "on" } else { "off" });
@@ -774,6 +780,13 @@ pub fn run<P: Platform>(
             watch.set("path", "waiting");
         }
         if watch.due() {
+            watch.set("vpn", host.vpn().word());
+            // A guest finds its way anew by itself.
+            if settings.join.is_none()
+                && let Some(moved) = host.moved()
+            {
+                watch.set("network", if moved { "changed" } else { "same" });
+            }
             for what in watch.judge(front) {
                 moved = true;
                 match what {
@@ -891,6 +904,7 @@ pub fn run<P: Platform>(
         loss_in: reports.mean(2),
         audio_delay_ms: reports.mean(3),
         path: host.quality().path,
+        interface: host.quality().interface,
     };
     Ok(Outcome { summary: Some(summary), end, rang })
 }
@@ -922,6 +936,7 @@ fn switch(sender: &mut impl Sending, source: Source, on: &mut bool, front: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::place::Vpn;
 
     #[test]
     fn the_decoder_is_not_restarted_forever() {
@@ -939,6 +954,13 @@ mod tests {
         timeline.note(&ways(Reach { router: Some("pcp"), relay: Some(true), ..Reach::default() }));
         timeline.note(&ways(Reach::default()));
         timeline.note(&[("way", Value::Word("relay"))]);
+        // What the packets leave through and what a VPN does, as words alone.
+        for kind in ["wlan", "lan", "mobile", "tunnel", "other"] {
+            timeline.note(&[("interface", Value::Word(kind))]);
+        }
+        for vpn in [Vpn::Off, Vpn::On, Vpn::Closed] {
+            timeline.note(&[("vpn", Value::Word(vpn.word())), ("network", Value::Word("changed"))]);
+        }
         let report = timeline.report("1");
         let entry = |n: usize| {
             let mut entry = report["timeline"][n].clone();
@@ -949,6 +971,8 @@ mod tests {
         assert_eq!(entry(1), serde_json::json!({ "router": "pcp", "stun": false, "server": "up" }));
         assert_eq!(entry(2), serde_json::json!({ "router": "none", "stun": false }));
         assert_eq!(entry(3), serde_json::json!({ "way": "relay" }));
+        assert_eq!(entry(7), serde_json::json!({ "interface": "tunnel" }));
+        assert_eq!(entry(11), serde_json::json!({ "vpn": "closed", "network": "changed" }));
     }
 
     #[test]

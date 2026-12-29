@@ -21,6 +21,14 @@ Amsel probiert jeden Weg selbst: dein Heimnetz, IPv6 und deinen Router, den es b
 
 Einrichten musst nur du etwas, nie dein Gast. Bild und Ton sind auf jedem Weg von Ende zu Ende verschlüsselt, aber dein Router, diese Server und die Netze dazwischen können Internetadressen und Zeitpunkte sehen, auch schon während Amsel den Weg noch sucht.
 
+## Wenn du oder dein Gast ein VPN nutzt
+
+1. Erlaube in den Einstellungen des VPN das lokale Netz, bei Mullvad „Teilen im lokalen Netzwerk“. Dann klappt der Anruf im selben WLAN.
+2. Schalte das VPN ein, bevor du den Link erzeugst, und lass es während des Anrufs, wie es ist.
+3. Kommt ein Gast in einem anderen Netz oder einer mit VPN in Firefox nicht durch, richte einen Vermittler aus der Tabelle oben ein.
+
+Mit VPN nennt Amsel dem Gast nur deine Adresse im Heimnetz und die des VPN, nie die öffentliche Adresse, die das VPN verbirgt.
+
 ## Vermittler hinzufügen
 
 1. Öffne das Fenster: `amsel relay window`

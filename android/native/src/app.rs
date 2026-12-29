@@ -15,6 +15,7 @@ use amsel_core::call::{self, Command, Commands, Event, Front, Mail, Message, Out
 use amsel_core::link::{Invite, Link, Refusal, Unreadable, VERSION};
 use amsel_core::media::{Audio, Deliver, Hear, Platform, Source, Voice};
 use amsel_core::net::mailbox;
+use amsel_core::trouble::Step;
 use anyhow::{Context, Result, ensure};
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -90,11 +91,19 @@ impl Platform for Phone {
 
 struct Teller(Outlet<String>);
 
+/// Troubles the app has a sentence for.
+const ADVICE: [&str; 4] = ["vpn-closed", "vpn-unheard", "link-outdated", "network-changed"];
+
 impl Front for Teller {
     fn event(&mut self, event: Event<'_>) {
         let text = match event {
             Event::Link { url, .. } => format!("link\t{url}"),
-            // The app has no place for troubles and reports yet.
+            // Only these: the app has no place for the other troubles and for reports yet.
+            Event::Trouble { rule, step } if ADVICE.contains(&rule.id.as_str()) => match step {
+                Step::Advise => format!("advice\t{}", rule.id),
+                Step::Over { told: true, .. } => "advice\t".into(),
+                _ => return,
+            },
             Event::Refused(_) | Event::Trouble { .. } | Event::GuestReport => return,
             Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
             Event::Ready => "ready".into(),
@@ -146,6 +155,7 @@ fn failure(error: &anyhow::Error) -> &'static str {
         Some(Trouble::Expired) => "expired",
         Some(Trouble::LeftEarly) => "left",
         Some(Trouble::NoAnswer) => "no-answer",
+        Some(Trouble::NoAnswerVpn) => "no-answer-vpn",
         Some(Trouble::Unconfirmed) => "unconfirmed",
         Some(Trouble::Decoder(_)) => "decoder",
         None => "other",

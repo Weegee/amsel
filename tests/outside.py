@@ -25,6 +25,24 @@ Without a case all of them run, side by side. Every case has computers of its ow
             but TCP
   turn-key  the control: the TURN server refuses the key, so there must be no call
 
+With a VPN, whose tunnel takes all but the home network:
+
+  vpn-host  both in one Wi-Fi, the program with a VPN; router and public server would tell the
+            address it hides
+  vpn-guest the same, with Amsel as the guest which has the VPN
+  vpn-both  the same, both have one, and there is public IPv6 beside the tunnels
+  vpn-browser
+            the same with Chromium as the guest which has the VPN
+  vpn-firefox
+            the same with Firefox, which offers nothing but the address of the tunnel: the call
+            needs the relay
+  vpn-away  in two networks, both with a VPN: the call needs the relay
+  vpn-closed
+            the control: the VPN takes the home network too, so there must be no call, and the
+            program has to say which setting helps
+  vpn-comes the guest turns its VPN on during the call, which has to go on
+  vpn-late  the program does: the call breaks, and it has to say why
+
 Run inside `tests/box.sh networks`. Exit: 0 all passed, 1 a failure, 2 usage, 3 something was
 BLOCKED. Links are secrets and are never printed or written.
 """
@@ -40,18 +58,31 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release"
+# A guest without a browser, see core/examples/visit.rs.
+VISIT = TARGET / "examples/visit"
 CASES = ("relay", "relay-v6", "home", "pcp", "upnp", "wall-relay", "wall", "closed", "strict",
-         "stun", "public", "turn", "turn-rsa", "turn-tcp", "turn-key")
+         "stun", "public", "turn", "turn-rsa", "turn-tcp", "turn-key", "vpn-host", "vpn-guest", "vpn-both",
+         "vpn-browser", "vpn-firefox", "vpn-away", "vpn-closed", "vpn-comes", "vpn-late")
+# Who has a VPN in these cases, and in the last two only later.
+VPN = {"vpn-host": ("host",), "vpn-guest": ("guest",), "vpn-both": ("host", "guest"), "vpn-browser": ("guest",),
+       "vpn-firefox": ("guest",), "vpn-away": ("host", "guest"), "vpn-closed": ("host",)}
+LATER = {"vpn-comes": "guest", "vpn-late": "host"}
+APART = ("vpn-away", *LATER)
+# In these cases the guest is Amsel itself.
+NATIVE = ("vpn-guest", "vpn-both", *LATER)
 # What the user has set up in these cases, as in relays.conf.
 OWN = {"stun": "stun=203.0.113.2", "turn": "turn=203.0.113.2", "turn-rsa": "turn=203.0.113.2",
        "turn-tcp": "turn=203.0.113.2", "turn-key": "turn=203.0.113.2"}
 # The key of the server's certificate; without one it knows neither TLS nor DTLS.
 CERTIFICATES = {"turn": ("ec", "-pkeyopt", "ec_paramgen_curve:P-256"), "turn-rsa": ("rsa:2048",)}
 REALM = "example.org"
-NO_RELAY = ("pcp", "upnp", "wall", "closed", "public", *OWN)
+RELAYED = (*APART, "vpn-firefox")
+NO_RELAY = ("pcp", "upnp", "wall", "closed", "public", *OWN, *(set(VPN) - set(RELAYED)))
 PUBLIC = "stun.cloudflare.com"
 # What the router of the program speaks, if anything.
-ROUTERS = {"pcp": "pcp", "upnp": "upnp", "wall-relay": "pcp", "wall": "upnp"}
+ROUTERS = {"pcp": "pcp", "upnp": "upnp", "wall-relay": "pcp", "wall": "upnp", "vpn-host": "upnp"}
+# Where the public server is the one of this test.
+ASKED = ("public", "vpn-host")
 RELAY = {4: "203.0.113.2", 6: "2001:db8:ff::2"}
 
 # Lets answers in and nothing else; for the routers and for the program's own firewall.
@@ -67,6 +98,22 @@ FIREWALL = """table inet wall {{
 NAT = """table ip nat {{
   chain post {{ type nat hook postrouting priority 100; oifname "{outer}" masquerade {how}; }}
 }}"""
+# What a device with a VPN must not send out beside the tunnel: anything to the internet, with the
+# address of the tunnel into the home network, or a question to the router.
+WATCH = """table inet watch {
+  counter leaks { }
+  chain out { type filter hook output priority 0; policy accept; oifname "wlan0" jump c; }
+  chain c {
+    ip daddr != { 192.168.0.0/16, 224.0.0.0/4 } counter name leaks
+    ip saddr 10.64.0.0/16 counter name leaks
+    ip daddr 192.168.0.0/16 udp dport { 1900, 5351 } counter name leaks
+    ip6 daddr 2000::/3 counter name leaks
+  }
+}"""
+# A VPN server takes only the address it has given.
+TUNNEL = """table ip given {
+  chain pre { type filter hook prerouting priority -200; iifname "in" ip saddr != 10.64.0.0/16 drop; }
+}"""
 # What miniupnpd fills in, as its own scripts make it.
 MINIUPNPD = """table inet filter {
   chain input { type filter hook input priority 0; policy accept; ct state established,related accept; iifname "out" drop; }
@@ -158,6 +205,38 @@ class Net:
             subprocess.run(["ip", "netns", "del", self.name(node)], check=False)
 
 
+def tunnel(net, node):
+    """A VPN server on the internet and the way to it, not in use yet."""
+    number = {"host": 3, "guest": 4}[node]
+    server = f"v{node}"
+    net.add(server)
+    net.wire("net", f"n{number}", server, "out")
+    net.address("net", f"n{number}", f"198.18.{number}.1/24")
+    net.address(server, "out", f"198.18.{number}.2/24")
+    net.route(server, f"198.18.{number}.1")
+    net.forward(server)
+    net.wire(server, "in", node, "tun0")
+    net.address(server, "in", f"10.64.{number}.1/24")
+    net.address(node, "tun0", f"10.64.{number}.2/24")
+    net.rules(server, "\n".join((NAT.format(outer="out", how=""), FIREWALL.format(outer="out"), TUNNEL)))
+
+
+def connect_vpn(net, node, closed=False):
+    """Turns the VPN on as wg-quick and Mullvad do: more exact routes go first, unless `closed`."""
+    number = {"host": 3, "guest": 4}[node]
+    net.on(node, "ip", "route", "add", "default", "via", f"10.64.{number}.1", "dev", "tun0", "table", "100")
+    if not closed:
+        net.on(node, "ip", "rule", "add", "pref", "100", "lookup", "main", "suppress_prefixlength", "0")
+    net.on(node, "ip", "rule", "add", "pref", "101", "lookup", "100")
+    net.rules(node, WATCH)
+
+
+def leaks(net, node):
+    """Packets which went out beside the tunnel."""
+    told = json.loads(net.on(node, "nft", "-j", "list", "counter", "inet", "watch", "leaks").stdout)
+    return next(o["counter"]["packets"] for o in told["nftables"] if "counter" in o)
+
+
 def build(net, case):
     """The internet in the middle with the relay, and a network at each side."""
     v6 = case == "relay-v6"
@@ -183,30 +262,50 @@ def build(net, case):
         for node in ("host", "guest"):
             net.rules(node, FIREWALL.format(outer="eth0"))
         return
-    if case == "home":
+    vpn = case.startswith("vpn-")
+    if vpn:
+        for node in VPN.get(case) or (LATER[case],):
+            tunnel(net, node)
+    if case == "home" or vpn and case not in APART:
+        own = "wlan0" if vpn else "eth0"
         net.add("router")
         attach("router", "out", 1, "198.51.100", "")
         net.forward("router")
-        net.rules("router", NAT.format(outer="out", how="") + "\n" + FIREWALL.format(outer="out"))
+        if case in ROUTERS:
+            net.rules("router", MINIUPNPD)
+        else:
+            net.rules("router", NAT.format(outer="out", how="") + "\n" + FIREWALL.format(outer="out"))
         net.on("router", "ip", "link", "add", "in", "type", "bridge")
         net.address("router", "in", "192.168.1.1/24")
         net.on("router", "ip", "link", "set", "in", "up")
         for number, node in enumerate(("host", "guest"), 1):
-            net.wire("router", f"p{number}", node, "eth0")
+            net.wire("router", f"p{number}", node, own)
             net.on("router", "ip", "link", "set", f"p{number}", "master", "in")
-            net.address(node, "eth0", f"192.168.1.{number + 1}/24")
+            net.address(node, own, f"192.168.1.{number + 1}/24")
             net.route(node, "192.168.1.1")
-        net.rules("host", FIREWALL.format(outer="eth0"))
+            if case == "vpn-both":
+                net.address(node, own, f"2001:db8:1::{number + 1}/64")
+                net.route(node, "2001:db8:1::1")
+        if case == "vpn-both":
+            net.address("router", "in", "2001:db8:1::1/64")
+        if vpn:
+            for node in VPN[case]:
+                connect_vpn(net, node, closed=case == "vpn-closed")
+        else:
+            net.rules("host", FIREWALL.format(outer="eth0"))
         return
     for number, node in enumerate(("host", "guest"), 1):
         router = f"r{node}"
         net.add(router)
         attach(router, "out", number, {1: "198.51.100", 2: "192.0.2"}[number], "")
         net.forward(router)
-        net.wire(router, "in", node, "eth0")
+        own = "wlan0" if vpn else "eth0"
+        net.wire(router, "in", node, own)
         net.address(router, "in", f"192.168.{number}.1/24")
-        net.address(node, "eth0", f"192.168.{number}.2/24")
+        net.address(node, own, f"192.168.{number}.2/24")
         net.route(node, f"192.168.{number}.1")
+        if node in VPN.get(case, ()):
+            connect_vpn(net, node)
         if node == "host" and case in ROUTERS:
             net.rules(router, MINIUPNPD)
         else:
@@ -266,7 +365,7 @@ def call(net, case):
     if relay:
         net.start("relay", str(TARGET / "amsel-relay"), stderr=subprocess.DEVNULL)
     home = tempfile.TemporaryDirectory()
-    if case in OWN or case == "public":
+    if case in OWN or case in ASKED:
         key = "north-" + os.urandom(8).hex()
         net.start("relay", "turnserver", "-n", "--log-file=stdout", "--listening-ip=203.0.113.2", "--relay-ip=203.0.113.2",
                   f"--realm={REALM}", "--use-auth-secret", f"--static-auth-secret={key}", "--no-cli",
@@ -278,7 +377,7 @@ def call(net, case):
         config = tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False)
         config.write(CONFIG.format(pcp="yes" if router == "pcp" else "no", upnp="yes" if router == "upnp" else "no"))
         config.close()
-        net.start("rhost", "miniupnpd", "-d", "-f", config.name, "-P", f"{config.name}.pid",
+        net.start("router" if case == "vpn-host" else "rhost", "miniupnpd", "-d", "-f", config.name, "-P", f"{config.name}.pid",
                   stdout=subprocess.DEVNULL, stderr=open(ROOT / f"target/e2e/outside-{case}.log", "w"))
         time.sleep(1.5)
     heard = f"{home.name}/heard.pcap"
@@ -299,29 +398,46 @@ def call(net, case):
     if not link:
         return [(False, "the program prints a link")]
     verdicts = [(link["relay"] == (True if relay else None), f"the program tells of the relay: {link['relay']}")]
+    hides = "host" in VPN.get(case, ())
+    router = None if hides else router
     verdicts.append((link["router"] == router, f"the program tells what the router did: {link['router']}"))
     turn = {"turn": True, "turn-rsa": True, "turn-tcp": True, "turn-key": False}.get(case)
     verdicts.append((link["turn"] == turn, f"the program tells of the TURN server: {link['turn']}"))
     covered = case == "turn" if turn else None
     verdicts.append((link["turn_dtls"] == covered, f"the program speaks DTLS to it: {link['turn_dtls']}"))
-    verdicts.append((link["stun"] == (case in ("stun", "public")), f"a STUN server was needed: {link['stun']}"))
+    verdicts.append((link["stun"] == (case == "stun" or case in ASKED), f"a STUN server was needed: {link['stun']}"))
+    if case.startswith("vpn-"):
+        # Of the program with a VPN nothing but the tunnel, its way out and the private address.
+        named = set(run(str(VISIT), "--addresses", input=link["url"]).stdout.split())
+        lan = "192.168.1.2"
+        wanted = {"10.64.3.2"} if hides else {lan}
+        wanted |= {lan} if hides and case != "vpn-closed" else set()
+        wanted |= {"198.18.3.2"} if case in ("vpn-host", "vpn-away") else {"198.51.100.2"} if case in RELAYED else set()
+        wanted |= {RELAY[4]} if relay else set()
+        verdicts.append((named == wanted, f"the link names {len(named & wanted)} of {len(wanted)} addresses and {len(named - wanted)} others"))
+    if case in NATIVE:
+        return verdicts + native(net, case, program, link["url"])
     net.start("guest", "python3", "-m", "http.server", "8080", "--bind", "127.0.0.1", "--directory", str(ROOT / "web"),
               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
     # The link goes through stdin, where no list of processes shows it.
     guest = net.start("guest", sys.executable, __file__, "--guest", stdin=subprocess.PIPE,
                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    possible = case not in ("wall", "closed", "strict", "turn-key")
-    guest.stdin.write(json.dumps({"url": link["url"], "seconds": 20 if possible else 12}))
+    possible = case not in ("wall", "closed", "strict", "turn-key", "vpn-closed")
+    guest.stdin.write(json.dumps({"url": link["url"], "firefox": case == "vpn-firefox", "seconds": 20 if possible else 12}))
     guest.stdin.close()
     connected = event(program, "connected", 25 if possible else 12)
     if not possible:
         verdicts.append((connected is None, "there is no call without a way"))
+        if case == "vpn-closed":
+            verdicts.append((advised(program, "vpn-closed", 10), "the program says which setting of the VPN helps"))
         return verdicts
     verdicts.append((connected is not None, "the guest gets through"))
-    if connected:
-        guest.wait(40)
-        told = json.loads(guest.stdout.read() or "{}")
+    guest.wait(40)
+    told = json.loads(guest.stdout.read() or "{}")
+    if not connected:
+        print(f"INFO     {case}: the page says “{told.get('state')}”", flush=True)
+    else:
         verdicts.append((told.get("pictures", 0) >= 60, f"the guest sees {told.get('pictures', 0)} pictures"))
         # Last, since the program tells it every five seconds.
         event(program, "ended", 10)
@@ -330,6 +446,8 @@ def call(net, case):
         path = next((e["path"] for e in reversed(stats) if e.get("path")), None)
         expected = {"home": "local", "relay-v6": "internet-v6", "turn": "relay", "turn-rsa": "relay",
                     "turn-tcp": "relay"}.get(case, "internet-v4")
+        if case.startswith("vpn-") and case not in RELAYED:
+            expected = "local"
         verdicts.append((came > 0, "the program sees the guest"))
         verdicts.append((path == expected, f"the path is {path}"))
         if turn:
@@ -337,21 +455,80 @@ def call(net, case):
             read = pathlib.Path(heard).read_bytes()
             verdicts.append((len(read) > 100_000, f"the network carried {len(read)} bytes to and from the server"))
             verdicts.append(((REALM.encode() in read) != covered, "the network reads the questions only without DTLS"))
+        if case.startswith("vpn-"):
+            verdicts += through(net, case, stats)
         print(f"INFO     {case}: joined in {told.get('connected_ms')} ms", flush=True)
     return verdicts
+
+
+def advised(process, rule, seconds):
+    """Whether the program tells the person about this trouble in time."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if any(e["event"] == "trouble" and e["id"] == rule and e["step"] == "advise" for e in list(process.seen)):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def through(net, case, stats):
+    """What the call of the program left through, and that nothing went out beside a tunnel."""
+    used = next((e.get("interface") for e in reversed(stats) if e.get("interface")), None)
+    expected = "tunnel" if case == "vpn-away" else "wlan"
+    # A browser chooses its addresses itself, and no page can change that.
+    browser = case not in NATIVE
+    if browser and "guest" in VPN.get(case, ()):
+        print(f"INFO     {case}: the browser sends {leaks(net, 'guest')} packets beside its tunnel", flush=True)
+    count = sum(leaks(net, node) for node in VPN.get(case, ()) if node == "host" or not browser)
+    return [(used == expected, f"the program names what it leaves through: {used}"),
+            (count == 0, f"{count} packets of Amsel show beside the tunnel what the VPN hides")]
+
+
+def native(net, case, program, url):
+    """The part of a case in which Amsel is the guest too."""
+    stay = 25 if case in LATER else 6
+    guest = net.start("guest", str(VISIT), str(stay), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                      stderr=subprocess.DEVNULL, text=True)
+    guest.stdin.write(url)
+    guest.stdin.close()
+    connected = event(program, "connected", 25)
+    verdicts = [(connected is not None, "the guest gets through")]
+    if not connected:
+        return verdicts
+    if case in LATER:
+        time.sleep(3)
+        connect_vpn(net, LATER[case])
+        if case == "vpn-late":
+            verdicts.append((advised(program, "network-changed", 20), "the program says why the connection broke"))
+            return verdicts
+        verdicts.append((event(program, "interrupted", 15) is not None, "the VPN breaks the connection"))
+        verdicts.append((event(program, "resumed", 20) is not None, "the call goes on through the tunnel"))
+        return verdicts
+    guest.wait(30)
+    told = json.loads(guest.stdout.read() or "{}")
+    event(program, "ended", 10)
+    stats = [e for e in program.seen if e["event"] == "stats"]
+    verdicts.append((told.get("pictures", 0) >= 60, f"the guest gets {told.get('pictures', 0)} pictures"))
+    verdicts.append((told.get("path") == "local", f"the path of the guest is {told.get('path')}"))
+    verdicts.append((told.get("interface") == "wlan", f"the guest names what it leaves through: {told.get('interface')}"))
+    return verdicts + through(net, case, stats)
 
 
 def guest():
     """Runs in the guest's network: opens the link, joins and counts pictures."""
     from playwright.sync_api import sync_playwright
 
-    from call import CHROMIUM, SMALL, mark, rtp, stats, until
+    from call import CHROMIUM, FIREFOX, SMALL, mark, rtp, stats, until
 
     order = json.load(sys.stdin)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=CHROMIUM)
         # As after “Allow”: only then a browser tells the page where it is in its own network.
-        context = browser.new_context(locale="en-US", permissions=["camera", "microphone"])
+        if order["firefox"]:
+            browser = playwright.firefox.launch(firefox_user_prefs=FIREFOX)
+            context = browser.new_context(locale="en-US")
+        else:
+            browser = playwright.chromium.launch(args=CHROMIUM)
+            context = browser.new_context(locale="en-US", permissions=["camera", "microphone"])
         context.add_init_script(SMALL)
         context.add_init_script("try { localStorage.setItem('amsel-tour', '1'); } catch {}")
         page = context.new_page()
@@ -360,7 +537,7 @@ def guest():
         page.click("#join", timeout=10000)
         begun = page.evaluate("performance.now()")
         at = until(page, mark(page, "connected"), order["seconds"])
-        told = {"connected_ms": at and round(at - begun), "pictures": 0}
+        told = {"connected_ms": at and round(at - begun), "pictures": 0, "state": page.text_content("#state")}
         if at:
             page.wait_for_timeout(8000)
             told["pictures"] = rtp(stats(page), "inbound-rtp", "video").get("framesDecoded", 0)

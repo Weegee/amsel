@@ -428,6 +428,7 @@ fn summary_json(summary: &Summary) -> String {
         "loss_out": summary.loss_out.map(round),
         "loss_in": summary.loss_in.map(round),
         "path": summary.path,
+        "interface": summary.interface,
         "audio_delay_ms": summary.audio_delay_ms.map(round),
     });
     if let Some(r) = &summary.report {
@@ -569,6 +570,7 @@ impl Printer {
                 "sealed": quality.sealed, "opened": quality.opened, "refused": quality.refused,
                 "nacks": quality.nacks, "keyframes_asked": quality.keyframes_asked,
                 "path": quality.path,
+                "interface": quality.interface,
                 "transport": quality.transport.map(|t| serde_json::json!({
                     "version": t.version, "key_exchange": t.group, "cipher": t.cipher,
                 })),
@@ -709,7 +711,7 @@ impl Printer {
                 if self.shape != Some(shape) {
                     self.shape = Some(shape);
                     info!(target: "amsel::media", height_out = stats.height_out,
-                        height_in = stats.height_in, cause, path = q.path, "media.changed");
+                        height_in = stats.height_in, cause, path = q.path, interface = q.interface, "media.changed");
                 }
                 // Kept in memory, written when an error follows.
                 debug!(target: "amsel::media",
@@ -741,7 +743,7 @@ fn record_end(s: &Summary) {
                 reason = s.reason, seconds = s.seconds, sent = s.sent, decoded = s.decoded,
                 width = s.width, height = s.height, audio_ms = s.audio_ms, audio_peak = s.audio_peak,
                 kbit_out = s.kbit_out, kbit_in = s.kbit_in, encoder = s.encoder, decoder = s.decoder,
-                hardware = hardware(s), rtt_ms = s.rtt_ms, path = s.path,
+                hardware = hardware(s), rtt_ms = s.rtt_ms, path = s.path, interface = s.interface,
                 cpu_ms = s.report.as_ref().map(|r| r.cpu_ms),
                 cpu_percent = s.report.as_ref().map(|r| r.cpu_percent), "call.end")
         };
