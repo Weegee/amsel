@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-y1qPtHktYIhuyU7Aw4OnLkcKe0Q6cHo4yV45kPhFtRM=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-OSNjCsswWeL3VXgLY1qKb9pyxc+1Zfw8fM3qMKfMlAY=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -973,7 +973,7 @@ function examine() {
   for (const { rule, step, do: what, helped, told } of doctor.judge(performance.now() / 1000, signs)) {
     note({ trouble: rule.id, step, ...(what && { do: what }), ...(helped && { helped }) });
     if (step === 'try') Promise.resolve(ATTEMPTS[what]()).catch(error => console.warn(error));
-    if (over || document.body.dataset.view !== 'call') continue;
+    if (over || !underWay()) continue;
     if (step === 'advise' && rule.level === 'hint') brief(`💡 ${spoken(rule)}`, 8000);
     if (step === 'over') {
       if (hidden === rule.id) hidden = null;
@@ -991,15 +991,14 @@ function examine() {
 // A short word over the buttons, which goes by itself.
 function brief(text, time) {
   clearTimeout(solved);
-  solved = setTimeout(() => { if (!over && document.body.dataset.view === 'call') status(); }, time);
+  solved = setTimeout(() => { if (!over && underWay()) status(); }, time);
   say(text);
   stir();
 }
 
 // One trouble at a time, with the one thing which helps most.
 function showCard() {
-  const inCall = document.body.dataset.view === 'call' && !over;
-  const rule = inCall && doctor.told().find(r => r.level === 'card' && r.id !== hidden);
+  const rule = underWay() && !over && doctor.told().find(r => r.level === 'card' && r.id !== hidden);
   const before = $('card').hidden;
   $('card').hidden = !rule;
   document.body.classList.toggle('told', Boolean(rule));
@@ -1012,8 +1011,8 @@ function showCard() {
   $('cardText').textContent = text;
   $('cardDo').hidden = !rule.button;
   $('cardDo').textContent = label;
-  // The card says it already.
-  $('state').classList.add('sr');
+  // The card says it already, but not that the answer is still awaited.
+  if (accepted) $('state').classList.add('sr');
   stir();
 }
 
@@ -1181,7 +1180,7 @@ function observe(track) {
     track.addEventListener(type, () => {
       if (over || !media.getTracks().includes(track)) return;
       sign(ownDevices());
-      if (document.body.dataset.view === 'call') examine();
+      if (underWay()) examine();
     });
   }
 }
@@ -1911,7 +1910,7 @@ function status(problem) {
   else {
     $('code').textContent = pc.code;
     showCheck();
-    say(broken ? T.interrupted : accepted ? notes || T.connected : problem || T.waiting);
+    say(broken ? T.interrupted : accepted ? notes || T.connected : [notes, T.waiting].filter(Boolean).join(' '));
     // A call which is as it should be needs no words; screen readers still hear them.
     $('state').classList.toggle('sr', accepted && (!broken && !notes || !$('card').hidden));
   }
@@ -1965,7 +1964,7 @@ async function changeCamera(work) {
   if (over) return;
   status(problem);
   sign(ownDevices());
-  if (document.body.dataset.view === 'call') examine();
+  if (underWay()) examine();
 }
 
 // Off means that the camera itself stops, light included.
@@ -2045,7 +2044,7 @@ async function devices() {
   $('speaker').replaceChildren(...outputs.map(d => new Option(d.label, d.deviceId)));
   const chosenSpeaker = $('remote').sinkId;
   if (signs.output !== 'blocked') sign({ output: chosenSpeaker && outputs.length && !outputs.some(d => d.deviceId === chosenSpeaker) ? 'gone' : 'ok' });
-  if (document.body.dataset.view === 'call') examine();
+  if (underWay()) examine();
   $('speaker').value = chosenSpeaker || 'default';
   if ($('speaker').selectedIndex < 0) $('speaker').selectedIndex = 0;
 }
@@ -2078,10 +2077,19 @@ function established() {
   note({ path: 'connected' });
   sign({ path: 'up', ...ownDevices() });
   if (accepted) return talk();
-  // While it rings there is nothing to watch; an interruption before may have started that.
-  clearInterval(watching);
-  examine();
+  // Still waiting for the answer. Microphone, camera and the check code are at hand already, and a
+  // trouble of this side is told before it matters.
+  for (const id of ['mute', 'camera', 'more']) $(id).hidden = false;
   status();
+  examine();
+  watch(pace());
+}
+
+// Talking, or still waiting for the answer: troubles are told in both.
+// The view is asked first: this runs before `connected` exists.
+function underWay() {
+  const { view: now } = document.body.dataset;
+  return now === 'call' || now === 'connecting' && connected;
 }
 
 // The first picture or sound from the other side: the call has been accepted.
