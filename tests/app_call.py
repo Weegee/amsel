@@ -444,7 +444,11 @@ def app_keeps_the_page():
         adb("shell", "input", "text", address)
         adb("shell", "input", "keyevent", "ENTER")
 
-    def link_names(page, what):
+    def link_names(before, page, what):
+        # As a person leaves before the app is started again: only then has Android surely written
+        # what it keeps; a forced stop right after a change could lose it.
+        before.does("the app is left", before.leave, "hidden")
+        time.sleep(1)
         app = App()
         app.tap("first")
         check(app.need("link", 30)[1].startswith(f"{page}#"), what)
@@ -455,11 +459,14 @@ def app_keeps_the_page():
     app.does("an address without https is refused", lambda: enter(app, "http://example.org/"), "page", "refused")
     app.picture("settings-refused")
     app.does("an own page is kept", lambda: enter(app, own), "page", "saved")
+    # The keyboard goes a moment after the address is kept, and Back would still be its own.
+    time.sleep(2)
+    app.picture("settings-saved")
     app.does("Back closes the settings", app.back, "more", "closed")
-    link_names(own, "after a restart a new link names the own page")
+    link_names(app, own, "after a restart a new link names the own page")
     app = settings()
     app.does("“Restore default” is kept too", lambda: app.tap("page_default"), "page", "saved")
-    link_names(default, "and a new link names the default page again")
+    link_names(app, default, "and a new link names the default page again")
 
 
 def app_is_guest(page_url):
