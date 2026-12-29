@@ -727,7 +727,7 @@ def ringing(browser):
         other.clock.install(time=ring["messages"][n]["time"] + seconds)
         other.goto(f"{url}#{fragment or sealed[n]}")
         other.locator("#state:not(:empty)").wait_for()
-        found = other.text_content("#state"), other.url.partition("#")[2], other.is_visible("#preview")
+        found = other.text_content("#state"), other.url.partition("#")[2], other.is_visible("#accept")
         other.close()
         return found
 
@@ -743,6 +743,26 @@ def ringing(browser):
     worker.evaluate("address => show(address).catch(() => {})", f"{origin}/#{sealed[3]}")
     check(says(page, "Anna <b> called you at ") or says(page, "Anna <b> is calling you."),
           "a tap opens the call in the app which is already open")
+
+    def incoming():
+        worker.evaluate(CONTACT, ring)  # From the start again, so that the message counts once more.
+        other = context.new_page()
+        other.clock.set_fixed_time(ring["messages"][1]["time"] + 5)
+        other.goto(f"{url}#{sealed[1]}")
+        other.locator("#accept:visible").wait_for()
+        return other
+
+    other = incoming()
+    check(other.text_content("#incomingName") == "Anna <b>" and other.text_content("#incomingText") == "is calling you"
+          and other.is_visible("#decline") and other.is_hidden("#preview"), "the call has its own page with two answers")
+    other.click("#decline")
+    check(says(other, PASTE) and other.url.partition("#")[2] == "", "“Not now” leaves the call and its link")
+    other.close()
+    other = incoming()
+    other.evaluate("() => { join = async () => view('connecting'); }")
+    other.click("#accept")
+    check(comes(other, f"{VIEW} === 'connecting'", 5000), "“Accept” joins without a preview")
+    other.close()
     context.close()
     stop()
 
@@ -788,6 +808,137 @@ def ringing_elsewhere(playwright):
               f"{name}: a notification opens its call once")
         browser.close()
         stop()
+
+
+# Sample contacts in place of the object which pairing and keeping will bring, see docs/development/planned.md.
+BOOK = """window.amselContacts = (() => {
+  const today = new Date().setHours(0, 0, 1) / 1000;
+  let people = [{ id: 'a', name: 'Anna', last: { time: today, incoming: true } },
+    { id: 'b', name: 'Ben <b>', last: { time: today - 3600, incoming: false } }, { id: 'c', name: 'Carla', last: null }];
+  return {
+    list: async () => people.map(one => ({ ...one })),
+    link: async () => window.broken ? 'x' : '%s',
+    add: async text => {
+      if (!text.includes('pair')) throw new Error(text.includes('old') ? 'old' : 'broken');
+      people.push({ id: 'd', name: 'Dora', last: null });
+    },
+    scan: () => new Promise(resolve => { window.seen = resolve; }),
+    rename: async (id, name) => { people = people.map(one => one.id === id ? { ...one, name } : one); },
+    remove: async id => { people = people.filter(one => one.id !== id); },
+  };
+})();""" % FRAGMENT
+NAMES = "[...document.querySelectorAll('#contactList .name')].map(e => e.textContent).join()"
+# Notes what is asked of camera and microphone and keeps every track.
+ASKED = """{ const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  window.asked = []; window.tracks = [];
+  Object.defineProperty(Navigator.prototype, 'onLine', { get: () => !window.offline }); // The container has no network.
+  navigator.mediaDevices.getUserMedia = async wanted => {
+    window.asked.push(wanted);
+    const stream = await real(wanted);
+    window.tracks.push(...stream.getTracks());
+    return stream;
+  }; }"""
+
+
+def contacts_view(browser, url):
+    """The list, the sheet of a contact, adding one and calling one, with sample contacts."""
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, service_workers="block")
+    context.add_init_script(SEEN_TOUR)
+    page = context.new_page()
+    page.goto(url)
+    check(says(page, PASTE) and page.is_hidden("#contacts") and page.is_hidden("#home"),
+          "without contacts the page shows no list")
+    page.close()
+    context.add_init_script(BOOK + ASKED + "Object.defineProperty(Navigator.prototype, 'standalone', {get: () => true});")
+    page = context.new_page()
+    violations = []
+    page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
+    page.goto(url)
+    check(comes(page, f"{NAMES} === 'Anna,Ben <b>,Carla'") and page.is_hidden("#link"),
+          "the app starts with the contacts, names are plain text")
+    check(not page.evaluate("window.asked.length"), "the list asks for no camera or microphone")
+    page.click("#contactList li:nth-child(1) button")
+    check(page.is_visible("#callVideo") and page.text_content("#sheetLast").startswith("called you today at "),
+          "a tap on a contact opens the sheet with the last call")
+    page.go_back()
+    check(comes(page, "!$('sheet').open") and page.evaluate(VIEW) == "contacts", "Back closes the sheet")
+    page.click("#contactList li:nth-child(3) button")
+    check(page.text_content("#sheetLast") == "no call yet", "a contact without a call says so")
+    page.keyboard.press("Escape")
+    check(comes(page, "!$('sheet').open && !history.state?.sheet"), "Escape closes the sheet and its step")
+    page.click("#contactList li:nth-child(3) button")
+    page.click("#sheetClose")
+    check(comes(page, "!$('sheet').open && !history.state?.sheet"), "so does its close button")
+
+    page.click("#contactList li:nth-child(1) button")
+    page.click("#edit")
+    page.fill("#newName", "Anne")
+    page.press("#newName", "Enter")
+    check(comes(page, f"{NAMES} === 'Anne,Ben <b>,Carla' && !$('sheet').open"), "a new name shows in the list")
+    page.click("#contactList li:nth-child(2) button")
+    page.click("#edit")
+    page.click("#remove")
+    check(page.text_content("#removeText").startswith("Remove Ben <b>?") and page.evaluate("document.activeElement.id") == "keep",
+          "removing asks first, the harmless answer has the focus")
+    page.click("#keep")
+    check(page.is_visible("#keepName") and page.evaluate(NAMES).count(",") == 2, "“Cancel” keeps the contact")
+    page.click("#remove")
+    page.click("#removeNow")
+    check(comes(page, f"{NAMES} === 'Anne,Carla'"), "a removed contact leaves the list")
+
+    live = "window.tracks.filter(t => t.kind === 'video' && t.readyState === 'live').length"
+    page.click("#addOpen")
+    check(comes(page, f"{live} === 1 && !!window.seen", 5000) and page.is_visible("#viewfinder")
+          and page.evaluate("window.asked.at(-1).video.facingMode") == "environment",
+          "adding a contact opens the back camera")
+    page.click("#addCancel")
+    check(comes(page, f"{VIEW} === 'contacts' && {live} === 0"), "“Cancel” leads back and the camera is off")
+    page.click("#addOpen")
+    comes(page, f"{live} === 1", 5000)
+    for text, words in (("something", "This link does not add a contact."), ("an old one", "This link comes from another")):
+        page.fill("#contactLink", text)
+        page.press("#contactLink", "Enter")
+        check(comes(page, f"$('addWrong').textContent.startsWith('{words}')") and page.evaluate(VIEW) == "add",
+              f"pasting {text!r} says why and stays")
+    page.fill("#contactLink", "pair by link")
+    page.press("#contactLink", "Enter")
+    check(comes(page, f"{VIEW} === 'contacts' && {NAMES} === 'Anne,Carla,Dora' && {live} === 0"),
+          "a pasted link adds the contact and the camera is off")
+    page.evaluate("window.seen = null")
+    page.click("#addOpen")
+    comes(page, "!!window.seen", 5000)
+    page.evaluate("window.seen('pair by code')")
+    check(comes(page, f"{VIEW} === 'contacts' && {NAMES} === 'Anne,Carla,Dora,Dora' && {live} === 0"),
+          "a scanned code adds the contact")
+
+    page.click("#linkOpen")
+    check(says(page, PASTE) and page.is_visible("#link") and page.is_visible("#home"), "“Paste invitation link” shows the field")
+    page.click("#home")
+    check(comes(page, f"{VIEW} === 'contacts'"), "“Contacts” leads back from the field")
+
+    page.click("#contactList li:nth-child(1) button")
+    page.evaluate("window.offline = true")
+    page.click("#callVideo")
+    check(comes(page, "$('sheetWrong').textContent.startsWith('You are offline.')"), "without a network a call says why")
+    page.evaluate("window.offline = false; window.broken = true")
+    page.click("#callVideo")
+    check(comes(page, "$('sheetWrong').textContent.startsWith('The call did not start.')"),
+          "a contact without a usable link says so")
+    page.evaluate("() => { window.broken = false; window.asked.length = 0; join = async () => view('connecting'); }")
+    page.click("#callSound")
+    check(comes(page, f"{VIEW} === 'connecting'", 5000) and not page.evaluate("$('sheet').open")
+          and page.url.endswith("#" + FRAGMENT), "“Call with sound only” calls right away")
+    check(page.evaluate("window.asked.length === 1 && !window.asked[0].video && !!window.asked[0].audio"),
+          "and asks for the microphone only")
+    page.go_back()
+    check(page.evaluate(VIEW) == "connecting", "Back does not hang up")
+    page.click("#leave")
+    check(comes(page, "$('state').textContent === 'The call has ended.'") and page.is_visible("#home")
+          and page.is_hidden("#link"), "after a call with a contact the way back is offered")
+    page.click("#home")
+    check(comes(page, f"{VIEW} === 'contacts' && location.hash === ''", 5000), "“Contacts” starts anew with the list")
+    check(not violations, "the views fit the policy of the page")
+    context.close()
 
 
 def pasting(browser, url):
@@ -989,6 +1140,7 @@ def main():
         call_view(browser, url)
         pasting(browser, url)
         standalone(browser, url)
+        contacts_view(browser, url)
         lost_microphone(browser, url)
         installable(browser)
         ringing(browser)

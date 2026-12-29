@@ -1,12 +1,20 @@
 # Web-App: Kontakte, Koppeln, eingehender Anruf
 
-Stand 2026-12-28. Gewählt ist eine Mischung, gebaut noch nichts:
+Stand 2026-12-29. Gewählt ist eine Mischung, gebaut gegen Beispieldaten ([Schnittstelle](../../planned.md#schnittstelle-zwischen-ansichten-und-kontakten)):
 
 - Kontakte wie in C: Liste, ein Tipp öffnet das Blatt mit „Anrufen“, „Nur mit Ton anrufen“ und „Umbenennen oder entfernen“.
 - Hinzufügen wie in A: eigene Seite mit Kamera und Feld für den Link.
 - Eingehender Anruf wie in B: ganze Seite mit zwei runden Knöpfen.
 
-Wahl des Nutzers im Formular vom 2026-12-28, 22:03; ein Grund ist nicht vermerkt.
+Wahl des Nutzers im Formular vom 2026-12-28, 22:03; ein Grund ist nicht vermerkt. Gebaut: [Liste](../page/contacts-390.png), [Blatt](../page/contact-390.png), [Umbenennen](../page/contact-edit-390.png), [Entfernen](../page/contact-remove-390.png), [Hinzufügen](../page/add-390.png), [Anruf](../page/incoming-390.png).
+
+## Umgesetzt
+
+Ein Leser ohne Vorwissen ging die vier Aufgaben an den Bildern durch, nichts blockierte.
+
+- Geändert: „Einladungslink einfügen“ statt „Link einfügen“ unter der Liste; der Text beim Hinzufügen sagt, an wessen Rechner; die Felder sehen wie Felder aus; das Blatt hat ein ✕.
+- Offen, weil es der Wahl B widerspräche: beim Annehmen ein dritter Knopf „Nur mit Ton“. Die Kamera lässt sich im Gespräch ausschalten.
+- Offen bis zum Speichern der Kontakte: ob der letzte Anruf verpasst war, und ein Schritt der Einführung.
 
 Jedes Bild zeigt von links: Startbildschirm der Web-App, Kontakt hinzufügen, eingehender Anruf.
 

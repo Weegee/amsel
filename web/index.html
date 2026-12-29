@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-aLGB8WMeaNRu8joGxHyv9BPZpH6mXRUMtr6KKGwod9k=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-KZDuCAxY//ZrrKsHXL1vVfVfqLP6xKK0g8+zYhyTCmE='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-3d1wHmjcjWxg/Vl/iIVA+2fE0b/o/riaUsR16RnOgD0=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,9 +17,9 @@
 <title>Amsel</title>
 <style>
   :root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --line: #767b85;
-          --main: #0a5bc4; --on-main: #fff; }
+          --main: #0a5bc4; --on-main: #fff; --dim: #565b65; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --main: #a9ccff; --on-main: #06213f; }
+    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --main: #a9ccff; --on-main: #06213f; --dim: #b4b9c4; }
   }
   * { box-sizing: border-box; margin: 0; }
   [hidden] { display: none !important; }
@@ -96,7 +96,7 @@
   body[data-view=ready] .pill { background: #a9ccff; color: #06213f; }
   .pill:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 
-  #link { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
+  #link, #contactLink, #newName { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
           border-radius: 999px; background: var(--soft); color: var(--fg); text-align: center; }
 
   /* Installed on the home screen nothing zooms, pulls or gets marked by accident; in a tab zooming stays. */
@@ -104,7 +104,7 @@
   .app body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .app input { user-select: text; -webkit-user-select: text; }
   /* The status bar of the phone writes in white, also over a light page. */
-  .app body:not([data-view=ready], [data-view=connecting], [data-view=call])::before { content: ''; position: fixed;
+  .app body:not([data-view=ready], [data-view=connecting], [data-view=call], [data-view=incoming])::before { content: ''; position: fixed;
     inset: 0 0 auto; height: env(safe-area-inset-top); background: #000; }
 
   #toolbox { position: relative; }
@@ -225,6 +225,56 @@
   #panel section p { margin-top: .25rem; }
   .strong { font-weight: 600; }
   .strong svg { width: 1em; height: 1em; margin-inline-end: .35em; vertical-align: -.12em; }
+  /* Contacts, adding one and a call by notification fill the screen, the buttons where the thumb is. */
+  body:is([data-view=contacts], [data-view=add], [data-view=incoming]) main { justify-content: flex-start; }
+  body:is([data-view=contacts], [data-view=add], [data-view=incoming]) #stack { flex: 1; }
+  body:not(.book) #home { display: none !important; }
+  .screen { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; padding: 16px 10px 0; }
+  .screen h1 { font-size: 1.75rem; line-height: 1.2; }
+  :is(#contacts, #add) h1, h1 + [data-t=addText] { align-self: stretch; text-align: start; }
+  #sheetName { font-size: 1.25rem; }
+  :is(.screen, #sheet) .pill { flex: none; width: min(100%, 26rem); }
+  .pill.second, body[data-view] #home { background: var(--soft); color: var(--fg); }
+  .pill.danger { background: #c62828; color: #fff; }
+  .dim { color: var(--dim); font-size: .9375rem; }
+  .foot { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; margin-top: auto; }
+  #contactList { align-self: stretch; padding: 0; list-style: none; }
+  #contactList button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 8px 0;
+    border: 0; border-bottom: 1px solid var(--soft); background: none; color: inherit; text-align: start; }
+  #contactList .name { flex: 1; min-width: 0; }
+  .face { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff;
+    font-size: 1.25rem; font-weight: 600; }
+  .face.big { width: 112px; height: 112px; font-size: 2.75rem; }
+  .face[data-colour="0"] { background: #7a4b9e; } .face[data-colour="1"] { background: #2e7f78; }
+  .face[data-colour="2"] { background: #a2473f; } .face[data-colour="3"] { background: #33415f; }
+  #viewfinder { position: relative; flex: 1; align-self: stretch; min-height: 12rem; overflow: hidden; border-radius: 20px;
+    background: #2f333a; }
+  #scan { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #viewfinder::after { content: ''; position: absolute; inset: 0; margin: auto; width: min(210px, 70%); height: min(210px, 70%);
+    border: 4px solid #fff; border-radius: 24px; }
+  #addWrong:empty, #sheetWrong:empty { display: none; }
+  body[data-view=incoming] { background: #33244a; color: #fff; }
+  #incoming .face { margin-top: auto; }
+  .answers { display: flex; justify-content: space-around; align-self: stretch; margin-top: auto; }
+  .answers button { display: grid; justify-items: center; gap: 8px; min-width: 6rem; border: 0; background: none; color: #fff; }
+  .answers i { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; }
+  .answers svg { width: 34px; height: 34px; }
+  .answers button:focus-visible { outline: none; }
+  .answers button:focus-visible i { outline: 3px solid #fff; outline-offset: 3px; }
+  #decline i { background: #c62828; } #accept i { background: #1b7a3d; }
+
+  #sheet { width: min(100%, 30rem); max-width: 100%; max-height: calc(100dvh - 24px); margin: auto auto 0;
+    border-radius: 24px 24px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 -2px 24px #0006; }
+  #sheet::backdrop { background: #0009; }
+  #sheet > div, #sheet [data-step] { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+  #sheet > div { padding: 24px 16px calc(env(safe-area-inset-bottom) + 24px); }
+  #sheet [data-step] { align-self: stretch; }
+  #sheet label { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+  #sheet > div { position: relative; }
+  #sheetClose { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 48px; height: 48px;
+    padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); }
+  #contactLink, #newName { width: min(100%, 26rem); border-radius: 12px; background: var(--bg); text-align: start; }
+
   .code { font-size: 1.75rem; font-weight: 600; letter-spacing: .05em; }
   summary { min-height: 48px; padding: .75rem 0; font-weight: 600; cursor: pointer; }
   dl { display: flex; flex-direction: column; gap: .25rem; }
@@ -242,6 +292,8 @@
 <symbol id="i-more" viewBox="0 -960 960 960"><path d="M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z"/></symbol>
 <symbol id="i-end" viewBox="0 -960 960 960"><path d="M480-640q118 0 232.5 47.5T916-450q12 12 12 28t-12 28l-92 90q-11 11-25.5 12t-26.5-8l-116-88q-8-6-12-14t-4-18v-114q-38-12-78-19t-82-7q-42 0-82 7t-78 19v114q0 10-4 18t-12 14l-116 88q-12 9-26.5 8T136-304l-92-90q-12-12-12-28t12-28q88-95 203-142.5T480-640Z"/></symbol>
 <symbol id="i-lock" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm240-200q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80Z"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9.4 5.4 8 6.8l5.2 5.2L8 17.2l1.4 1.4L16 12z"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></symbol>
 </svg>
 <canvas id="backdrop" aria-hidden="true" hidden></canvas>
 <video id="remote" autoplay playsinline></video>
@@ -287,8 +339,64 @@
     <button type="button" id="join" class="pill" data-in="ready" data-t="join" hidden></button>
     <button type="button" id="retry" class="pill" data-in="again" data-t="retry" hidden></button>
     <button type="button" id="unsolved" data-t="notHelped" hidden></button>
+    <button type="button" id="home" class="pill" data-in="link again over" data-t="contacts" hidden></button>
+    <section id="contacts" class="screen" data-in="contacts" hidden>
+      <h1 data-t="contacts"></h1>
+      <p id="contactsNone" data-t="contactsNone" hidden></p>
+      <ul id="contactList"></ul>
+      <div class="foot">
+        <button type="button" id="addOpen" class="pill second" data-t="addContact"></button>
+        <button type="button" id="linkOpen" class="pill second" data-t="pasteLink"></button>
+      </div>
+    </section>
+    <section id="add" class="screen" data-in="add" hidden>
+      <h1 data-t="addContact"></h1>
+      <p data-t="addText"></p>
+      <div id="viewfinder"><video id="scan" autoplay playsinline muted></video></div>
+      <p class="dim" data-t="noCode"></p>
+      <p id="addWrong" role="alert"></p>
+      <div class="foot">
+        <input type="text" inputmode="url" id="contactLink" data-label="linkField" autocomplete="off" autocorrect="off"
+          autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <button type="button" id="addCancel" class="pill second" data-t="cancel"></button>
+      </div>
+    </section>
+    <section id="incoming" class="screen" data-in="incoming" hidden>
+      <div id="incomingFace" class="face big" aria-hidden="true"></div>
+      <h1 id="incomingName"></h1>
+      <p id="incomingText"></p>
+      <div class="answers">
+        <button type="button" id="decline"><i><svg aria-hidden="true"><use href="#i-close"/></svg></i><span data-t="notNow"></span></button>
+        <button type="button" id="accept"><i><svg aria-hidden="true"><use href="#i-camera"/></svg></i><span data-t="accept"></span></button>
+      </div>
+    </section>
   </div>
 </main>
+<dialog id="sheet" aria-labelledby="sheetName">
+  <div>
+    <button type="button" id="sheetClose" data-label="close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    <div id="sheetFace" class="face big" aria-hidden="true"></div>
+    <h2 id="sheetName"></h2>
+    <p id="sheetWrong" role="alert"></p>
+    <div data-step="main">
+      <p id="sheetLast" class="dim"></p>
+      <button type="button" id="callVideo" class="pill" data-t="callNow"></button>
+      <button type="button" id="callSound" class="pill second" data-t="callSound"></button>
+      <button type="button" id="edit" class="pill second" data-t="edit"></button>
+    </div>
+    <div data-step="edit">
+      <label><span data-t="newName"></span><input type="text" id="newName" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+      <button type="button" id="keepName" class="pill" data-t="keepName"></button>
+      <button type="button" id="remove" class="pill second" data-t="remove"></button>
+      <button type="button" id="editBack" class="pill second" data-t="back"></button>
+    </div>
+    <div data-step="remove">
+      <p id="removeText"></p>
+      <button type="button" id="removeNow" class="pill danger" data-t="remove"></button>
+      <button type="button" id="keep" class="pill second" data-t="cancel"></button>
+    </div>
+  </div>
+</dialog>
 <dialog id="panel" aria-labelledby="panelTitle">
   <div>
     <header><h2 id="panelTitle"></h2><button type="button" id="close" data-t="close"></button></header>
@@ -363,6 +471,20 @@ const TEXTS = {
     calls: '{name} is calling you.',
     late: '{name} called you at {time}. If nobody is there any more, ask for a new call.',
     ring: 'This notification no longer opens a call. Ask for a new call.',
+    contacts: 'Contacts', contactsNone: 'No contacts yet. Tap “Add contact”.', addContact: 'Add contact',
+    pasteLink: 'Paste invitation link', addText: 'The other person chooses “Add contact” in Amsel on their computer. Hold the iPhone in front of the code.',
+    noCode: 'No code to see? Have the link sent to you.', noCamera: 'The camera is off or blocked. Paste the link instead.',
+    addBroken: 'This link does not add a contact. Ask for a new one.',
+    addOld: 'This link comes from another version of Amsel. Update Amsel on the computer and ask for a new one.',
+    pasteContact: 'Paste link', cancel: 'Cancel', accept: 'Accept', notNow: 'Not now', isCalling: 'is calling you',
+    wasCalling: 'called you at {time}. If nobody is there any more, ask for a new call.',
+    callNow: 'Call', callSound: 'Call with sound only', edit: 'Rename or remove', newName: 'Name', keepName: 'Save name',
+    remove: 'Remove', removeAsk: 'Remove {name}? To call again you have to add each other anew.',
+    lastIn: 'called you {when}', lastOut: 'last call {when}', lastNone: 'no call yet',
+    today: 'today at {time}', yesterday: 'yesterday at {time}', onDay: 'on {date} at {time}',
+    offline: 'You are offline. Connect to the internet and call again.',
+    noCall: 'The call did not start. Try again.', noChange: 'That did not work. Try again.',
+    endedContact: 'The call has ended.',
     codec: 'This browser does not offer H.264 video.',
     blockedApple: 'If no question appears: tap the symbol next to the address, choose “Website Settings” and allow both.',
     blockedApp: 'If no question appears: close Amsel completely and open it again.',
@@ -440,6 +562,21 @@ const TEXTS = {
     calls: '{name} ruft dich an.',
     late: '{name} hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
     ring: 'Diese Mitteilung öffnet keinen Anruf mehr. Bitte um einen neuen Anruf.',
+    contacts: 'Kontakte', contactsNone: 'Noch keine Kontakte. Tippe auf „Kontakt hinzufügen“.', addContact: 'Kontakt hinzufügen',
+    pasteLink: 'Einladungslink einfügen', addText: 'Die andere Person wählt in Amsel am Rechner „Kontakt hinzufügen“. Halte das iPhone vor den Code.',
+    noCode: 'Kein Code zu sehen? Lass dir den Link schicken.', noCamera: 'Die Kamera ist aus oder gesperrt. Füge den Link ein.',
+    addBroken: 'Mit diesem Link kommt kein Kontakt dazu. Bitte um einen neuen.',
+    addOld: 'Dieser Link stammt von einer anderen Version von Amsel. Aktualisiere Amsel am Rechner und bitte um einen neuen.',
+    pasteContact: 'Link einfügen', cancel: 'Abbrechen', accept: 'Annehmen', notNow: 'Nicht jetzt', isCalling: 'ruft dich an',
+    wasCalling: 'hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
+    callNow: 'Anrufen', callSound: 'Nur mit Ton anrufen', edit: 'Umbenennen oder entfernen', newName: 'Name',
+    keepName: 'Namen speichern',
+    remove: 'Entfernen', removeAsk: '{name} entfernen? Für neue Anrufe müsst ihr euch neu hinzufügen.',
+    lastIn: 'hat dich {when} angerufen', lastOut: 'zuletzt {when}', lastNone: 'noch kein Anruf',
+    today: 'heute um {time}', yesterday: 'gestern um {time}', onDay: 'am {date} um {time}',
+    offline: 'Du bist offline. Verbinde dich mit dem Internet und rufe noch einmal an.',
+    noCall: 'Der Anruf kam nicht zustande. Versuche es noch einmal.', noChange: 'Das hat nicht geklappt. Versuche es noch einmal.',
+    endedContact: 'Der Anruf ist beendet.',
     codec: 'Dieser Browser bietet kein H.264-Video an.',
     blockedApple: 'Kommt keine Frage: Tippe auf das Symbol neben der Adresse, wähle „Website-Einstellungen“ und erlaube beides.',
     blockedApp: 'Kommt keine Frage: Schließe Amsel ganz und öffne es noch einmal.',
@@ -552,6 +689,10 @@ const $ = id => document.getElementById(id);
 // Started from the home screen: no address bar, so a new link has to be pasted into the page.
 const app = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 document.documentElement.classList.toggle('app', app);
+// The contacts of this app, as docs/development/planned.md describes them. Pairing and keeping them bring this
+// object; without it the page shows no contacts.
+const book = window.amselContacts ?? null;
+let scanning = null, pairing = false, person, fromContact = false;
 const say = text => {
   $('state').textContent = text;
   $('state').classList.remove('sr');
@@ -565,6 +706,7 @@ function view(name) {
     $('backdrop').hidden = true;
   }
   if ((name === 'again' || name === 'over') && $('tour').open) $('tour').close();
+  if (name !== 'add') stopScan();
   swap(swapped);
   hideExplain();
   showCard();
@@ -1608,9 +1750,9 @@ function end(text, again) {
   note({ path: 'ended' });
   media?.getTracks().forEach(track => track.stop());
   $('remote').srcObject = $('self').srcObject = null;
-  say(text);
+  say(fromContact && text === T.ended ? T.endedContact : text);
   view(again ? 'again' : 'over');
-  if (app) $('link').hidden = $('open').hidden = false;
+  if (app && !(book && fromContact)) $('link').hidden = $('open').hidden = false;
   // Only where something went wrong there is something to report.
   $('unsolved').hidden = !doctor.told().some(rule => rule.level === 'stop');
   if (newLink) location.reload();
@@ -2011,7 +2153,8 @@ const SOUND = { echoCancellation: true, noiseSuppression: true, autoGainControl:
 let chosen = PICTURE;
 
 // Without a usable camera the call goes on with sound only.
-async function capture() {
+async function capture(soundOnly) {
+  if (soundOnly) return navigator.mediaDevices.getUserMedia({ audio: SOUND });
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: SOUND, video: PICTURE });
   } catch (error) {
@@ -2125,17 +2268,19 @@ async function connect(relayed = false) {
   return peer;
 }
 
-async function preview() {
+// “direct” is a call to or from a contact: it goes on to join, so the introduction waits for another time.
+async function preview(soundOnly, direct) {
   $('preview').disabled = true;
   await checkBrowser();
-  media = await capture();
+  media = await capture(soundOnly);
   media.getTracks().forEach(observe);
-  cameraFound = media.getVideoTracks().length > 0;
+  // A camera which was not asked for counts as switched off, not as missing.
+  cameraFound = soundOnly || media.getVideoTracks().length > 0;
   $('self').srcObject = media;
   view('ready');
   status();
   devices().catch(error => console.warn(error));
-  if (!stored('amsel-tour')) openTour();
+  if (!direct && !stored('amsel-tour')) openTour();
 }
 
 async function join() {
@@ -2371,7 +2516,10 @@ window.addEventListener('popstate', () => {
   const state = history.state ?? {};
   if ($('tour').open) return state.tour ? showStep(state.tour) : closeTour();
   if ($('panel').open) return more(false);
+  if ($('sheet').open && !state.sheet) return $('sheet').close();
   const { view: now } = document.body.dataset;
+  // Back from adding a contact or from the link field leads to the list again.
+  if (book && location.hash.length <= 1 && !state.add && !state.link && (now === 'add' || now === 'link')) return openContacts();
   if (!state.call && (now === 'call' || now === 'connecting') && !over) {
     back = true;
     say(T.stillOn);
@@ -2432,13 +2580,250 @@ async function answerRing(ring) {
   });
   // Without the message in the address, a reload opens the same call again.
   history.replaceState(null, '', call ? `#${call.link}` : location.pathname + location.search);
-  if (!call) return '';
-  const at = new Date(call.time * 1000);
+  if (!call) return null;
+  const at = new Date(call.time * 1000), late = Date.now() - at >= LATE;
+  const time = at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' });
   // The name comes last and from a function: it may hold “{time}” or “$”.
-  return (Date.now() - at < LATE ? T.calls : T.late)
-    .replace('{time}', at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }))
-    .replace('{name}', () => call.name);
+  const words = (late ? T.late : T.calls).replace('{time}', time).replace('{name}', () => call.name);
+  return { name: call.name, words, text: late ? T.wasCalling.replace('{time}', time) : T.isCalling };
 }
+
+// A call by notification: a page of its own with two answers. A screen reader gets the whole sentence.
+function showIncoming(call) {
+  paintFace($('incomingFace'), call.name);
+  $('incomingName').textContent = call.name;
+  $('incomingText').textContent = call.text;
+  say(call.words);
+  $('state').classList.add('sr');
+  view('incoming');
+}
+
+function paintFace(element, name) {
+  element.textContent = [...name.trim()][0]?.toLocaleUpperCase(LANG) ?? '';
+  element.dataset.colour = [...name].reduce((sum, letter) => sum + letter.codePointAt(0), 0) % 4;
+}
+
+function whenWas(time) {
+  const at = new Date(time * 1000);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
+  return (days === 0 ? T.today : days === 1 ? T.yesterday : T.onDay)
+    .replace('{date}', at.toLocaleDateString(LANG))
+    .replace('{time}', at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }));
+}
+
+async function listContacts() {
+  const people = await book.list();
+  $('contactList').replaceChildren(...people.map(one => {
+    const row = document.createElement('li'), button = document.createElement('button');
+    const sign = document.createElement('span'), name = document.createElement('span');
+    const next = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    button.type = 'button';
+    sign.className = 'face';
+    sign.setAttribute('aria-hidden', 'true');
+    paintFace(sign, one.name);
+    name.className = 'name';
+    name.textContent = one.name;
+    use.setAttribute('href', '#i-next');
+    next.setAttribute('aria-hidden', 'true');
+    next.append(use);
+    button.append(sign, name, next);
+    button.onclick = () => openContact(one);
+    row.append(button);
+    return row;
+  }));
+  $('contactsNone').hidden = people.length > 0;
+}
+
+function openContacts() {
+  say('');
+  view('contacts');
+  listContacts().catch(error => {
+    console.warn(error);
+    say(T.noChange);
+  });
+}
+
+// The sheet of one contact has three steps: call, rename, and the question before removing.
+function sheetStep(name, focus) {
+  for (const part of $('sheet').querySelectorAll('[data-step]')) part.hidden = part.dataset.step !== name;
+  $('sheetWrong').textContent = '';
+  if (focus) $(focus).focus();
+}
+
+function openContact(one) {
+  person = one;
+  paintFace($('sheetFace'), one.name);
+  $('sheetName').textContent = one.name;
+  $('sheetLast').textContent = !one.last ? T.lastNone
+    : (one.last.incoming ? T.lastIn : T.lastOut).replace('{when}', whenWas(one.last.time));
+  sheetStep('main');
+  history.pushState({ sheet: true }, '');
+  $('sheet').showModal();
+  $('callVideo').focus();
+}
+
+async function callContact(soundOnly) {
+  const { id } = person;
+  if (!navigator.onLine) {
+    $('sheetWrong').textContent = T.offline;
+    return;
+  }
+  $('callVideo').disabled = $('callSound').disabled = true;
+  let fragment;
+  try {
+    fragment = await book.link(id);
+    readLink(fragment);
+  } catch (error) {
+    console.warn(error);
+    $('sheetWrong').textContent = T.noCall;
+    return;
+  } finally {
+    $('callVideo').disabled = $('callSound').disabled = false;
+  }
+  if (!$('sheet').open) return; // Closed while waiting: no call.
+  // The step of the sheet goes first; the address with the link then stands for both steps of the call.
+  await new Promise(done => {
+    window.addEventListener('popstate', done, { once: true });
+    history.back();
+  });
+  history.replaceState(null, '', `#${fragment}`);
+  answer(soundOnly);
+}
+
+// Takes camera and microphone and joins right away: the person has already said that they want this call.
+function answer(soundOnly) {
+  fromContact = true;
+  history.pushState({ call: true }, ''); // As for “Join”: Back does not hang up right away.
+  preview(soundOnly, true).then(join).catch(failed);
+}
+
+async function changeContact(change) {
+  try {
+    await change();
+  } catch (error) {
+    console.warn(error);
+    $('sheetWrong').textContent = T.noChange;
+    return;
+  }
+  $('sheet').close();
+  await listContacts();
+}
+
+function stopScan() {
+  scanning?.abort();
+  scanning = null;
+  $('scan').srcObject = null;
+}
+
+async function pair(text) {
+  if (pairing || !text.trim()) return false; // Pasting and Enter, or the camera beside them: once is enough.
+  pairing = true;
+  $('addWrong').textContent = '';
+  try {
+    await book.add(text.trim());
+  } catch (error) {
+    console.warn(error);
+    $('addWrong').textContent = error.message === 'old' ? T.addOld : T.addBroken;
+    return false;
+  } finally {
+    pairing = false;
+  }
+  if (document.body.dataset.view === 'add') history.back(); // To the list, which shows the new contact.
+  return true;
+}
+
+// The camera is on only as long as this page is open.
+async function scanCode() {
+  stopScan();
+  const stop = scanning = new AbortController();
+  let camera;
+  try {
+    camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch (error) {
+    console.warn(error);
+    if (stop.signal.aborted) return;
+    $('viewfinder').hidden = true;
+    $('addWrong').textContent = T.noCamera;
+    return;
+  }
+  const off = () => camera.getTracks().forEach(track => track.stop());
+  if (stop.signal.aborted) return off();
+  stop.signal.addEventListener('abort', off);
+  $('viewfinder').hidden = false;
+  $('scan').srcObject = camera;
+  while (!stop.signal.aborted) {
+    const text = await book.scan($('scan'), stop.signal);
+    if (stop.signal.aborted || await pair(text)) return;
+    await new Promise(resolve => setTimeout(resolve, 2000)); // The wrong code is still in front of the camera.
+  }
+}
+
+function openAdd() {
+  history.pushState({ add: true }, '');
+  $('contactLink').value = '';
+  $('addWrong').textContent = '';
+  $('viewfinder').hidden = false;
+  say('');
+  view('add');
+  scanCode().catch(error => console.warn(error));
+}
+
+$('contactLink').placeholder = T.pasteContact;
+$('addOpen').onclick = openAdd;
+$('addCancel').onclick = () => history.back();
+$('contactLink').addEventListener('paste', () => setTimeout(() => pair($('contactLink').value)));
+$('contactLink').addEventListener('keydown', event => { if (event.key === 'Enter') pair($('contactLink').value); });
+$('linkOpen').onclick = () => {
+  history.pushState({ link: true }, '');
+  say(T.paste);
+  view('link');
+};
+$('home').onclick = () => {
+  if (history.state?.link) return history.back();
+  // Anew, so that nothing of the call before stays behind.
+  history.replaceState(null, '', location.pathname + location.search);
+  location.reload();
+};
+$('sheet').addEventListener('close', () => { if (history.state?.sheet) history.back(); });
+$('sheet').addEventListener('click', event => { if (event.target === $('sheet')) $('sheet').close(); }); // beside it
+$('sheetClose').onclick = () => $('sheet').close();
+$('callVideo').onclick = () => callContact(false);
+$('callSound').onclick = () => callContact(true);
+$('edit').onclick = () => {
+  $('newName').value = person.name;
+  sheetStep('edit', 'newName');
+};
+$('editBack').onclick = () => sheetStep('main', 'edit');
+const rename = () => {
+  const name = $('newName').value.trim();
+  if (name) changeContact(() => book.rename(person.id, name));
+  else $('newName').focus();
+};
+$('keepName').onclick = rename;
+$('newName').addEventListener('keydown', event => { if (event.key === 'Enter') rename(); });
+$('remove').onclick = () => {
+  $('removeText').textContent = T.removeAsk.replace('{name}', () => person.name);
+  sheetStep('remove', 'keep');
+};
+$('keep').onclick = () => sheetStep('edit', 'remove');
+$('removeNow').onclick = () => changeContact(() => book.remove(person.id));
+$('accept').onclick = () => {
+  $('accept').disabled = true;
+  answer(false);
+};
+$('decline').onclick = () => {
+  history.replaceState(null, '', location.pathname + location.search);
+  if (book) return openContacts();
+  say(T.paste);
+  view('link');
+};
+// A locked phone takes the camera away.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.body.dataset.view === 'add') {
+    scanCode().catch(error => console.warn(error));
+  }
+});
 
 async function begin() {
   noteDevice();
@@ -2446,11 +2831,12 @@ async function begin() {
   // Only after the load: a service worker which fetches while the page still starts is suspected
   // to freeze the whole tab in Firefox on a slow or busy device. Not reproduced.
   if (offline) addEventListener('load', keepOffline, { once: true });
-  let words = '', unreadable = '';
+  let call = null, unreadable = '';
   const ring = location.hash.startsWith('#ring=');
+  document.body.classList.toggle('book', !!book);
   if (ring && !problem) {
-    words = await answerRing(location.hash.slice(6)).catch(() => '');
-    if (!words) unreadable = T.ring;
+    call = await answerRing(location.hash.slice(6)).catch(() => null);
+    if (!call) unreadable = T.ring;
   }
   // With a problem the notification stays unopened, for another try.
   if (location.hash.length > 1 && !(ring && problem)) {
@@ -2460,7 +2846,11 @@ async function begin() {
       unreadable ||= halted('link', error.message === 'old' ? 'old' : 'broken');
     }
   }
-  say(unreadable || (problem && halted('page', problem)) || words || (location.hash.length > 1 ? T.start : T.paste));
+  if (!problem && !unreadable) {
+    if (call) return showIncoming(call);
+    if (book && location.hash.length <= 1) return openContacts();
+  }
+  say(unreadable || (problem && halted('page', problem)) || (location.hash.length > 1 ? T.start : T.paste));
   view(problem ? 'over' : unreadable || location.hash.length <= 1 ? 'link' : 'start');
 }
 begin();

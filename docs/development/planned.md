@@ -28,7 +28,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 ### Kontakte und Anruf per Mitteilung
 
 1. Erledigt: Mitteilung verschlüsseln und die Anfrage an den Push-Dienst bauen (`core/src/ring.rs`, `core/src/push.rs`), anzeigen und öffnen (`web/sw.js`). [Aufbau](post-quantum.md#anruf-per-mitteilung).
-2. Erledigt: Der Aufbau ist gewählt, Kontaktliste C, Hinzufügen A, eingehender Anruf B ([Bilder](views/contacts/README.md)).
+2. Erledigt: Kontaktliste C, Hinzufügen A und eingehender Anruf B sind gebaut ([Bilder](views/contacts/README.md)), gegen die [Schnittstelle](#schnittstelle-zwischen-ansichten-und-kontakten) unten.
 3. Koppeln über eine gewöhnliche Amsel-Verbindung: Der Rechner zeigt einen Link als QR-Code, die Web-App scannt ihn oder nimmt ihn eingefügt. Über den Datenkanal gehen Name, Adresse für Mitteilungen, Absenderschlüssel und der Link für die Gegenrichtung. So bleibt der Code klein und der Austausch quantensicher.
 4. Programm: Kontakte speichern, Anfrage per HTTPS senden, auf Anrufe der Web-App warten. Der Stand eines Kontakts wird gespeichert, bevor eine Mitteilung hinausgeht.
 5. Web-App: Liste, `navigator.storage.persist()`, Sichern und Wiederherstellen als verschlüsselte Datei.
@@ -43,6 +43,20 @@ Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:
 - Er glaubt dem Programm nicht: nur die drei Dienste, nur die Kopfzeilen aus `push.rs`, höchstens 4096 Byte.
 - Gesperrt ist er auf lesende Systemdateien, TCP nur zu den Ports 443 und 53, UDP nur zu Port 53 (Namensauflösung) und dieselben verbotenen Systemaufrufe wie das Programm. UDP sperrt erst Linux 7.2 (Landlock V10); auf älteren Kerneln bleibt es offen, TCP vor 6.7 ebenso. Landlock kennt keine Rechnernamen: die Liste der Dienste prüft der Prozess selbst.
 - Ohne Stellvertreter (`HTTPS_PROXY` wird nicht gelesen).
+
+#### Schnittstelle zwischen Ansichten und Kontakten
+
+Die Ansichten in `web/index.html` kennen nur `window.amselContacts`. Fehlt das Objekt, zeigt die Seite keine Kontakte und verhält sich wie zuvor. Schritt 3 und 5 liefern es, die Browsertests setzen Beispieldaten ein.
+
+| Aufruf | Ergebnis |
+|---|---|
+| `list()` | `[{ id, name, last }]`; `last` ist `null` oder `{ time, incoming }`, die Zeit in Sekunden seit 1970 |
+| `link(id)` | der Teil nach `#` eines Links, der den Rechner dieses Kontakts erreicht |
+| `add(text)` | koppelt mit dem gescannten oder eingefügten Text; lehnt mit `Error('old')` oder `Error('broken')` ab |
+| `scan(video, signal)` | der Text des Codes im Bild; wartet, bis einer da ist, `signal` bricht ab |
+| `rename(id, name)`, `remove(id)` | ändern die Liste |
+
+Alle Aufrufe geben ein Promise zurück. Die Seite holt die Liste nach jeder Änderung neu. Ein Anruf per Mitteilung braucht das Objekt nicht: Den Namen liefert der Service Worker.
 
 Vorher zu klären: eine eigene Domain für die Gastseite. Bei github.io teilen sich alle Seiten des Kontos den Speicher und damit die Schlüssel der Kontakte.
 

@@ -130,7 +130,7 @@ MEASURE = """smallest => {
     }
     return matchMedia('(prefers-color-scheme: dark)').matches ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
   };
-  for (const e of document.querySelectorAll('p, dt, dd, button, h2, h3, label, #tools span')) {
+  for (const e of document.querySelectorAll('p, dt, dd, button, h1, h2, h3, label, #tools span, #contactList .name')) {
     if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.matches('.sr')) continue;
     const style = getComputedStyle(e), box = e.getBoundingClientRect(), name = e.textContent.slice(0, 30);
     if (parseFloat(style.fontSize) < smallest) faults.push(`text under ${smallest} px: ${name}`);
@@ -142,6 +142,22 @@ MEASURE = """smallest => {
   if (document.documentElement.scrollWidth > innerWidth) faults.push('wider than the screen');
   return faults;
 }"""
+
+
+# Sample contacts in place of the object which pairing will bring, see docs/development/planned.md.
+BOOK = """window.amselContacts = {
+  list: async () => [
+    { id: 'a', name: 'Anna', last: { time: new Date().setHours(14, 2) / 1000, incoming: true } },
+    { id: 'b', name: 'Ben', last: null }, { id: 'c', name: 'Carla', last: null }],
+  scan: () => new Promise(() => {}),
+};"""
+# The views of the contacts, opened without a link.
+CONTACTS = {
+    "contacts": "", "contact": "$('contactList').querySelector('button').click();",
+    "contact-edit": "$('contactList').querySelector('button').click(); $('edit').click();",
+    "contact-remove": "$('contactList').querySelector('button').click(); $('edit').click(); $('remove').click();",
+    "add": "openAdd();", "incoming": "showIncoming({ name: 'Anna', words: '', text: T.isCalling });",
+}
 
 
 def built(write):
@@ -172,9 +188,11 @@ def one_view(scheme, size, scale, lang, write):
         context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang,
                                       has_touch=size != DESKTOP, is_mobile=size != DESKTOP)
         context.add_init_script(SCENE)
-        for state, steps in BUILT.items():
+        for state, steps in {**BUILT, **CONTACTS}.items():
             page = context.new_page()
-            page.goto(f"{PAGE.as_uri()}#{LINK}")
+            if state in CONTACTS:
+                page.add_init_script(BOOK)
+            page.goto(PAGE.as_uri() + ("" if state in CONTACTS else f"#{LINK}"))
             page.evaluate("seen => seen ? localStorage.setItem('amsel-tour', '1') : localStorage.clear()",
                           state != "tour")
             page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
@@ -182,7 +200,7 @@ def one_view(scheme, size, scale, lang, write):
             faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
                        for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED)]
             # German at the usual text size: everything in light colours, three states also in dark.
-            wanted = scheme == "light" or size == PHONE and state in ("start", "ready", "details")
+            wanted = scheme == "light" or size == PHONE and state in ("start", "ready", "details", *CONTACTS)
             if write and lang == "de" and scale == 100 and wanted:
                 name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
                 page.screenshot(path=BUILT_VIEWS / name)
