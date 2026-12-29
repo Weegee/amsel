@@ -47,7 +47,7 @@ Ein in der App erzeugter Link geht bisher nur im selben WLAN.
 
 Amsel bittet deinen Router, den Port zu öffnen. Kommt ein Gast außerhalb deines Netzes trotzdem nicht durch, hilft ein eigener Vermittler, siehe [Jemanden außerhalb deines Netzes anrufen](docs/de/outside.md). Manche Mobilfunk- und Firmennetze sperren den Anruf auch dann.
 
-Blockiert der Browser deines Gastes UDP, kommt kein Anruf zustande: siehe [„Der Browser lässt keinen Anruf hinaus“](docs/de/troubles.md#der-browser-lässt-keinen-anruf-hinaus).
+Blockiert der Browser deines Gastes UDP, kommt kein Anruf zustande: siehe [„Der Browser hält seine Netzadresse zurück“](docs/de/troubles.md#der-browser-hält-seine-netzadresse-zurück).
 
 ## Mehr
 

@@ -1082,10 +1082,16 @@ MARKS = ["SECRETSECRET", "123 456", "192.0.2.7", "2001:db8::7", "Webcam of Alice
 
 
 def unanswered(playwright, url):
-    """Nobody answers the link. A browser which may not use UDP is told so, any other one not."""
-    for args, start in (([], "No connection. The link may have expired"),
-                        (["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-                         "No connection: the browser lets no call out. Its setting “WebRTC IP handling policy”")):
+    """Nobody answers the link. A browser which offers no address is told of its setting, any other one not.
+
+    Under the policy which only hides the address UDP works, and the page cannot tell it from the one
+    which forbids UDP: the message has to name the link and the network as well.
+    """
+    hidden = "No connection: the browser hides its network address. Its setting “WebRTC IP handling policy”"
+    for policy, start in ((None, "No connection. The link may have expired"),
+                          ("disable_non_proxied_udp", hidden),
+                          ("default_public_interface_only", hidden)):
+        args = [f"--force-webrtc-ip-handling-policy={policy}"] if policy else []
         browser = playwright.chromium.launch(args=["--use-fake-device-for-media-stream",
                                                    "--use-fake-ui-for-media-stream", *args])
         context = browser.new_context(locale="en-US")
@@ -1099,7 +1105,9 @@ def unanswered(playwright, url):
         comes(page, "pc?.iceGatheringState === 'complete'", 5000)
         page.clock.fast_forward(21000)
         said = page.text_content("#state")
-        check(said.startswith(start) and page.is_visible("#retry"), f"an unanswered link {'without UDP ' if args else ''}says: {said[:60]}…")
+        ways = all(word in said for word in ("link may have expired", "network blocks calls", "a new link"))
+        check(said.startswith(start) and ways and page.is_visible("#retry"),
+              f"an unanswered link under the policy {policy or 'of Chromium'} says: {said[:60]}…")
         browser.close()
 
 

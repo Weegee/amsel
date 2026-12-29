@@ -1178,14 +1178,14 @@ msgstr "getUserMedia: NotReadableError oder AbortError."
 msgid "No connection."
 msgstr "Keine Verbindung."
 
-msgid "No connection: the browser lets no call out."
-msgstr "Keine Verbindung: Der Browser lässt keinen Anruf hinaus."
+msgid "No connection: the browser hides its network address."
+msgstr "Keine Verbindung: Der Browser hält seine Netzadresse zurück."
 
-msgid "Its setting “WebRTC IP handling policy” or an extension may forbid it. Change it, or open the link in another browser or in the Amsel app for Android."
-msgstr "Vielleicht verbietet das seine Einstellung „WebRTC IP handling policy“ oder eine Erweiterung. Ändere sie, oder öffne den Link in einem anderen Browser oder in der Amsel-App für Android."
+msgid "Its setting “WebRTC IP handling policy” or an extension may forbid the call. Change it, or open the link in another browser or in the Amsel app for Android. If that does not help, the link may have expired, or this network blocks calls: ask for a new link."
+msgstr "Vielleicht verbietet seine Einstellung „WebRTC IP handling policy“ oder eine Erweiterung den Anruf. Ändere sie, oder öffne den Link in einem anderen Browser oder in der Amsel-App für Android. Hilft das nicht, ist vielleicht der Link abgelaufen, oder dieses Netz sperrt Anrufe: Bitte um einen neuen Link."
 
-msgid "The browser offered no address for UDP: probably its policy “Disable non-proxied UDP”, or an extension which sets it."
-msgstr "Der Browser hat keine Adresse für UDP angeboten: vermutlich seine Vorgabe „Disable non-proxied UDP“ oder eine Erweiterung, die sie setzt."
+msgid "The browser offered no address of its own and nothing answered. Probably its policy “Disable non-proxied UDP” or an extension; a policy which only hides the address looks the same with an expired link."
+msgstr "Der Browser hat keine eigene Adresse angeboten, und nichts hat geantwortet. Vermutlich seine Vorgabe „Disable non-proxied UDP“ oder eine Erweiterung; eine Vorgabe, die nur die Adresse verbirgt, sieht bei abgelaufenem Link genauso aus."
 
 msgid "For another call, ask for a new link."
 msgstr "Für einen neuen Anruf brauchst du einen neuen Link."

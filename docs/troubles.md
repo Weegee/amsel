@@ -4,15 +4,17 @@ Amsel repairs most faults by itself. If one stays, a report shows what happened 
 
 Both reports of one call carry the same random name under `calls`, so they can be put together.
 
-## The browser lets no call out
+## The browser hides its network address
 
-The guest page says so if the browser gives the call no address over UDP, which Amsel needs.
+The guest page says so if nothing answered and the browser offered no address of its own. Often the browser then forbids UDP, which Amsel needs.
 
 1. Look in the browser for the setting “WebRTC IP handling policy”.
 2. Choose another value than “Disable non-proxied UDP”.
 3. Tap “Try again”.
 
 An extension or a VPN add-on of the browser can set the same: switch it off for this page. Or open the link in another browser, or in the Amsel app for Android.
+
+If that does not help, ask for a new link. Some settings only hide the address and still allow UDP: then the link has expired, or the network blocks calls.
 
 This is most likely what happens in Vanadium, the browser of GrapheneOS. It is not yet confirmed there with another value of the setting.
 

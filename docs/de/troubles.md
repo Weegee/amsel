@@ -4,15 +4,17 @@ Amsel behebt die meisten Störungen selbst. Bleibt eine, zeigt ein Bericht die l
 
 Beide Berichte eines Anrufs tragen unter `calls` denselben zufälligen Namen und lassen sich so zusammenführen.
 
-## Der Browser lässt keinen Anruf hinaus
+## Der Browser hält seine Netzadresse zurück
 
-Das meldet die Gastseite, wenn der Browser dem Anruf keine Adresse für UDP gibt, das Amsel braucht.
+Das meldet die Gastseite, wenn nichts geantwortet hat und der Browser keine eigene Adresse angeboten hat. Oft verbietet er dann UDP, das Amsel braucht.
 
 1. Suche im Browser die Einstellung „WebRTC IP handling policy“.
 2. Wähle einen anderen Wert als „Disable non-proxied UDP“.
 3. Tippe auf „Noch einmal versuchen“.
 
-Eine Erweiterung oder ein VPN-Zusatz des Browsers kann dasselbe einstellen: Schalte ihn für diese Seite ab. Oder öffne den Link in einem anderen Browser oder in der Amsel-App für Android.
+Eine Erweiterung oder ein VPN-Zusatz des Browsers kann dasselbe einstellen: Schalte das Zusatzprogramm für diese Seite ab. Oder öffne den Link in einem anderen Browser oder in der Amsel-App für Android.
+
+Hilft das nicht, bitte um einen neuen Link. Manche Einstellungen verbergen nur die Adresse und erlauben UDP weiter: Dann ist der Link abgelaufen, oder das Netz sperrt Anrufe.
 
 So verhält sich sehr wahrscheinlich Vanadium, der Browser von GrapheneOS. Mit einem anderen Wert der Einstellung ist das dort noch nicht bestätigt.
 
