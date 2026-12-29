@@ -29,10 +29,15 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 
 1. Erledigt: Mitteilung verschlüsseln und die Anfrage an den Push-Dienst bauen (`core/src/ring.rs`, `core/src/push.rs`), anzeigen und öffnen (`web/sw.js`). [Aufbau](post-quantum.md#anruf-per-mitteilung).
 2. Erledigt: Kontaktliste C, Hinzufügen A und eingehender Anruf B sind gebaut ([Bilder](views/contacts/README.md)), gegen die [Schnittstelle](#schnittstelle-zwischen-ansichten-und-kontakten) unten.
-3. Koppeln über eine gewöhnliche Amsel-Verbindung: Der Rechner zeigt einen Link als QR-Code, die Web-App scannt ihn oder nimmt ihn eingefügt. Über den Datenkanal gehen Name, Adresse für Mitteilungen, Absenderschlüssel und der Link für die Gegenrichtung. So bleibt der Code klein und der Austausch quantensicher.
-4. Programm: Kontakte speichern, Anfrage per HTTPS senden, auf Anrufe der Web-App warten. Der Stand eines Kontakts wird gespeichert, bevor eine Mitteilung hinausgeht.
-5. Web-App: Liste, `navigator.storage.persist()`, Sichern und Wiederherstellen als verschlüsselte Datei.
-6. Versuch gegen ein echtes iPhone.
+3. Erledigt: Koppeln über eine gewöhnliche Amsel-Verbindung (`core/src/pair.rs`, `meet` in `web/index.html`). Der Rechner zeigt einen Link als QR-Code, die Web-App scannt ihn mit einem eigenen Leser (`readCode`) oder nimmt ihn eingefügt. [Ablauf](post-quantum.md#koppeln).
+4. Erledigt im Terminal: `amsel contact` und `amsel call NAME` (`src/contactcmd.rs`), Schlüssel im Schlüsselbund. Kontakte erreichen den Rechner, solange Amsel auf einen Gast wartet, mit Fenster oder ohne. Offen: Kontakte und Code im Fenster (neue Ansicht, der Nutzer wählt), dauerhaft warten im Hintergrund, Kontakte in der Android-App.
+5. Web-App: Liste und `navigator.storage.persist()` sind erledigt. Offen: Sichern und Wiederherstellen als verschlüsselte Datei. Die Ansicht dafür fehlt noch.
+6. Versuch gegen ein echtes iPhone: Erlaubnis für Mitteilungen, Kamera, Zustellung, Rückruf.
+
+Noch offen im Betrieb:
+
+- Der Rechner bekommt eine andere Adresse: Der Link im Kontakt zeigt dann ins Leere, die Richtung Telefon zum Rechner fällt aus. Mitteilungen gehen weiter; jeder angenommene Anruf könnte die neue Adresse mitnehmen.
+- Das Telefon entfernt einen von mehreren Kontakten: Dessen Rechner kann weiter Mitteilungen auslösen, aber keinen lesbaren Anruf. Erst mit dem letzten Kontakt endet das Abonnement.
 
 Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:
 
@@ -46,13 +51,14 @@ Schnittstelle zum Senden (`src/post.rs`), für Schritt 4:
 
 #### Schnittstelle zwischen Ansichten und Kontakten
 
-Die Ansichten in `web/index.html` kennen nur `window.amselContacts`. Fehlt das Objekt, zeigt die Seite keine Kontaktliste. Ein Anruf per Mitteilung zeigt auch dann die neue Seite mit „Annehmen“ und „Nicht jetzt“; „Annehmen“ tritt ohne Vorschau und Einführung bei. Schritt 3 und 5 liefern das Objekt, die Browsertests setzen Beispieldaten ein.
+Die Ansichten in `web/index.html` kennen nur `book`: vom Startbildschirm aus das Objekt von `keepContacts`, in Tests `window.amselContacts`. Im gewöhnlichen Browser fehlt es, und die Seite zeigt keine Kontaktliste. Ein Anruf per Mitteilung zeigt auch dann die neue Seite mit „Annehmen“ und „Nicht jetzt“; „Annehmen“ tritt ohne Vorschau und Einführung bei.
 
 | Aufruf | Ergebnis |
 |---|---|
 | `list()` | `[{ id, name, last }]`; `last` ist `null` oder `{ time, incoming }`, die Zeit in Sekunden seit 1970 |
 | `link(id)` | der Teil nach `#` eines Links, der den Rechner dieses Kontakts erreicht |
-| `add(text)` | koppelt mit dem gescannten oder eingefügten Text; lehnt mit `Error('old')` oder `Error('broken')` ab |
+| `add(text)` | koppelt mit dem gescannten oder eingefügten Text; lehnt mit `Error('old')`, `Error('muted')` (keine Mitteilungen erlaubt), `Error('silent')` (keine Antwort) oder einem anderen Fehler ab |
+| `prepare()` | fragt nach Mitteilungen; gleich beim Tippen auf „Kontakt hinzufügen“, sonst lehnt Safari ab. Darf fehlen |
 | `scan(video, signal)` | der Text des Codes im Bild; wartet, bis einer da ist, `signal` bricht ab |
 | `rename(id, name)`, `remove(id)` | ändern die Liste |
 

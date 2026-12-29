@@ -51,6 +51,7 @@ A guest whose browser blocks UDP cannot join at all: see [the guest page says â€
 
 ## More
 
+- [Call contacts who use an iPhone](docs/contacts.md)
 - [Debug log: find out what went wrong](docs/debug-log.md)
 - [Find a fault, save a report](docs/troubles.md)
 - [Security: what protects a call and what does not](docs/development/security.md) (German)

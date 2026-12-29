@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this.
 - Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.
 - With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
 - Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.

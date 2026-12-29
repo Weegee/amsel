@@ -80,17 +80,29 @@ Alle Wege liegen unter SFrame und DTLS: Bild, Ton, Datenkanal und Schlüssel sin
 
 ## Anruf per Mitteilung
 
-Web Push verschlüsselt Mitteilungen nur mit P-256 (RFC 8291). Deshalb steckt der Anruflink darin noch einmal verschlüsselt, mit Schlüsseln, die nur die beiden Kontakte haben. Gebaut sind beide Enden, das Koppeln fehlt.
+Web Push verschlüsselt Mitteilungen nur mit P-256 (RFC 8291). Deshalb steckt der Anruflink darin noch einmal verschlüsselt, mit Schlüsseln, die nur die beiden Kontakte haben.
 
-1. Beim Koppeln entsteht über eine Verbindung mit der Schlüsselvereinbarung von oben ein gemeinsames Geheimnis von 32 Byte. Geplant ist dafür der Exporter mit dem Namen `EXPORTER-amsel contact`.
+1. Beim [Koppeln](#koppeln) entsteht ein gemeinsames Geheimnis von 32 Byte.
 2. Daraus leitet HKDF-SHA256 eine Kennung des Kontakts und eine Kette ab. Jede Mitteilung bekommt einen eigenen Schlüssel für AES-256-GCM aus der Kette, danach rückt die Kette weiter und der alte Stand wird gelöscht. Beim Absender geschieht das vor jedem Senden, am Telefon erst beim Öffnen.
 3. Der Service Worker der Gastseite entschlüsselt. Eine geöffnete Mitteilung und alle älteren öffnen nichts mehr; bis zu 1000 verlorene dürfen dazwischen fehlen.
 
 - Nach dem Koppeln kommt nur noch symmetrische Kryptografie vor. Ein eigener ML-KEM-Schlüssel je Mitteilung wäre 1088 Byte groß und brächte nichts dazu.
 - Gestohlene Schlüssel des Absenders öffnen keine Mitteilung, die er schon gesendet hat. Gestohlene Schlüssel des Telefons öffnen keine bis zur zuletzt geöffneten, wohl aber alle danach, auch die nie angetippten. Der Anruflink darin gilt höchstens 60 Minuten.
 - Der Name des Anrufers steht nicht in der Mitteilung. Der Service Worker setzt ihn aus der eigenen Kontaktliste ein; gelingt das nicht, steht dort „Amsel“.
-- Eine Web-App hat nur ein Abonnement für Mitteilungen, und das ist an einen Absenderschlüssel gebunden (Push API, `subscribe`: ein anderer Schlüssel führt zu `InvalidStateError`). Ein Absenderschlüssel je Rechner ginge also nur mit einem einzigen Kontakt. Deshalb erzeugt das Telefon den Schlüssel und gibt ihn beim Koppeln weiter. Wer einen Kontakt entfernt, erneuert das Abonnement und teilt es den übrigen neu mit.
+- Eine Web-App hat nur ein Abonnement für Mitteilungen, und das ist an einen Absenderschlüssel gebunden (Push API, `subscribe`: ein anderer Schlüssel führt zu `InvalidStateError`). Ein Absenderschlüssel je Rechner ginge also nur mit einem einzigen Kontakt. Deshalb erzeugt das Telefon den Schlüssel und gibt ihn beim Koppeln weiter. Mit dem letzten Kontakt löscht das Telefon Abonnement und Schlüssel; es nach jedem Entfernen zu erneuern und den übrigen mitzuteilen, ist nicht gebaut.
 - Beide Seiten prüfen dieselben Mitteilungen: `tests/vectors/ring.json`, unabhängig mit Node.js berechnet.
+
+### Koppeln
+
+Der Link hat die gewöhnliche Form, mit `pair=` vor dem Teil nach `#`. Er gilt einmal und 60 Minuten. Über den Datenkanal `keys` läuft zuerst die Schlüsselvereinbarung von oben, danach:
+
+1. Telefon: Adresse für Mitteilungen, deren Schlüssel und der Absenderschlüssel, als JSON.
+2. Programm: sein Name und ein Link, der für diesen Kontakt dauerhaft gilt. Das Telefon speichert den Kontakt.
+3. Telefon: `kept`. Das Programm speichert und schließt die Verbindung. Schließt es nicht binnen 10 Sekunden, löscht das Telefon den Kontakt wieder; so kennt nie nur eine Seite den anderen.
+
+- Jede Nachricht ist mit AES-256-GCM verschlüsselt, ein Schlüssel je Richtung (`EXPORTER-amsel guest contact`, `EXPORTER-amsel host contact`), die Nummer der Nachricht ist die Nonce. Das gemeinsame Geheimnis ist `EXPORTER-amsel contact root`. `tests/vectors/agreement.json` bindet beide Seiten.
+- Jeder Kontakt hat einen eigenen dauerhaften Link mit eigenem Geheimnis und eigenem Zertifikat. Wird ein Telefon gestohlen, genügt es, diesen Kontakt zu entfernen.
+- Jeder Anruf darüber macht eine neue Schlüsselvereinbarung mit ML-KEM. Wer den Link später stiehlt, liest alte Gespräche nicht mit, kann aber anrufen, bis der Kontakt entfernt ist.
 
 ## ML-KEM
 
