@@ -69,7 +69,7 @@ def call(width, height):
         kbit_out: 1500, height_out: 720, fps_out: 30, limited_by: 'none', lately: {{ loss: 0.004, gaps: 0.01 }} }});
       pc = {{ code: '123 456', stream: other({width}, {height}), close() {{}}, worker: {{ terminate() {{}} }}, confirmed: true,
         senders: [{{ replaceTrack() {{}} }}, {{ replaceTrack() {{}} }}] }};
-      show(); established(); since = performance.now() - 761000; tick();"""
+      show(); established(); answered(); since = performance.now() - 761000; tick();"""
 
 
 QUIET = "await new Promise(done => setTimeout(done, 300)); document.body.classList.add('quiet');"

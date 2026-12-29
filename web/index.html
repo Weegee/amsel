@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-XiknvyDOUZrNyJsjeUa0ku9332vuoGEsZFsQEA+lCBk=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-y1qPtHktYIhuyU7Aw4OnLkcKe0Q6cHo4yV45kPhFtRM=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -466,6 +466,8 @@ const TEXTS = {
     camOffReady: 'Your camera is off. The other side will only hear you.',
     readySound: 'No camera was found. The other side will only hear you.',
     connecting: 'Connecting\u00a0…', connected: 'Connected.',
+    waiting: 'Wait until the call is accepted\u00a0…',
+    declined: 'The call was not accepted. For another call, ask for a new link.',
     interrupted: 'Connection interrupted. Trying to reconnect\u00a0…',
     ended: 'The call has ended. For another call, ask for a new link.',
     calls: '{name} is calling you.',
@@ -557,6 +559,8 @@ const TEXTS = {
     camOffReady: 'Deine Kamera ist aus. Die andere Seite hört dich nur.',
     readySound: 'Es wurde keine Kamera gefunden. Die andere Seite hört dich nur.',
     connecting: 'Verbindung wird aufgebaut\u00a0…', connected: 'Verbunden.',
+    waiting: 'Warte, bis der Anruf angenommen wird\u00a0…',
+    declined: 'Der Anruf wurde nicht angenommen. Für einen neuen Anruf brauchst du einen neuen Link.',
     interrupted: 'Verbindung unterbrochen. Ich verbinde neu\u00a0…',
     ended: 'Der Anruf ist beendet. Für einen neuen Anruf brauchst du einen neuen Link.',
     calls: '{name} ruft dich an.',
@@ -1574,11 +1578,16 @@ function frames() {
     if (data === 'keyframe') return pictures?.sendKeyFrameRequest?.()?.catch(() => {});
     for (const lane of data) lanes[lane.kid] = { ...lane, next: 0, seen: new Set() };
   };
-  let pictures;
+  let pictures, heard = false;
   self.onrtctransform = ({ transformer }) => {
     if (transformer.options.video && !transformer.options.out) pictures = transformer;
     transformer.readable.pipeThrough(new TransformStream({
       async transform(frame, controller) {
+        // Told once: something has come from the other side.
+        if (!heard && !transformer.options.out && frame.data.byteLength) {
+          heard = true;
+          self.postMessage('heard');
+        }
         const passed = await pass(frame, transformer.options);
         if (passed) controller.enqueue(passed);
       },
@@ -1733,6 +1742,8 @@ function buildAnswer(offer, link, ufrag, password, relayed) {
 // The connection in use, and while it is interrupted a second one which may replace it.
 let pc, spare, media, link, keys, certificate, wake, started = false, over = false, newLink = false;
 let giveUp, detour, gone, connected = false, broken = false;
+// The program sends picture and sound only once the call is accepted.
+let accepted = false;
 
 // A link is for one call, so only a failed attempt offers another one.
 function end(text, again) {
@@ -1900,9 +1911,9 @@ function status(problem) {
   else {
     $('code').textContent = pc.code;
     showCheck();
-    say(broken ? T.interrupted : notes || T.connected);
+    say(broken ? T.interrupted : accepted ? notes || T.connected : problem || T.waiting);
     // A call which is as it should be needs no words; screen readers still hear them.
-    $('state').classList.toggle('sr', !broken && !notes || !$('card').hidden);
+    $('state').classList.toggle('sr', accepted && (!broken && !notes || !$('card').hidden));
   }
   if (problem) stir();
 }
@@ -2000,7 +2011,7 @@ async function newSound(old) {
 }
 
 function revive() {
-  if (!media || over || !['ready', 'call'].includes(document.body.dataset.view)) return;
+  if (!media || over || !(connected || ['ready', 'call'].includes(document.body.dataset.view))) return;
   for (const video of [$('self'), $('remote')]) if (video.srcObject) video.play().catch(error => console.warn(error));
   const [sound] = media.getAudioTracks(), [picture] = media.getVideoTracks();
   if (!silenced(sound) && !silenced(picture)) return;
@@ -2062,10 +2073,27 @@ function established() {
   clearTimeout(gone);
   if (spare) close(spare);
   spare = null;
-  performance.mark('connected');
   began ??= performance.now();
   if (pc.name && !calls.includes(pc.name)) calls.push(pc.name);
   note({ path: 'connected' });
+  sign({ path: 'up', ...ownDevices() });
+  if (accepted) return talk();
+  // While it rings there is nothing to watch; an interruption before may have started that.
+  clearInterval(watching);
+  examine();
+  status();
+}
+
+// The first picture or sound from the other side: the call has been accepted.
+function answered() {
+  if (accepted || over) return;
+  accepted = true;
+  if (connected && !broken) talk();
+}
+
+// The call is under way, with its clock and everything which watches it.
+function talk() {
+  performance.mark('connected');
   if (document.body.dataset.view !== 'call') view('call');
   if (since === undefined) {
     since = performance.now();
@@ -2073,7 +2101,6 @@ function established() {
     ticking = setInterval(tick, 1000);
     painting = setInterval(drawBackdrop, 1000);
   }
-  sign({ path: 'up', ...ownDevices() });
   status();
   showMode();
   examine();
@@ -2134,7 +2161,12 @@ function changed(peer) {
     if (!connected) return end(halted('path', 'never'), true);
     interrupted();
     reconnect();
-  } else if (state === 'closed') end(T.ended);
+  } else if (state === 'closed') closed();
+}
+
+// The other side has closed the connection: before an answer this means that there is none.
+function closed() {
+  end(connected && !accepted ? T.declined : T.ended);
 }
 
 // The name of the error decides; the browser's own text helps nobody who is not a developer.
@@ -2243,6 +2275,7 @@ async function connect(relayed = false) {
   const peer = new RTCPeerConnection({ iceServers: relayed ? turnServers(link.turn) : [], bundlePolicy: 'max-bundle', certificates: [certificate] });
   peer.stream = new MediaStream();
   peer.worker = startWorker();
+  peer.worker.addEventListener('message', ({ data }) => { if (data === 'heard') answered(); });
   peer.ontrack = ({ receiver, track }) => {
     const video = track.kind === 'video';
     receiver.transform = new RTCRtpScriptTransform(peer.worker, { kid: video ? 3 : 2, video, out: false });
@@ -2260,7 +2293,7 @@ async function connect(relayed = false) {
   await peer.setLocalDescription(await peer.createOffer());
   // The caller hanging up closes DTLS at once; the connection state follows much later.
   const transport = peer.getSenders()[0].transport;
-  transport.onstatechange = () => { if (transport.state === 'closed' && peer === pc) end(T.ended); };
+  transport.onstatechange = () => { if (transport.state === 'closed' && peer === pc) closed(); };
   offer = readOffer(peer.localDescription.sdp);
   offer.local = await ownAddress(peer);
   const ufrag = await packOffer(offer, keys);
@@ -2537,7 +2570,7 @@ for (const type of ['pointerup', 'keydown']) {
     if (!back || over || event.altKey || event.metaKey || event.key === 'Alt' || event.key === 'Meta') return;
     back = false;
     history.pushState({ call: true }, '');
-    if (document.body.dataset.view === 'call') status();
+    if (connected) status();
     else say(T.connecting);
   });
 }

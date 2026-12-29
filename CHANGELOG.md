@@ -6,6 +6,7 @@
 - With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
 - Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.
 - `--json`: `stats` and `ended` name in `interface` what the call runs over: `wlan`, `lan`, `mobile`, `tunnel` or `other`. The report names it as well, without addresses.
+- Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. Update the guest page for this.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
 - Android: the camera no longer stays on when you switch away before you join or let a guest in.
 
