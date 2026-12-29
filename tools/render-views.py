@@ -74,7 +74,8 @@ def call(width, height):
 
 def waiting(width, height):
     """The same call before the other side has answered."""
-    return call(width, height).split(" since = ")[0].replace(" answered();", "")
+    steps = call(width, height).split(" since = ")[0].replace(" answered();", "")
+    return steps.replace("show();", "view('connecting'); show();")
 
 
 QUIET = "await new Promise(done => setTimeout(done, 300)); document.body.classList.add('quiet');"
@@ -204,6 +205,11 @@ def one_view(scheme, size, scale, lang, write):
                           state != "tour")
             page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
             page.wait_for_timeout(1300 if state in ("call", "details") else 400)
+            # A state which shows another screen would be measured in vain.
+            if state.startswith("waiting") and not page.evaluate(
+                    "card => document.body.dataset.view === 'connecting' && !document.getElementById('card').hidden === card",
+                    state == "waiting-card"):
+                faults.append(f"built {state} {lang} {scheme} {size['width']} {scale} %: not the waiting screen")
             faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
                        for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED)]
             # German at the usual text size: everything in light colours, three states also in dark.
