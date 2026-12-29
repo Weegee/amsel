@@ -265,6 +265,14 @@ def frame_counts(page):
     })""")
 
 
+def only_resent(frames, entries):
+    """The browser puts a picture together twice when the program sent its packets again and they arrived
+    both times. So there are never more repeated pictures than packets sent again."""
+    again = rtp(entries, "inbound-rtp", "video").get("retransmittedPacketsReceived", 0)
+    check(frames["repeated"] <= again,
+          f"pictures come twice only from packets sent again: {frames['repeated']} pictures, {again} packets")
+
+
 def rtp(entries, direction, kind):
     # Chromium and WebKit list an empty audio entry with SSRC 0.
     found = [e for e in entries if e["type"] == direction and e.get("kind") == kind and e.get("ssrc") != 0]
@@ -483,6 +491,10 @@ def bad_network(guests, name, page_url):
             page.wait_for_timeout(250)
             samples.append(sample())
         network("net_back")
+        entries, frames = stats(page), frame_counts(page)
+        check(frames["opened"] > 0 and frames["refused"] == 0,
+              f"the browser decrypts what arrives: {frames['opened']} frames, {frames['refused']} refused {frames.get('why', '')}")
+        only_resent(frames, entries)
         press(page, "#leave")
         ended = amsel.event("ended", 20)
         check(amsel.exit() == 0, "the program exits with status 0")
@@ -638,6 +650,7 @@ def conversation(guests, case, url, amsel):
           f"the browser sends nothing unencrypted: {sent} sent, {frames['sealed']} encrypted, "
           f"{frames['refused']} refused {frames.get('why', '')}")
     check(frames["opened"] > 0, f"the browser decrypts what arrives: {frames['opened']} frames, none refused")
+    only_resent(frames, entries)
     told = amsel.seen("stats")
     check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
           f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, none refused")

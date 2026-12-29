@@ -97,7 +97,7 @@ VECTORS = """async ([vectors, agreement]) => {
   const agreed = await finishHello(hello, answer, given.psk, prints);
   globalThis.testing = {};
   frames();
-  const { seal, open, sealPicture, openPicture } = testing;
+  const { seal, open, sealPicture, openPicture, pass, lanes, count } = testing;
   const lane = kid => ({ ...agreed.lanes[kid], next: 0, seen: new Set() });
   found.agreement = {
     hello_sha384: await sha384(hello.message), answer_sha384: await sha384(answer), done: text(agreed.done),
@@ -132,6 +132,20 @@ VECTORS = """async ([vectors, agreement]) => {
   found.repeated &&= await fails(open(heard, [], packets[72])) && !await fails(open(heard, [], packets[73]));
   found.mirrored = await fails(open(lane(2), [], packets[5]))
     && await fails(open({ ...lane(2), kid: 0 }, [], packets[5]));
+  // The browser puts a picture together twice when its packets were sent again: dropped, and counted apart
+  // from a forged picture, an old one and repeated sound.
+  [lanes[0], lanes[1]] = [lane(0), lane(1)];
+  const into = async (data, video) => {
+    const passed = await pass({ data: data.slice().buffer }, { kid: video ? 1 : 0, video, out: false });
+    return [passed !== null, count.opened, count.repeated, count.refused].join(' ');
+  };
+  const pictures = [], sender = lane(1);
+  for (let n = 0; n < 130; n++) pictures.push(await sealPicture(sender, given.picture));
+  const forged = pictures[0].slice();
+  forged[forged.length - 2] ^= 0x40;
+  found.counted = [await into(pictures[0], true), await into(pictures[0], true), await into(forged, true),
+    await into(pictures[129], true), await into(pictures[0], true),
+    await into(packets[0], false), await into(packets[0], false)];
   // The page itself keeps no way to look into its worker.
   delete globalThis.testing;
   return found;
@@ -584,6 +598,9 @@ def encryption(page):
     check(found["back"] == 300, "every encrypted picture comes back byte for byte")
     check(found["changed"], "a changed frame is refused")
     check(found["repeated"], "a repeated or very old frame is refused")
+    check(found["counted"] == ["true 1 0 0", "false 1 1 0", "false 1 1 1", "true 2 1 1", "false 2 1 2",
+                               "true 3 1 2", "false 3 1 3"],
+          "only a genuine picture which comes twice counts as repeated, and it is dropped")
     check(found["mirrored"], "a frame of the other direction is refused")
 
 

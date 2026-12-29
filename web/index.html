@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-hGmfN7RUmol7T6eDtoj390HnKq5iPz/S7hSKHUMZfGc=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-fNc33k8vuMGWJt9LtMjUxmYf3ZOeUo+ArsgmrHfVuLU=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-GuFz7mFWVinRmVTXk+kFL77XDjqG1cBuraeXd4uBpDg='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -755,7 +755,7 @@ async function frameKey(base, kid) {
 function frames() {
   'use strict';
   const lanes = {};
-  const count = { sealed: 0, opened: 0, refused: 0, held: 0 };
+  const count = { sealed: 0, opened: 0, repeated: 0, refused: 0, held: 0 };
   const concat = (...parts) => {
     const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let at = 0;
@@ -786,10 +786,11 @@ function frames() {
     if (sealed.length < 17 + size || sealed[0] >> 4 !== lane.kid) throw new Error('header');
     const counter = size ? sealed.subarray(1, 1 + size).reduce((n, b) => n * 256 + b, 0) : sealed[0] & 7;
     if (counter > Number.MAX_SAFE_INTEGER - 1) throw new Error('counter');
-    const fresh = () => counter >= lane.next || counter >= lane.next - 128 && !lane.seen.has(counter);
-    if (!fresh()) throw new Error('repeated');
+    if (counter < lane.next - 128) throw new Error(`too old, ${counter} of ${lane.next}`);
     const body = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(lane.salt, counter),
       additionalData: concat(sealed.subarray(0, 1 + size), metadata) }, lane.key, sealed.subarray(1 + size));
+    // Asked only now, so that “repeated” always means a genuine frame and never a forged one.
+    if (lane.seen.has(counter)) throw new Error('repeated');
     // Only a genuine frame moves the window of 128.
     lane.seen.add(counter);
     if (counter >= lane.next) {
@@ -867,6 +868,9 @@ function frames() {
       count[out ? 'sealed' : 'opened']++;
       return frame;
     } catch (error) {
+      // The browser puts a picture together twice when the program sent its packets again and they
+      // arrived both times. The second one is dropped like every refused frame, but nothing is wrong.
+      if (!out && video && error.message === 'repeated') { count.repeated++; return null; }
       count.refused++;
       // Which step failed, never a byte of the frame.
       count.why = (out ? 'seal ' : 'open ') + (video ? 'video ' : 'audio ') + (error.message || error.name);
@@ -886,7 +890,7 @@ function frames() {
       },
     })).pipeTo(transformer.writable);
   };
-  if (self.testing) Object.assign(self.testing, { seal, open, sealPicture, openPicture });
+  if (self.testing) Object.assign(self.testing, { seal, open, sealPicture, openPicture, pass, lanes, count });
 }
 
 function readLink(fragment) {

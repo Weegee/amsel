@@ -25,7 +25,7 @@ import time
 from playwright.sync_api import Error, sync_playwright
 
 import call
-from call import Amsel, Guests, Stop, check, frame_counts, mark, private, rtp, stats, until
+from call import Amsel, Guests, Stop, check, frame_counts, mark, only_resent, private, rtp, stats, until
 
 APP = "de.wg.amsel"
 ADB = str(call.ROOT / "target/android/adb")
@@ -420,6 +420,7 @@ def app_is_host(playwright, page_url, address):
         check(audio.get("totalAudioEnergy", 0) > 0.01, f"the page hears the app: energy {audio.get('totalAudioEnergy')}")
         check(frames["opened"] > 0 and frames["sealed"] > 0 and frames["refused"] == 0,
               f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
+        only_resent(frames, entries)
         check(page.evaluate("pc.code") == code, "both sides show the same check code")
         call.press(page, "#leave")
         app.judge()
