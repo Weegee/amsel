@@ -328,7 +328,9 @@ fn help() {
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
     // Translators: both {} are file or web addresses, keep the lines short.
-    let page = gettext("Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\nin {}, or else {}.");
+    let page = gettext(
+        "Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\nin {}, or else {}.",
+    );
     out(&format!("\n{}", fill(page, &["~/.config/amsel/amsel.conf", PAGE])));
     out(&format!(
         "\n{}",
@@ -353,7 +355,9 @@ fn page_refused(wrong: &page::Wrong) -> (String, String) {
         ),
         page::Wrong::File(file, value) => (
             fill(
-                gettext("“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”."),
+                gettext(
+                    "“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”.",
+                ),
                 &[&file.display().to_string(), &without_secret(value)],
             ),
             gettext("Correct the line, or remove it to use {}."),

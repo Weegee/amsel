@@ -247,7 +247,11 @@ pub extern "system" fn Java_de_wg_amsel_Core_defaultPage(env: JNIEnv, _: JObject
 
 /// Whether this address can be the guest page of a link.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_de_wg_amsel_Core_checkPage(mut env: JNIEnv, _: JObject, page: JString) -> jboolean {
+pub extern "system" fn Java_de_wg_amsel_Core_checkPage(
+    mut env: JNIEnv,
+    _: JObject,
+    page: JString,
+) -> jboolean {
     page_ok(&text(&mut env, &page)).into()
 }
 
