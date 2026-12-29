@@ -46,8 +46,9 @@ fn level(restricted: Result<RulesetStatus>) -> &'static str {
 }
 
 /// The same for the process which sends notifications (`post.rs`): it reads what a name lookup and
-/// TLS load late, writes nothing and reaches `port` over TCP, besides DNS for long answers.
-/// Landlock knows no host names, so which services those are is for the process to check.
+/// TLS load late, writes nothing and reaches `port` over TCP, besides DNS on port 53. UDP is only
+/// limited from Landlock V10 on; older kernels report "partial". Landlock knows no host names, so
+/// which services those are is for the process to check.
 pub fn sender(port: u16) -> &'static str {
     level(restrict_sender(port))
 }
@@ -136,7 +137,8 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
 }
 
 fn restrict_sender(port: u16) -> Result<RulesetStatus> {
-    let abi = ABI::V9;
+    // Unlike a call, this process needs UDP for names alone, which V10 can say.
+    let abi = ABI::V10;
     // /etc/resolv.conf often points into one of the folders in /run.
     let readable = [
         "/usr",
@@ -159,7 +161,9 @@ fn restrict_sender(port: u16) -> Result<RulesetStatus> {
         .create()?
         .add_rules(landlock::path_beneath_rules(readable, AccessFs::from_read(abi)))?
         .add_rule(NetPort::new(port, AccessNet::ConnectTcp))?
-        .add_rule(NetPort::new(53, AccessNet::ConnectTcp))?
+        .add_rule(NetPort::new(53, AccessNet::ConnectTcp | AccessNet::ConnectSendUdp))?
+        // A socket which only asks gets a port of the kernel's choice.
+        .add_rule(NetPort::new(0, AccessNet::BindUdp))?
         .restrict_self()?;
     Ok(status.ruleset)
 }
@@ -195,7 +199,18 @@ const DENIED: [i64; 22] = [
 #[cfg(target_arch = "x86_64")]
 const X32: i64 = 0x4000_0000;
 
-/// Forbids these calls and new Unix sockets to all threads. Everything else stays allowed: graphics
+/// SMC as a family and as a protocol, in the numbering of `linux/socket.h` and `linux/in.h`,
+/// which libc lacks.
+const AF_SMC: libc::c_int = 43;
+const IPPROTO_SMC: libc::c_int = 256;
+
+/// Sockets which nothing here needs: Unix sockets, and MPTCP and SMC, which reach an ordinary TCP
+/// server without Landlock looking. Each is told by the family or the protocol of `socket`.
+const SOCKETS: [(u8, libc::c_int); 4] =
+    [(0, libc::AF_UNIX), (0, AF_SMC), (2, libc::IPPROTO_MPTCP), (2, IPPROTO_SMC)];
+
+/// Forbids these calls and the sockets of `SOCKETS` to all threads. Everything else stays
+/// allowed: graphics
 /// drivers differ from computer to computer, so a list of allowed calls would break calls somewhere.
 pub fn calls() -> Result<()> {
     #[allow(unused_mut)]
@@ -207,10 +222,14 @@ pub fn calls() -> Result<()> {
     }
     // Kernels before Landlock V9 leave sockets with a path open, and through the session bus a taken
     // over process could start programs. What needs a Unix socket has opened it by now.
-    let unix = SeccompCondition::new(0, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, libc::AF_UNIX as u64)?;
-    rules.insert(libc::SYS_socket, vec![SeccompRule::new(vec![unix.clone()])?]);
+    let mut sockets = Vec::new();
+    for (argument, value) in SOCKETS {
+        let is = SeccompCondition::new(argument, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, value as u64)?;
+        sockets.push(SeccompRule::new(vec![is])?);
+    }
     #[cfg(target_arch = "x86_64")]
-    rules.insert(libc::SYS_socket | X32, vec![SeccompRule::new(vec![unix])?]);
+    rules.insert(libc::SYS_socket | X32, sockets.clone());
+    rules.insert(libc::SYS_socket, sockets);
     let filter = SeccompFilter::new(
         rules,
         SeccompAction::Allow,
@@ -274,6 +293,17 @@ mod tests {
             denied(TcpStream::connect("127.0.0.1:9").unwrap_err());
         }
         denied(UnixStream::connect(&path).unwrap_err());
+        for (family, protocol) in [
+            (libc::AF_INET, libc::IPPROTO_MPTCP),
+            (libc::AF_INET6, libc::IPPROTO_MPTCP),
+            (libc::AF_INET, IPPROTO_SMC),
+            (AF_SMC, 0),
+        ] {
+            // SAFETY: only asks for a socket.
+            let made = unsafe { libc::socket(family, libc::SOCK_STREAM, protocol) };
+            assert_eq!(made, -1, "{family} {protocol}");
+            denied(std::io::Error::last_os_error());
+        }
         #[cfg(target_arch = "x86_64")]
         {
             // SAFETY: execve with null pointers, which fails without the filter as well.

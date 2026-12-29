@@ -249,7 +249,12 @@ impl Write for Until {
 fn deliver(config: &Arc<ClientConfig>, way: &Way, request: &Request) -> io::Result<Sent> {
     let addresses = match way.instead {
         Some(address) => vec![address],
-        None => (request.host, way.port).to_socket_addrs()?.collect(),
+        // glibc sorts what it finds by a UDP connect to each address, which the lock allows on
+        // port 53 alone.
+        None => {
+            let found = (request.host, 53).to_socket_addrs()?;
+            found.map(|address| SocketAddr::new(address.ip(), way.port)).collect()
+        }
     };
     let end = Instant::now() + PATIENCE;
     let mut connected = Err(io::Error::from(io::ErrorKind::AddrNotAvailable));
@@ -284,7 +289,7 @@ fn deliver(config: &Arc<ClientConfig>, way: &Way, request: &Request) -> io::Resu
 #[cfg(test)]
 mod tests {
     use std::io::ErrorKind;
-    use std::net::TcpListener;
+    use std::net::{TcpListener, UdpSocket};
     use std::sync::mpsc;
 
     use aws_lc_rs::agreement::{ECDH_P256, PrivateKey};
@@ -491,6 +496,9 @@ mod tests {
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
         let allowed = TcpListener::bind("127.0.0.1:0").unwrap();
         let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let datagrams = UdpSocket::bind("127.0.0.1:0").unwrap();
+        // SAFETY: asks for the version of Landlock and changes nothing.
+        let abi = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, 0, 0, 1) };
         let written = std::env::temp_dir().join(format!("amsel-test-post-{}", std::process::id()));
         let level = sandbox::sender(allowed.local_addr().unwrap().port());
         if level == "none" {
@@ -503,10 +511,23 @@ mod tests {
         denied(std::fs::write(&written, b"x").unwrap_err());
         denied(Command::new("/usr/bin/true").status().unwrap_err());
         std::fs::read("/etc/hosts").unwrap();
-        if level == "full" {
+        if abi >= 4 {
             TcpStream::connect(allowed.local_addr().unwrap()).unwrap();
             denied(TcpStream::connect(other.local_addr().unwrap()).unwrap_err());
             denied(TcpListener::bind("127.0.0.1:0").unwrap_err());
+        } else {
+            eprintln!("BLOCKED: this kernel cannot limit TCP");
+        }
+        if abi >= 10 {
+            // As a lookup does: any port of its own, and only port 53 to talk to.
+            let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+            socket.connect("127.0.0.1:53").unwrap();
+            let to = datagrams.local_addr().unwrap();
+            denied(socket.send_to(b"x", to).unwrap_err());
+            denied(socket.connect(to).unwrap_err());
+            denied(UdpSocket::bind("127.0.0.1:45678").unwrap_err());
+        } else {
+            eprintln!("BLOCKED: this kernel cannot limit UDP");
         }
     }
 }
