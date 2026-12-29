@@ -94,7 +94,8 @@ impl Front for Teller {
     fn event(&mut self, event: Event<'_>) {
         let text = match event {
             Event::Link { url, .. } => format!("link\t{url}"),
-            Event::Refused(_) | Event::Advice(_) => return,
+            // The app has no place for troubles and reports yet.
+            Event::Refused(_) | Event::Trouble { .. } | Event::GuestReport => return,
             Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
             Event::Ready => "ready".into(),
             Event::Ringing => "ringing".into(),
@@ -185,6 +186,7 @@ fn run(wish: &Wish) -> Result<String> {
         remove_noise: true,
         // The app says nowhere yet who would see the address, and Android hides the router.
         scout: RefCell::new(None),
+        timeline: Default::default(),
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,

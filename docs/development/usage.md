@@ -31,7 +31,7 @@ Stand 2026-12-28.
 | Freie Formate | teilweise | Opus ist frei, H.264 ist patentbelastet |
 | Hardware wird genutzt | erfüllt | `vah264enc`, `vah264dec`; Test `pictures_survive_encoding_and_decoding_in_hardware` |
 | Einstellungen | teilweise | `--size`, `--camera`, `--software`; im Gespräch Mikrofon, Kamera und Wahl der Geräte auf beiden Seiten |
-| Grund für schlechte Qualität und Rat | teilweise | Programm: Test `quality_names_a_cause_only_when_it_holds`; Gastseite zeigt Werte ohne Rat |
+| Grund für schlechte Qualität und Rat | teilweise | Eine Regelliste für beide Seiten: [troubles.md](troubles.md); im Fenster und auf der Gastseite als Karte mit Rat, dazu Live-Werte und Verlauf |
 | Technische Werte während des Anrufs | erfüllt | `--stats`, `--json`; Gastseite unter „Mehr“ |
 | Hilfreiche Hinweise bei Fehlern | erfüllt | `tests/test_page.py`, Fehlertexte |
 | Wenig CPU, Speicher und Datenrate | teilweise | [measurements.md](measurements.md) |

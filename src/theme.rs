@@ -47,7 +47,7 @@ impl Default for Theme {
 }
 
 impl Theme {
-    fn breeze(dark: bool) -> Theme {
+    pub fn breeze(dark: bool) -> Theme {
         let pick = |light, night| rgb(if dark { night } else { light });
         Theme {
             back: pick(0xeff0f1, 0x202326),

@@ -6,6 +6,8 @@ Seit 2026-12-28 zeichnet Amsel das Fenster ohne GTK. Das Aussehen ist das gewäh
 
 `built-*.png` sind das gebaute Fenster bei 1280×800, hell und dunkel, aus `tests/window.py`: Statt zweier Menschen sieht man Testbilder, der Link ist ein Testlink ohne geheimen Teil.
 
+`built-trouble-*.png` sind Karte, Live-Werte, „Wie es dem Anruf geht“ und der abgewiesene Gast in der Warteansicht mit Beispielwerten, ohne Bildschirm gezeichnet (`AMSEL_SHOTS`). Gewählt am 2026-12-28 (z6qy2j): Karte als Standard, Live-Werte als „Erweitert“, alle Teile und der Verlauf unter „Mehr“.
+
 ## Umgesetzt
 
 Ein Leser ohne Vorwissen hat die Hauptaufgaben an den Bildern durchgespielt ([cold-read.md](cold-read.md)); keine war blockiert.
@@ -19,3 +21,12 @@ Ein Leser ohne Vorwissen hat die Hauptaufgaben an den Bildern durchgespielt ([co
 | Kein sichtbarer Beleg, dass der Link kopiert ist | Nichts zu tun: Der Knopf sagt danach „Kopiert“ |
 | Stumm-Zeichen bei versteckten Knöpfen ist klein | Offen: So wurde es gewählt |
 | „Zeig auf ein Symbol …“ ist blass und überflüssig | Offen: Teil der gewählten Ansicht |
+
+Zu Störungen sah ein zweiter Leser ohne Vorwissen (Modell, 2026-12-29) drei Bilder; nichts war blockiert.
+
+| Befund | Umgang |
+|---|---|
+| „Prüfe seinen Schalter“: welcher Schalter? | Text nennt jetzt den Stummschalter an Mikrofon oder Headset |
+| „Netz: gestört“ ohne Rat | Der Rat steht jetzt beim gestörten Teil |
+| Karte hat kein „OK“ | Nichts zu tun: Sie geht von selbst, sobald die Störung vorbei ist |
+| Fachwörter wie „Kodierer“ und „SFrame“ | Bleibt: gewählte Ansicht für den, der es genau wissen will |

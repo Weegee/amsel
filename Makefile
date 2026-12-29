@@ -23,11 +23,11 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
+	--add-comments=Translators --package-name=amsel src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
-	relay/src/main.rs
+	relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-text check-call check-outside check-window check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
+.PHONY: build relay install uninstall check check-unit check-text check-call check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -59,7 +59,7 @@ uninstall:
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
-check: check-deps check-unit check-text check-call check-outside check-window check-browsers
+check: check-deps check-unit check-text check-call check-outside check-window check-troubles check-browsers
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
 check-deps:
@@ -96,6 +96,7 @@ check-unit:
 	$(BOX) offline cargo test --release --locked --offline -j$(JOBS) --workspace
 
 check-text: check-unit
+	$(BOX) offline python3 tools/build-troubles.py --check
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
@@ -104,7 +105,7 @@ check-text: check-unit
 	$(BOX) offline env RUSTFLAGS="--cfg fuzzing" cargo check --locked --offline -j$(JOBS) --manifest-path fuzz/Cargo.toml --target-dir target/box/fuzz
 	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/apk.sh tests/app-call.sh tools/sign-apk.sh tests/net.sh tests/deps.sh tests/noto.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
-	$(BOX) offline sh -c '$(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
+	$(BOX) offline sh -c 'python3 tools/build-troubles.py --strings | $(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 
 # The calls are measured, so nothing else may run beside them.
 check-call: check-text
@@ -123,8 +124,21 @@ check-outside: check-call
 check-window: check-outside
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/window.py'
 
+# Devices, pictures and network fail one by one. Nothing is measured, so three run side by side.
+TROUBLES = troubles devices faults interrupted unheard
+check-troubles: check-window
+	$(MAKE) -j3 $(TROUBLES:%=check-trouble-%)
+
+$(TROUBLES:%=check-trouble-%): check-trouble-%:
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
+
+# Not part of check: half an hour in which no trouble may be reported. Run it after a change to the rules.
+check-calm:
+	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py calm'
+
 # Not measured, so these two may run side by side.
-check-browsers: check-window
+check-browsers: check-troubles
 	$(MAKE) -j2 check-firefox check-webkit
 
 check-firefox check-webkit: check-%:
@@ -150,9 +164,10 @@ listening:
 mlkem:
 	$(BOX) offline python3 tools/build-mlkem.py
 
-# After every change to web/index.html.
+# After every change to web/index.html, core/troubles.json or its words in po/de.po.
 page:
+	python3 tools/build-troubles.py
 	python3 tools/page-policy.py
 
 pot:
-	$(XGETTEXT) -o po/amsel.pot
+	python3 tools/build-troubles.py --strings | $(XGETTEXT) -o po/amsel.pot

@@ -14,6 +14,7 @@ The pictures of all states go to target/e2e/window/.
 import array
 import functools
 import http.server
+import json
 import math
 import shutil
 import os
@@ -60,7 +61,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
-THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark")
+THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
@@ -571,7 +572,7 @@ def by_hand(desktop, browser, page_url):
         click(buttons["more"], low)
         desktop.shot("pointer-4-more")
         # The field of the speaker.
-        click(560, low - 262)
+        click(560, low - 366)
         desktop.shot("pointer-5-list")
         click(20, 300)
         click(20, 300)
@@ -591,7 +592,8 @@ def by_hand(desktop, browser, page_url):
         click(150, 100)
         time.sleep(0.6)
         desktop.shot("pointer-7-swapped")
-        call.check(grey(desktop.pixel(700, 330)) and not grey(desktop.pixel(150, 150)),
+        # Two rows: a white bar wanders over the guest's picture and may hide one of them.
+        call.check(grey(desktop.pixel(700, 330)) and not all(grey(desktop.pixel(150, y)) for y in (90, 180)),
                    "a click on the small picture exchanges the two")
         click(150, 100)
         click(buttons["hang up"], low)
@@ -600,6 +602,103 @@ def by_hand(desktop, browser, page_url):
         desktop.keys("-k", "Return")
         call.check(amsel.exit(10) == 0, "the window closes with status 0")
     finally:
+        amsel.stop()
+
+
+# Changes the last byte of the second message of the guest, by which the program confirms the keys.
+FORGED = """{ const send = RTCDataChannel.prototype.send; let sent = 0;
+RTCDataChannel.prototype.send = function (data) {
+  if (++sent === 2) { data = Uint8Array.from(data); data[data.length - 1] ^= 1; }
+  return send.call(this, data);
+}; }"""
+
+
+def in_trouble(desktop, browser, page_url):
+    """The network goes away: the card, the values over the picture, what happened, and the report."""
+    amsel = amsel_for(desktop, page_url, [f"--port={call.PORT}"])
+    guests = call.Guests(browser, {"browser": "chromium", "size": 720})
+    out = False
+
+    def reach(widget):
+        """Tab goes to this widget, if it is there."""
+        for _ in range(25):
+            if (amsel.seen("focus") or [{}])[-1].get("widget") == widget:
+                return True
+            desktop.keys("-k", "Tab")
+            time.sleep(0.1)
+        return False
+
+    try:
+        url = amsel.link()
+        time.sleep(1)
+        desktop.keys("-k", "Escape")
+        # The agreement of the first guest is changed on the way.
+        stranger = guests.open(url, FORGED)
+        refused = amsel.event("trouble", 20)
+        call.check(refused is not None and (refused["id"], refused["step"]) == ("keys-refused", "found"),
+                   "a guest whose keys cannot be confirmed is refused")
+        time.sleep(0.6)
+        desktop.shot("trouble-0-refused")
+        call.check(not amsel.seen("ringing"), "and the window does not ask for it")
+        stranger.context.close()
+
+        page = guests.open(url, PICTURE)
+        call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask")
+        time.sleep(1)
+        desktop.keys("-M", "ctrl", "-k", "Return", "-m", "ctrl")
+        call.check(amsel.event("first-frame", 20) is not None, "a picture of the guest is decoded")
+
+        desktop.keys("-k", "F10")
+        time.sleep(0.6)
+        call.check(reach("menuview"), "Tab reaches the view in the menu")
+        for key in ("space", "Down", "space", "Escape"):
+            desktop.keys("-k", key)
+            time.sleep(0.4)
+        call.check((RUN / "state-trouble/amsel/advanced").exists(), "the list switches to the advanced view")
+        time.sleep(6)
+        desktop.shot("trouble-1-values")
+        def told(rule):
+            return [e for e in amsel.seen("trouble") if e["id"] == rule]
+        call.check({e["id"] for e in amsel.seen("trouble")} == {"keys-refused"}
+                   and told("keys-refused")[-1]["step"] == "over", "a call without trouble shows no card")
+
+        call.network(f"net_out {call.PORT}")
+        out = True
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not told("interrupted"):
+            time.sleep(0.1)
+        call.check(bool(told("interrupted")), "the program notices that the network is gone")
+        time.sleep(1)
+        desktop.shot("trouble-2-card")
+        call.check(reach("nothelped"), "the card shows the button for “That did not help”")
+        desktop.keys("-k", "space")
+        time.sleep(0.6)
+        desktop.shot("trouble-3-state")
+        call.network("net_back")
+        out = False
+        call.check(reach("report"), "the button leads to what happened, and to the report")
+        desktop.keys("-k", "space")
+        time.sleep(0.6)
+        try:
+            copied = json.loads(desktop.clipboard())
+        except ValueError:
+            copied = {}
+        call.check(bool(copied.get("timeline")), "the report is in the clipboard")
+        call.check(url.split("#")[-1] not in json.dumps(copied), "the report does not hold the link")
+        desktop.keys("-k", "Escape")
+        call.check(amsel.event("resumed", 20) is not None and call.pictures_go_on(page), "the call goes on")
+        time.sleep(3)
+        desktop.shot("trouble-4-over")
+        desktop.keys("i")
+        time.sleep(0.6)
+        desktop.shot("trouble-5-key")
+        call.check(reach("report"), "the key I opens the same")
+        desktop.keys("-k", "Escape")
+        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+        call.check(amsel.event("ended", 10) is not None, "Ctrl+W hangs up")
+    finally:
+        if out:
+            call.network("net_back")
         amsel.stop()
 
 
@@ -747,6 +846,8 @@ def main(arguments):
                     own_colours(desktop, browser, page_url)
                 elif theme == "pointer":
                     by_hand(desktop, browser, page_url)
+                elif theme == "trouble":
+                    in_trouble(desktop, browser, page_url)
                 else:
                     whole_call(desktop, browser, page_url, theme, measure)
                     if not measure:

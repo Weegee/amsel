@@ -26,6 +26,14 @@ impl Rect {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
 
+    /// Whether they have a place in common.
+    pub fn meets(&self, other: &Rect) -> bool {
+        self.x < other.x + other.w
+            && other.x < self.x + self.w
+            && self.y < other.y + other.h
+            && other.y < self.y + self.h
+    }
+
     pub fn grown(&self, by: f64) -> Rect {
         Rect::new(self.x - by, self.y - by, self.w + 2.0 * by, self.h + 2.0 * by)
     }
@@ -439,6 +447,28 @@ pub fn onto(
         }
         surface.finish();
     }
+}
+
+/// Puts what the panels show on a plain ground and writes it as a PPM.
+#[cfg(test)]
+pub fn picture(pen: &Pen, panels: &[crate::view::Panel], size: (i32, i32), path: &std::path::Path) {
+    let mut out = vec![0; (size.0 * size.1 * 4) as usize];
+    onto(&mut out, size, 1.0, (0, 0), |cr| {
+        for panel in panels {
+            let colour = panel.flat.or(panel.live.then_some([0.45, 0.5, 0.55, 1.0]));
+            if let Some([r, g, b, a]) = colour {
+                // The picture of the guest would lie on the lowest one.
+                let g = if panel.part == crate::view::Part::Base { 0.35 } else { g };
+                cr.set_source_rgba(r, g, b, a);
+                cr.rectangle(panel.at.x, panel.at.y, panel.at.w, panel.at.h);
+                let _ = cr.fill();
+            }
+            pen.draw(cr, &panel.items);
+        }
+    });
+    let mut file = format!("P6 {} {} 255\n", size.0, size.1).into_bytes();
+    file.extend(out.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+    std::fs::write(path, file).expect("the folder is there");
 }
 
 #[cfg(test)]

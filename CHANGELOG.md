@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Guests outside your network get in without `--address` and `--port`: your router opens the port, or a public server of Cloudflare helps, which sees your IP address. If neither is enough, add a server of your own with `amsel relay window` or `amsel relay`, see `docs/outside.md`. Links have a new format: replace `web/index.html` together with the program.
+- Amsel notices troubles in a call, repairs what it can and otherwise says what helps, in the window and on the guest page; “Advanced” under “More” shows the values. `amsel report` prints a report without links, addresses, picture or sound, also of the guest ([Find a fault](docs/troubles.md)). `--json`: new events `trouble` and `report`.
 - Better sound: your guest no longer hears themselves when you use speakers, background noise is removed (switch under “More”, for music for example) and your voice is even and clearer at 64 kbit/s.
 - The connection is now safe against future quantum computers as well, in Chrome and Firefox; `--json` names it as `transport` in `stats`.
 - Window and guest page: help under “More” (window: also H), a hint how the buttons come back, “Check” next to the lock (window: also F2) and a tap on the small picture to exchange the pictures (window: also V).

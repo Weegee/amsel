@@ -2,6 +2,7 @@
 //! Amsel: one-to-one voice and video calls by link.
 
 mod debuglog;
+mod health;
 mod icons;
 mod layers;
 mod logcmd;
@@ -10,6 +11,7 @@ mod paint;
 mod platform;
 mod relaycmd;
 mod relaywindow;
+mod report;
 mod sandbox;
 mod sheet;
 mod sound;
@@ -25,12 +27,13 @@ use std::io::{IsTerminal, Write};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 
-use amsel_core::call::{self, Cause, Event, Front, Outcome, Summary};
+use amsel_core::call::{self, Event, Front, Outcome, Summary};
 use amsel_core::media::Source;
 use amsel_core::net::{Reason, mailbox};
+use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::{self, Reach, Scout};
 use anyhow::Result;
 use gettextrs::{LocaleCategory, gettext, pgettext};
@@ -96,6 +99,7 @@ struct Options {
     window: bool,
     log_level: Option<debuglog::Severity>,
     log_file: Option<PathBuf>,
+    timeline: Arc<Mutex<Timeline>>,
 }
 
 /// The name of `--camera` which means the moving test picture.
@@ -106,6 +110,8 @@ enum Task {
     Call(Options),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
+    /// Print the report of the running call.
+    Report,
     /// No command at all: the short help.
     Nothing,
     Help,
@@ -167,6 +173,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         window: true,
         log_level: None,
         log_file: None,
+        timeline: Arc::default(),
     };
     let mut call = false;
     let mut args = args.into_iter().peekable();
@@ -248,6 +255,13 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Short('h') | Long("help") => return Ok(Task::Help),
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
+            Value(command) if !call && command == "report" => {
+                return match parser.next().map_err(refused)? {
+                    None => Ok(Task::Report),
+                    Some(Short('h') | Long("help")) => Ok(Task::Help),
+                    Some(other) => Err(refused(other.unexpected())),
+                };
+            }
             Value(other) => {
                 let other = without_secret(&other.to_string_lossy());
                 return Err(fill(gettext("There is no command “{}”."), &[&other]));
@@ -265,19 +279,11 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
 }
 
 fn usage(s: &Style) -> String {
-    let call = gettext("Usage:");
-    let indent = call.chars().count();
+    let (usage, options) = (gettext("Usage:"), gettext("OPTIONS"));
+    let indent = " ".repeat(usage.chars().count());
     format!(
-        "{call} {}{PROG} call --page=URL [{}]{}\n{:indent$} {}{PROG} relay [add|remove|check|only|window]{}\n{:indent$} {}{PROG} log [show|open|delete]{}",
-        s.code,
-        gettext("OPTIONS"),
-        s.off,
-        "",
-        s.code,
-        s.off,
-        "",
-        s.code,
-        s.off
+        "{usage} {}{PROG} call --page=URL [{options}]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
+        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
     )
 }
 
@@ -301,6 +307,10 @@ fn help() {
     example(
         gettext("Offer the public address of the router and a forwarded port:"),
         "amsel call --page=URL --address=203.0.113.7 --port=40000",
+    );
+    example(
+        gettext("Save a report of the running call, without link, keys or addresses:"),
+        "amsel report > report.json",
     );
     out(&format!("\n{}{}{}", s.bold, gettext("Options"), s.off));
     option("-p, --page=URL", gettext("Put this address of the guest page into the link"));
@@ -370,19 +380,21 @@ fn outside(reach: Reach) -> Option<String> {
     }
 }
 
-/// Why less is sent than was chosen, for pictures of this height.
-pub fn advice(cause: Cause, size: i32) -> String {
-    match cause {
-        Cause::None => gettext("The picture is at full quality again."),
-        Cause::Network => gettext(
-            "The network is slow, so the picture is less sharp. Moving closer to the Wi-Fi router can help.",
-        ),
-        Cause::Computer if size == 540 => {
-            gettext("This computer is too busy for a smooth picture. Close other programs.")
+/// The guest has sent its report.
+pub fn guest_report() -> String {
+    gettext("Your guest has sent a report. “amsel report” prints it together with yours while the call runs.")
+}
+
+/// What the person has to know about a step. What Amsel repairs by itself needs no words. A trouble
+/// which ends the call is told by its error or the summary; a refused guest ends nothing, so its
+/// advice is told here.
+pub fn told(rule: &Rule, step: Step) -> Option<String> {
+    match step {
+        Step::Advise if rule.level != Level::Stop || rule.id == "keys-refused" => Some(health::said(rule)),
+        Step::Over { told: true, .. } if rule.level != Level::Stop => {
+            Some(gettext("That is over, all is well again."))
         }
-        Cause::Computer => {
-            gettext("This computer is too busy for a smooth picture. Close other programs or use --size=540.")
-        }
+        _ => None,
     }
 }
 
@@ -477,7 +489,6 @@ fn print_summary(summary: &Summary) {
 pub struct Printer {
     json: bool,
     stats: bool,
-    size: i32,
     /// What the debug log said last about the pictures.
     shape: Option<(i32, i32, &'static str, Option<&'static str>)>,
 }
@@ -518,6 +529,29 @@ impl Printer {
 
     pub fn failed(&self, error: &anyhow::Error) {
         complain(&format!("{error:#}"), "");
+    }
+
+    fn trouble(&self, rule: &Rule, step: Step) {
+        let mut line = serde_json::json!({"event": "trouble", "id": rule.id});
+        match step {
+            Step::Found => line["step"] = "found".into(),
+            Step::Try(what) => {
+                line["step"] = "try".into();
+                line["do"] = what.into();
+            }
+            Step::Advise => line["step"] = "advise".into(),
+            Step::Over { helped, .. } => {
+                line["step"] = "over".into();
+                line["helped"] = helped.into();
+            }
+        }
+        self.event_json(line.to_string());
+        if let Some(text) = told(rule, step) {
+            note(&text);
+            if self.stats && step == Step::Advise {
+                note(&gettext(rule.technical.as_str()));
+            }
+        }
     }
 
     fn stats(&self, stats: &call::Stats) {
@@ -631,7 +665,11 @@ impl Front for Printer {
                 note(&gettext("The connection is back."));
             }
             Event::Stats(stats) => self.stats(stats),
-            Event::Advice(cause) => note(&advice(cause, self.size)),
+            Event::Trouble { rule, step } => self.trouble(rule, step),
+            Event::GuestReport => {
+                self.event_json(event_line("report"));
+                note(&guest_report());
+            }
             Event::CameraFailed(device) => complain(&platform::camera_failed(device), ""),
             Event::Expired => self.event_json(event_line("expired")),
         }
@@ -684,7 +722,11 @@ impl Printer {
                     keyframes_asked = q.keyframes_asked, audio_delay_ms = stats.audio_delay_ms,
                     picture_memory = stats.picture_memory, "stats.packets");
             }
-            Event::Advice(cause) => info!(target: "amsel::media", cause = cause.word(), "quality"),
+            Event::Trouble { rule, step } => {
+                let (step, attempt) = step.words();
+                info!(target: "amsel::call", rule = rule.id, step, attempt, "trouble");
+            }
+            Event::GuestReport => info!(target: "amsel::call", "guest.report"),
             Event::CameraFailed(_) => warn!(target: "amsel::media", "camera.failed"),
             Event::Expired => warn!(target: "amsel::call", "link.expired"),
         }
@@ -755,6 +797,51 @@ fn status(signal: &AtomicUsize) -> ExitCode {
     }
 }
 
+/// What helps where the folder for the sockets of running programs is unknown.
+fn no_folder() -> String {
+    gettext(
+        "Every login sets it. Start Amsel from your desktop or a terminal of your own login, not with sudo or su.",
+    )
+}
+
+/// Opens the way to the report of this call, or says why there will be none.
+fn open_report() -> Option<std::os::unix::net::UnixListener> {
+    match report::prepare() {
+        Ok(listener) => Some(listener),
+        Err(None) => {
+            note(&gettext("This call will have no report: XDG_RUNTIME_DIR is not set."));
+            note(&no_folder());
+            None
+        }
+        Err(Some(error)) => {
+            note(&fill(gettext("This call will have no report: {}"), &[&error.to_string()]));
+            None
+        }
+    }
+}
+
+/// Writes the report of the running call.
+fn print_report() -> ExitCode {
+    if report::folder().is_none() {
+        complain(&gettext("The running call cannot be found: XDG_RUNTIME_DIR is not set."), &no_folder());
+        return ExitCode::FAILURE;
+    }
+    let Some(report) = report::fetch() else {
+        complain(
+            &gettext("No call is running."),
+            &gettext(
+                "The last minutes of a call are kept only while Amsel runs. Ask for the report before you close it.",
+            ),
+        );
+        return ExitCode::FAILURE;
+    };
+    out(report.trim_end());
+    note(&gettext(
+        "The report holds no link, key, check code, address, name, picture or sound. Nothing was sent.",
+    ));
+    ExitCode::SUCCESS
+}
+
 /// Starts GStreamer and says what is missing.
 fn gstreamer_ready() -> Result<(), ExitCode> {
     if let Err(e) = gstreamer::init() {
@@ -784,6 +871,7 @@ fn source(camera: Option<&str>) -> Source {
 /// A call for tests and scripts: the guest is taken at once, nothing is shown or played.
 fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
+    let listener = open_report();
     // Before GStreamer starts a thread, which would keep the rights it was born with.
     let restricted = sandbox::files(&sandbox::Needs {
         cameras: camera.map(PathBuf::from).into_iter().collect(),
@@ -791,6 +879,7 @@ fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) 
         window: false,
         log: log.folder(),
     });
+    report::serve(listener, options.timeline.clone());
     log.write_from_now_on();
     if let Err(status) = gstreamer_ready() {
         return status;
@@ -823,11 +912,12 @@ impl Options {
             source,
             ask,
             remove_noise: true,
+            timeline: self.timeline.clone(),
         }
     }
 
     fn printer(&self) -> Printer {
-        Printer { json: self.json, stats: self.stats, size: self.size, shape: None }
+        Printer { json: self.json, stats: self.stats, shape: None }
     }
 }
 
@@ -836,6 +926,7 @@ fn main() -> ExitCode {
     no_core_dump();
     let mut options = match arguments(std::env::args_os().skip(1)) {
         Ok(Task::Call(options)) => options,
+        Ok(Task::Report) => return print_report(),
         Ok(Task::Help) => {
             help();
             return ExitCode::SUCCESS;
@@ -891,6 +982,21 @@ mod tests {
     }
 
     #[test]
+    fn of_the_troubles_which_stop_a_call_only_a_refused_guest_is_told() {
+        let mut told_ones = Vec::new();
+        for rule in amsel_core::trouble::rules().iter().filter(|rule| rule.level == Level::Stop) {
+            assert_eq!(told(rule, Step::Over { helped: None, told: true }), None, "{}", rule.id);
+            if let Some(words) = told(rule, Step::Advise) {
+                assert!(!words.contains("Ask for a new link"), "the host makes the link: {words}");
+                told_ones.push(rule.id.as_str());
+            }
+        }
+        assert_eq!(told_ones, ["keys-refused"]);
+        let hint = amsel_core::trouble::rule("loss").unwrap();
+        assert!(told(hint, Step::Advise).is_some(), "advice in a call is told as before");
+    }
+
+    #[test]
     fn options_are_understood() {
         let Ok(Task::Call(o)) = parse(&[
             "call",
@@ -917,6 +1023,8 @@ mod tests {
         assert!(matches!(source(Some("test")), Source::Test));
         assert!(matches!(parse(&[]), Ok(Task::Nothing)));
         assert!(matches!(parse(&["call", "-h"]), Ok(Task::Help)));
+        assert!(matches!(parse(&["report"]), Ok(Task::Report)));
+        assert!(parse(&["report", "--json"]).unwrap_err().contains("“--json”"));
     }
 
     #[test]

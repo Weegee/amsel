@@ -19,7 +19,7 @@ SMALL = {"width": 320, "height": 568}
 PAGE = VIEWS.parents[3] / "web/index.html"
 BUILT_VIEWS = VIEWS.parent / "page"
 # A made-up link with documentation addresses, as in tests/test_page.py.
-LINK = "AwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fERERERERERERERERERERERERERERERERERERERERERGcQATAAAIBBiABDbgAAAAAAAAAAAAAAAE"
+LINK = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQ"
 # How each state of the real page comes about, with drawn people for camera and other side.
 SCENE = """
   const drawn = (width, height, person) => {
@@ -63,12 +63,18 @@ SCENE = """
 
 def call(width, height):
     return f"""await preview();
-      technical = async () => ({{ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4' }});
-      pc = {{ code: '123 456', stream: other({width}, {height}), close() {{}}, worker: {{ terminate() {{}} }} }};
+      technical = async () => ({{ height_in: 720, fps_in: 30, kbit_in: 1430, rtt_ms: 24, loss_in: 0.004, path: 'internet-v4',
+        kbit_out: 1500, height_out: 720, fps_out: 30, limited_by: 'none', lately: {{ loss: 0.004, gaps: 0.01 }} }});
+      pc = {{ code: '123 456', stream: other({width}, {height}), close() {{}}, worker: {{ terminate() {{}} }}, confirmed: true,
+        senders: [{{ replaceTrack() {{}} }}, {{ replaceTrack() {{}} }}] }};
       show(); established(); since = performance.now() - 761000; tick();"""
 
 
 QUIET = "await new Promise(done => setTimeout(done, 300)); document.body.classList.add('quiet');"
+# A minute of the doctor in one moment.
+JUDGED = "for (let s = 0; s < 60; s++) { const real = performance.now(); performance.now = () => real + 1000; examine(); }"
+ADVANCED = """$('mode').value = 'advanced'; showMode();
+  for (const n of [900, 1400, 1350, 1420, 700, 760, 1200]) showValues({ ...await technical(), kbit_in: n, rtt_ms: n / 10 });"""
 BUILT = {
     "start": "", "ready": "await preview();", "tour": "await preview(); nextStep();",
     "connecting": "await preview(); say(T.connecting); view('connecting');",
@@ -77,16 +83,21 @@ BUILT = {
     "explain": call(720, 1280) + "describe($('mute'));", "camera-off": call(720, 1280) + "await toggleCamera();",
     "details": call(1280, 720) + "more(true); await readValues();",
     "help": call(720, 1280) + "more(true); showPage('help');", "check-code": call(720, 1280) + "more(true, 'code');",
+    "parts": call(720, 1280) + "signs.limited_by = 'network'; sign({ camera: 'gone' }); " + "examine(); more(true); await readValues(); $('parts').parentElement.open = true; $('parts').scrollIntoView();",
+    "card": call(720, 1280) + "sign({ microphone: 'stopped' }); " + JUDGED,
+    "card-camera": call(1280, 720) + "sign({ camera: 'blocked' }); " + JUDGED,
+    "advanced": call(720, 1280) + ADVANCED, "advanced-card": call(720, 1280) + ADVANCED + "sign({ camera: 'black' }); " + JUDGED,
+    "report": call(720, 1280) + "sign({ camera: 'busy' }); " + JUDGED + "$('cardNot').click();",
     "interrupted": call(720, 1280) + "broken = true; status();",
-    "blocked": "end(`${T.blocked} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
-    "outdated": "say(T.outdated); view('over');",
+    "blocked": "end(`${halted('devices', 'blocked')} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
+    "outdated": "say(halted('page', 'outdated')); view('over');",
 }
 
 # Nothing may cover a button or lie outside the screen without a way to scroll there.
 COVERED = """() => {
   const faults = [], seen = e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   if (document.querySelector('dialog[open]') || document.body.classList.contains('quiet')) return faults;
-  const boxes = [...document.querySelectorAll('#tools button, .pill, #tip, #state:not(.sr), #top')].filter(seen)
+  const boxes = [...document.querySelectorAll('#tools button, .pill, #tip, #state:not(.sr), #top, #card:not([hidden]) :is(h2, p, button), #live:not([hidden]) :is(h2, li), #unsolved')].filter(seen)
     .map(e => [e.id, e.getBoundingClientRect()]);
   const pip = document.getElementById('pip');
   if (document.body.dataset.view === 'call' && seen(pip)) boxes.push(['pip', pip.getBoundingClientRect()]);

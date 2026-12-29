@@ -9,6 +9,7 @@ use std::time::Instant;
 use gettextrs::gettext;
 use pangocairo::pango::EllipsizeMode;
 
+use crate::health::{self, Health, Mood};
 use crate::paint::{Align, Item, Pen, Rect, Text};
 use crate::sheet::{self, STEPS};
 use crate::sound::Device;
@@ -51,11 +52,19 @@ pub enum Id {
     MenuCamera,
     MenuMicrophone,
     MenuSpeaker,
+    /// Standard or advanced.
+    MenuView,
     /// A line of the open list.
     Choice(usize),
     Noise,
     Always,
     Hint,
+    /// How the call is doing, and what happened.
+    State,
+    Report,
+    /// What the card offers, and that it did not help.
+    Remedy,
+    NotHelped,
     Help,
     FullScreen,
     Introduce,
@@ -90,6 +99,7 @@ pub enum Go {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sheet {
     Code,
+    State,
     Help,
 }
 
@@ -119,7 +129,10 @@ pub struct Model {
     pub picture: bool,
     pub video: Option<(i32, i32)>,
     pub interrupted: bool,
-    pub toast: Option<String>,
+    pub toast: Option<(Option<Mood>, String)>,
+    pub health: Health,
+    /// The values of the call lie over the picture.
+    pub advanced: bool,
     pub dim_light: bool,
     /// The own picture is the large one.
     pub swapped: bool,
@@ -168,7 +181,11 @@ pub enum Part {
     Frame,
     Badge,
     Sign,
+    /// The values of the call.
+    Live,
     Notes,
+    /// What is wrong, and what helps.
+    Card,
     Dim,
     Popup,
     List,
@@ -227,7 +244,8 @@ impl Scene {
     /// What lies uppermost at a place.
     pub fn hit(&self, place: (f64, f64)) -> Option<&Control> {
         let panel = self.panels.iter().rev().find(|panel| {
-            let through = matches!(panel.part, Part::Tip | Part::Notes | Part::Sign | Part::Strip);
+            let through =
+                matches!(panel.part, Part::Tip | Part::Notes | Part::Sign | Part::Live | Part::Strip);
             // Only the buttons of these count, not the room between them.
             if through {
                 panel.controls.iter().any(|c| c.at.contains(place))
@@ -619,7 +637,16 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 stack.space(if n == 0 { 24.0 } else { 8.0 });
                 stack.text(words(&stack, told.clone()), Align::Middle);
             }
-            if model.offers_servers && !model.told.is_empty() {
+            if let Some((mood, hint)) = model.health.hint() {
+                stack.space(20.0);
+                let size = (pen.em * 1.5).round();
+                let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
+                let colour = if mood == Mood::Bad { pen.theme.error } else { rgb(0xe08a00) };
+                stack.items.push(Item::Icon { at, path: sign(mood), colour });
+                stack.space(size + 6.0);
+                stack.text(words(&stack, hint), Align::Middle);
+            }
+            if model.offers_servers && (!model.told.is_empty() || model.health.wants_server()) {
                 stack.space(8.0);
                 let show = (Id::ShowServers, gettext("Show your servers"), Look::Plain, String::new());
                 stack.buttons(vec![show], 0.0, Align::Middle);
@@ -765,6 +792,11 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let row = Rect { y: row.y + up, ..row };
     scene.needs.0 = row.w + 16.0;
 
+    // The buttons stay while there is a card, so it always lies above them.
+    let card = trouble(model, pen, window, row.y, scene);
+    let above = card.as_ref().map_or(row.y, |card| card.body.y) - 12.0;
+    let live = live(model, pen, window, above);
+
     // Beside the buttons on a wide window, above them on a narrow one.
     let (right, bottom) = (model.corner % 2 == 1, model.corner >= 2);
     let raised = bottom && model.chrome && window.w < 1100.0;
@@ -779,12 +811,18 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         }
     };
     let below = if raised { (window.h - row.y + 10.0).max(130.0) } else { MARGIN };
-    let place = Rect::new(
-        if right { window.w - MARGIN - small.0 } else { MARGIN },
-        if bottom { window.h - below - small.1 } else { MARGIN },
-        small.0,
-        small.1,
-    );
+    let lies = |bottom: bool, (w, h): (f64, f64)| {
+        let x = if right { window.w - MARGIN - w } else { MARGIN };
+        Rect::new(x, if bottom { window.h - below - h } else { MARGIN }, w, h)
+    };
+    let mut place = lies(bottom, small);
+    // The own picture makes room for the card, then for the values.
+    if card.as_ref().is_some_and(|card| card.body.meets(&place)) {
+        place = lies(false, small);
+    }
+    if live.as_ref().is_some_and(|live| live.at.meets(&place)) {
+        place = lies(place.y > MARGIN, ((small.0 / 2.0).round(), (small.1 / 2.0).round()));
+    }
     let guest = model.video.unwrap_or((16, 9));
     if model.swapped {
         let large = contain(window, (OWN.0 as i32 - 4, OWN.1 as i32 - 4));
@@ -803,7 +841,7 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         let tall = (window.h - row.y + 134.0).max(220.0).min(window.h);
         let strip = Rect::new(0.0, window.h - tall, window.w, tall);
         stack.items.insert(0, Item::Shade(strip));
-        if !model.microphone {
+        if !model.microphone && card.is_none() {
             let text = Text::new(gettext("Your microphone is off."), WHITE);
             let (w, h) = pen.measure(&text);
             let lower = window.h - 130.0_f64.max(window.h - row.y + 14.0);
@@ -821,7 +859,173 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         ];
         scene.panels.push(panel(Part::Sign, at, items, Vec::new()));
     }
+    scene.panels.extend(live);
     notes(model, pen, window, scene);
+    scene.panels.extend(card);
+}
+
+/// The colour of a sign on a dark ground.
+fn tint(mood: Mood) -> Colour {
+    rgb(match mood {
+        Mood::Good => 0x5fd68b,
+        Mood::Warn => 0xffc94d,
+        Mood::Bad => 0xff8a80,
+    })
+}
+
+fn sign(mood: Mood) -> &'static str {
+    if mood == Mood::Good { icons::CHECK_CIRCLE } else { icons::WARNING }
+}
+
+/// What is wrong in one sentence, and the one thing which helps most, over the buttons.
+fn trouble(model: &Model, pen: &Pen, window: Rect, buttons: f64, scene: &mut Scene) -> Option<Panel> {
+    let rule = model.health.card()?;
+    let wide = (pen.letter * 40.0).max(340.0).min(window.w - 56.0);
+    let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
+    let title = stack.plain(gettext(rule.title.as_str())).sized(1.3, 700);
+    let line = pen.measure(&title.clone().cut(EllipsizeMode::End).within(wide, Align::Start)).1;
+    let size = (pen.em * 1.6).round();
+    let at = Rect::new(stack.x, ((line - size) / 2.0).round(), size, size);
+    stack.items.push(Item::Icon { at, path: icons::WARNING, colour: rgb(0xe08a00) });
+    (stack.x, stack.w) = (at.x + size + 10.0, wide - size - 10.0);
+    stack.text(title, Align::Start);
+    (stack.x, stack.w) = (at.x, wide);
+    if !rule.text.is_empty() {
+        stack.space(6.0);
+        stack.text(stack.plain(gettext(rule.text.as_str())), Align::Start);
+    }
+    stack.space(14.0);
+    if let Some((_, word)) = health::remedy(rule) {
+        let height = stack.button_size(&word).1 + 10.0;
+        let at = Rect::new(stack.x, stack.y, wide, height);
+        stack.button(Id::Remedy, at, &word, Look::Suggested, String::new());
+        stack.space(height + 8.0);
+    }
+    stack.wide_button(Id::NotHelped, gettext("That did not help"));
+    let tall = stack.y;
+    scene.needs.1 = scene.needs.1.max(tall + 36.0 + 12.0 + 12.0 + window.h - buttons);
+    let top = (buttons - 12.0 - 18.0 - tall).max(18.0).round();
+    stack.shift(0.0, top);
+    let body = Rect::new(at.x - 18.0, top - 18.0, wide + 36.0, tall + 36.0);
+    Some(Panel { part: Part::Card, ..boxed(stack, body, 16.0) })
+}
+
+/// The values of the call over the picture, as many as there is room for above `end`.
+fn live(model: &Model, pen: &Pen, window: Rect, end: f64) -> Option<Panel> {
+    const CURVE: (f64, f64) = (80.0, 14.0);
+    if !model.advanced {
+        return None;
+    }
+    // Below the lock, also while that is hidden: nothing moves when the buttons go.
+    let top = lock(model, pen).at;
+    let (x, y) = (top.x, top.y + top.h + 8.0);
+    let wide = (pen.letter * 46.0).max(340.0).min(window.w - 2.0 * x) - 24.0;
+    let mut stack = Stack::new(pen, model, x + 12.0, wide);
+    let (mood, title) = model.health.title();
+    let size = (pen.em * 1.2).round();
+    let title = Text::new(title, WHITE).sized(1.0, 700).within(wide - size - 8.0, Align::Start);
+    let tall = pen.measure(&title).1;
+    let at = Rect::new(stack.x, 0.0, size, size);
+    stack.items.push(Item::Icon { at, path: sign(mood), colour: tint(mood) });
+    stack.items.push(Item::Text { x: stack.x + size + 8.0, y: 0.0, text: title });
+    stack.y = tall.max(size);
+    let room = end - y - 20.0;
+    let height = pen.measure(&Text::new("X", WHITE)).1 + 4.0;
+    let rows = model.health.rows();
+    let grey = rgb(0xc3c7ce);
+    let name = |row: &health::Row| Text::new(row.name.clone(), grey);
+    let names = rows.iter().map(|row| pen.measure(&name(row)).0).fold(0.0, f64::max) + 14.0;
+    if !rows.is_empty() {
+        stack.space(4.0);
+    }
+    for row in rows {
+        if stack.y + height > room {
+            break;
+        }
+        let middle = stack.y + height / 2.0;
+        stack.line(stack.x, middle, name(&row));
+        stack.line(stack.x + names, middle, Text::new(row.value, tint(row.mood)));
+        let most = row.course.iter().copied().fold(1e-9, f64::max);
+        let left = stack.x + wide - CURVE.0;
+        let step = CURVE.0 / 29.0;
+        let point = |(n, value): (usize, &f64)| {
+            (left + n as f64 * step, middle + CURVE.1 / 2.0 - CURVE.1 * value / most)
+        };
+        let points: Vec<_> = row.course.iter().enumerate().map(point).collect();
+        if points.len() > 1 {
+            stack.items.push(Item::Line { points, width: 1.6, colour: tint(row.mood) });
+        }
+        stack.space(height);
+    }
+    // What was tried; that something is wrong is the title already.
+    let last: Vec<_> = model.health.lines().rev().filter(|line| !line.end.is_empty()).take(2).collect();
+    for line in last.into_iter().rev() {
+        let (words, end) =
+            (format!("{} {}", line.clock, line.words), Text::new(line.end.clone(), tint(line.mood)));
+        if stack.y + height > room {
+            break;
+        }
+        let middle = stack.y + height / 2.0;
+        let most = wide - pen.measure(&end).0 - 8.0;
+        let words = Text::new(words, WHITE).within(most, Align::Start).cut(EllipsizeMode::End);
+        let used = stack.line(stack.x, middle, words);
+        stack.line(stack.x + used.min(most) + 8.0, middle, end);
+        stack.space(height);
+    }
+    let at = Rect::new(x, y, wide + 24.0, stack.y + 20.0);
+    stack.shift(0.0, y + 10.0);
+    stack.items.insert(0, Item::Box { at, radius: 10.0, fill: BADGE, border: None });
+    Some(panel(Part::Live, at, stack.items, Vec::new()))
+}
+
+/// How every part of the call is doing, and what happened.
+fn state(model: &Model, inner: &mut Stack) {
+    let pen = inner.pen;
+    // On the ground of the window the light tones are too weak, so the words keep their colour.
+    let colour = |mood| match mood {
+        Mood::Good => rgb(0x27ae60),
+        Mood::Warn => rgb(0xe08a00),
+        Mood::Bad => pen.theme.error,
+    };
+    let size = (pen.em * 1.1).round();
+    let entry = |inner: &mut Stack, mood: Mood, words: String, weight: i32| {
+        let text = inner.plain(words).sized(1.0, weight).within(inner.w - size - 8.0, Align::Start);
+        let tall = pen.measure(&text).1;
+        let at = Rect::new(inner.x, inner.y + 1.0, size, size);
+        inner.items.push(Item::Icon { at, path: sign(mood), colour: colour(mood) });
+        inner.items.push(Item::Text { x: inner.x + size + 8.0, y: inner.y, text });
+        inner.space(tall.max(size));
+    };
+    for (name, mood, word, facts) in model.health.parts(model.camera, model.microphone) {
+        entry(inner, mood, format!("{name}: {word}"), 600);
+        if !facts.is_empty() {
+            let mut text = inner.plain(facts).within(inner.w - size - 8.0, Align::Start);
+            text.colour = inner.dimmed();
+            let tall = pen.measure(&text).1;
+            inner.items.push(Item::Text { x: inner.x + size + 8.0, y: inner.y, text });
+            inner.space(tall);
+        }
+        inner.space(8.0);
+    }
+    inner.space(6.0);
+    inner.text(inner.plain(gettext("What happened")).sized(1.0, 700), Align::Start);
+    inner.space(6.0);
+    let before = inner.y;
+    for line in model.health.lines() {
+        let end = if line.end.is_empty() { String::new() } else { format!(": {}", line.end) };
+        entry(inner, line.mood, format!("{} {}{end}", line.clock, line.words), 400);
+        inner.space(4.0);
+    }
+    if inner.y == before {
+        inner.text(inner.plain(gettext("Nothing has happened so far.")), Align::Start);
+    }
+    inner.space(14.0);
+    inner.text(inner.plain(gettext("Report a problem")).sized(1.0, 700), Align::Start);
+    inner.space(4.0);
+    let what = gettext(
+        "The report holds these lines and the values of the last ten minutes, but no link, key, check code, address, name, picture or sound. Copy it and send it to whoever helps you. Amsel sends nothing.",
+    );
+    inner.text(inner.plain(what), Align::Start);
 }
 
 fn badge(at: Rect, text: Text) -> [Item; 2] {
@@ -862,20 +1066,22 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
 
 /// Messages below each other at the upper edge, and in the middle that there is no picture yet.
 fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
-    let mut lines = Vec::new();
+    let mut lines: Vec<(Option<Mood>, String)> = Vec::new();
     if let Some(toast) = &model.toast {
         lines.push(toast.clone());
     } else if model.peek {
-        lines.push(gettext("Move the pointer for the buttons"));
+        lines.push((None, gettext("Move the pointer for the buttons")));
     }
-    if model.interrupted {
-        lines.push(gettext("The connection is interrupted. Waiting up to 30 seconds for your guest."));
+    let mut add = |words| lines.push((None, words));
+    // A card says it already.
+    if model.interrupted && model.health.card().is_none_or(|rule| rule.id != "interrupted") {
+        add(gettext("The connection is interrupted. Waiting up to 30 seconds for your guest."));
     }
     if model.dim_light {
-        lines.push(gettext("Little light. With more light your picture gets better."));
+        add(gettext("Little light. With more light your picture gets better."));
     }
     if !model.picture {
-        lines.push(gettext("Waiting for the picture…"));
+        add(gettext("Waiting for the picture…"));
     }
     if lines.is_empty() {
         return;
@@ -886,13 +1092,20 @@ fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let mut items = Vec::new();
     let (mut y, mut left) = (12.0, window.w / 2.0);
     let last = lines.len() - 1;
-    for (n, line) in lines.into_iter().enumerate() {
+    for (n, (mood, line)) in lines.into_iter().enumerate() {
         let mut text = Text::new(line, WHITE).within(widest, Align::Middle);
+        let beside = if mood.is_some() { 26.0 } else { 0.0 };
         let (w, h) = pen.measure(&text);
         text.width = Some(w);
-        let at = Rect::new(((window.w - w) / 2.0).round() - 12.0, y, w + 24.0, h + 12.0);
+        let at = Rect::new(((window.w - w - beside) / 2.0).round() - 12.0, y, w + beside + 24.0, h + 12.0);
         left = left.min(at.x);
-        items.extend(badge(at, text));
+        let [ground, mut words] = badge(at, text);
+        words.shift(beside, 0.0);
+        items.extend([ground, words]);
+        if let Some(mood) = mood {
+            let at = Rect::new(at.x + 12.0, (at.y + at.h / 2.0 - 9.0).round(), 18.0, 18.0);
+            items.push(Item::Icon { at, path: sign(mood), colour: tint(mood) });
+        }
         y += at.h + if n == last { 0.0 } else { 8.0 };
     }
     let at = Rect::new(left, 12.0, window.w - 2.0 * left, y - 12.0);
@@ -1012,13 +1225,18 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
             stack.shift(0.0, top);
             (top, tall)
         }
-        Sheet::Help => {
+        Sheet::Help | Sheet::State => {
             let top = 44.0;
             stack.y = top;
-            stack.text(stack.title(gettext("Help")), Align::Start);
+            let help = which == Sheet::Help;
+            let title = if help { gettext("Help") } else { gettext("How the call is doing") };
+            stack.text(stack.title(title), Align::Start);
             stack.space(12.0);
             let mut inner = Stack::new(pen, model, stack.x, wide - 14.0);
-            for (n, (heading, body)) in sheet::help().into_iter().enumerate() {
+            if !help {
+                state(model, &mut inner);
+            }
+            for (n, (heading, body)) in sheet::help().into_iter().enumerate().filter(|_| help) {
                 inner.space(if n == 0 { 0.0 } else { 14.0 });
                 inner.text(inner.plain(heading).sized(1.0, 700), Align::Start);
                 inner.space(4.0);
@@ -1029,7 +1247,12 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
             let room = Rect { h: room.h.max(40.0), ..room };
             scene.scroll[0] = scrolled(&mut stack, inner, room, model.scroll[0]);
             stack.y = room.y + room.h + 12.0;
-            stack.buttons(vec![close(Id::CloseSheet)], 0.0, Align::End);
+            let mut buttons = vec![close(Id::CloseSheet)];
+            if !help {
+                let word = if model.copied { gettext("Copied") } else { gettext("Copy the report") };
+                buttons.insert(0, (Id::Report, word, Look::Suggested, String::new()));
+            }
+            stack.buttons(buttons, 8.0, Align::End);
             (top, stack.y - top)
         }
     };
@@ -1054,6 +1277,9 @@ pub fn choices(model: &Model, list: Id) -> (Vec<String>, usize, bool) {
         }
         return (model.cameras.clone(), model.chosen, true);
     }
+    if list == Id::MenuView {
+        return (vec![gettext("Standard"), gettext("Advanced")], usize::from(model.advanced), true);
+    }
     let (devices, node) = match list {
         Id::MenuSpeaker => (&model.speakers, &model.speaker_node),
         _ => (&model.microphones, &model.microphone_node),
@@ -1075,6 +1301,8 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         (gettext("Camera"), Some(Id::MenuCamera)),
         (gettext("Microphone"), Some(Id::MenuMicrophone)),
         (gettext("Speaker"), Some(Id::MenuSpeaker)),
+        // Translators: how much of the call is shown, standard or advanced.
+        (gettext("View"), Some(Id::MenuView)),
     ];
     let connection = gettext("Connection");
     let titles = rows.iter().map(|(name, _)| name).chain([&connection]);
@@ -1111,6 +1339,7 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     inner.space(4.0);
     inner.checkbox(Id::Hint, model.hint, gettext("Show a hint when the buttons go"));
     for (id, word) in [
+        (Id::State, gettext("How the call is doing (I)")),
         (Id::Help, gettext("Help (H)")),
         (Id::FullScreen, gettext("Full screen (F11)")),
         (Id::Introduce, gettext("Introduction (F1)")),
@@ -1209,6 +1438,8 @@ mod tests {
             video: Some((720, 1280)),
             interrupted: false,
             toast: None,
+            health: Health::default(),
+            advanced: false,
             dim_light: false,
             swapped: false,
             corner: 3,
@@ -1244,12 +1475,20 @@ mod tests {
             let pen = Pen::new(Theme { font: font.into(), ..Theme::default() });
             for view in [View::Wait, View::Ring, View::Call, View::Ended, View::Error] {
                 let mut model = model(view);
-                for open in 0..7 {
-                    model.step = open.max(3) - 3;
+                for open in 0..9 {
+                    model.step = open.clamp(4, 7) - 4;
+                    model.health = match open {
+                        0 | 1 => crate::health::tests::ill(&["loss"]),
+                        4 => crate::health::tests::ill(&["microphone-silent", "delay"]),
+                        5 => crate::health::tests::ill(&["keys-refused"]),
+                        _ => Health::default(),
+                    };
+                    model.advanced = open % 2 == 0;
                     model.menu = open == 1 && matches!(view, View::Ring | View::Call);
                     model.sheet = match open {
                         2 => Some(Sheet::Code),
                         3 => Some(Sheet::Help),
+                        8 => Some(Sheet::State),
                         _ => None,
                     };
                     let needs = scene(&model, &pen, (480, 360)).needs;
@@ -1287,6 +1526,18 @@ mod tests {
         assert!(scene.panels[0].items.iter().any(told));
     }
 
+    /// A server helps when nothing arrives, not when the keys of a guest were wrong.
+    #[test]
+    fn a_guest_who_cannot_get_in_leads_to_the_servers() {
+        let pen = Pen::new(crate::theme::Theme::default());
+        for (id, offered) in [("nobody-heard", true), ("keys-refused", false)] {
+            let mut model = model(View::Wait);
+            model.health = crate::health::tests::ill(&[id]);
+            let scene = scene(&model, &pen, (960, 640));
+            assert_eq!(scene.reachable().contains(&Id::ShowServers), offered, "{id}");
+        }
+    }
+
     /// What does not fit is reached by scrolling, and nothing of it is lost for the keyboard.
     #[test]
     fn the_page_for_servers_works_in_a_low_window_and_for_every_kind() {
@@ -1313,6 +1564,66 @@ mod tests {
                 for control in &scene.panels[0].controls {
                     let at = control.at;
                     assert!(at.x >= 0.0 && at.x + at.w <= 480.0, "{control:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_guest_turned_away_for_its_keys_shows_while_waiting() {
+        for dark in [false, true] {
+            let pen = Pen::new(Theme::breeze(dark));
+            let mut model = model(View::Wait);
+            let signs = |model: &Model| {
+                let scene = scene(model, &pen, (960, 640));
+                let items = scene.panels.iter().flat_map(|p| &p.items);
+                items.filter(|i| matches!(i, Item::Icon { path, .. } if *path == icons::WARNING)).count()
+            };
+            assert_eq!(signs(&model), 0);
+            model.health = crate::health::tests::ill(&["keys-refused"]);
+            assert_eq!(signs(&model), 1, "the refused guest is told with a sign");
+            if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                let side = if dark { "dark" } else { "light" };
+                let path = std::path::Path::new(&folder).join(format!("refused-{side}.png"));
+                crate::paint::picture(&pen, &scene(&model, &pen, (960, 640)).panels, (960, 640), &path);
+            }
+        }
+    }
+
+    /// A picture for a look at it: where AMSEL_SHOTS names a folder.
+    #[test]
+    fn a_card_lies_over_nothing_that_is_needed() {
+        for (name, advanced, ids, size) in [
+            ("card", false, &["microphone-silent"][..], (960, 640)),
+            ("card-small", false, &["interrupted"], (480, 480)),
+            ("advanced", true, &[], (960, 640)),
+            ("advanced-card", true, &["loss"], (960, 640)),
+            ("advanced-small", true, &["delay"], (480, 480)),
+            ("state", false, &["loss", "delay"], (960, 640)),
+        ] {
+            for dark in [false, true] {
+                let pen = Pen::new(Theme::breeze(dark));
+                let mut model = model(View::Call);
+                (model.microphone, model.advanced) = (true, advanced);
+                model.health = crate::health::tests::ill(ids);
+                model.sheet = (name == "state").then_some(Sheet::State);
+                let scene = scene(&model, &pen, size);
+                let own = scene.panel(Part::Own).expect("the own picture").at;
+                if let Some(card) = scene.panel(Part::Card) {
+                    assert!(!card.body.meets(&own), "{name}: the own picture stays visible");
+                    assert!(
+                        !card.body.meets(&scene.buttons.expect("the buttons")),
+                        "{name}: so do the buttons"
+                    );
+                    if let Some(live) = scene.panel(Part::Live) {
+                        assert!(!card.body.meets(&live.at), "{name}: and the values");
+                    }
+                }
+                assert_eq!(scene.panel(Part::Live).is_some(), advanced);
+                if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                    let side = if dark { "dark" } else { "light" };
+                    let path = std::path::Path::new(&folder).join(format!("{name}-{side}.png"));
+                    crate::paint::picture(&pen, &scene.panels, size, &path);
                 }
             }
         }

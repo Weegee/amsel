@@ -5,6 +5,7 @@
 use super::*;
 use crate::{Printer, platform};
 use amsel_core::call::{Event, Front};
+use amsel_core::trouble::Step;
 
 /// One test at a time sets the collector of its thread.
 static ONE: Mutex<()> = Mutex::new(());
@@ -317,7 +318,7 @@ fn secrets_never_reach_the_file() {
         let mut config = folder.config(Severity::Debug);
         config.redactor = Redactor::new(redact, "/home/exampleuser", "exampleuser", "examplehost");
         run(config, |log| {
-            let mut printer = Printer { json: false, stats: false, size: 720, shape: None };
+            let mut printer = Printer { json: false, stats: false, shape: None };
             printer.event(Event::Link {
                 url: &link,
                 sandbox: "full",
@@ -325,6 +326,8 @@ fn secrets_never_reach_the_file() {
             });
             printer.event(Event::Connected { milliseconds: 5, code: "445566", first: true });
             printer.event(Event::CameraFailed(camera));
+            let rule = amsel_core::trouble::rule("picture-stuck").unwrap();
+            printer.event(Event::Trouble { rule, step: Step::Try("ask-keyframe") });
             tracing::error!(target: "amsel::call", error = error.as_str(), "call.failed");
             tracing::info!(target: "amsel::window", url = link.as_str(), "not.listed");
             // The way of every error of a call.
@@ -336,7 +339,7 @@ fn secrets_never_reach_the_file() {
             assert!(panicked.is_err());
         });
         let written = folder.read();
-        for name in ["link.ready", "connected", "camera.failed", "call.failed", "panic"] {
+        for name in ["link.ready", "connected", "camera.failed", "trouble", "call.failed", "panic"] {
             assert!(names(&written).iter().any(|n| n == name), "{name}: {written}");
         }
         // The addresses stay out whatever is switched.

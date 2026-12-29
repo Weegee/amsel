@@ -17,6 +17,7 @@ pub mod rate;
 pub mod ring;
 mod sframe;
 pub mod speech;
+pub mod trouble;
 pub mod turn;
 mod upnp;
 pub mod ways;

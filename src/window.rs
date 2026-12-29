@@ -6,13 +6,14 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use amsel_core::call::{Command, Commands, Event, Front, Message};
 use amsel_core::media::Source;
 use amsel_core::net::{End, mailbox};
+use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::Reach;
 use anyhow::{Context, Result};
 use calloop::EventLoop;
@@ -23,6 +24,7 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
+use crate::health::{self, Health, Mood, Remedy, Values};
 use crate::layers::{Layer, Spread, Video};
 use crate::media::{self, MissingElement, Own};
 use crate::paint::{Pen, Rect, framed, onto};
@@ -33,7 +35,10 @@ use crate::sound::Sound;
 use crate::theme::Files;
 use crate::view::{self, Go, Id, Model, PARTS, Panel, Part, Scene, Sheet, View, minutes};
 use crate::wayland::{self, Wayland};
-use crate::{Options, Printer, TEST, advice, complain, debuglog, fill, locale_dir, outside, sandbox, way};
+use crate::{
+    Options, Printer, TEST, complain, debuglog, fill, guest_report, locale_dir, open_report, outside, report,
+    sandbox, told, way,
+};
 
 pub const APP: &str = "io.github.Weegee.Amsel";
 
@@ -61,6 +66,8 @@ enum Notice {
     FirstFrame,
     Interrupted(bool),
     Toast(String),
+    Trouble(&'static Rule, Step),
+    Values(Values),
     CameraFailed,
     Own(Own),
     /// A small copy of the guest's picture, BGRA.
@@ -90,14 +97,17 @@ impl Front for Relay {
             Event::FirstFrame { .. } => Some(Notice::FirstFrame),
             Event::Interrupted => Some(Notice::Interrupted(true)),
             Event::Resumed => Some(Notice::Interrupted(false)),
-            // A window has no options to name, so the advice for the smallest size does.
-            Event::Advice(cause) => Some(Notice::Toast(advice(*cause, 540))),
-            Event::CameraFailed(_) => Some(Notice::CameraFailed),
+            Event::Trouble { rule, step } => Some(Notice::Trouble(rule, *step)),
+            Event::GuestReport => Some(Notice::Toast(guest_report())),
             Event::Stats(stats) => {
                 let path = stats.quality.path.filter(|path| self.2 != Some(*path));
-                self.2 = path.or(self.2);
-                path.map(Notice::Path)
+                if let Some(path) = path {
+                    self.2 = Some(path);
+                    let _ = self.1.send(Notice::Path(path));
+                }
+                Some(Notice::Values(Values::of(stats)))
             }
+            Event::CameraFailed(_) => Some(Notice::CameraFailed),
             Event::Expired => Some(Notice::Expired),
             Event::Refused(_) => None,
         };
@@ -159,6 +169,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     let door = Door::new();
     prepare_environment();
     let devices = video_devices();
+    let listener = open_report();
     // Before any library starts a thread, which would keep the rights it was born with. The
     // connections to the desktop, to PipeWire and to the GPU are made right after.
     let restricted = sandbox::files(&sandbox::Needs {
@@ -167,6 +178,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
         window: true,
         log: log.folder(),
     });
+    report::serve(listener, options.timeline.clone());
     log.write_from_now_on();
     let Ok(connection) = Connection::connect_to_env() else {
         tracing::error!(target: "amsel::window", "desktop.missing");
@@ -230,6 +242,7 @@ fn window(
     let camera = options.camera.as_deref();
     let mut app = App::new(printer, camera, wayland, Some(video), base, cameras(&devices));
     app.door = door;
+    app.timeline = options.timeline.clone();
     app.model.told = options.told.clone();
     // Before a camera or a guest is asked for anything: without sound there is no call.
     match Sound::connect(|| {}) {
@@ -346,6 +359,8 @@ pub struct App {
     sound: Option<Arc<Sound>>,
     /// Device files of the cameras in the model.
     cameras: Vec<String>,
+    /// The last minutes of the call, for the report.
+    timeline: Arc<Mutex<Timeline>>,
     last_own: Option<Own>,
     own_busy: Arc<AtomicBool>,
     last_small: Option<Vec<u8>>,
@@ -405,6 +420,8 @@ impl App {
             video: None,
             interrupted: false,
             toast: None,
+            health: Health::default(),
+            advanced: there("advanced"),
             dim_light: false,
             swapped: false,
             corner: 3,
@@ -452,6 +469,7 @@ impl App {
             post: None,
             sound: None,
             cameras: cameras.into_iter().map(|c| c.device).collect(),
+            timeline: Arc::default(),
             last_own: None,
             own_busy: Arc::default(),
             last_small: None,
@@ -537,7 +555,7 @@ impl App {
     }
 
     fn hear(&mut self, notice: Notice) {
-        self.dirty |= !matches!(notice, Notice::Own(_) | Notice::Small(_));
+        self.dirty |= !matches!(notice, Notice::Own(_) | Notice::Small(_) | Notice::Values(_));
         match notice {
             Notice::Link(url, reach) => {
                 (self.model.url, self.reach) = (url, reach);
@@ -575,11 +593,17 @@ impl App {
                 self.model.interrupted = now;
                 self.wake();
             }
-            Notice::Toast(what) => self.toast(what),
+            Notice::Toast(what) => self.toast(None, what),
+            Notice::Trouble(rule, step) => self.trouble(rule, step),
+            Notice::Values(values) => {
+                self.model.health.measured(values);
+                self.dirty |= self.model.advanced || self.model.sheet == Some(Sheet::State);
+            }
             Notice::CameraFailed => {
                 self.model.camera = false;
                 self.camera_changed();
-                self.toast(gettext("The camera cannot be opened. Another program may use it."));
+                let what = gettext("The camera cannot be opened. Another program may use it.");
+                self.toast(Some(Mood::Warn), what);
             }
             Notice::Own(own) => self.show_own(own),
             Notice::Small(small) => {
@@ -592,9 +616,39 @@ impl App {
         }
     }
 
-    fn toast(&mut self, what: String) {
-        self.model.toast = Some(what);
+    fn toast(&mut self, mood: Option<Mood>, what: String) {
+        self.model.toast = Some((mood, what));
         self.toast_until = Some(Instant::now() + TOAST);
+    }
+
+    /// A card stays until the trouble is over or put away; everything else is a short word.
+    fn trouble(&mut self, rule: &'static Rule, step: Step) {
+        let clock = gstreamer::glib::DateTime::now_local().and_then(|now| now.format("%T"));
+        self.model.health.step(rule, step, clock.map(Into::into).unwrap_or_default());
+        let Some(what) = told(rule, step) else { return };
+        match step {
+            Step::Over { .. } => self.toast(Some(Mood::Good), what),
+            _ if rule.level == Level::Hint => self.toast(Some(Mood::Warn), what),
+            _ => {}
+        }
+        if self.model.view == View::Call {
+            self.wake();
+        }
+    }
+
+    /// Does what the card offers.
+    fn remedy(&mut self) {
+        match self.model.health.card().and_then(health::remedy) {
+            Some((Remedy::ChooseMicrophone, _)) => {
+                self.open_menu();
+                self.act(Id::MenuMicrophone);
+            }
+            Some((Remedy::RestartCamera, _)) => {
+                self.send(Command::Camera(false));
+                self.send(Command::Camera(self.model.camera));
+            }
+            None => {}
+        }
     }
 
     fn finish(&mut self, ended: Result<Ended, String>) {
@@ -748,6 +802,7 @@ impl App {
             || model.step > 0
             || model.sheet.is_some()
             || model.menu
+            || model.health.card().is_some()
             || self.pointer.is_some_and(|at| self.scene.buttons.is_some_and(|b| b.contains(at)))
     }
 
@@ -1133,7 +1188,7 @@ impl App {
             Id::More => self.open_menu(),
             Id::Lock => self.open_sheet(Sheet::Code),
             Id::Own => self.swap(),
-            Id::MenuCamera | Id::MenuMicrophone | Id::MenuSpeaker | Id::Kind => {
+            Id::MenuCamera | Id::MenuMicrophone | Id::MenuSpeaker | Id::MenuView | Id::Kind => {
                 self.model.list = Some(id);
                 self.model.scroll[1] = 0.0;
                 self.model.focus = Some(Id::Choice(view::choices(&self.model, id).1));
@@ -1153,6 +1208,14 @@ impl App {
                 remember("no-hint", !self.model.hint);
             }
             Id::Help => self.open_sheet(Sheet::Help),
+            Id::State => self.open_sheet(Sheet::State),
+            Id::Report => self.copy(report::text(&self.timeline)),
+            Id::Remedy => self.remedy(),
+            // The next step is to look at what happened, and to pass the report on.
+            Id::NotHelped => {
+                self.model.health.hide_card();
+                self.open_sheet(Sheet::State);
+            }
             Id::FullScreen => {
                 self.close_menu();
                 self.wayland.toggle_full_screen();
@@ -1201,6 +1264,10 @@ impl App {
             Id::MenuSpeaker => {
                 self.model.speaker_node = node(&self.model.speakers);
                 self.send(Command::ChooseSpeaker(self.model.speaker_node.clone()));
+            }
+            Id::MenuView => {
+                self.model.advanced = at == 1;
+                remember("advanced", self.model.advanced);
             }
             _ => {
                 self.model.microphone_node = node(&self.model.microphones);
@@ -1252,7 +1319,7 @@ impl App {
             self.model.focus = match sheet {
                 _ if !call => self.first_focus(),
                 Sheet::Code => Some(Id::Lock),
-                Sheet::Help => Some(Id::More),
+                Sheet::Help | Sheet::State => Some(Id::More),
             };
             self.dirty = true;
         }
@@ -1352,7 +1419,7 @@ impl App {
         let page = f64::from(self.wayland.size.1) * 0.7;
         let line = self.pen.em * 3.0;
         let scrolls = self.scene.scroll[usize::from(self.model.list.is_some())] > 0.0;
-        let help = self.model.sheet == Some(Sheet::Help) && scrolls;
+        let help = matches!(self.model.sheet, Some(Sheet::Help | Sheet::State)) && scrolls;
         match key {
             Keysym::Tab => return self.step_focus(shift),
             Keysym::ISO_Left_Tab => return self.step_focus(true),
@@ -1397,6 +1464,7 @@ impl App {
             Keysym::p | Keysym::P if in_call => self.model.corner = [1, 3, 0, 2][self.model.corner],
             Keysym::v | Keysym::V if in_call => self.swap(),
             Keysym::F2 if in_call => self.open_sheet(Sheet::Code),
+            Keysym::i | Keysym::I if in_call => self.open_sheet(Sheet::State),
             Keysym::h | Keysym::H => self.open_sheet(Sheet::Help),
             Keysym::F10 | Keysym::Menu if in_call && !self.model.menu => {
                 self.open_menu();

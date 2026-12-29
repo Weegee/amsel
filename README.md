@@ -26,7 +26,7 @@ A window opens with the link. Send it to your guest with any messenger. The gues
 
 - Echo and background noise are taken out of your microphone. If your guest still hears themselves, wear headphones.
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
-- In the call: M microphone, C camera, F full screen, H help, F2 check code, V exchanges the two pictures, Ctrl+W hang up. If something fails, Ctrl+C copies the message. “More” chooses camera, microphone and speaker, and switches the noise removal off.
+- In the call: M microphone, C camera, F full screen, H help, F2 check code, I how the call is doing, V exchanges the two pictures, Ctrl+W hang up. If something fails, Ctrl+C copies the message. “More” chooses camera, microphone and speaker, and switches the noise removal off.
 - `amsel call --page=URL --no-window` runs without a window, sends test sound and picture and counts what arrives.
 - `amsel --help` lists all options.
 
@@ -37,6 +37,7 @@ Amsel asks your router to open the port. If a guest outside your network still d
 ## More
 
 - [Debug log: find out what went wrong](docs/debug-log.md)
+- [Find a fault, save a report](docs/troubles.md)
 - [Security: what protects a call and what does not](docs/development/security.md) (German)
 - [Planned](docs/development/planned.md) (German)
 

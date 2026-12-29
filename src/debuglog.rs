@@ -41,6 +41,7 @@ const INPUT_LIMIT: usize = 4 * TEXT_LIMIT;
 /// Fields which cannot hold anything of the user.
 const FIELDS: &[&str] = &[
     "arch",
+    "attempt",
     "audio_delay_ms",
     "audio_ms",
     "audio_peak",
@@ -84,6 +85,7 @@ const FIELDS: &[&str] = &[
     "redact",
     "refused",
     "rtt_ms",
+    "rule",
     "sandbox",
     "sealed",
     "seconds",
@@ -91,6 +93,7 @@ const FIELDS: &[&str] = &[
     "signal",
     "software",
     "stats",
+    "step",
     "version",
     "width",
     "window",
