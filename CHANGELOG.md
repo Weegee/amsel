@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
+- Android: new “Settings” on the start page and under “More”, with your own guest page and the help.
 - Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.
 - With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
 - Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.

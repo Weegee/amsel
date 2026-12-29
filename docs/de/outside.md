@@ -2,7 +2,7 @@
 
 # Jemanden außerhalb deines Netzes anrufen
 
-Starte den Anruf wie immer: `amsel call --page=URL`. `URL` ist die Adresse mit https, unter der deine Gastseite liegt.
+Starte den Anruf wie immer: `amsel call`. Der Link öffnet die [Gastseite](guest-page.md).
 
 Amsel probiert jeden Weg selbst: dein Heimnetz, IPv6 und deinen Router, den es bittet, den Port zu öffnen. Macht der Router das nicht, fragt Amsel einen öffentlichen Server von Cloudflare, von wo das Internet dich sieht, auch wenn dein Gast am Ende bei dir zu Hause ist. Der Server erfährt deine IP-Adresse und sonst nichts.
 
@@ -85,7 +85,7 @@ Auf einem Mietserver sind diese Schritte noch nicht erprobt. Für einen einzelne
 
 | Wenn | Dann |
 |---|---|
-| Dein Router öffnet Ports, aber niemand kommt durch | Vielleicht steht die Firewall deines eigenen Rechners im Weg. Öffne dort einen Port und rufe mit ihm an. Mit ufw: `sudo ufw allow 40000/udp`, dann `amsel call --page=URL --port=40000` |
+| Dein Router öffnet Ports, aber niemand kommt durch | Vielleicht steht die Firewall deines eigenen Rechners im Weg. Öffne dort einen Port und rufe mit ihm an. Mit ufw: `sudo ufw allow 40000/udp`, dann `amsel call --port=40000` |
 | Du hast selbst einen Port weitergeleitet | Rufe mit `--port=PORT` an; findet Amsel deine öffentliche Adresse nicht, ergänze `--address=203.0.113.7` mit der, die dein Router zeigt |
 | Amsel meldet, dass dein Vermittler nicht antwortet | Prüfe den Dienst und die Firewall des Servers |
 | Die Seite sagt, der Link stamme aus einer älteren Fassung | Aktualisiere die Seite zusammen mit Amsel |

@@ -2,7 +2,7 @@ English | [Deutsch](de/outside.md)
 
 # Call someone outside your network
 
-Start the call as always: `amsel call --page=URL`. `URL` is the https address where your guest page lies.
+Start the call as always: `amsel call`. The link opens the [guest page](guest-page.md).
 
 Amsel tries every way by itself: your home network, IPv6, and your router, which it asks to open the port. If the router does not, Amsel asks a public server of Cloudflare from where the internet sees you, also if your guest turns out to be at home with you. That server learns your IP address and nothing else.
 
@@ -85,7 +85,7 @@ These steps are not tried on a rented server yet. For one call alone `--relay=HO
 
 | If | Then |
 |---|---|
-| Your router opens ports, but nobody gets through | A firewall on your own computer may be in the way. Open one port there and call with it. With ufw: `sudo ufw allow 40000/udp`, then `amsel call --page=URL --port=40000` |
+| Your router opens ports, but nobody gets through | A firewall on your own computer may be in the way. Open one port there and call with it. With ufw: `sudo ufw allow 40000/udp`, then `amsel call --port=40000` |
 | You have forwarded a port yourself | Call with `--port=PORT`; if Amsel does not find your public address, add `--address=203.0.113.7` with the one your router shows |
 | Amsel says that your server does not answer | Check the service and the firewall of the server |
 | The page says the link is from an older version | Update the page together with Amsel |

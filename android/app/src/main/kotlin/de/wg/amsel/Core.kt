@@ -15,6 +15,12 @@ object Core {
     /** 0 for a link this version can open, 1 for an incomplete one, 2 for one of another version. */
     external fun check(link: String): Int
 
+    /** The guest page as long as the person names no other one. */
+    external fun defaultPage(): String
+
+    /** Whether this address can be the guest page of a link. */
+    external fun checkPage(page: String): Boolean
+
     /** Makes room for the commands and events of a new call; false if the system refuses. */
     external fun prepare(): Boolean
 
