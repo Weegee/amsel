@@ -44,6 +44,7 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 | VPN sperrt das Heimnetz | `vpn-closed` | Anruf (`tests/outside.py vpn-closed`) |
 | Mit VPN kommt nichts vom Gast | `vpn-unheard` statt `nobody-heard` | Verlauf |
 | Netz oder VPN des Anrufers wechselt | im Anruf `network-changed`, davor `link-outdated` | Anruf (`tests/outside.py vpn-late`), Verlauf (`link-outdated`) |
+| Browser lässt kein UDP zu (Richtlinie oder Erweiterung) | `udp-blocked` | `tests/test_page.py`: Chromium mit erzwungener Richtlinie; in Vanadium ist die Ursache vermutet |
 | Link abgelaufen, benutzt, falsch kopiert, alt | `no-answer`, `link-broken`, `link-old` | `tests/test_page.py`, `tests/call.py` |
 | Browser zu alt, eingebauter Browser, unsichere Seite | `page-*` | `tests/test_page.py` |
 | Gerät überlastet oder heiß, Akku, kleines Bild | `device-busy`, `battery-low`, `picture-small` | Anruf (`devices`, `faults`); Akku und Überlast meldet dabei ein nachgestellter Browser |

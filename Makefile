@@ -126,7 +126,7 @@ check-binaries:
 check-views: check-page check-page-views check-page-noto
 
 check-page: check-binaries
-	$(BOX) offline python3 tests/test_page.py
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/test_page.py'
 
 check-page-views: check-binaries
 	$(BOX) offline env JOBS=$(JOBS) python3 tools/render-views.py --check

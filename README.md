@@ -47,6 +47,8 @@ A link created in the app works so far only in the same Wi-Fi.
 
 Amsel asks your router to open the port. If a guest outside your network still does not get through, a relay of your own helps, see [Call someone outside your network](docs/outside.md). Some mobile and company networks block the call even then.
 
+A guest whose browser blocks UDP cannot join at all: see [the guest page says “the browser lets no call out”](docs/troubles.md#the-browser-lets-no-call-out).
+
 ## More
 
 - [Debug log: find out what went wrong](docs/debug-log.md)

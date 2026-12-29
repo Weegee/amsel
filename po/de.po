@@ -1178,6 +1178,15 @@ msgstr "getUserMedia: NotReadableError oder AbortError."
 msgid "No connection."
 msgstr "Keine Verbindung."
 
+msgid "No connection: the browser lets no call out."
+msgstr "Keine Verbindung: Der Browser lässt keinen Anruf hinaus."
+
+msgid "Its setting “WebRTC IP handling policy” or an extension may forbid it. Change it, or open the link in another browser or in the Amsel app for Android."
+msgstr "Vielleicht verbietet das seine Einstellung „WebRTC IP handling policy“ oder eine Erweiterung. Ändere sie, oder öffne den Link in einem anderen Browser oder in der Amsel-App für Android."
+
+msgid "The browser offered no address for UDP: probably its policy “Disable non-proxied UDP”, or an extension which sets it."
+msgstr "Der Browser hat keine Adresse für UDP angeboten: vermutlich seine Vorgabe „Disable non-proxied UDP“ oder eine Erweiterung, die sie setzt."
+
 msgid "For another call, ask for a new link."
 msgstr "Für einen neuen Anruf brauchst du einen neuen Link."
 
