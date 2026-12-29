@@ -66,6 +66,9 @@ object Call {
     /** The ids of the front and the back camera, as far as there are any. */
     var cameras = emptyList<String>()
         private set
+    /** The last values of the core, in the order of its event `stats`; see app.rs. */
+    var stats = emptyList<String>()
+        private set
     private var chosen = 0
     private var guest = false
     private var focus: AudioFocusRequest? = null
@@ -95,6 +98,7 @@ object Call {
         notice = 0
         width = 0
         height = 0
+        stats = emptyList()
         microphone = true
         guest = joined.isNotEmpty()
         cameras = if (mayFilm && trial?.films != false) camerasOf(app) else emptyList()
@@ -149,6 +153,7 @@ object Call {
     fun switchMicrophone() {
         microphone = !microphone
         Core.command("microphone\t" + if (microphone) "on" else "off")
+        seen("microphone\t$microphone")
         tell()
     }
 
@@ -163,6 +168,11 @@ object Call {
         if (cameras.size < 2) return
         chosen = (chosen + 1) % cameras.size
         Core.command("choose-camera\t" + cameras[chosen])
+    }
+
+    /** Tells the tests what the person sees; only the debug build listens. */
+    fun seen(what: String) {
+        trial?.witness?.invoke("ui\t$what")
     }
 
     private fun heard(app: Context, event: String) {
@@ -186,6 +196,7 @@ object Call {
                 width = said[1].toInt()
                 height = said[2].toInt()
             }
+            "stats" -> stats = said.drop(1)
             "camera-failed" -> {
                 camera = false
                 notice = R.string.camera_failed

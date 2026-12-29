@@ -34,6 +34,13 @@ class Tool(context: Context, attributes: AttributeSet?) : LinearLayout(context, 
         contentDescription = context.getText(text)
     }
 
+    /** Larger while what it does is shown. */
+    fun marked(marked: Boolean) {
+        val scale = if (marked) 1.15f else 1f
+        icon.scaleX = scale
+        icon.scaleY = scale
+    }
+
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.className = Button::class.java.name

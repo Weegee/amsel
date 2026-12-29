@@ -69,9 +69,9 @@ class App:
             time.sleep(0.5)
         return None
 
-    def place(self, name):
-        """The middle of a view on the screen, if it can be seen. Works while the picture moves,
-        unlike uiautomator, which waits for a screen that stands still."""
+    def box(self, name):
+        """The edges of a view on the screen, if it can be seen. Works while the picture moves,
+        unlike uiautomator, which waits for a screen that stands still. Scrolling is not counted."""
         path = []
         for line in adb("shell", "dumpsys", "activity", APP).splitlines():
             view = re.match(r"( *)[\w.$]+\{\w+ (\S)\S* \S+ (-?\d+),(-?\d+)-(-?\d+),(-?\d+)(?: #\w+ \S+?:id/(\w+))?", line)
@@ -83,8 +83,13 @@ class App:
             x, y, seen = path[-1][1:] if path else (0, 0, True)
             path.append((depth, x + left, y + top, seen and view[2] == "V"))
             if view[7] == name:
-                return (x + (left + right) // 2, y + (top + bottom) // 2) if path[-1][3] else None
+                return (x + left, y + top, x + right, y + bottom) if path[-1][3] else None
         return None
+
+    def place(self, name):
+        """The middle of a view on the screen, if it can be seen."""
+        box = self.box(name)
+        return box and ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
 
     def tap(self, name, timeout=15):
         end, last = time.monotonic() + timeout, None
@@ -100,6 +105,44 @@ class App:
         check(False, f"the app shows the button “{name}”")
         raise Stop
 
+    def told(self, *words):
+        """How often the window has said this."""
+        return sum(event[1:1 + len(words)] == list(words) for event in self.events("ui"))
+
+    def ui(self, what, *words, before=0, timeout=10):
+        """Waits until the window says this once more than `before` times."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and self.told(*words) <= before:
+            time.sleep(0.5)
+        return check(self.told(*words) > before, what)
+
+    def does(self, what, action, *words):
+        before = self.told(*words)
+        action()
+        return self.ui(what, *words, before=before)
+
+    def back(self):
+        adb("shell", "input", "keyevent", "BACK")
+
+    def swipe(self, start, end, milliseconds=400):
+        adb("shell", "input", "swipe", *map(str, (*start, *end, milliseconds)))
+
+    def gone(self, name, timeout=12):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and self.place(name):
+            time.sleep(0.5)
+        return not self.place(name)
+
+    def tool(self, name):
+        """Taps a button of the talk at once: they go after four seconds, and a tap on the
+        picture brings them back."""
+        for _ in range(4):
+            if place := self.place(name):
+                adb("shell", "input", "tap", *map(str, place))
+                return
+            self.tap("call")
+        self.tap(name)
+
     def need(self, name, timeout):
         event = self.event(name, timeout)
         if not event:
@@ -110,6 +153,8 @@ class App:
         return event
 
     def picture(self, name):
+        # The window has told what it shows a moment before it is on the screen.
+        time.sleep(1)
         (PICTURES / f"call-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True))
 
     def own_picture(self, name):
@@ -172,23 +217,105 @@ def own_address():
     return None
 
 
+def introduction(app):
+    """Three steps at the first call, with Back going one of them back."""
+    app.ui("the first call starts with the introduction", "tour", "1")
+    app.picture("tour")
+    app.does("“Next” goes to its second step", lambda: app.tap("tour_next"), "tour", "2")
+    app.does("Back returns to the first", app.back, "tour", "1")
+    app.does("and on", lambda: app.tap("tour_next"), "tour", "2")
+    app.does("to the third", lambda: app.tap("tour_next"), "tour", "3")
+    app.does("“Done” closes it", lambda: app.tap("tour_next"), "tour", "closed")
+
+
+def more_of_a_talk(app):
+    """“More” with its pages, the check code, holding a button, the two pictures and hidden buttons."""
+    app.does("“More” opens", lambda: app.tool("more"), "more", "MAIN")
+    app.picture("more")
+    # The buttons stay from here on, so that the taps below find them.
+    app.tap("always")
+    devices = int([event[2] for event in app.events("ui") if event[1] == "speakers"][-1])
+    if devices > 1:
+        group = app.box("speakers")
+        app.does("another loudspeaker can be chosen",
+                 lambda: adb("shell", "input", "tap", str(group[0] + 30), str(group[3] - 20)), "speaker")
+    else:
+        # The default device of the emulator has no earpiece; choosing is left to a real phone.
+        check(app.box("speakers") is None, f"“More” offers no choice between {devices} loudspeaker")
+    app.does("“Help” opens", lambda: app.tap("help_open"), "more", "HELP")
+    app.picture("help")
+    app.does("Back returns to “More”", app.back, "more", "MAIN")
+    app.does("“Values” opens", lambda: app.tap("values_open"), "values")
+    time.sleep(2)
+    values = app.events("ui")
+    last = [event[2:] for event in values if event[1] == "values"][-1]
+    check(re.fullmatch(r"\d+p", last[0]) is not None and last[5] != "unknown",
+          f"it shows the values of the running call: {last}")
+    app.picture("values")
+    app.does("Back closes “More”", app.back, "more", "closed")
+    app.does("“Check” opens the check code alone", lambda: app.tool("check"), "more", "CODE")
+    app.picture("code")
+    app.does("and Back closes it", app.back, "more", "closed")
+
+    switched = app.told("microphone")
+    spot = app.place("microphone")
+    app.does("holding “Microphone” says what it does", lambda: app.swipe(spot, spot, 900), "held", "microphone")
+    check(app.place("held") is not None and app.told("microphone") == switched, "and switches nothing")
+    app.picture("held")
+
+    small = app.place("own")
+    app.does("a tap on the small picture exchanges the two", lambda: adb("shell", "input", "tap", *map(str, small)),
+             "swapped", "true")
+    time.sleep(2)
+    app.picture("swapped")
+    small = app.place("other")
+    app.does("and back", lambda: adb("shell", "input", "tap", *map(str, small)), "swapped", "false")
+    small, screen = app.place("own"), app.box("root")
+    app.does("the small picture can be dragged to a corner",
+             lambda: app.swipe(small, (screen[2] // 5, screen[3] // 4)), "corner", "tl")
+    time.sleep(1)
+    app.picture("corner")
+
+    app.does("“More” opens again", lambda: app.tool("more"), "more", "MAIN")
+    app.tap("always")
+    app.does("“More” closes", app.back, "more", "closed")
+    app.does("the microphone goes off", lambda: app.tool("microphone"), "microphone", "false")
+    check(app.gone("stack"), "the buttons go after a while")
+    check(app.told("peek") > 0 and app.place("muted_sign") is not None,
+          "with a hint how they come back, and the sign of the muted microphone stays")
+    app.picture("quiet")
+    app.does("and the microphone on again", lambda: app.tool("microphone"), "microphone", "true")
+
+
+def in_german(app):
+    """The new views in the other language, with the camera button on the own picture."""
+    app.does("“Mehr” opens", lambda: app.tool("more"), "more", "MAIN")
+    app.picture("more-de")
+    app.does("its help", lambda: app.tap("help_open"), "more", "HELP")
+    app.picture("help-de")
+    app.does("Back", app.back, "more", "MAIN")
+    app.does("the introduction can be seen again", lambda: app.tap("tour_again"), "tour", "1")
+    app.picture("tour-de")
+    app.does("Back closes it", app.back, "tour", "closed")
+
+
 def app_is_guest(page_url):
     """The Linux program makes the link, the app opens it."""
     amsel = Amsel(page_url, 540)
     try:
         app = App(link=amsel.link())
         app.need("ready", 30)
+        introduction(app)
         app.own_picture("ready")
         app.tap("accept")
         code = app.need("connected", 30)[1]
         app.need("picture", 30)
         time.sleep(2)
         app.picture("guest")
+        more_of_a_talk(app)
         time.sleep(SECONDS)
         # The buttons are gone by now; the first tap brings them back.
-        if not app.place("hang_up"):
-            app.tap("call")
-        app.tap("hang_up")
+        app.tool("hang_up")
         app.judge()
         ended = amsel.event("ended", 20)
         check(ended is not None and ended["reason"] == "guest", "hanging up in the app ends the call of the program")
@@ -204,6 +331,7 @@ def app_is_guest(page_url):
 
 def app_is_host(playwright, page_url, address):
     """The app makes the link, a browser opens it on the guest page."""
+    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "de-DE")
     app = App(port=call.PORT, films=True)
     app.tap("first")
     url = app.need("link", 30)[1]
@@ -222,9 +350,8 @@ def app_is_host(playwright, page_url, address):
         check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture")
         app.need("picture", 30)
         check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
-        if not app.place("flip"):
-            app.tap("call")
-        app.tap("flip")
+        in_german(app)
+        app.tap("turn")
         time.sleep(SECONDS)
         app.picture("host")
         check(page.evaluate(CONTRAST) > 50 and not app.events("camera-failed"), "and what the back camera sees")
@@ -256,6 +383,9 @@ def main():
     if not (address := own_address()):
         print("BLOCKED  app: the emulator has no network", flush=True)
         os._exit(3)
+    # A screen like that of a small phone, 400 × 857 dp; the default of the emulator is narrower.
+    adb("shell", "wm", "size", "420x900")
+    adb("shell", "wm", "density", "168")
     with sync_playwright() as playwright:
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address))):

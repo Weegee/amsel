@@ -122,7 +122,7 @@ run_test() {
     cp "$(command -v adb)" "$out/adb"
     adb logcat -c
     touch "$out/calls.ready"
-    timeout 480 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
+    timeout 660 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
     adb logcat -d -b crash,main '*:W' >"$out/calls.log" || true
     adb emu kill >/dev/null 2>&1 || true
 }

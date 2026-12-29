@@ -7,7 +7,7 @@ Stand 2026-12-28.
 ## Bauen und prüfen
 
 - `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle), lässt die Tests von Opus auf dem Rechner laufen und prüft mit Lint. Das APK ist nicht signiert und liegt unter `target/android/app/outputs/apk/release/`.
-- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach zwei Anrufe (`tests/app_call.py`): Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite. Der Test tippt auf die Knöpfe wie ein Mensch. Bilder unter `target/android/`.
+- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach zwei Anrufe (`tests/app_call.py`): Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite. Der Test tippt auf die Knöpfe wie ein Mensch und geht dabei die Einführung, „Mehr“, das Gedrückthalten, das Tauschen und Ziehen der Bilder und die versteckten Knöpfe durch. Bilder unter `target/android/`.
 - Emulator und Gegenseite laufen in zwei Containern mit einem gemeinsamen Netz ohne Ausgang (`tests/app-call.sh`).
 - Testbild und Testton gibt es nur im Debug-APK (`android/app/src/debug/`).
 - Release: `.github/workflows/release.yml` baut, signiert und hängt `amsel-VERSION.apk` an das GitHub-Release. Ohne die Geheimnisse `AMSEL_*` entfällt das APK mit einer Warnung.
@@ -21,13 +21,14 @@ Stand 2026-12-28.
 - **Ton:** AAudio mit `VOICE_COMMUNICATION` und Opus (`sound.rs`, `opus.rs`). Ob die Echounterdrückung des Geräts daran greift, ist abgeleitet und muss gemessen werden; Rückfall ist `AudioRecord` in Kotlin. Greift sie, bleibt die im Kern aus, siehe [speech.md](speech.md).
 - **Kotlin:** `Call` hält den einen Anruf, `MainActivity` zeigt ihn, `CallService` hält ihn am Leben, während der Link in einem Messenger verschickt wird.
 - **Aussehen:** wie gewählt, [Gastseite A und Fenster](views/).
+- **Wie auf der Gastseite:** `More` (das Blatt „Mehr“ samt Hilfe, Werten und Lautsprecher), `Tour` (Einführung) und `Pictures` (Lage, Tauschen und Ziehen der Bilder). Blatt und Einführung sind Teile des Fensters, keine Dialoge, damit Zurück sie einzeln schließt und der Emulatortest sie erreicht.
+- **Tauschen:** Die beiden Flächen bleiben, nur ihre Größe und Reihenfolge ändern sich (`setZOrderMediaOverlay`); der Kern merkt davon nichts.
 
 ## Offen
 
 1. **Messen am Gerät:** Kamera, Echo, Prozessorzeit je Minute, Watt, Verzögerung, Bildrate, Startzeit, langes Warten bei ausgeschaltetem Bildschirm.
-2. **Oberfläche vervollständigen:** Hilfe, Einführung, „Mehr“, Bilder tauschen und verschieben, wie auf der Gastseite.
-3. **Links direkt öffnen:** Android öffnet einen angetippten Link erst in der App, wenn der Nutzer das in den Einstellungen der App erlaubt. Von selbst geht es nur mit einer Datei `assetlinks.json` auf `weegee.github.io`.
-4. **Veröffentlichen:** signiertes APK. Der Schlüssel und die Freigabe kommen vom Nutzer.
+2. **Links direkt öffnen:** Android öffnet einen angetippten Link erst in der App, wenn der Nutzer das in den Einstellungen der App erlaubt. Von selbst geht es nur mit einer Datei `assetlinks.json` auf `weegee.github.io`.
+3. **Veröffentlichen:** signiertes APK. Der Schlüssel und die Freigabe kommen vom Nutzer.
 
 ## Festgelegt, leicht zu ändern
 

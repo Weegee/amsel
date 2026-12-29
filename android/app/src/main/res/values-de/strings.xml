@@ -58,4 +58,76 @@
     <string name="guest_is_here">Dein Gast ist da</string>
     <string name="tap_to_answer">Tippe, um zu antworten.</string>
     <string name="tap_to_open">Tippe, um Amsel zu öffnen.</string>
+
+    <string name="more">Mehr</string>
+    <string name="microphone_explain">Schaltet deinen Ton aus und wieder ein. Solange er aus ist, hört dich die andere Seite nicht.</string>
+    <string name="camera_explain">Schaltet dein Bild aus und wieder ein.</string>
+    <string name="flip_explain">Wechselt zwischen deinen Kameras, zum Beispiel vorn und hinten.</string>
+    <string name="more_explain">Zeigt den Prüfcode und alles Weitere.</string>
+    <string name="hang_up_explain">Beendet den Anruf.</string>
+    <string name="hold_tip">Halte ein Symbol gedrückt, um zu sehen, was es tut.</string>
+    <string name="peek">Tippe auf das Bild für die Knöpfe</string>
+    <string name="own_picture">Dein Bild. Antippen macht es groß, Pfeiltasten verschieben es.</string>
+    <string name="other_picture">Das andere Bild. Antippen macht es groß, Pfeiltasten verschieben es.</string>
+    <string name="switch_camera">Kamera drehen</string>
+
+    <string name="help">Hilfe</string>
+    <string name="back">Zurück</string>
+    <string name="speaker">Lautsprecher</string>
+    <string name="speaker_phone">Lautsprecher des Telefons</string>
+    <string name="speaker_ear">Hörer am Ohr</string>
+    <string name="speaker_headset">Kopfhörer</string>
+    <string name="speaker_bluetooth">Bluetooth: %1$s</string>
+    <string name="speaker_other">Anderes: %1$s</string>
+    <string name="always">Knöpfe immer zeigen</string>
+    <string name="peek_on">Hinweis zeigen, wenn die Knöpfe verschwinden</string>
+    <string name="tour">Einführung</string>
+    <string name="encryption">Bild und Ton sind von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Das Netz sieht weiterhin, wer wann mit wem spricht und wie viele Daten fließen.</string>
+    <string name="values">Werte</string>
+    <string name="value_size">Bild</string>
+    <string name="value_rate">Bilder je Sekunde</string>
+    <string name="value_kbit">Datenrate</string>
+    <string name="value_delay">Verzögerung</string>
+    <string name="value_loss">Verlust</string>
+    <string name="value_path">Verbindung</string>
+    <string name="unknown">unbekannt</string>
+    <string name="path_local">direkt, im selben Netz</string>
+    <string name="path_internet">direkt, übers Internet</string>
+
+    <string name="tour_1_title">Dein Bild</string>
+    <string name="tour_1">So sieht dich die andere Seite. Mikrofon und Kamera kannst du jederzeit ausschalten.</string>
+    <string name="tour_2_title">Knöpfe im Anruf</string>
+    <string name="tour_2">Sie verschwinden nach vier Sekunden. Tippe auf das Bild, dann sind sie wieder da. Halte ein Symbol gedrückt, um zu sehen, was es tut.</string>
+    <string name="tour_3_title">Prüfen und Hilfe</string>
+    <string name="tour_3">Oben neben dem Schloss steht „Prüfen“. Tippe darauf und lest euch die Ziffern vor: Dann wisst ihr, dass niemand mithört. Unter „Mehr“ findest du die Hilfe und alles Weitere.</string>
+    <string name="step">%1$d von %2$d</string>
+    <string name="next">Weiter</string>
+    <string name="tour_done">Fertig</string>
+
+    <string-array name="help_titles">
+        <item>Was ist das?</item>
+        <item>So fängst du an</item>
+        <item>Die Knöpfe</item>
+        <item>Die Knöpfe sind weg</item>
+        <item>Die zwei Bilder</item>
+        <item>Hört jemand mit?</item>
+        <item>Wir hören oder sehen uns nicht</item>
+        <item>Keine Verbindung, oder es ruckelt</item>
+        <item>Kamera oder Mikrofon gesperrt</item>
+        <item>Noch einmal anrufen</item>
+        <item>Was wird gespeichert, wer erfährt was?</item>
+    </string-array>
+    <string-array name="help_texts">
+        <item>Ein Videoanruf zu zweit. Eine Person erstellt einen Link und schickt ihn, die andere öffnet ihn im Browser oder in dieser App. Du brauchst kein Konto.</item>
+        <item>Tippe auf „Link erzeugen“ und schick ihn, oder öffne den Link, den du bekommen hast, und erlaube Kamera und Mikrofon, wenn Android fragt. Ab „Beitreten“ oder „Annehmen“ sieht und hört dich die andere Seite.</item>
+        <item>„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Die Knöpfe liegen unten auf dem Bild. Unter „Mehr“, dem Knopf mit den drei Punkten, sind die Einstellungen und diese Hilfe. Halte einen Knopf gedrückt, dann steht da, was er tut.</item>
+        <item>Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Tippe auf das Bild, dann sind sie wieder da. Unter „Mehr“ kannst du sie dauerhaft zeigen.</item>
+        <item>Das kleine Bild bist du. Tippe darauf, um dich groß zu sehen; tippe wieder auf das kleine Bild, um zurückzutauschen. Du kannst es in jede Ecke ziehen. Hat dein Gerät zwei Kameras, wechselt der kleine runde Knopf mit den Pfeilen, unten rechts auf deinem Bild, zwischen vorn und hinten.</item>
+        <item>Tippt beide auf „Prüfen“. Es steht oben links im Bild, neben einem kleinen Vorhängeschloss. Ihr seht dann je sechs Ziffern. Eine Person liest ihre laut vor, die andere vergleicht sie mit ihren. Gleiche Ziffern: alles gut, tippe auf „Geprüft“. Andere Ziffern: auflegen und diesen Link nicht mehr benutzen. Macht das bei jedem neuen Anruf.</item>
+        <item>Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, tippe darauf. Ist keiner rot, stell dein Gerät lauter und bitte die andere Seite, auch nachzusehen. Unter „Mehr“ kannst du den Lautsprecher wählen.</item>
+        <item>Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.</item>
+        <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
+        <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, und was du bei den zwei Häkchen zu den Knöpfen gewählt hast.</item>
+    </string-array>
 </resources>

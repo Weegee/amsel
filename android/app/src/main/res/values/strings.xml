@@ -59,4 +59,80 @@
     <string name="guest_is_here">Your guest is here</string>
     <string name="tap_to_answer">Tap to answer.</string>
     <string name="tap_to_open">Tap to open Amsel.</string>
+
+    <!-- Buttons of the call and what holding one says. -->
+    <string name="more">More</string>
+    <string name="microphone_explain">Turns your sound off and on again. While it is off, the other side cannot hear you.</string>
+    <string name="camera_explain">Turns your picture off and on again.</string>
+    <string name="flip_explain">Switches between your cameras, for example front and back.</string>
+    <string name="more_explain">Shows the check code and everything else.</string>
+    <string name="hang_up_explain">Ends the call.</string>
+    <string name="hold_tip">Press and hold a symbol to see what it does.</string>
+    <string name="peek">Tap the picture for the buttons</string>
+    <string name="own_picture">Your picture. Tap to make it large, arrow keys move it.</string>
+    <string name="other_picture">The other picture. Tap to make it large, arrow keys move it.</string>
+    <string name="switch_camera">Flip camera</string>
+
+    <!-- “More” -->
+    <string name="help">Help</string>
+    <string name="back">Back</string>
+    <string name="speaker">Speaker</string>
+    <string name="speaker_phone">Phone speaker</string>
+    <string name="speaker_ear">Earpiece</string>
+    <string name="speaker_headset">Headset</string>
+    <string name="speaker_bluetooth">Bluetooth: %1$s</string>
+    <string name="speaker_other">Other: %1$s</string>
+    <string name="always">Always show the buttons</string>
+    <string name="peek_on">Show a hint when the buttons go</string>
+    <string name="tour">Introduction</string>
+    <string name="encryption">Picture and sound are encrypted from end to end, also against future quantum computers. The network still sees who calls whom, when, and how much data flows.</string>
+    <string name="values">Values</string>
+    <string name="value_size">Picture</string>
+    <string name="value_rate">Pictures per second</string>
+    <string name="value_kbit">Data rate</string>
+    <string name="value_delay">Delay</string>
+    <string name="value_loss">Loss</string>
+    <string name="value_path">Connection</string>
+    <string name="unknown">unknown</string>
+    <string name="path_local">direct, same network</string>
+    <string name="path_internet">direct, internet</string>
+
+    <!-- Introduction -->
+    <string name="tour_1_title">Your picture</string>
+    <string name="tour_1">This is how the other side sees you. You can turn microphone and camera off at any time.</string>
+    <string name="tour_2_title">Buttons in the call</string>
+    <string name="tour_2">They disappear after four seconds. Tap the picture and they are back. Press and hold a symbol to see what it does.</string>
+    <string name="tour_3_title">Check and help</string>
+    <string name="tour_3">At the top, next to the lock, it says “Check”. Tap it and read the digits to each other: then you know nobody listens in. Under “More” you find the help and everything else.</string>
+    <string name="step">%1$d of %2$d</string>
+    <string name="next">Next</string>
+    <string name="tour_done">Done</string>
+
+    <!-- Help: a title and its text share the place in the two lists. -->
+    <string-array name="help_titles">
+        <item>What is this?</item>
+        <item>Starting</item>
+        <item>The buttons</item>
+        <item>The buttons are gone</item>
+        <item>The two pictures</item>
+        <item>Is anyone listening in?</item>
+        <item>We cannot hear or see each other</item>
+        <item>No connection, or it stutters</item>
+        <item>Camera or microphone blocked</item>
+        <item>Calling again</item>
+        <item>What is stored, who knows what?</item>
+    </string-array>
+    <string-array name="help_texts">
+        <item>A video call for two people. One of you makes a link and sends it, the other opens it in a browser or in this app. You need no account.</item>
+        <item>Tap “Create link” and send it, or open the link you were sent, and allow camera and microphone when Android asks. From “Join” or “Accept” on, the other person sees and hears you.</item>
+        <item>“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. The buttons are at the bottom of the picture. “More”, the button with three dots, has the settings and this help. Press and hold a button to read what it does.</item>
+        <item>They go away after a few seconds so that you see more. Tap the picture and they are back. Under “More” you can keep them on the screen.</item>
+        <item>The small picture is you. Tap it to see yourself large, tap the small one again to switch back. Drag it into any corner. If your device has two cameras, the small round button with arrows, at the bottom right of your picture, switches between front and back.</item>
+        <item>Both of you tap “Check”. It is at the top left of the picture, next to a small padlock. Each of you then sees six digits. One reads theirs aloud, the other compares them. Same digits: all is well, tap “Checked”. Different digits: hang up and do not use this link again. Do this in every new call.</item>
+        <item>Look at the buttons: a red button is switched off, tap it. If none is red, turn up the volume of your device and ask the other person to look too. “More” lets you choose the speaker.</item>
+        <item>Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.</item>
+        <item>Open the settings of this app in Android, allow camera and microphone and start again. Close other apps that use the camera.</item>
+        <item>A link is meant for one call. For another call, create or ask for a new link.</item>
+        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, and what you chose for the two boxes about the buttons.</item>
+    </string-array>
 </resources>

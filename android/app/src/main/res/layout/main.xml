@@ -27,6 +27,45 @@
             android:layout_height="match_parent"
             android:layout_gravity="bottom|end" />
 
+        <ImageButton
+            android:id="@+id/turn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|end"
+            android:background="@drawable/round_dark"
+            android:contentDescription="@string/switch_camera"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_flip"
+            android:tint="#ffffff"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/muted_sign"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="bottom|start"
+            android:background="@drawable/round_off"
+            android:contentDescription="@string/microphone_is_off"
+            android:padding="9dp"
+            android:src="@drawable/ic_microphone_off"
+            android:tint="@color/on_off"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/peek"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:background="@drawable/pill_dark"
+            android:importantForAccessibility="no"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp"
+            android:text="@string/peek"
+            android:textColor="#ffffff"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/top"
             android:layout_width="wrap_content"
@@ -95,6 +134,33 @@
                 android:textSize="16sp" />
 
             <LinearLayout
+                android:id="@+id/held"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:background="@drawable/card_dark"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/held_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#ffffff"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/held_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#ffffff"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/tools"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -118,10 +184,27 @@
                     android:layout_height="wrap_content" />
 
                 <de.wg.amsel.Tool
+                    android:id="@+id/more"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content" />
+
+                <de.wg.amsel.Tool
                     android:id="@+id/hang_up"
                     android:layout_width="80dp"
                     android:layout_height="wrap_content" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/tip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:shadowColor="#000000"
+                android:shadowRadius="6"
+                android:text="@string/hold_tip"
+                android:textColor="#ffffff"
+                android:textSize="15sp" />
 
             <Button
                 android:id="@+id/accept"
@@ -243,4 +326,8 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
+
+    <include layout="@layout/more" />
+
+    <include layout="@layout/tour" />
 </FrameLayout>

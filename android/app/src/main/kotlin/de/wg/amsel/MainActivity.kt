@@ -21,6 +21,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -32,8 +34,12 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import de.wg.amsel.Call.Stage
+import kotlin.math.min
 
 class MainActivity : Activity() {
     private lateinit var root: View
@@ -41,6 +47,18 @@ class MainActivity : Activity() {
     private lateinit var own: SurfaceView
     private lateinit var stack: View
     private lateinit var top: View
+    private lateinit var peek: View
+    private lateinit var held: View
+    private lateinit var pictures: Pictures
+    private lateinit var more: More
+    lateinit var tour: Tour
+        private set
+    private var holding: Tool? = null
+    private val fade = Runnable { peek.animate().alpha(0f).withEndAction { peek.visibility = View.GONE } }
+
+    /** Back closes what is open over the call, one step at a time. */
+    private val back = OnBackInvokedCallback { if (tour.open) tour.back() else more.back() }
+    private var catching = false
     private lateinit var field: EditText
     private val listener: () -> Unit = ::draw
     private val hide = Runnable { showButtons(false) }
@@ -59,6 +77,21 @@ class MainActivity : Activity() {
     private var wanted = ""
     private var drawn: Stage? = null
 
+    /** The stage before this one; unlike `drawn` it stays while the app is not to be seen. */
+    private var entered = Stage.START
+
+    // What the app keeps between calls: that the introduction was seen, and the two choices.
+    private val kept by lazy { getPreferences(MODE_PRIVATE) }
+    var introduced: Boolean
+        get() = kept.getBoolean("introduced", false)
+        set(value) = kept.edit().putBoolean("introduced", value).apply()
+    var always: Boolean
+        get() = kept.getBoolean("always", false)
+        set(value) = kept.edit().putBoolean("always", value).apply()
+    var hinting: Boolean
+        get() = kept.getBoolean("hint", true)
+        set(value) = kept.edit().putBoolean("hint", value).apply()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
@@ -68,11 +101,15 @@ class MainActivity : Activity() {
         stack = findViewById(R.id.stack)
         top = findViewById(R.id.top)
         field = findViewById(R.id.link)
-        own.setZOrderMediaOverlay(true)
+        peek = findViewById(R.id.peek)
+        held = findViewById(R.id.held)
+        tour = Tour(this)
+        more = More(this)
+        pictures = Pictures(this)
         other.holder.addCallback(Picture(false))
         own.holder.addCallback(Picture(true))
         root.setOnApplyWindowInsetsListener { _, insets -> fit(insets) }
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post(::place) }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { pictures.place() } }
 
         on(R.id.call) { if (Call.stage == Stage.TALKING) showButtons(stack.visibility != View.VISIBLE) }
         on(R.id.microphone) { Call.switchMicrophone() }
@@ -81,7 +118,13 @@ class MainActivity : Activity() {
         on(R.id.hang_up) { Call.hangUp() }
         on(R.id.accept) { Call.accept(this) }
         on(R.id.decline) { Call.hangUp() }
-        on(R.id.check) { compare() }
+        on(R.id.check) { if (Call.code.isNotEmpty()) more.show(More.Page.CODE) }
+        on(R.id.more) { more.show(More.Page.MAIN) }
+        explains(R.id.microphone, R.string.microphone, R.string.microphone_explain)
+        explains(R.id.camera, R.string.camera, R.string.camera_explain)
+        explains(R.id.flip, R.string.flip, R.string.flip_explain)
+        explains(R.id.more, R.string.more, R.string.more_explain)
+        explains(R.id.hang_up, R.string.hang_up, R.string.hang_up_explain)
         on(R.id.first) { first() }
         on(R.id.second) { if (Call.stage == Stage.WAITING) copy() else settings() }
         on(R.id.third) { Call.hangUp() }
@@ -110,12 +153,64 @@ class MainActivity : Activity() {
         root.removeCallbacks(tick)
         root.removeCallbacks(hide)
         drawn = null
+        unexplain()
         super.onStop()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         turned()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) unexplain()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE) unexplain()
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Holding a button says what it does; it never switches anything. */
+    private fun explains(id: Int, title: Int, words: Int) {
+        val button = findViewById<Tool>(id)
+        button.setOnLongClickListener {
+            unexplain()
+            findViewById<TextView>(R.id.held_title).setText(title)
+            findViewById<TextView>(R.id.held_text).setText(words)
+            held.visibility = View.VISIBLE
+            button.marked(true)
+            holding = button
+            Call.seen("held\t${resources.getResourceEntryName(id)}")
+            true
+        }
+    }
+
+    private fun unexplain() {
+        val button = holding ?: return
+        holding = null
+        button.marked(false)
+        held.visibility = View.GONE
+    }
+
+    /** After the sheet or the introduction opened or closed. */
+    fun overlays() {
+        val open = tour.open || more.open
+        val behind =
+            if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        findViewById<View>(R.id.call).importantForAccessibility = behind
+        findViewById<View>(R.id.page).importantForAccessibility = behind
+        if (open != catching) {
+            catching = open
+            if (open) {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+            } else {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
+            }
+        }
+        // They stay while something is open, and go a while after it closed.
+        if (Call.stage == Stage.TALKING) showButtons(true)
     }
 
     private fun turned() = Core.turn(display.rotation * 90)
@@ -201,15 +296,6 @@ class MainActivity : Activity() {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
-    private fun compare() {
-        if (Call.code.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(R.string.check_code)
-            .setMessage(Call.code + "\n\n" + getString(R.string.check_text))
-            .setPositiveButton(R.string.checked) { _, _ -> Call.checked = true }
-            .setNegativeButton(R.string.close, null)
-            .show()
-    }
-
     /** Shows the state of the call. */
     private fun draw() {
         val stage = Call.stage
@@ -220,13 +306,24 @@ class MainActivity : Activity() {
         val light = if (!pictures && resources.getBoolean(R.bool.light_bars)) LIGHT_BARS else 0
         window.insetsController?.setSystemBarsAppearance(light, LIGHT_BARS)
         if (pictures) drawCall(stage) else drawPage(stage)
+        if (stage != entered) {
+            entered = stage
+            unexplain()
+            if (stage != Stage.TALKING) {
+                more.close()
+                this.pictures.reset()
+            }
+            if (!pictures) tour.dismiss()
+            else if (!introduced && (stage == Stage.READY || stage == Stage.TALKING)) tour.open()
+        }
+        more.refresh()
         if (stage != drawn) {
             drawn = stage
             root.removeCallbacks(tick)
             if (stage == Stage.TALKING) tick.run()
             showButtons(true)
         }
-        place()
+        this.pictures.place()
     }
 
     private fun drawPage(stage: Stage) {
@@ -272,11 +369,14 @@ class MainActivity : Activity() {
         show(R.id.state, state != 0)
         if (state != 0) set(R.id.state, state)
         show(R.id.explain, ringing)
+        show(R.id.tip, stage == Stage.READY)
         show(R.id.accept, ringing || stage == Stage.READY)
         set(R.id.accept, if (ringing) R.string.accept else R.string.join)
         show(R.id.decline, ringing)
         show(R.id.other, talking)
         show(R.id.own, Call.camera)
+        // Without the own picture the other one is the large one again.
+        if (!Call.camera) this.pictures.reset()
 
         val microphone = findViewById<Tool>(R.id.microphone)
         if (Call.microphone) microphone.set(R.drawable.ic_microphone, R.string.microphone)
@@ -285,56 +385,60 @@ class MainActivity : Activity() {
         if (Call.camera) camera.set(R.drawable.ic_camera, R.string.camera)
         else camera.set(R.drawable.ic_camera_off, R.string.camera_off, R.color.off, R.color.on_off)
         findViewById<Tool>(R.id.flip).set(R.drawable.ic_flip, R.string.flip)
+        findViewById<Tool>(R.id.more).set(R.drawable.ic_more, R.string.more)
         findViewById<Tool>(R.id.hang_up).set(R.drawable.ic_hang_up, R.string.hang_up, R.color.hang_up)
-        show(R.id.flip, Call.cameras.size > 1)
+        // In a talk the camera is turned on the own picture, or under “More”.
+        show(R.id.flip, !talking && Call.cameras.size > 1)
+        show(R.id.more, talking)
         show(R.id.hang_up, !ringing)
+        fitTools()
 
         val check = findViewById<Button>(R.id.check)
         check.text = if (Call.checked) "" else getText(R.string.check)
         check.contentDescription = getText(if (Call.checked) R.string.encrypted else R.string.check)
     }
 
-    /** The buttons of a talk go after a while, unless a screen reader or a notice needs them. */
-    private fun showButtons(shown: Boolean) {
+    /** The buttons of a talk go after a while, unless someone or something needs them. */
+    fun showButtons(shown: Boolean) {
         val talking = Call.stage == Stage.TALKING
         val reader = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
-        val stay = shown || reader || Call.notice != 0 || Call.width == 0
+        val stay = shown || reader || Call.notice != 0 || Call.width == 0 ||
+            always || more.open || tour.open || holding != null
+        val were = stack.visibility == View.VISIBLE
         stack.visibility = if (stay || !talking) View.VISIBLE else View.INVISIBLE
         top.visibility = if (talking && stay) View.VISIBLE else View.INVISIBLE
+        if (stay || !talking) hint(false) else if (were && hinting) hint(true)
         root.removeCallbacks(hide)
         if (talking && stay && !reader) root.postDelayed(hide, 4000)
+        pictures.place()
     }
 
-    /** The own picture is large until the talk begins; the other one keeps its shape. */
-    private fun place() {
-        val (width, height) = root.width to root.height
-        if (width == 0) return
+    /** How the buttons come back, for a moment after they went. */
+    private fun hint(shown: Boolean) {
+        root.removeCallbacks(fade)
+        peek.animate().cancel()
+        peek.visibility = if (shown) View.VISIBLE else View.GONE
+        if (!shown) return
+        peek.alpha = 1f
+        root.postDelayed(fade, 3000)
+        Call.seen("peek")
+    }
+
+    /** Narrower buttons on a narrow screen, and room before hanging up on a wide one. */
+    private fun fitTools() {
+        if (root.width == 0) return
+        val tools = listOf(R.id.microphone, R.id.camera, R.id.flip, R.id.more, R.id.hang_up)
+            .map { findViewById<View>(it) }.filter { it.visibility == View.VISIBLE }
         val density = resources.displayMetrics.density
-        if (Call.stage == Stage.TALKING) {
-            val short = (minOf(width, height) * 0.28f).toInt()
-            val long = short * 16 / 9
-            val margin = (14 * density).toInt()
-            val upright = height >= width
-            resize(own, if (upright) short else long, if (upright) long else short, margin, margin + stack.height)
-        } else {
-            resize(own, width, height, 0, 0)
-        }
-        if (Call.width > 0) {
-            // Fills the screen if both have the same direction, and is whole if they do not.
-            val across = width.toFloat() / Call.width
-            val along = height.toFloat() / Call.height
-            val same = (width > height) == (Call.width > Call.height)
-            val scale = if (same) maxOf(across, along) else minOf(across, along)
-            resize(other, (Call.width * scale).toInt(), (Call.height * scale).toInt(), 0, 0)
-        }
-    }
-
-    private fun resize(view: View, width: Int, height: Int, end: Int, bottom: Int) {
-        val old = view.layoutParams as FrameLayout.LayoutParams
-        if (old.width == width && old.height == height && old.marginEnd == end && old.bottomMargin == bottom) return
-        view.layoutParams = FrameLayout.LayoutParams(width, height, old.gravity).apply {
-            marginEnd = end
-            bottomMargin = bottom
+        val room = root.width - stack.paddingLeft - stack.paddingRight
+        val each = min((80 * density).toInt(), room / tools.size)
+        for (tool in tools) {
+            val old = tool.layoutParams as LinearLayout.LayoutParams
+            val gap = if (tool.id == R.id.hang_up) min((16 * density).toInt(), room - each * tools.size) else 0
+            if (old.width == each && old.marginStart == gap) continue
+            old.width = each
+            old.marginStart = gap
+            tool.layoutParams = old
         }
     }
 
@@ -344,6 +448,7 @@ class MainActivity : Activity() {
         )
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
+        pictures.bars = bars
         findViewById<View>(R.id.page).setPadding(bars.left, bars.top, bars.right, bars.bottom)
         stack.setPadding(bars.left + dp(16), dp(40), bars.right + dp(16), bars.bottom + dp(16))
         (top.layoutParams as FrameLayout.LayoutParams).apply {
@@ -351,6 +456,10 @@ class MainActivity : Activity() {
             setMargins(bars.left + dp(8), bars.top + dp(8), bars.right + dp(8), 0)
         }
         top.requestLayout()
+        // The sheet reaches under the lower bar, its content stays above it.
+        findViewById<View>(R.id.sheet).setPadding(bars.left, bars.top + dp(24), bars.right, 0)
+        findViewById<View>(R.id.panel).setPadding(0, 0, 0, bars.bottom)
+        findViewById<View>(R.id.tour).setPadding(bars.left, bars.top, bars.right, bars.bottom)
         return WindowInsets.CONSUMED
     }
 
