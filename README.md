@@ -32,7 +32,16 @@ A window opens with the link. Send it to your guest with any messenger. The gues
 
 ## Android
 
-A first test app for phones with Android 14 or later (arm64-v8a): download `amsel-VERSION.apk` from the [latest release](../../releases/latest) and open it on the phone. A link created on the phone works only if the guest can reach the phone directly, for example in the same Wi-Fi.
+Your guests need no app: they open your link in the browser, on the page <https://weegee.github.io/amsel-guest/> when you create it on the phone. The app is for calling from your own phone.
+
+It is a first test app for phones with Android 14 or later (arm64-v8a). Install it one of two ways:
+
+- With [Obtainium](https://github.com/ImranR98/Obtainium), which also brings updates: tap the button on the phone.
+- Without it: download `amsel-VERSION.apk` from the [latest release](../../releases/latest) and open it on the phone.
+
+[<img src="docs/images/get-it-on-obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Weegee/amsel)
+
+A link created in the app works so far only in the same Wi-Fi.
 
 ## No connection
 
@@ -48,3 +57,5 @@ Amsel asks your router to open the port. If a guest outside your network still d
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE).
+
+The Obtainium button comes from [ImranR98/Obtainium](https://github.com/ImranR98/Obtainium), GPL-3.0.

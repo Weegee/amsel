@@ -32,7 +32,16 @@ Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. D
 
 ## Android
 
-Eine erste Test-App für Handys ab Android 14 (arm64-v8a): Lade `amsel-VERSION.apk` aus dem [neuesten Release](../../releases/latest) und öffne die Datei am Handy. Ein am Handy erzeugter Link geht nur, wenn der Gast das Handy direkt erreicht, zum Beispiel im selben WLAN.
+Deine Gäste brauchen keine App: Sie öffnen deinen Link im Browser, bei einem am Handy erzeugten Link auf der Seite <https://weegee.github.io/amsel-guest/>. Die App ist dafür da, vom eigenen Handy aus anzurufen.
+
+Es ist eine erste Test-App für Handys ab Android 14 (arm64-v8a). Installiere sie auf einem von zwei Wegen:
+
+- Mit [Obtainium](https://github.com/ImranR98/Obtainium), das auch Updates bringt: Tippe am Handy auf den Knopf.
+- Ohne: Lade `amsel-VERSION.apk` aus dem [neuesten Release](../../releases/latest) und öffne die Datei am Handy.
+
+[<img src="docs/images/get-it-on-obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Weegee/amsel)
+
+Ein in der App erzeugter Link geht bisher nur im selben WLAN.
 
 ## Keine Verbindung
 
@@ -48,3 +57,5 @@ Amsel bittet deinen Router, den Port zu öffnen. Kommt ein Gast außerhalb deine
 ## Lizenz
 
 GPL-3.0-or-later, siehe [LICENSE](LICENSE).
+
+Der Obtainium-Knopf stammt aus [ImranR98/Obtainium](https://github.com/ImranR98/Obtainium), GPL-3.0.
