@@ -43,6 +43,15 @@ realm=example.org
 
 If the configuration forbids addresses with `denied-peer-ip`, also add the address of the server as `allowed-peer-ip`, since you and your guest meet there.
 
+To hide from the network what Amsel asks the server, give the server a certificate with an ECDSA key:
+
+```
+cert=/etc/coturn/cert.pem
+pkey=/etc/coturn/key.pem
+```
+
+Amsel then speaks DTLS to it by itself; `amsel relay check` tells you if it cannot. Picture and sound are encrypted in either case.
+
 Your guest gets access for one day with the link, never the key. A server with a fixed name and password does not work, since the password would have to be in the link. For networks which only let web pages through, the server also needs a certificate and TLS on port 443; this way is not tried yet.
 
 ### Cloudflare

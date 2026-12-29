@@ -18,8 +18,11 @@ Without a case all of them run, side by side. Every case has computers of its ow
   strict    the control: routers with another port for every target, for which there is no way
   stun      the router passes a port on and tells nobody; a server of the user tells the address
   public    the same with a public server, which here is one in the container under its name
-  turn      like strict with a TURN server, the only way there
-  turn-tcp  the same, and the network of the guest lets nothing through but TCP
+  turn      like strict with a TURN server, the only way there; the program speaks DTLS to it
+  turn-rsa  the same, but its certificate is of a kind the program does not know, so it goes on
+            without DTLS
+  turn-tcp  the same without any certificate, and the network of the guest lets nothing through
+            but TCP
   turn-key  the control: the TURN server refuses the key, so there must be no call
 
 Run inside `tests/box.sh networks`. Exit: 0 all passed, 1 a failure, 2 usage, 3 something was
@@ -38,10 +41,13 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release"
 CASES = ("relay", "relay-v6", "home", "pcp", "upnp", "wall-relay", "wall", "closed", "strict",
-         "stun", "public", "turn", "turn-tcp", "turn-key")
+         "stun", "public", "turn", "turn-rsa", "turn-tcp", "turn-key")
 # What the user has set up in these cases, as in relays.conf.
-OWN = {"stun": "stun=203.0.113.2", "turn": "turn=203.0.113.2", "turn-tcp": "turn=203.0.113.2",
-       "turn-key": "turn=203.0.113.2"}
+OWN = {"stun": "stun=203.0.113.2", "turn": "turn=203.0.113.2", "turn-rsa": "turn=203.0.113.2",
+       "turn-tcp": "turn=203.0.113.2", "turn-key": "turn=203.0.113.2"}
+# The key of the server's certificate; without one it knows neither TLS nor DTLS.
+CERTIFICATES = {"turn": ("ec", "-pkeyopt", "ec_paramgen_curve:P-256"), "turn-rsa": ("rsa:2048",)}
+REALM = "example.org"
 NO_RELAY = ("pcp", "upnp", "wall", "closed", "public", *OWN)
 PUBLIC = "stun.cloudflare.com"
 # What the router of the program speaks, if anything.
@@ -243,6 +249,17 @@ def own_servers(folder, server, key):
     tool.chmod(0o755)
 
 
+def certificate(folder, kind):
+    """The options which give a TURN server a certificate of this kind, or none."""
+    if not kind:
+        return ["--no-tls", "--no-dtls"]
+    cert, key = f"{folder}/cert.pem", f"{folder}/key.pem"
+    # Not the realm: DTLS 1.2 shows the certificate to everybody.
+    run("openssl", "req", "-x509", "-nodes", "-days", "2", "-subj", "/CN=turn.test",
+        "-newkey", *kind, "-keyout", key, "-out", cert)
+    return [f"--cert={cert}", f"--pkey={key}"]
+
+
 def call(net, case):
     """Returns the verdicts of one case as pairs of (passed, text)."""
     relay, router = case not in NO_RELAY, ROUTERS.get(case)
@@ -252,8 +269,8 @@ def call(net, case):
     if case in OWN or case == "public":
         key = "north-" + os.urandom(8).hex()
         net.start("relay", "turnserver", "-n", "--log-file=stdout", "--listening-ip=203.0.113.2", "--relay-ip=203.0.113.2",
-                  "--realm=example.org", "--use-auth-secret", f"--static-auth-secret={key}", "--no-cli", "--no-tls",
-                  "--no-dtls", f"--pidfile={home.name}/turn.pid",
+                  f"--realm={REALM}", "--use-auth-secret", f"--static-auth-secret={key}", "--no-cli",
+                  *certificate(home.name, CERTIFICATES.get(case)), f"--pidfile={home.name}/turn.pid",
                   stdout=open(ROOT / f"target/e2e/outside-{case}.log", "w"), stderr=subprocess.STDOUT)
         own_servers(home.name, OWN.get(case, ""), "wrong" if case == "turn-key" else key)
         time.sleep(1)
@@ -264,6 +281,11 @@ def call(net, case):
         net.start("rhost", "miniupnpd", "-d", "-f", config.name, "-P", f"{config.name}.pid",
                   stdout=subprocess.DEVNULL, stderr=open(ROOT / f"target/e2e/outside-{case}.log", "w"))
         time.sleep(1.5)
+    heard = f"{home.name}/heard.pcap"
+    if case.startswith("turn"):
+        net.start("host", "tcpdump", "-i", "any", "-U", "-w", heard, "udp port 3478",
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
     v = 6 if case == "relay-v6" else 4
     program = net.start("host", str(TARGET / "amsel"), "call", "--page=http://localhost:8080/index.html",
                         "--size=540", "--no-window", "--software", "--json", "--stats",
@@ -278,8 +300,10 @@ def call(net, case):
         return [(False, "the program prints a link")]
     verdicts = [(link["relay"] == (True if relay else None), f"the program tells of the relay: {link['relay']}")]
     verdicts.append((link["router"] == router, f"the program tells what the router did: {link['router']}"))
-    turn = {"turn": True, "turn-tcp": True, "turn-key": False}.get(case)
+    turn = {"turn": True, "turn-rsa": True, "turn-tcp": True, "turn-key": False}.get(case)
     verdicts.append((link["turn"] == turn, f"the program tells of the TURN server: {link['turn']}"))
+    covered = case == "turn" if turn else None
+    verdicts.append((link["turn_dtls"] == covered, f"the program speaks DTLS to it: {link['turn_dtls']}"))
     verdicts.append((link["stun"] == (case in ("stun", "public")), f"a STUN server was needed: {link['stun']}"))
     net.start("guest", "python3", "-m", "http.server", "8080", "--bind", "127.0.0.1", "--directory", str(ROOT / "web"),
               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -304,9 +328,15 @@ def call(net, case):
         stats = [e for e in program.seen if e["event"] == "stats"]
         came = sum(e["fps_in"] for e in stats)
         path = next((e["path"] for e in reversed(stats) if e.get("path")), None)
-        expected = {"home": "local", "relay-v6": "internet-v6", "turn": "relay", "turn-tcp": "relay"}.get(case, "internet-v4")
+        expected = {"home": "local", "relay-v6": "internet-v6", "turn": "relay", "turn-rsa": "relay",
+                    "turn-tcp": "relay"}.get(case, "internet-v4")
         verdicts.append((came > 0, "the program sees the guest"))
         verdicts.append((path == expected, f"the path is {path}"))
+        if turn:
+            # The server names its realm in the first answer, and the program in every question.
+            read = pathlib.Path(heard).read_bytes()
+            verdicts.append((len(read) > 100_000, f"the network carried {len(read)} bytes to and from the server"))
+            verdicts.append(((REALM.encode() in read) != covered, "the network reads the questions only without DTLS"))
         print(f"INFO     {case}: joined in {told.get('connected_ms')} ms", flush=True)
     return verdicts
 

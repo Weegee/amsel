@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
+
 ## 0.6.0 (2026-12-29)
 
 - Guests outside your network get in without `--address` and `--port`: your router opens the port, or a public server of Cloudflare helps, which sees your IP address. If neither is enough, add your own server with `amsel relay window` or `amsel relay`, see `docs/outside.md`.

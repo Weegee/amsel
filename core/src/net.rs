@@ -971,8 +971,10 @@ impl Host {
                                 self.packet(&buf[at..n], from, destination, true, &mut out)?;
                             }
                             Heard::Guest { .. } => {}
-                            Heard::Passed { from, to, at } => {
-                                self.packet(&buf[at], from, to, false, &mut out)?
+                            Heard::Passed { to, packets } => {
+                                for (from, packet) in packets {
+                                    self.packet(&packet, from, to, false, &mut out)?;
+                                }
                             }
                             // The relay may have told a cookie, which goes back at once.
                             Heard::Mine => self.ask_ways()?,
@@ -1170,10 +1172,12 @@ impl Host {
                     // UDP may drop; a full buffer or a closed peer is handled like packet loss.
                     if let Some((socket, _)) = socket {
                         let _ = socket.send_to(&t.contents, t.destination);
-                    } else if let Some((socket, to, data)) =
+                    } else if let Some((socket, to, packets)) =
                         self.ways.wrap(t.source, t.destination, &t.contents)
                     {
-                        let _ = self.sockets[socket].0.send_to(&data, to);
+                        for packet in packets {
+                            let _ = self.sockets[socket].0.send_to(&packet, to);
+                        }
                     }
                 }
                 Output::Event(event) => match event {
@@ -1908,10 +1912,16 @@ mod tests {
 
     #[test]
     fn amsel_as_the_guest_takes_the_way_over_the_server_of_the_link() {
-        let (access, _stop) = crate::turn::tests::server();
+        for covered in [true, false] {
+            over_the_server_of_the_link(covered);
+        }
+    }
+
+    fn over_the_server_of_the_link(covered: bool) {
+        let (access, _stop) = crate::turn::tests::server(covered);
         let mut host = host();
         host.open_ways(Scout::start(Plan { turn: vec![access], ..Default::default() })).unwrap();
-        assert_eq!(host.reach().turn, Some(true));
+        assert_eq!((host.reach().turn, host.reach().covered), (Some(true), Some(covered)));
         let mut link = Link::read(&host.fragment()).unwrap();
         // Nobody answers at the only address of the host itself.
         let silent = UdpSocket::bind((LOCAL, 0)).unwrap();

@@ -265,6 +265,11 @@ impl Allocation {
         self.step == Step::Forbidden
     }
 
+    /// The way to the server is gone, and the address there with it.
+    pub fn end(&mut self) {
+        self.step = Step::Refused;
+    }
+
     /// The question which is due. `id` is fresh; a repeated question may have a new number.
     pub fn ask(&mut self, id: Id) -> Vec<u8> {
         self.id = id;
@@ -391,7 +396,10 @@ pub mod tests {
 
     /// A TURN server on this computer until the test ends. It knows one user and lets everybody
     /// meet, which is enough for the ways of a call.
-    pub fn server() -> (Access, std::sync::mpsc::Sender<()>) {
+    /// With `covered` it speaks DTLS alone, otherwise it knows none and stays silent then.
+    pub fn server(covered: bool) -> (Access, std::sync::mpsc::Sender<()>) {
+        use crate::cover::tests::Server;
+        use std::collections::HashMap;
         use std::net::UdpSocket;
         let open = || {
             let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -406,16 +414,28 @@ pub mod tests {
         std::thread::spawn(move || {
             let mut places: Vec<(SocketAddr, UdpSocket)> = Vec::new();
             let mut buf = [0; 2000];
+            let mut covers: HashMap<SocketAddr, Server> = HashMap::new();
+            let say = |covers: &mut HashMap<SocketAddr, Server>, to: SocketAddr, data: Vec<u8>| {
+                let packets = if covered { covers.get_mut(&to).unwrap().send(&data) } else { vec![data] };
+                packets.iter().for_each(|p| assert_eq!(socket.send_to(p, to).unwrap(), p.len()));
+            };
             while stopped.try_recv() != Err(std::sync::mpsc::TryRecvError::Disconnected) {
                 while let Ok((n, from)) = socket.recv_from(&mut buf) {
-                    let m = Message::read(&buf[..n]).unwrap();
+                    let mut data = buf[..n].to_vec();
+                    if covered {
+                        let (mut told, back) = covers.entry(from).or_insert_with(Server::new).receive(&data);
+                        back.iter().for_each(|p| assert_eq!(socket.send_to(p, from).unwrap(), p.len()));
+                        let Some(message) = told.pop() else { continue };
+                        data = message;
+                    }
+                    let Some(m) = Message::read(&data) else { continue };
                     if m.kind == SEND {
                         let (_, place) = places.iter().find(|(owner, _)| *owner == from).unwrap();
                         let _ = place.send_to(m.get(CONTENT).unwrap(), m.address(PEER).unwrap());
                         continue;
                     }
                     if !m.signed(&key) {
-                        socket.send_to(&answer(m.kind | FAILURE, &m.id, &[], refusal(401)), from).unwrap();
+                        say(&mut covers, from, answer(m.kind | FAILURE, &m.id, &[], refusal(401)));
                         continue;
                     }
                     if m.kind == ALLOCATE && places.iter().all(|(owner, _)| *owner != from) {
@@ -424,14 +444,14 @@ pub mod tests {
                     let (_, place) = places.iter().find(|(owner, _)| *owner == from).unwrap();
                     let own = place.local_addr().unwrap();
                     let said = answer(m.kind | SUCCESS, &m.id, &key, |w| w.address(RELAYED, own));
-                    socket.send_to(&said, from).unwrap();
+                    say(&mut covers, from, said);
                 }
                 for (owner, place) in &places {
                     while let Ok((n, from)) = place.recv_from(&mut buf) {
                         let mut w = Writer::new(DATA, &ID);
                         w.address(PEER, from);
                         w.put(CONTENT, &buf[..n]);
-                        let _ = socket.send_to(&w.0, owner);
+                        say(&mut covers, *owner, w.0);
                     }
                 }
                 std::thread::sleep(Duration::from_millis(1));

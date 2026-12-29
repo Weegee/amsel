@@ -721,6 +721,13 @@ msgstr ""
 msgid "{} works."
 msgstr "{} funktioniert."
 
+msgid ""
+"{} works, but without DTLS: the network can see what Amsel asks it, not the "
+"call itself."
+msgstr ""
+"{} funktioniert, aber ohne DTLS: Das Netz sieht, was Amsel dort fragt, nicht "
+"den Anruf selbst."
+
 msgid "There is no server named {}. Check the spelling and your connection."
 msgstr ""
 "Es gibt keinen Server namens {}. Prüfe die Schreibweise und deine Verbindung."
