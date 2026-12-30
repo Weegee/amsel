@@ -263,7 +263,7 @@
                     android:layout_width="match_parent"
                     android:background="@drawable/pill_main"
                     android:text="@string/save"
-                    android:textColor="@color/on_main" />
+                    android:textColor="@color/icon_ink" />
 
                 <Button
                     android:id="@+id/page_default"
