@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- The window on the PC looks more like the phone: round buttons, and the one which matters most is rose, as is “Check” in a call. Everything else keeps the colours of your desktop. Borders and the keyboard focus are easier to see.
-- German: the window now says “Prüfcode” as the guest page and the app do, not “Prüfzahl”.
 - Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this. Also new: screen readers such as Orca now find and press the buttons of the window, see `docs/screen-reader.md` (not yet tried with Orca).
 - `man amsel` explains every command and option, and `amsel log --help` those of the debug log, in English and German.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
@@ -15,6 +13,7 @@
 - `--json`: `stats` and `ended` name in `interface` what the call runs over: `wlan`, `lan`, `mobile`, `tunnel` or `other`. The report names it as well, without addresses. `stats` names in `refused_why` why the last frame was refused.
 - Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. It also says before that the browser may ask for access to your local network, and waits longer while it may be asking. A microphone which gives no sound is also told after the page had to connect anew, for example for a stuck picture. Update the guest page for this. If the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”. Fixed, security: a guest in Safari could send the first moments of a call without the encryption from end to end, only with that of the connection (seen with WebKit for Linux). Your side never showed them, now nothing is sent before the encryption runs.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
+- The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”.
 - The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”. Its green and orange signs can now be seen on the light window too. The window before and after a call, and the Android app, show the logo beside or above the name.
 - Android: a trouble shows as a card, and “How the call is doing” has what happened, live values and buttons to share a report or a log.
 
