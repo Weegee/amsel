@@ -632,6 +632,8 @@ def main():
     # A screen like that of a small phone, 400 × 857 dp; the default of the emulator is narrower.
     adb("shell", "wm", "size", "420x900")
     adb("shell", "wm", "density", "168")
+    # Soon after its start Android holds pop-ups back; the checks of a waiting guest need them.
+    adb("shell", "settings", "put", "system", "notification_cooldown_enabled", "0")
     with sync_playwright() as playwright:
         for call.case_name, case in (("app-settings", app_keeps_the_page),
                                      ("app-guest", lambda: app_is_guest(page_url)),
