@@ -58,6 +58,7 @@ shows() {
         sleep 2
     done
     echo "FAIL     apk: the app does not show: $1" >&2
+    adb exec-out screencap -p >"$out/$2-missing.png" || true
     adb logcat -d -b crash >&2
     return 1
 }
@@ -204,8 +205,11 @@ run_test() {
     taps Skip
     shows "Create link" screen-en
     colours "Create link" start
-    adb shell pm grant de.wg.amsel android.permission.CAMERA
-    adb shell pm grant de.wg.amsel android.permission.RECORD_AUDIO
+    # With all it asks for, no dialog stands between the button and the waiting page.
+    local permission
+    for permission in CAMERA RECORD_AUDIO POST_NOTIFICATIONS ACCESS_LOCAL_NETWORK; do
+        adb shell pm grant de.wg.amsel "android.permission.$permission"
+    done
     large "Create link" start "Create link"
     # Cold starts until the window is drawn. The emulator draws in software, so this says how one
     # build compares with another, not what a phone needs.
