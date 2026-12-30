@@ -535,6 +535,11 @@ impl<'a> Swap<'a> {
         self.due.get_or_insert_with(|| Instant::now() + SWAP_FIRST);
     }
 
+    /// A new connection stands: whoever is there now has to hear it again.
+    fn renewed(&mut self, as_host: bool) {
+        self.say = as_host && self.begun;
+    }
+
     fn takes_part(&self) -> bool {
         self.on && self.folder.is_some()
     }
@@ -795,6 +800,7 @@ pub fn run<P: Platform>(
                     sender.keyframe();
                 }
                 Happening::Connected => {
+                    swap.renewed(settings.join.is_none());
                     rang = true;
                     watch.signs.remove("keys");
                     watch.set("path", "up");
