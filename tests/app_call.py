@@ -1011,14 +1011,25 @@ class Turn:
             ip saddr != {TURN} udp dport {GUARDED} drop
             ip daddr != {TURN} udp sport {GUARDED} drop
             ip6 nexthdr udp udp dport {GUARDED} drop
-        }} }}""")
+        }}
+        }}""")
         with open(call.OUT / "app-turn.log", "w", encoding="utf-8") as log:
             self.process = subprocess.Popen(
                 ["turnserver", "-n", "--log-file=stdout", f"--listening-ip={TURN}", f"--relay-ip={TURN}",
                  f"--realm={outside.REALM}", "--use-auth-secret", f"--static-auth-secret={self.key}", "--no-cli",
                  *outside.certificate(self.folder.name, outside.CERTIFICATES["turn"]),
                  f"--pidfile={self.folder.name}/turn.pid"], stdout=log, stderr=subprocess.STDOUT)
-        time.sleep(1)
+        check(soon(self.answers), "the TURN server answers")
+
+    @staticmethod
+    def answers():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asking:
+            asking.settimeout(1)
+            try:
+                asking.sendto(struct.pack(">HHI", 1, 0, 0x2112A442) + os.urandom(12), (TURN, 3478))
+                return bool(asking.recv(1500))
+            except OSError:
+                return False
 
     def end(self):
         self.process.terminate()
