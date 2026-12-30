@@ -48,7 +48,7 @@
     <string name="failed_network">Kein Netz. Schalte WLAN oder Mobilfunk ein und versuche es noch einmal.</string>
     <string name="failed_expired">Der Link ist abgelaufen. Erzeuge einen neuen.</string>
     <string name="failed_left">Dein Gast ging, bevor der Anruf begann. Erzeuge einen neuen Link.</string>
-    <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.</string>
+    <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder eine Firewall am Computer der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person die Firewall dort öffnen: „amsel firewall allow“.</string>
     <string name="failed_no_answer_vpn">Keine Verbindung. Vielleicht sperrt dein VPN sie: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann versuche es noch einmal. Der Link kann auch abgelaufen sein.</string>
     <string name="vpn_closed">Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch. Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz und erzeuge dann einen neuen Link.</string>
     <string name="vpn_unheard">Von deinem Gast ist noch nichts angekommen. Hat er schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann erzeuge einen neuen Link.</string>
@@ -59,6 +59,7 @@
     <string name="done">Zurück zum Anfang</string>
     <string name="channel_running">Laufender Anruf</string>
     <string name="channel_guest">Dein Gast ist da</string>
+    <string name="channel_guest_open">Dein Gast ist da, Amsel offen</string>
     <string name="call">Anruf</string>
     <string name="guest_is_here">Dein Gast ist da</string>
     <string name="tap_to_answer">Tippe, um zu antworten.</string>
@@ -108,6 +109,16 @@
     <string name="skip">Überspringen</string>
     <string name="not_now">Nicht jetzt</string>
     <string name="failed_home_network">Im selben WLAN kann auch eine fehlende Erlaubnis der Grund sein: Erlaube in den Einstellungen von Amsel „Geräte in der Nähe“.</string>
+
+    <!-- “Settings” -->
+    <string name="settings">Einstellungen</string>
+    <string name="guest_page">Gastseite</string>
+    <string name="guest_page_text">Links, die du erzeugst, öffnen im Browser diese Seite.</string>
+    <string name="save">Speichern</string>
+    <string name="restore_default">Vorgabe wiederherstellen</string>
+    <string name="page_saved">Gespeichert. Neue Links öffnen diese Seite.</string>
+    <string name="page_refused">Nicht gespeichert. Die Adresse muss mit https:// beginnen, zum Beispiel https://example.org/amsel/, und darf weder „#“ noch Leerzeichen enthalten.</string>
+
     <string name="tour_2_title">Knöpfe im Anruf</string>
     <string name="tour_2">Sie verschwinden nach vier Sekunden. Tippe auf das Bild, dann sind sie wieder da. Halte ein Symbol gedrückt, um zu sehen, was es tut.</string>
     <string name="tour_3_title">Prüfen und Hilfe</string>
@@ -127,6 +138,7 @@
         <item>Keine Verbindung, oder es ruckelt</item>
         <item>Kamera oder Mikrofon gesperrt</item>
         <item>Noch einmal anrufen</item>
+        <item>Eigene Gastseite</item>
         <item>Was wird gespeichert, wer erfährt was?</item>
     </string-array>
     <string-array name="help_texts">
@@ -140,6 +152,7 @@
         <item>Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.</item>
         <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
         <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum.</item>
-        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, und was du bei den zwei Häkchen zu den Knöpfen gewählt hast.</item>
+        <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den zwei Häkchen zu den Knöpfen gewählt hast und die Adresse deiner Gastseite, falls du sie geändert hast.</item>
     </string-array>
 </resources>

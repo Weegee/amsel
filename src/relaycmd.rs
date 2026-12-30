@@ -96,19 +96,27 @@ impl Servers {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let file = file().ok_or(std::io::ErrorKind::NotFound)?;
-        std::fs::create_dir_all(file.parent().expect("a folder"))?;
-        // At no moment there is half a file.
-        let new = file.with_extension("new");
-        std::fs::write(&new, self.text())?;
-        std::fs::rename(new, file)
+        replace(&file().ok_or(std::io::ErrorKind::NotFound)?, &self.text())
     }
 }
 
+/// Writes a file so that at no moment there is half of it.
+pub fn replace(file: &std::path::Path, text: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(file.parent().expect("a folder"))?;
+    let new = file.with_extension("new");
+    std::fs::write(&new, text)?;
+    std::fs::rename(new, file)
+}
+
 fn file() -> Option<PathBuf> {
+    folder().map(|folder| folder.join("relays.conf"))
+}
+
+/// Where the settings of the user are.
+pub fn folder() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     let folder = set("XDG_CONFIG_HOME").filter(|p| p.is_absolute());
-    Some(folder.or_else(|| Some(set("HOME")?.join(".config")))?.join("amsel/relays.conf"))
+    Some(folder.or_else(|| Some(set("HOME")?.join(".config")))?.join("amsel"))
 }
 
 /// Whether this can be the name of such a server.
@@ -155,7 +163,7 @@ impl Keyring for Desktop {
 }
 
 /// Runs a program with this text on its stdin.
-fn feed(mut command: Command, text: &str) -> Option<std::process::Output> {
+pub fn feed(mut command: Command, text: &str) -> Option<std::process::Output> {
     let mut child = command.stdin(Stdio::piped()).spawn().ok()?;
     let written = child.stdin.take()?.write_all(text.as_bytes());
     let told = child.wait_with_output().ok()?;

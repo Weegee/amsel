@@ -104,10 +104,18 @@ VECTORS = """async ([vectors, agreement]) => {
   frames();
   const { seal, open, sealPicture, openPicture, pass, lanes, count } = testing;
   const lane = kid => ({ ...agreed.lanes[kid], next: 0, seen: new Set() });
+  const contact = async ({ exported }, card) => {
+    const [guest, host, root] = await Promise.all(['guest contact', 'host contact', 'contact root'].map(exported));
+    const key = await crypto.subtle.importKey('raw', guest, 'AES-GCM', false, ['encrypt']);
+    const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: new Uint8Array(12) }, key, card);
+    return { guest_contact: text(guest), host_contact: text(host), contact_root: text(root),
+      sealed_card: text(new Uint8Array(sealed)) };
+  };
   found.agreement = {
     hello_sha384: await sha384(hello.message), answer_sha384: await sha384(answer), done: text(agreed.done),
     code: agreed.code, sealed_sound: text(await seal(lane(0), [], given.sound)),
     sealed_picture: text(await sealPicture(lane(3), given.picture)), sealed_part: text(await seal(lane(4), [], given.sound)),
+    ...await contact(agreed, given.sound),
   };
 
   // Frames: every one comes back, and nothing changed, repeated or mirrored is accepted.
@@ -722,6 +730,25 @@ def ringing(browser):
     worker.evaluate(CONTACT, ring)
     check(push(message(sealed[1])) == [["Anna <b>", incoming, f"{origin}/#{sealed[1]}"]] and stored() == 0,
           "a call of a contact is shown with the name and stays closed until the tap")
+    # The first 65 bytes are what the contact keeps; the addresses behind them follow the one who calls.
+    kept = worker.evaluate("""async ([id, call]) => {
+      const own = [...bytes(call).slice(0, 1), ...Array(64).fill(9)];
+      await contacts('readwrite', store => { store.get(id).onsuccess = ({ target }) =>
+        store.put({ ...target.result, link: url([...own, 4, 192, 0, 2, 99, ...bytes(call).slice(70, 72)]) }); });
+      return url([...own, ...bytes(call).slice(65)]);
+    }""", [ring["contact"], ring["link"]])
+    push(message(sealed[1]))
+    now = worker.evaluate("""async id => {
+      const { link, last } = await contacts('readonly', (store, found) => {
+        store.get(id).onsuccess = ({ target }) => found(target.result);
+      });
+      const seat = [7, 1, 65, 1, 66, 1, 67, 4, 192, 0, 2, 1, 1, 2];
+      const beside = url([...bytes(link).slice(0, 65), 4, 192, 0, 2, 99, 1, 2]);
+      return [link, last, moved(link, url([...bytes(link), ...seat])) === link, moved(link, 'BAAA') === link,
+        moved(link, beside) === link];
+    }""", ring["contact"])
+    check(now == [kept, {"time": ring["messages"][1]["time"], "incoming": True}, True, True, True],
+          "a call brings the new addresses of the contact along, but no server, no other secret and no other port")
 
     # The time of the vectors is long past or still to come, so the clock is set to it.
     def opens(n, seconds, fragment=None):

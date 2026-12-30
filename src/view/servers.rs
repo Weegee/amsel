@@ -136,9 +136,9 @@ impl Stack<'_> {
         let theme = &self.pen.theme;
         let (here, hover) = (self.model.focus == Some(id), self.model.hover == Some(id));
         let border = match here {
-            true => (2.0, theme.accent),
-            false if hover => (1.0, theme.accent),
-            false => (1.0, theme.border),
+            true => (2.0, theme.mark()),
+            false if hover => (1.0, theme.mark()),
+            false => (1.0, visible(theme.border, theme.back, theme.text, 3.0)),
         };
         self.items.push(Item::Box { at, radius: 5.0, fill: theme.base, border: Some(border) });
         let field = if id == Id::Key { &page.key } else { &page.name };
@@ -167,11 +167,11 @@ impl Stack<'_> {
         if id == Id::Key {
             let eye = Rect::new(at.x + at.w - at.h, at.y, at.h, at.h).grown(-3.0);
             if self.model.focus_visible && self.model.focus == Some(Id::Peek) {
-                let ring = Some((2.0, theme.accent));
+                let ring = Some((2.0, theme.mark()));
                 self.items.push(Item::Box { at: eye, radius: 5.0, fill: faint(BLACK, 0.0), border: ring });
             }
             let strong = page.peek || self.model.hover == Some(Id::Peek);
-            let colour = if strong { theme.accent } else { self.dimmed() };
+            let colour = if strong { theme.mark() } else { self.dimmed() };
             self.items.push(Item::Icon { at: eye.grown(-3.0), path: icons::VISIBILITY, colour });
             let tip = if page.peek { gettext("Hide what you typed") } else { gettext("Show what you typed") };
             self.control(Id::Peek, eye, true, tip);
@@ -186,10 +186,11 @@ impl Stack<'_> {
         let at = Rect::new((right - w).round(), y.round(), w, h);
         let waits = self.model.servers.as_ref().is_some_and(|page| page.busy);
         if waits && matches!(id, Id::Add | Id::Take(_)) {
-            self.frame(id, at, look, false);
+            self.frame(id, at, at.h / 2.0, look, false);
             let mut text = self.plain(word);
             text.colour = mix(self.pen.theme.back, self.pen.theme.text, 0.45);
-            self.line(at.x + 10.0, at.middle().1, text);
+            let x = (at.x + (at.w - self.pen.measure(&text).0) / 2.0).round();
+            self.line(x, at.middle().1, text);
             self.control(id, at, true, tip);
         } else {
             self.button(id, at, &word, look, tip);
@@ -238,12 +239,16 @@ impl Stack<'_> {
         beside.words(page.only_help.clone());
         let whole = Rect::new(self.x, self.y, self.w, beside.y - self.y);
         if self.model.focus_visible && self.model.focus == Some(Id::Only) {
-            let (at, ring) = (whole.grown(4.0), Some((2.0, theme.accent)));
+            let (at, ring) = (whole.grown(4.0), Some((2.0, theme.mark())));
             self.items.push(Item::Box { at, radius: 5.0, fill: faint(BLACK, 0.0), border: ring });
         }
         let at = Rect::new(self.x, (whole.middle().1 - high / 2.0).round(), pill, high);
         let hover = self.model.hover == Some(Id::Only);
-        let edge = if page.only || hover { theme.accent } else { mix(theme.border, theme.text, 0.3) };
+        let edge = if page.only || hover {
+            theme.mark()
+        } else {
+            visible(theme.border, theme.back, theme.text, 3.0)
+        };
         let inside =
             if page.only { mix(theme.back, theme.accent, 0.6) } else { mix(theme.back, theme.text, 0.12) };
         self.items.push(Item::Box { at, radius: high / 2.0, fill: inside, border: Some((1.0, edge)) });

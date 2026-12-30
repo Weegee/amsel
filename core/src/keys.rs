@@ -111,11 +111,31 @@ pub struct Keys {
     pub host_audio: Bytes,
     pub host_video: Bytes,
     pub guest_report: Bytes,
+    /// For two people who become contacts, see `pair.rs`.
+    pub contact: Contact,
     /// Six digits both sides can read to each other.
     pub code: String,
     /// A random name of this connection, the same on both sides, so that their reports can be put
     /// together. It tells nothing about the keys or the code.
     pub name: String,
+}
+
+/// What each side seals with, and the root of the notifications of `ring.rs`.
+pub struct Contact {
+    pub guest: Bytes,
+    pub host: Bytes,
+    pub root: Bytes,
+}
+
+impl Contact {
+    fn new(exporter: &[u8]) -> Self {
+        let key = |label: &str| SCHEDULE.export(exporter, label, b"");
+        Contact {
+            guest: key("EXPORTER-amsel guest contact"),
+            host: key("EXPORTER-amsel host contact"),
+            root: key("EXPORTER-amsel contact root"),
+        }
+    }
 }
 
 /// The side of the program, between its answer and the last message of the guest.
@@ -183,6 +203,7 @@ impl Exchange {
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
             guest_report: key("EXPORTER-amsel guest report"),
+            contact: Contact::new(&exporter),
             code: String::new(),
             name: name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
         };
@@ -281,6 +302,7 @@ pub mod guest {
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
             guest_report: key("EXPORTER-amsel guest report"),
+            contact: Contact::new(&exporter),
             code: code(&exporter, &hello.nonce, nonce),
             name: super::name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
         };
@@ -366,6 +388,10 @@ mod tests {
             "host_audio": text(&keys.host_audio),
             "host_video": text(&keys.host_video),
             "guest_report": text(&keys.guest_report),
+            "guest_contact": text(&keys.contact.guest),
+            "host_contact": text(&keys.contact.host),
+            "contact_root": text(&keys.contact.root),
+            "sealed_card": text(&crate::pair::Talk::of_guest(&keys.contact).unwrap().seal(&given("sound")).unwrap()),
             "sealed_part": text(&part.part(&given("sound")).unwrap()),
             "sealed_sound": text(&sound.sound(&given("sound")).unwrap()),
             "sealed_picture": text(&video.picture(&given("picture")).unwrap()),
@@ -405,11 +431,17 @@ mod tests {
         assert_eq!(ours.code, theirs.code);
         assert_eq!(ours.name, theirs.name);
         let all = |k: &Keys| {
-            [&k.guest_audio, &k.guest_video, &k.host_audio, &k.host_video, &k.guest_report].map(Vec::clone)
+            let c = &k.contact;
+            let media = [&k.guest_audio, &k.guest_video, &k.host_audio, &k.host_video];
+            [&media[..], &[&k.guest_report, &c.guest, &c.host, &c.root]]
+                .concat()
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
         };
         assert_eq!(all(&ours), all(&theirs));
         let different: std::collections::HashSet<_> = all(&ours).into_iter().collect();
-        assert_eq!(different.len(), 5);
+        assert_eq!(different.len(), 8);
     }
 
     #[test]

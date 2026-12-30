@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use amsel_core::Trouble;
 use amsel_core::call::{self, Command, Commands, Event, Front, Mail, Message, Outcome, Settings};
-use amsel_core::link::{Invite, Link, Refusal, Unreadable, VERSION};
+use amsel_core::link::{Invite, Link, PAGE, Refusal, Unreadable, VERSION, page_ok};
 use amsel_core::media::{Audio, Deliver, Hear, Platform, Source, Voice};
 use amsel_core::net::mailbox;
 use amsel_core::trouble::Step;
@@ -107,7 +107,7 @@ impl Front for Teller {
             Event::Refused(_) | Event::Trouble { .. } | Event::GuestReport => return,
             Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
             Event::Ready => "ready".into(),
-            Event::Ringing => "ringing".into(),
+            Event::Ringing { .. } => "ringing".into(),
             Event::Accepted => "accepted".into(),
             Event::FirstFrame { .. } => "picture".into(),
             Event::Interrupted => "interrupted".into(),
@@ -196,6 +196,7 @@ fn run(wish: &Wish) -> Result<String> {
         remove_noise: true,
         // The app says nowhere yet who would see the address, and Android hides the router.
         scout: RefCell::new(None),
+        contacts: Default::default(),
         timeline: Default::default(),
     };
     let mut phone = Phone {
@@ -237,6 +238,22 @@ pub extern "system" fn Java_de_wg_amsel_Core_check(mut env: JNIEnv, _: JObject, 
         Err(Unreadable::Incomplete) => 1,
         Err(Unreadable::OtherVersion) => 2,
     }
+}
+
+/// The guest page as long as the person names no other one.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_defaultPage(env: JNIEnv, _: JObject) -> jstring {
+    env.new_string(PAGE).map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+/// Whether this address can be the guest page of a link.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_checkPage(
+    mut env: JNIEnv,
+    _: JObject,
+    page: JString,
+) -> jboolean {
+    page_ok(&text(&mut env, &page)).into()
 }
 
 /// Prepares a call, so that commands and events of it have a place. False if the system refuses.

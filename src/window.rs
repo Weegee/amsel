@@ -24,6 +24,7 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
+use crate::firewall;
 use crate::health::{self, Health, Mood, Remedy, Values};
 use crate::layers::{Layer, Spread, Video};
 use crate::media::{self, MissingElement, Own};
@@ -33,7 +34,7 @@ use crate::relaywindow::{Desk, Door};
 use crate::sheet::STEPS;
 use crate::sound::Sound;
 use crate::theme::Files;
-use crate::view::{self, Go, Id, Model, PARTS, Panel, Part, Scene, Sheet, View, minutes};
+use crate::view::{self, Firewall, Go, Id, Model, PARTS, Panel, Part, Scene, Sheet, View, minutes};
 use crate::wayland::{self, Wayland};
 use crate::{
     Options, Printer, TEST, complain, debuglog, fill, guest_report, locale_dir, open_report, outside, report,
@@ -60,6 +61,8 @@ enum Notice {
     Path(&'static str),
     /// Nobody came while the link was valid.
     Expired,
+    /// The person was asked about the firewall: whether guests get in now.
+    Firewall(bool),
     Ringing,
     Code(String),
     Accepted,
@@ -92,7 +95,7 @@ impl Front for Relay {
             Event::Connected { code, .. } => Some(Notice::Code((*code).to_string())),
             // Only a guest is asked before it connects.
             Event::Ready => None,
-            Event::Ringing => Some(Notice::Ringing),
+            Event::Ringing { .. } => Some(Notice::Ringing),
             Event::Accepted => Some(Notice::Accepted),
             Event::FirstFrame { .. } => Some(Notice::FirstFrame),
             Event::Interrupted => Some(Notice::Interrupted(true)),
@@ -167,6 +170,7 @@ fn prepare_environment() {
 pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
     // Before the program gives up the right to start others, and with the desktop still in reach.
     let door = Door::new();
+    let gate = options.firewall.filter(firewall::Found::is_usual).and_then(|_| firewall::Door::new());
     prepare_environment();
     let devices = video_devices();
     let listener = open_report();
@@ -191,7 +195,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     if let Err(status) = crate::gstreamer_ready() {
         return status;
     }
-    match window(options, signal.clone(), restricted, devices, connection, door) {
+    match window(options, signal.clone(), restricted, devices, connection, (door, gate)) {
         Ok(failed) => match (signal.load(Relaxed), failed) {
             (0, false) => ExitCode::SUCCESS,
             (0, true) => ExitCode::FAILURE,
@@ -222,7 +226,7 @@ fn window(
     restricted: &'static str,
     devices: Vec<PathBuf>,
     connection: Connection,
-    door: Door,
+    (door, gate): (Door, Option<firewall::Door>),
 ) -> Result<bool> {
     let (events, wayland) = open(connection, "Amsel", wayland::SIZE)?;
     let (tell, notices) = channel::<Notice>();
@@ -244,6 +248,18 @@ fn window(
     app.door = door;
     app.timeline = options.timeline.clone();
     app.model.told = options.told.clone();
+    app.model.firewall = options.firewall.and_then(|found| match gate {
+        Some(_) => Some(Firewall::Ask { sure: found.scope.is_some() && !found.assumed }),
+        None => (!found.assumed).then(|| Firewall::Tell(firewall::warning(found))),
+    });
+    // A rule which was set once is doubted only when nobody gets in.
+    app.model.firewall_later =
+        firewall::remembered(firewall::LATER) || options.firewall.is_some_and(|found| found.assumed);
+    app.gate = gate;
+    if let Some(gate) = &mut app.gate {
+        let tell = tell.clone();
+        gate.listen(move |allowed| drop(tell.send(Notice::Firewall(allowed))));
+    }
     // Before a camera or a guest is asked for anything: without sound there is no call.
     match Sound::connect(|| {}) {
         Ok(sound) => {
@@ -344,6 +360,8 @@ pub struct App {
     pub scene: Scene,
     /// Opens the window for the servers of the user.
     door: Door,
+    /// Asks for the rule of the firewall, if this program may.
+    gate: Option<firewall::Door>,
     /// What that window works with.
     pub desk: Option<Desk>,
     /// How high it wanted to be so far.
@@ -449,6 +467,8 @@ impl App {
             way: None,
             expired: false,
             servers: None,
+            firewall: None,
+            firewall_later: false,
         };
         App {
             video,
@@ -460,6 +480,7 @@ impl App {
             model,
             scene: Scene::default(),
             door: Door::default(),
+            gate: None,
             desk: None,
             liked: 0.0,
             reach: Reach::default(),
@@ -563,6 +584,12 @@ impl App {
             }
             Notice::Path(path) => self.model.way = Some(way(path, self.reach)),
             Notice::Expired => self.model.expired = true,
+            Notice::Firewall(true) => {
+                self.model.firewall = Some(Firewall::Done);
+                self.model.focus =
+                    Some(Id::Copy).filter(|_| self.model.view == View::Wait).or(self.model.focus);
+            }
+            Notice::Firewall(false) => self.model.firewall = Some(Firewall::Failed),
             Notice::Code(code) => {
                 self.model.checked &= self.model.code == code;
                 self.model.code = code;
@@ -1219,6 +1246,16 @@ impl App {
             Id::FullScreen => {
                 self.close_menu();
                 self.wayland.toggle_full_screen();
+            }
+            Id::AllowFirewall => {
+                let asked = self.gate.as_mut().is_some_and(firewall::Door::ask);
+                self.model.firewall = Some(if asked { Firewall::Asked } else { Firewall::Failed });
+                self.model.focus = Some(Id::Copy);
+            }
+            Id::NotNow => {
+                self.model.firewall_later = true;
+                remember(firewall::LATER, true);
+                self.model.focus = Some(Id::Copy);
             }
             Id::ShowServers => {
                 self.door.open();

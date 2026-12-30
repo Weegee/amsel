@@ -62,7 +62,12 @@ class MainActivity : Activity() {
     private var catching = false
     private lateinit var field: EditText
     private val listener: () -> Unit = ::draw
-    private val hide = Runnable { showButtons(false) }
+    private val hide = Runnable {
+        showButtons(false)
+        // For the tests: how long after the last touch or key the buttons went.
+        if (stack.visibility != View.VISIBLE) Call.seen("buttons\tgone\t${SystemClock.uptimeMillis() - touched}")
+    }
+    private var touched = 0L
     private val tick = object : Runnable {
         override fun run() {
             val seconds = (SystemClock.elapsedRealtime() - Call.since) / 1000
@@ -88,7 +93,8 @@ class MainActivity : Activity() {
     /** The stage before this one; unlike `drawn` it stays while the app is not to be seen. */
     private var entered = Stage.START
 
-    // What the app keeps between calls: that the introduction was seen, and the two choices.
+    // What the app keeps between calls: that the introduction was seen, the two choices and the
+    // guest page, if the person named one.
     private val kept by lazy { getPreferences(MODE_PRIVATE) }
     var introduced: Boolean
         get() = kept.getBoolean("introduced", false)
@@ -102,6 +108,14 @@ class MainActivity : Activity() {
     var hinting: Boolean
         get() = kept.getBoolean("hint", true)
         set(value) = kept.edit().putBoolean("hint", value).apply()
+
+    /** The guest page of new links. Nothing is kept for the default, which may change with the app. */
+    var guestPage: String
+        get() = kept.getString("page", null) ?: Core.defaultPage()
+        set(value) = kept.edit().run {
+            if (value == Core.defaultPage()) remove("page") else putString("page", value)
+            apply()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,6 +153,7 @@ class MainActivity : Activity() {
         on(R.id.first) { first() }
         on(R.id.second) { if (Call.stage == Stage.WAITING) copy() else settings() }
         on(R.id.third) { Call.hangUp() }
+        on(R.id.settings) { more.show(More.Page.SETTINGS) }
         on(R.id.open) { join(field.text.toString()) }
         field.setOnEditorActionListener { _, _, _ ->
             join(field.text.toString())
@@ -181,13 +196,25 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) unexplain()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            unexplain()
+            stir()
+        }
         return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE) unexplain()
+        stir()
         return super.dispatchKeyEvent(event)
+    }
+
+    /** A touch or a key gives buttons which are about to go their whole time again, as on the guest page. */
+    private fun stir() {
+        touched = SystemClock.uptimeMillis()
+        if (root.handler?.hasCallbacks(hide) != true) return
+        root.removeCallbacks(hide)
+        root.postDelayed(hide, QUIET_AFTER)
     }
 
     /** Holding a button says what it does; it never switches anything. */
@@ -377,7 +404,7 @@ class MainActivity : Activity() {
             return draw()
         }
         field.setText("")
-        Call.start(this, link, may(CAMERA))
+        Call.start(this, link, may(CAMERA), guestPage)
     }
 
     private fun settings() {
@@ -509,9 +536,11 @@ class MainActivity : Activity() {
         val were = stack.visibility == View.VISIBLE
         stack.visibility = if (stay || !talking) View.VISIBLE else View.INVISIBLE
         top.visibility = if (talking && stay) View.VISIBLE else View.INVISIBLE
+        // For the tests: from now on a tap reaches them.
+        if (!were && stack.visibility == View.VISIBLE) Call.seen("buttons\tback")
         if (stay || !talking) hint(false) else if (were && hinting) hint(true)
         root.removeCallbacks(hide)
-        if (talking && stay && !reader) root.postDelayed(hide, 4000)
+        if (talking && stay && !reader) root.postDelayed(hide, QUIET_AFTER)
         pictures.place()
     }
 
@@ -585,6 +614,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val QUIET_AFTER = 4000L
         const val LIGHT_BARS = APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS
     }
 }

@@ -1,0 +1,30 @@
+[English](../guest-page.md) | Deutsch
+
+# Eine eigene Gastseite benutzen
+
+Deine Links öffnen <https://weegee.github.io/amsel-guest/>, solange du keine andere Seite nennst. Das hier brauchst du nur, wenn du die Seite selbst betreiben willst.
+
+## Die Seite ins Netz stellen
+
+Kopiere die Dateien aus `web/` (ohne `mlkem/`) auf einen beliebigen Webspeicher mit https. Nimm sie aus derselben Version wie dein Amsel und kopiere sie nach jedem Update neu.
+
+## Am Rechner
+
+Trag in `~/.config/amsel/amsel.conf` ein:
+
+```ini
+[call]
+page=https://example.org/amsel/
+```
+
+Für einen einzelnen Anruf nimmst du `amsel call --page=URL`. Die Variable `AMSEL_PAGE` gilt für eine Shell. `--page` hat Vorrang vor `AMSEL_PAGE`, diese vor der Datei.
+
+## Am Handy
+
+1. Tippe auf der Startseite auf „Einstellungen“. Im Anruf findest du sie unter „Mehr“.
+2. Trag die Adresse unter „Gastseite“ ein.
+3. Tippe auf „Speichern“.
+
+„Vorgabe wiederherstellen“ führt zur Seite oben zurück.
+
+Ein Tippen auf einen Link zu deiner eigenen Seite öffnet die App nicht. Füg den Link auf der Startseite ein oder teile ihn an Amsel.

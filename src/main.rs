@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amsel: one-to-one voice and video calls by link.
 
+mod contactcmd;
 mod debuglog;
+mod firewall;
 mod health;
 mod icons;
 mod layers;
 mod logcmd;
 mod media;
+mod page;
 mod paint;
 mod platform;
 mod post;
@@ -32,8 +35,10 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 use amsel_core::call::{self, Event, Front, Outcome, Summary};
+use amsel_core::link::PAGE;
 use amsel_core::media::Source;
 use amsel_core::net::{Reason, mailbox};
+use amsel_core::pair::Standing;
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::{self, Reach, Scout};
 use anyhow::Result;
@@ -86,12 +91,18 @@ fn complain(what: &str, help: &str) {
 #[derive(Debug)]
 struct Options {
     page: String,
+    /// The contact to call.
+    contact: Option<String>,
+    bell: RefCell<Option<contactcmd::Bell>>,
+    contacts: RefCell<Vec<Standing>>,
     addresses: Vec<IpAddr>,
     port: u16,
     relay: Option<String>,
     scout: RefCell<Option<Scout>>,
     /// Why a server of the user cannot help this call, for the window as well.
     told: Vec<String>,
+    /// The firewall of this computer which keeps guests out.
+    firewall: Option<firewall::Found>,
     size: i32,
     camera: Option<String>,
     software: bool,
@@ -108,15 +119,17 @@ const TEST: &str = "test";
 
 #[derive(Debug)]
 enum Task {
-    Call(Options),
+    Call(Box<Options>),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
+    Contact(contactcmd::Action),
     /// Print the report of the running call.
     Report,
     /// No command at all: the short help.
     Nothing,
     Help,
     Version,
+    Firewall(firewall::Action),
 }
 
 /// Cuts off everything from the first “#” on: it may be the secret of a link.
@@ -161,11 +174,15 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     use lexopt::prelude::*;
     let mut o = Options {
         page: String::new(),
+        contact: None,
+        bell: RefCell::new(None),
+        contacts: RefCell::default(),
         addresses: Vec::new(),
         port: 0,
         relay: None,
         scout: RefCell::new(None),
         told: Vec::new(),
+        firewall: None,
         size: 720,
         camera: None,
         software: false,
@@ -181,8 +198,14 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     if args.next_if(|a| a == "log").is_some() {
         return Ok(logcmd::arguments(args)?.map_or(Task::Help, Task::Log));
     }
+    if args.next_if(|a| a == "contact").is_some() {
+        return Ok(Task::Contact(contactcmd::arguments(args)?));
+    }
     if args.next_if(|a| a == "relay").is_some() {
         return Ok(Task::Relay(relaycmd::arguments(args)?));
+    }
+    if args.next_if(|a| a == "firewall").is_some() {
+        return Ok(Task::Firewall(firewall::arguments(args)?));
     }
     let mut parser = lexopt::Parser::from_args(args);
     let value = |parser: &mut lexopt::Parser| parser.value().and_then(|v| v.string()).map_err(refused);
@@ -190,8 +213,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         match arg {
             Short('p') | Long("page") => {
                 let page = value(&mut parser)?;
-                let web = page.starts_with("http://") || page.starts_with("https://");
-                if !web || page.contains('#') || page.contains(char::is_whitespace) {
+                if !contactcmd::page_fits(&page) {
                     let text = gettext("--page needs an http:// or https:// address without “#”, not “{}”.");
                     return Err(fill(text, &[&without_secret(&page)]));
                 }
@@ -256,6 +278,16 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             Short('h') | Long("help") => return Ok(Task::Help),
             Short('V') | Long("version") => return Ok(Task::Version),
             Value(command) if !call && command == "call" => call = true,
+            Value(name) if call && o.contact.is_none() => {
+                let name = name.into_string().map_err(|n| refused(lexopt::Error::NonUnicodeValue(n)))?;
+                // A pasted link is a secret, and never the name of a contact.
+                if name.contains("://") || name.contains('#') {
+                    return Err(gettext(
+                        "A link opens in a browser. “amsel call” takes the name of a contact.",
+                    ));
+                }
+                o.contact = Some(name.trim().into());
+            }
             Value(command) if !call && command == "report" => {
                 return match parser.next().map_err(refused)? {
                     None => Ok(Task::Report),
@@ -273,18 +305,15 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     if !call {
         return Ok(Task::Nothing);
     }
-    if o.page.is_empty() {
-        return Err(gettext("“amsel call” needs --page=URL, the address of the guest page."));
-    }
-    Ok(Task::Call(o))
+    Ok(Task::Call(Box::new(o)))
 }
 
 fn usage(s: &Style) -> String {
     let (usage, options) = (gettext("Usage:"), gettext("OPTIONS"));
     let indent = " ".repeat(usage.chars().count());
     format!(
-        "{usage} {}{PROG} call --page=URL [{options}]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
-        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
+        "{usage} {}{PROG} call [NAME] [{options}]{}\n{indent} {}{PROG} contact [add|remove]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} firewall [status|allow|remove]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
+        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
     )
 }
 
@@ -300,14 +329,15 @@ fn help() {
     out(&gettext("Call someone who opens a link in a browser. Audio and video go directly"));
     out(&format!("{}\n", gettext("to this computer, or over your own server if you set one up.")));
     out(&format!("{}{}{}", s.bold, gettext("Examples"), s.off));
-    example(gettext("Print a link and wait for one guest:"), "amsel call --page=https://example.org/amsel/");
+    example(gettext("Print a link and wait for one guest:"), "amsel call");
+    example(gettext("Make the phone of a contact ring:"), "amsel call Anna");
     example(
         gettext("Reach a guest outside your network through your own relay:"),
-        "amsel call --page=URL --relay=relay.example.org",
+        "amsel call --relay=relay.example.org",
     );
     example(
         gettext("Offer the public address of the router and a forwarded port:"),
-        "amsel call --page=URL --address=203.0.113.7 --port=40000",
+        "amsel call --address=203.0.113.7 --port=40000",
     );
     example(
         gettext("Save a report of the running call, without link, keys or addresses:"),
@@ -328,6 +358,11 @@ fn help() {
     option("    --log-file=FILE", gettext("Write the debug log to this file"));
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
+    // Translators: both {} are file or web addresses, keep the lines short.
+    let page = gettext(
+        "Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\nin {}, or else {}.",
+    );
+    out(&format!("\n{}", fill(page, &["~/.config/amsel/amsel.conf", PAGE])));
     out(&format!(
         "\n{}",
         gettext("Without --address the link names the addresses of this computer, and Amsel asks")
@@ -335,8 +370,33 @@ fn help() {
     out(&gettext("the router to open the port for this call."));
     out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
     out(&gettext("are sent, and what comes in is counted, not shown or played."));
+    out(&gettext("“amsel firewall” lets guests through the firewall of this computer."));
     out(&gettext("“amsel relay” sets up servers which help if a guest outside does not get through."));
+    out(&gettext("“amsel contact” adds the people whose phone rings when you call them."));
     out(&gettext("“amsel log” finds, shows and deletes the debug log; it holds no links."));
+}
+
+/// Why the address which was set for good is of no use: what is wrong, and what helps.
+pub fn page_refused(wrong: &page::Wrong) -> (String, String) {
+    let (what, help) = match wrong {
+        page::Wrong::Variable(value) => (
+            fill(
+                gettext("{} needs an https:// address without “#” or spaces, not “{}”."),
+                &[page::VARIABLE, &without_secret(value)],
+            ),
+            gettext("Correct the variable, or unset it to use the settings file or {}."),
+        ),
+        page::Wrong::File(file, value) => (
+            fill(
+                gettext(
+                    "“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”.",
+                ),
+                &[&file.display().to_string(), &without_secret(value)],
+            ),
+            gettext("Correct the line, or remove it to use {}."),
+        ),
+    };
+    (what, fill(help, &[PAGE]))
 }
 
 fn number(value: f64, digits: usize) -> String {
@@ -491,6 +551,8 @@ fn print_summary(summary: &Summary) {
 pub struct Printer {
     json: bool,
     stats: bool,
+    /// For the phone of the contact this call is for.
+    bell: Option<contactcmd::Bell>,
     /// What the debug log said last about the pictures.
     shape: Option<(i32, i32, &'static str, Option<&'static str>)>,
 }
@@ -606,7 +668,7 @@ impl Front for Printer {
     fn event(&mut self, event: Event<'_>) {
         self.record(&event);
         match event {
-            Event::Link { url, sandbox, reach } => {
+            Event::Link { url, sandbox, reach, .. } => {
                 if sandbox == "none" {
                     note(&gettext("This kernel cannot restrict what the program may access."));
                 }
@@ -620,6 +682,17 @@ impl Front for Printer {
                 if let Some(text) = outside(reach) {
                     note(&text);
                     note(&gettext("“amsel relay check” asks your servers."));
+                }
+                if let Some(bell) = self.bell.take() {
+                    let (url, json) = (url.to_string(), self.json);
+                    // The push service may take a while to answer.
+                    std::thread::spawn(move || {
+                        let (sent, text) = bell.ring(&url);
+                        if json {
+                            out(&serde_json::json!({"event": "notified", "result": sent.word()}).to_string());
+                        }
+                        note(&text);
+                    });
                 }
                 note(&gettext(
                     "Waiting for the guest. The link is valid for 60 minutes and one call. Ctrl+C stops.",
@@ -648,9 +721,12 @@ impl Front for Printer {
                 self.code(code);
             }
             Event::Ready => self.event_json(event_line("ready")),
-            Event::Ringing => {
+            Event::Ringing { caller } => {
                 self.event_json(event_line("ringing"));
-                note(&gettext("Your guest is here. Accept in the window."));
+                note(&match caller {
+                    Some(name) => fill(gettext("{} is calling. Accept in the window."), &[name]),
+                    None => gettext("Your guest is here. Accept in the window."),
+                });
             }
             Event::Accepted => {
                 self.event_json(event_line("accepted"));
@@ -684,7 +760,12 @@ impl Printer {
     fn record(&mut self, event: &Event<'_>) {
         use tracing::{debug, info, warn};
         match event {
-            Event::Link { sandbox, .. } => info!(target: "amsel::call", sandbox, "link.ready"),
+            Event::Link { sandbox, port_taken, .. } => {
+                if *port_taken {
+                    warn!(target: "amsel::call", "port.taken");
+                }
+                info!(target: "amsel::call", sandbox, "link.ready");
+            }
             Event::Refused(reason) => {
                 let reason = match reason {
                     Reason::WrongSecret => "wrong-secret",
@@ -697,7 +778,7 @@ impl Printer {
                 info!(target: "amsel::call", ms = milliseconds, first, "connected");
             }
             Event::Ready => {}
-            Event::Ringing => info!(target: "amsel::call", "ringing"),
+            Event::Ringing { .. } => info!(target: "amsel::call", "ringing"),
             Event::Accepted => info!(target: "amsel::call", "accepted"),
             Event::FirstFrame { milliseconds } => {
                 info!(target: "amsel::media", ms = milliseconds, "picture.first");
@@ -875,6 +956,9 @@ fn source(camera: Option<&str>) -> Source {
 fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
     let listener = open_report();
+    if let Some(found) = options.firewall.filter(|found| !found.assumed) {
+        note(&firewall::warning(found));
+    }
     // Before GStreamer starts a thread, which would keep the rights it was born with.
     let restricted = sandbox::files(&sandbox::Needs {
         cameras: camera.map(PathBuf::from).into_iter().collect(),
@@ -913,6 +997,7 @@ impl Options {
             scout: RefCell::new(self.scout.take()),
             size: self.size,
             source,
+            contacts: RefCell::new(self.contacts.take()),
             ask,
             remove_noise: true,
             timeline: self.timeline.clone(),
@@ -920,7 +1005,7 @@ impl Options {
     }
 
     fn printer(&self) -> Printer {
-        Printer { json: self.json, stats: self.stats, shape: None }
+        Printer { json: self.json, stats: self.stats, bell: self.bell.take(), shape: None }
     }
 }
 
@@ -934,14 +1019,16 @@ fn main() -> ExitCode {
         return post::run();
     }
     let mut options = match arguments(std::env::args_os().skip(1)) {
-        Ok(Task::Call(options)) => options,
+        Ok(Task::Call(options)) => *options,
         Ok(Task::Report) => return print_report(),
         Ok(Task::Help) => {
             help();
             return ExitCode::SUCCESS;
         }
         Ok(Task::Log(options)) => return logcmd::run(options),
+        Ok(Task::Contact(action)) => return contactcmd::run(action),
         Ok(Task::Relay(action)) => return relaycmd::run(action),
+        Ok(Task::Firewall(action)) => return firewall::run(action),
         Ok(Task::Version) => {
             out(&format!("{PROG} {}", env!("CARGO_PKG_VERSION")));
             return ExitCode::SUCCESS;
@@ -956,6 +1043,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // The phone of a contact opens the page it was added with.
+    if options.contact.is_none() {
+        match page::choose(&options.page, |name| std::env::var_os(name)) {
+            Ok(page) => options.page = page,
+            Err(wrong) => {
+                let (what, help) = page_refused(&wrong);
+                complain(&what, &help);
+                return ExitCode::from(2);
+            }
+        }
+    }
 
     let signal = Arc::new(AtomicUsize::new(0));
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
@@ -971,8 +1069,29 @@ fn main() -> ExitCode {
     if !plan.router {
         plan.public.clear();
     }
+    if let Some(name) = &options.contact {
+        match contactcmd::Bell::new(name) {
+            Ok(bell) => {
+                if options.page.is_empty() {
+                    options.page = bell.page().into();
+                }
+                options.bell.replace(Some(bell));
+            }
+            Err((what, help)) => {
+                complain(&what, &help);
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let known = contactcmd::known();
+    known.said.iter().for_each(|text| note(text));
+    options.contacts.replace(known.standing);
+    if options.port == 0 {
+        options.port = known.port;
+    }
     options.scout.replace(Some(Scout::start(plan)));
     let log = start_log(&options);
+    options.firewall = firewall::in_the_way(options.port);
     let code = if options.window {
         window::run(options, signal.clone(), &log)
     } else {
@@ -1039,7 +1158,8 @@ mod tests {
     #[test]
     fn wrong_options_are_refused() {
         let page = "--page=https://example.org/";
-        assert!(parse(&["call"]).unwrap_err().contains("--page"));
+        let Ok(Task::Call(o)) = parse(&["call"]) else { panic!("a call needs no option") };
+        assert!(o.page.is_empty(), "the page is chosen afterwards, see page.rs");
         for args in [
             &["call", page, "--size=600"][..],
             &["call", "--page=ftp://x"],

@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 amsel-core = { path = "core" }
+amsel-firewall = { path = "firewall" }
 anyhow = "1"
 calloop = "0.14"
 calloop-wayland-source = "0.4"
@@ -22,6 +23,7 @@ libc = "0.2"
 pango = { version = "0.22", features = ["v1_44"] }
 pangocairo = "0.22"
 pipewire = { version = "0.10", features = ["v0_3_49"] }
+qrcodegen = "1.8"
 rustix = { version = "1", features = ["process", "termios"] }
 # TLS of the process which sends notifications, with the trust store of the system; see src/post.rs.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
@@ -55,6 +57,6 @@ rustfft.opt-level = 3
 lto = "thin"
 
 [workspace]
-members = ["core", "relay"]
-# Whoever builds or tests the program, such as the Arch package, does the same with the core.
-default-members = [".", "core"]
+members = ["core", "firewall", "relay"]
+# Whoever builds or tests the program, such as the Arch package, does the same with these.
+default-members = [".", "core", "firewall"]

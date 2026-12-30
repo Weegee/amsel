@@ -13,7 +13,7 @@ use crate::health::{self, Health, Mood};
 use crate::paint::{Align, Item, Pen, Rect, Text};
 use crate::sheet::{self, STEPS};
 use crate::sound::Device;
-use crate::theme::{BLACK, Colour, WHITE, faint, mix, rgb};
+use crate::theme::{BLACK, Colour, INK, ROSE, Theme, WHITE, faint, mix, rgb, visible};
 use crate::{fill, icons};
 
 /// The own picture with its border.
@@ -70,6 +70,9 @@ pub enum Id {
     Introduce,
     Checked,
     CloseSheet,
+    /// Lets guests through the firewall of this computer, or puts the question away.
+    AllowFirewall,
+    NotNow,
     /// Opens the window for the servers of the user, which then stand in the ones below.
     ShowServers,
     /// The same after a call nobody came to; this window goes.
@@ -101,6 +104,22 @@ pub enum Sheet {
     Code,
     State,
     Help,
+}
+
+/// How far it is with the firewall of this computer, which keeps guests out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Firewall {
+    /// Whether to let Amsel set its rule; `sure` if the rules could be read.
+    Ask {
+        sure: bool,
+    },
+    /// The system asks for the password.
+    Asked,
+    Failed,
+    /// The rule is there.
+    Done,
+    /// Amsel cannot set the rule here, so it only says what helps.
+    Tell(String),
 }
 
 pub struct Model {
@@ -168,6 +187,9 @@ pub struct Model {
     /// Nobody came while the link was valid.
     pub expired: bool,
     pub servers: Option<servers::Page>,
+    pub firewall: Option<Firewall>,
+    /// The person has put the question about it away; it comes back once nothing arrives.
+    pub firewall_later: bool,
 }
 
 /// The parts of the window, each on a surface of its own, from below to above.
@@ -358,44 +380,54 @@ impl<'a> Stack<'a> {
 
     fn button_size(&self, word: &str) -> (f64, f64) {
         let (w, h) = self.pen.measure(&self.plain(word));
-        (w + 20.0, h + 14.0)
+        (w + 32.0, h + 16.0)
     }
 
     fn control(&mut self, id: Id, at: Rect, enabled: bool, tip: String) {
         self.controls.push(Control { id, at, enabled, tip });
     }
 
-    /// The box of a button as Breeze draws it.
-    fn frame(&mut self, id: Id, at: Rect, look: Look, enabled: bool) {
+    /// The box of a button, round as on the phone, or of a field. The colours are those of the
+    /// desktop, but the one button which matters is rose everywhere.
+    fn frame(&mut self, id: Id, at: Rect, radius: f64, look: Look, enabled: bool) {
         let theme = &self.pen.theme;
         let (hover, pressed) = (self.model.hover == Some(id), self.model.pressed == Some(id));
+        let edge = |colour| visible(colour, theme.back, theme.text, 3.0);
         let (fill, border) = match look {
-            Look::Plain => (theme.button, theme.border),
-            Look::Suggested => (mix(theme.back, theme.accent, 0.2), mix(theme.border, theme.accent, 0.6)),
-            Look::Destructive => (mix(theme.back, theme.error, 0.16), mix(theme.border, theme.error, 0.6)),
+            Look::Plain => (theme.button, edge(theme.border)),
+            // Rose alone is weak against a light window.
+            Look::Suggested => (ROSE, if theme.light() { INK } else { ROSE }),
+            Look::Destructive => {
+                (mix(theme.back, theme.error, 0.16), edge(mix(theme.border, theme.error, 0.6)))
+            }
         };
         let strong = if look == Look::Destructive { theme.error } else { theme.accent };
         let (fill, border) = match () {
             _ if !enabled => (mix(theme.back, theme.text, 0.05), mix(theme.back, theme.border, 0.6)),
-            _ if pressed => (mix(fill, strong, 0.35), strong),
-            _ if hover => (fill, strong),
+            _ if look == Look::Suggested && pressed => (mix(ROSE, INK, 0.18), border),
+            _ if look == Look::Suggested && hover => (mix(ROSE, WHITE, 0.35), border),
+            _ if pressed => (mix(fill, strong, 0.35), edge(strong)),
+            _ if hover => (fill, edge(strong)),
             _ => (fill, border),
         };
         if self.model.focus_visible && self.model.focus == Some(id) {
-            let ring = Some((2.0, theme.accent));
+            let ring = Some((2.0, theme.mark()));
             self.items.push(Item::Box {
                 at: at.grown(3.0),
-                radius: 7.0,
+                radius: radius + 2.0,
                 fill: faint(BLACK, 0.0),
                 border: ring,
             });
         }
-        self.items.push(Item::Box { at, radius: 5.0, fill, border: Some((1.0, border)) });
+        self.items.push(Item::Box { at, radius, fill, border: Some((1.5, border)) });
     }
 
     fn button(&mut self, id: Id, at: Rect, word: &str, look: Look, tip: String) {
-        self.frame(id, at, look, true);
-        let text = self.plain(word);
+        self.frame(id, at, at.h / 2.0, look, true);
+        let mut text = self.plain(word);
+        if look == Look::Suggested {
+            text.colour = INK;
+        }
         let (w, h) = self.pen.measure(&text);
         let (x, y) = ((at.x + (at.w - w) / 2.0).round(), (at.y + (at.h - h) / 2.0).round());
         self.items.push(Item::Text { x, y, text });
@@ -428,8 +460,8 @@ impl<'a> Stack<'a> {
 
     fn checkbox(&mut self, id: Id, on: bool, word: String) {
         let (accent, border, base) = (
-            self.pen.theme.accent,
-            mix(self.pen.theme.border, self.pen.theme.text, 0.3),
+            self.pen.theme.mark(),
+            visible(self.pen.theme.border, self.pen.theme.back, self.pen.theme.text, 3.0),
             self.pen.theme.base,
         );
         let size = (self.pen.em * 1.2).round();
@@ -462,7 +494,7 @@ impl<'a> Stack<'a> {
 
     /// A field which opens a list.
     fn field(&mut self, id: Id, at: Rect, value: &str, enabled: bool) {
-        self.frame(id, at, Look::Plain, enabled);
+        self.frame(id, at, 5.0, Look::Plain, enabled);
         let theme = &self.pen.theme;
         let colour = if enabled { theme.text } else { mix(theme.back, theme.text, 0.45) };
         let text = Text::new(value, colour).within(at.w - 40.0, Align::Start).cut(EllipsizeMode::End);
@@ -511,7 +543,11 @@ impl<'a> Stack<'a> {
             let disc = Rect::new((x + (cell - ROUND) / 2.0).round(), top, ROUND, ROUND);
             let (fill, ink) = self.disc(id, &face, over);
             if self.model.focus_visible && self.model.focus == Some(id) {
-                self.items.push(Item::Ring { at: disc, colour: self.pen.theme.accent, edges: over });
+                self.items.push(Item::Ring {
+                    at: disc,
+                    colour: if over { self.pen.theme.accent } else { self.pen.theme.mark() },
+                    edges: over,
+                });
             }
             self.items.push(Item::Box { at: disc, radius: ROUND / 2.0, fill, border: None });
             self.items.push(Item::Icon { at: disc.grown(-15.0), path: face.icon, colour: ink });
@@ -633,6 +669,7 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 (Id::Cancel, gettext("Cancel"), Look::Plain, end),
             ];
             stack.buttons(buttons, 20.0, Align::Middle);
+            firewall(model, pen, &mut stack, &words);
             for (n, told) in model.told.iter().enumerate() {
                 stack.space(if n == 0 { 24.0 } else { 8.0 });
                 stack.text(words(&stack, told.clone()), Align::Middle);
@@ -641,7 +678,7 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 stack.space(20.0);
                 let size = (pen.em * 1.5).round();
                 let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
-                let colour = if mood == Mood::Bad { pen.theme.error } else { rgb(0xe08a00) };
+                let colour = shade(&pen.theme, mood);
                 stack.items.push(Item::Icon { at, path: sign(mood), colour });
                 stack.space(size + 6.0);
                 stack.text(words(&stack, hint), Align::Middle);
@@ -671,7 +708,8 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 stack.text(words(&stack, duration.clone()), Align::Middle);
                 stack.space(20.0);
             }
-            stack.buttons(vec![close(Id::Close)], 0.0, Align::Middle);
+            let done = (Id::Close, gettext("Close"), Look::Suggested, String::new());
+            stack.buttons(vec![done], 0.0, Align::Middle);
         }
         _ => {
             stack.text(stack.title(gettext("That did not work")), Align::Middle);
@@ -688,6 +726,8 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
             let mut buttons = vec![close(Id::Close)];
             if model.expired {
                 buttons.insert(0, set_up);
+            } else {
+                buttons[0].2 = Look::Suggested;
             }
             stack.buttons(buttons, 20.0, Align::Middle);
         }
@@ -711,6 +751,49 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     scene.panels.push(panel(Part::Base, window, stack.items, stack.controls));
     if let Some(own) = own {
         scene.panels.push(own_panel(model, pen, own, false));
+    }
+}
+
+/// The firewall keeps guests out: one question with two answers, in the form of the other hints.
+fn firewall(model: &Model, pen: &Pen, stack: &mut Stack, words: &dyn Fn(&Stack, String) -> Text) {
+    let Some(state) = &model.firewall else { return };
+    if model.firewall_later && !model.health.wants_server() && matches!(state, Firewall::Ask { .. }) {
+        return;
+    }
+    let text = match state {
+        Firewall::Ask { sure: true } => gettext(
+            "The firewall of this computer keeps guests out. Amsel may add a rule for its port, which stays. It lets guests in from home networks.",
+        ),
+        Firewall::Ask { sure: false } => gettext(
+            "The firewall of this computer probably keeps guests out. Amsel may add a rule for its port, which stays. It lets guests in from home networks.",
+        ),
+        Firewall::Asked => gettext("The system asks for your password. Then guests get in with this link."),
+        Firewall::Failed => gettext(
+            "The firewall was not changed, so it still keeps guests out. “amsel firewall allow” in a terminal says why.",
+        ),
+        Firewall::Done => gettext("The firewall lets guests in from home networks now."),
+        Firewall::Tell(text) => text.clone(),
+    };
+    stack.space(20.0);
+    let size = (pen.em * 1.5).round();
+    let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
+    let (mood, colour) = match state {
+        Firewall::Done => (Mood::Good, rgb(0x27ae60)),
+        _ => (Mood::Warn, rgb(0xe08a00)),
+    };
+    stack.items.push(Item::Icon { at, path: sign(mood), colour });
+    stack.space(size + 6.0);
+    stack.text(words(stack, text), Align::Middle);
+    let again = matches!(state, Firewall::Failed);
+    if again || matches!(state, Firewall::Ask { .. }) {
+        stack.space(12.0);
+        let tip = gettext("The system asks for your password");
+        let allow = if again { gettext("Try again") } else { gettext("Allow") };
+        let mut answers = vec![(Id::AllowFirewall, allow, Look::Plain, tip)];
+        if !again {
+            answers.push((Id::NotNow, gettext("Not now"), Look::Plain, String::new()));
+        }
+        stack.buttons(answers, 20.0, Align::Middle);
     }
 }
 
@@ -873,6 +956,17 @@ fn tint(mood: Mood) -> Colour {
     })
 }
 
+/// The colour of a sign on the ground of the window, where the tones for a dark ground are too
+/// weak: green, orange or the desktop's red, taken towards the text until it can be seen.
+fn shade(theme: &Theme, mood: Mood) -> Colour {
+    let colour = match mood {
+        Mood::Good => rgb(0x27ae60),
+        Mood::Warn => rgb(0xe08a00),
+        Mood::Bad => theme.error,
+    };
+    visible(colour, theme.back, theme.text, 3.0)
+}
+
 fn sign(mood: Mood) -> &'static str {
     if mood == Mood::Good { icons::CHECK_CIRCLE } else { icons::WARNING }
 }
@@ -886,7 +980,7 @@ fn trouble(model: &Model, pen: &Pen, window: Rect, buttons: f64, scene: &mut Sce
     let line = pen.measure(&title.clone().cut(EllipsizeMode::End).within(wide, Align::Start)).1;
     let size = (pen.em * 1.6).round();
     let at = Rect::new(stack.x, ((line - size) / 2.0).round(), size, size);
-    stack.items.push(Item::Icon { at, path: icons::WARNING, colour: rgb(0xe08a00) });
+    stack.items.push(Item::Icon { at, path: icons::WARNING, colour: shade(&pen.theme, Mood::Warn) });
     (stack.x, stack.w) = (at.x + size + 10.0, wide - size - 10.0);
     stack.text(title, Align::Start);
     (stack.x, stack.w) = (at.x, wide);
@@ -981,18 +1075,12 @@ fn live(model: &Model, pen: &Pen, window: Rect, end: f64) -> Option<Panel> {
 /// How every part of the call is doing, and what happened.
 fn state(model: &Model, inner: &mut Stack) {
     let pen = inner.pen;
-    // On the ground of the window the light tones are too weak, so the words keep their colour.
-    let colour = |mood| match mood {
-        Mood::Good => rgb(0x27ae60),
-        Mood::Warn => rgb(0xe08a00),
-        Mood::Bad => pen.theme.error,
-    };
     let size = (pen.em * 1.1).round();
     let entry = |inner: &mut Stack, mood: Mood, words: String, weight: i32| {
         let text = inner.plain(words).sized(1.0, weight).within(inner.w - size - 8.0, Align::Start);
         let tall = pen.measure(&text).1;
         let at = Rect::new(inner.x, inner.y + 1.0, size, size);
-        inner.items.push(Item::Icon { at, path: sign(mood), colour: colour(mood) });
+        inner.items.push(Item::Icon { at, path: sign(mood), colour: shade(&pen.theme, mood) });
         inner.items.push(Item::Text { x: inner.x + size + 8.0, y: inner.y, text });
         inner.space(tall.max(size));
     };
@@ -1034,6 +1122,7 @@ fn badge(at: Rect, text: Text) -> [Item; 2] {
 }
 
 /// The lock with the word “Check” until the digits were compared, and how long the call lasts.
+/// Until then it is a rose button.
 fn lock(model: &Model, pen: &Pen) -> Panel {
     let seconds = model.accepted.map_or(0, |at| at.elapsed().as_secs());
     let time = Text::new(minutes(seconds), WHITE);
@@ -1042,18 +1131,35 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
     let time_w = time_w.max(pen.measure(&Text::new("00:00", WHITE)).0);
     let inside = 18.0 + if model.checked { 0.0 } else { 6.0 + word_w };
     let tall = h.max(18.0) + 12.0;
-    let button = Rect::new(20.0, 18.0, inside + 16.0, tall);
-    let at = Rect::new(12.0, 12.0, button.w + time_w + 28.0, tall + 12.0);
+    let button = Rect::new(18.0, 18.0, inside + 24.0, tall);
+    let at = Rect::new(12.0, 12.0, button.w + time_w + 26.0, tall + 12.0);
     let mut stack = Stack::new(pen, model, at.x, at.w);
-    stack.items.push(Item::Box { at, radius: 10.0, fill: BADGE, border: None });
-    let lit = if model.hover == Some(Id::Lock) { 0.16 } else { 0.0 };
-    let ring = (model.focus_visible && model.focus == Some(Id::Lock)).then_some((2.0, pen.theme.accent));
-    stack.items.push(Item::Box { at: button, radius: 6.0, fill: faint(WHITE, lit), border: ring });
+    stack.items.push(Item::Box { at, radius: at.h / 2.0, fill: BADGE, border: None });
+    let hover = model.hover == Some(Id::Lock);
+    if model.focus_visible && model.focus == Some(Id::Lock) {
+        // The badge is dark whatever the desktop, so a dark accent is brightened.
+        let ring = Some((2.0, visible(pen.theme.accent, INK, WHITE, 3.0)));
+        let around = button.grown(4.0);
+        stack.items.push(Item::Box {
+            at: around,
+            radius: around.h / 2.0,
+            fill: faint(BLACK, 0.0),
+            border: ring,
+        });
+    }
+    let (ground, border, ink) = match model.checked {
+        true => (faint(WHITE, if hover { 0.16 } else { 0.0 }), None, WHITE),
+        false => {
+            let fill = if hover { mix(ROSE, WHITE, 0.35) } else { ROSE };
+            (fill, pen.theme.light().then_some((1.5, INK)), INK)
+        }
+    };
+    stack.items.push(Item::Box { at: button, radius: button.h / 2.0, fill: ground, border });
     let middle = button.middle().1;
-    let sign = Rect::new(button.x + 8.0, middle - 9.0, 18.0, 18.0);
-    stack.items.push(Item::Icon { at: sign, path: icons::LOCK, colour: WHITE });
+    let sign = Rect::new(button.x + 12.0, middle - 9.0, 18.0, 18.0);
+    stack.items.push(Item::Icon { at: sign, path: icons::LOCK, colour: ink });
     if !model.checked {
-        stack.line(sign.x + 24.0, middle, word);
+        stack.line(sign.x + 24.0, middle, Text { colour: ink, ..word });
     }
     stack.line(button.x + button.w + 8.0, middle, time);
     // True for every call, since there is none without it; see docs/development/post-quantum.md.
@@ -1248,7 +1354,10 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
             scene.scroll[0] = scrolled(&mut stack, inner, room, model.scroll[0]);
             stack.y = room.y + room.h + 12.0;
             let mut buttons = vec![close(Id::CloseSheet)];
-            if !help {
+            // Alone it is the one which matters.
+            if help {
+                buttons[0].2 = Look::Suggested;
+            } else {
                 let word = if model.copied { gettext("Copied") } else { gettext("Copy the report") };
                 buttons.insert(0, (Id::Report, word, Look::Suggested, String::new()));
             }
@@ -1414,7 +1523,7 @@ fn tip(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::Theme;
+    use crate::theme::{Theme, contrast};
 
     fn model(view: View) -> Model {
         Model {
@@ -1466,6 +1575,8 @@ mod tests {
             way: None,
             expired: false,
             servers: None,
+            firewall: None,
+            firewall_later: false,
         }
     }
 
@@ -1483,6 +1594,7 @@ mod tests {
                         5 => crate::health::tests::ill(&["keys-refused"]),
                         _ => Health::default(),
                     };
+                    model.firewall = (open < 2).then_some(Firewall::Ask { sure: true });
                     model.advanced = open % 2 == 0;
                     model.menu = open == 1 && matches!(view, View::Ring | View::Call);
                     model.sheet = match open {
@@ -1524,6 +1636,42 @@ mod tests {
         assert!(scene.control(Id::ShowServers).is_some());
         let told = |item: &Item| matches!(item, Item::Text { text, .. } if text.words == model.told[0]);
         assert!(scene.panels[0].items.iter().any(told));
+    }
+
+    /// The question about the firewall is answered here, and comes back only when it matters.
+    #[test]
+    fn the_firewall_is_asked_about_once() {
+        let pen = Pen::new(crate::theme::Theme::default());
+        let mut model = model(View::Wait);
+        let asked = |model: &Model| {
+            let reachable = scene(model, &pen, (960, 640)).reachable();
+            (reachable.contains(&Id::AllowFirewall), reachable.contains(&Id::NotNow))
+        };
+        assert_eq!(asked(&model), (false, false));
+        for (state, expected) in [
+            (Firewall::Ask { sure: true }, (true, true)),
+            (Firewall::Ask { sure: false }, (true, true)),
+            (Firewall::Asked, (false, false)),
+            (Firewall::Failed, (true, false)),
+            (Firewall::Done, (false, false)),
+            (Firewall::Tell("“amsel firewall allow” lets them in.".into()), (false, false)),
+        ] {
+            model.firewall = Some(state.clone());
+            assert_eq!(asked(&model), expected, "{state:?}");
+            for dark in [false, true] {
+                let Some(folder) = std::env::var_os("AMSEL_SHOTS") else { continue };
+                let pen = Pen::new(Theme::breeze(dark));
+                let state = format!("{state:?}").to_lowercase();
+                let name: String = state.chars().take_while(char::is_ascii_alphabetic).collect();
+                let path = std::path::Path::new(&folder)
+                    .join(format!("firewall-{name}-{}.png", if dark { "dark" } else { "light" }));
+                crate::paint::picture(&pen, &scene(&model, &pen, (960, 640)).panels, (960, 640), &path);
+            }
+        }
+        (model.firewall, model.firewall_later) = (Some(Firewall::Ask { sure: true }), true);
+        assert_eq!(asked(&model), (false, false), "put away for good");
+        model.health = crate::health::tests::ill(&["nobody-heard"]);
+        assert_eq!(asked(&model), (true, true), "nothing arrives, so it is asked again");
     }
 
     /// A server helps when nothing arrives, not when the keys of a guest were wrong.
@@ -1629,6 +1777,139 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The signs on the ground of the window, measured where they are drawn.
+    #[test]
+    fn signs_can_be_seen_light_and_dark() {
+        for dark in [false, true] {
+            let theme = Theme::breeze(dark);
+            let back = theme.back;
+            let pen = Pen::new(theme);
+            let mut seen = Vec::new();
+            for (view, sheet, ids) in [
+                (View::Wait, None, &["delay"][..]),
+                (View::Wait, None, &["microphone-silent"]),
+                (View::Call, None, &["microphone-silent"]),
+                (View::Call, Some(Sheet::State), &["loss", "delay"]),
+            ] {
+                let mut model = model(view);
+                (model.microphone, model.sheet) = (true, sheet);
+                model.health = crate::health::tests::ill(ids);
+                let scene = scene(&model, &pen, (960, 640));
+                for item in scene.panels.iter().filter(|p| p.part != Part::Live).flat_map(|p| &p.items) {
+                    match item {
+                        Item::Icon { path, colour, .. }
+                            if *path == icons::WARNING || *path == icons::CHECK_CIRCLE =>
+                        {
+                            let ratio = contrast(*colour, back);
+                            assert!(ratio >= 3.0, "{ids:?} dark={dark}: {ratio:.2}:1");
+                            seen.push(*colour);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            for mood in [Mood::Good, Mood::Warn, Mood::Bad] {
+                assert!(seen.contains(&shade(&pen.theme, mood)), "{mood:?} dark={dark}: not measured");
+            }
+        }
+    }
+
+    /// Each button of the views with words: round, to be seen on the window, its word readable,
+    /// and one of them rose.
+    #[test]
+    fn every_button_is_round_stands_out_and_one_is_rose() {
+        let accents = [0x3daee9, 0xf5c211, 0x1a237e, 0xe93d58];
+        for (dark, accent) in [false, true].into_iter().flat_map(|d| accents.map(|a| (d, a))) {
+            let theme = Theme { accent: rgb(accent), ..Theme::breeze(dark) };
+            let back = theme.back;
+            let pen = Pen::new(theme);
+            for (name, view, expired) in [
+                ("wait", View::Wait, false),
+                ("ring", View::Ring, false),
+                ("ended", View::Ended, false),
+                ("error", View::Error, false),
+                ("expired", View::Error, true),
+                ("call", View::Call, false),
+            ] {
+                let mut model = model(view);
+                (model.expired, model.focus_visible, model.microphone) = (expired, true, true);
+                let plain = scene(&model, &pen, (960, 640));
+                if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                    let side = if dark { "dark" } else { "light" };
+                    let path = std::path::Path::new(&folder).join(format!("{name}-{side}-{accent:06x}.png"));
+                    crate::paint::picture(&pen, &plain.panels, (960, 640), &path);
+                }
+                let mut rose = 0;
+                for id in plain.reachable() {
+                    if matches!(id, Id::Microphone | Id::Camera | Id::More | Id::HangUp | Id::Own) {
+                        continue;
+                    }
+                    model.focus = Some(id);
+                    let scene = scene(&model, &pen, (960, 640));
+                    let at = scene.control(id).expect("the button").at;
+                    let items: Vec<_> = scene.panels.iter().flat_map(|p| &p.items).collect();
+                    let boxed = |wanted: Rect| {
+                        items.iter().find_map(|item| match item {
+                            Item::Box { at, radius, fill, border } if *at == wanted => {
+                                Some((*radius, *fill, *border))
+                            }
+                            _ => None,
+                        })
+                    };
+                    let (radius, fill, border) = boxed(at).expect("its box");
+                    assert_eq!(radius, at.h / 2.0, "{name} {id:?}: round");
+                    let words = items.iter().find_map(|item| match item {
+                        Item::Text { x, y, text } if at.contains((*x + 1.0, *y + 1.0)) => Some(text),
+                        _ => None,
+                    });
+                    let words = words.expect("its word").colour;
+                    assert!(contrast(words, fill) >= 4.5, "{name} {id:?} {dark}: the word");
+                    rose += usize::from(fill == ROSE);
+                    // In the call the button lies on the dark badge.
+                    let ground = if view == View::Call { INK } else { back };
+                    let edge = border.map_or(fill, |(_, colour)| colour);
+                    let seen = contrast(edge, ground).max(contrast(fill, ground));
+                    assert!(seen >= 3.0, "{name} {id:?} {dark}: {seen}");
+                    let around = at.grown(if view == View::Call { 4.0 } else { 3.0 });
+                    let (_, _, ring) = boxed(around).expect("the keyboard is shown");
+                    let ring = contrast(ring.expect("a ring").1, ground);
+                    assert!(ring >= 3.0, "{name} {id:?} {dark} {accent:06x}: ring {ring}");
+                }
+                assert_eq!(rose, 1, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_only_button_of_the_help_is_rose() {
+        let pen = Pen::new(Theme::default());
+        let mut model = model(View::Call);
+        model.sheet = Some(Sheet::Help);
+        let scene = scene(&model, &pen, (960, 640));
+        assert_eq!(scene.reachable(), [Id::CloseSheet]);
+        let close = scene.control(Id::CloseSheet).expect("the button").at;
+        let mut items = scene.panels.iter().flat_map(|p| &p.items);
+        assert!(items.any(|i| matches!(i, Item::Box { at, fill, .. } if *at == close && *fill == ROSE)));
+    }
+
+    #[test]
+    fn the_word_of_a_waiting_button_stays_in_its_middle() {
+        let pen = Pen::new(Theme::default());
+        let mut model = model(View::Servers);
+        model.servers = Some(servers::Page { busy: true, ..Default::default() });
+        let scene = scene(&model, &pen, (960, 640));
+        let at = scene.control(Id::Add).expect("the button").at;
+        let mut items = scene.panels.iter().flat_map(|p| &p.items);
+        let (x, text) = items
+            .find_map(|item| match item {
+                Item::Text { x, y, text } if at.contains((*x + 1.0, *y + 1.0)) => Some((*x, text)),
+                _ => None,
+            })
+            .expect("its word");
+        let (left, right) = (x - at.x, at.x + at.w - x - pen.measure(text).0);
+        assert!((left - right).abs() <= 1.0, "{left} left, {right} right");
     }
 
     #[test]

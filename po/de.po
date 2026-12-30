@@ -30,8 +30,24 @@ msgstr "--size braucht 540 oder 720, nicht „{}“."
 msgid "There is no command “{}”."
 msgstr "Den Befehl „{}“ gibt es nicht."
 
-msgid "“amsel call” needs --page=URL, the address of the guest page."
-msgstr "„amsel call“ braucht --page=URL, die Adresse der Gastseite."
+msgid ""
+"Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\n"
+"in {}, or else {}."
+msgstr ""
+"Ohne --page öffnet der Link die Seite aus AMSEL_PAGE, aus „page=“ unter [call]\n"
+"in {}, sonst {}."
+
+msgid "{} needs an https:// address without “#” or spaces, not “{}”."
+msgstr "{} braucht eine Adresse mit https:// ohne „#“ und Leerzeichen, nicht „{}“."
+
+msgid "Correct the variable, or unset it to use the settings file or {}."
+msgstr "Berichtige die Variable oder entferne sie, dann gilt die Einstellungsdatei oder {}."
+
+msgid "“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”."
+msgstr "„page“ unter [call] in {} braucht eine Adresse mit https:// ohne „#“ und Leerzeichen, nicht „{}“."
+
+msgid "Correct the line, or remove it to use {}."
+msgstr "Berichtige die Zeile oder entferne sie, dann gilt {}."
 
 msgid "Usage:"
 msgstr "Aufruf:"
@@ -343,10 +359,10 @@ msgid "More"
 msgstr "Mehr"
 
 msgid "Devices, check code and full screen (F10)"
-msgstr "Geräte, Prüfzahl und Vollbild (F10)"
+msgstr "Geräte, Prüfcode und Vollbild (F10)"
 
 msgid "Check code"
-msgstr "Prüfzahl"
+msgstr "Prüfcode"
 
 msgid "Speaker"
 msgstr "Lautsprecher"
@@ -394,10 +410,10 @@ msgid "Default of the system"
 msgstr "Standard des Systems"
 
 msgid "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between."
-msgstr "Prüfzahl {}. Vergleicht sie, sobald ihr sprecht; dein Gast findet seine unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
+msgstr "Prüfcode {}. Vergleicht ihn, sobald ihr sprecht; dein Gast findet seinen unter „Mehr“. Sind beide gleich, sitzt niemand dazwischen."
 
 msgid "Encrypted from end to end, also against future quantum computers. Check code {}"
-msgstr "Von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Prüfzahl {}"
+msgstr "Von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Prüfcode {}"
 
 msgid "The camera cannot be opened. Another program may use it."
 msgstr "Die Kamera lässt sich nicht öffnen. Vielleicht benutzt sie ein anderes Programm."
@@ -1673,17 +1689,302 @@ msgstr "Erweitert"
 msgid "View"
 msgstr "Ansicht"
 
+msgid "The firewall of this computer ({}) keeps guests out. “amsel firewall allow” lets them in."
+msgstr "Die Firewall dieses Rechners ({}) lässt Gäste nicht herein. „amsel firewall allow“ öffnet sie für Anrufe."
+
+msgid "The firewall of this computer ({}) probably keeps guests out. “amsel firewall allow” lets them in."
+msgstr "Die Firewall dieses Rechners ({}) lässt Gäste wahrscheinlich nicht herein. „amsel firewall allow“ öffnet sie für Anrufe."
+
+msgid "Let guests through the firewall of this computer, for ufw and firewalld."
+msgstr "Lässt Gäste durch die Firewall dieses Rechners, bei ufw und firewalld."
+
+msgid "The rule stays and opens UDP port {} alone."
+msgstr "Die Regel bleibt dauerhaft und öffnet nur den UDP-Port {}."
+
+msgid "Show whether guests get in"
+msgstr "Zeigen, ob Gäste hereinkommen"
+
+msgid "Let guests in from home networks"
+msgstr "Gäste aus Heimnetzen hereinlassen"
+
+msgid "Let guests in from the internet as well"
+msgstr "Auch Gäste aus dem Internet hereinlassen"
+
+msgid "Remove the rule of Amsel again"
+msgstr "Die Regel von Amsel wieder entfernen"
+
+msgid "The system asks for your password before anything changes."
+msgstr "Bevor sich etwas ändert, fragt das System nach deinem Passwort."
+
+msgid "Neither ufw nor firewalld is active"
+msgstr "Weder ufw noch firewalld ist aktiv"
+
+msgid "Amsel cannot see the rules of another firewall, such as your own for nftables."
+msgstr "Die Regeln einer anderen Firewall, etwa eigene für nftables, sieht Amsel nicht."
+
+msgid "If guests do not get in, a server of your own helps:"
+msgstr "Kommen Gäste nicht herein, hilft ein eigener Vermittler:"
+
+msgid "Show and add your servers"
+msgstr "Deine Vermittler zeigen und hinzufügen"
+
+msgid "{} probably keeps guests out; only root may read its rules"
+msgstr "{} lässt Gäste wahrscheinlich nicht herein; die Regeln darf nur root lesen"
+
+msgid "{} keeps guests out"
+msgstr "{} lässt Gäste nicht herein"
+
+msgid "{} lets guests in from home networks"
+msgstr "{} lässt Gäste aus Heimnetzen herein"
+
+msgid "{} lets guests in from everywhere"
+msgstr "{} lässt Gäste von überall herein"
+
+msgid "Install Amsel as a package, or set the rule yourself: {}"
+msgstr "Installiere Amsel als Paket oder setze die Regel selbst: {}"
+
+msgid "Neither ufw nor firewalld is active, so nothing was changed."
+msgstr "Weder ufw noch firewalld ist aktiv, deshalb wurde nichts geändert."
+
+msgid "The part of Amsel which changes the firewall is not installed."
+msgstr "Der Teil von Amsel, der die Firewall ändert, ist nicht installiert."
+
+msgid "The firewall was not changed."
+msgstr "Die Firewall wurde nicht geändert."
+
+msgid "The question for the password was closed."
+msgstr "Die Frage nach dem Passwort wurde geschlossen."
+
+msgid "The system did not give its permission."
+msgstr "Das System hat es nicht erlaubt."
+
+msgid "pkexec is missing. Check that the package polkit is installed."
+msgstr "pkexec fehlt. Prüfe, ob das Paket polkit installiert ist."
+
+msgid "{} now lets guests in from home networks, on UDP port {}. This stays."
+msgstr "{} lässt jetzt Gäste aus Heimnetzen herein, auf dem UDP-Port {}. Das bleibt so."
+
+msgid "{} now lets guests in from everywhere, on UDP port {}. This stays."
+msgstr "{} lässt jetzt Gäste von überall herein, auf dem UDP-Port {}. Das bleibt so."
+
+msgid "The rule of Amsel is gone from {}, UDP port {}."
+msgstr "Die Regel von Amsel ist aus {} entfernt, UDP-Port {}."
+
+msgid "“{}” takes it back."
+msgstr "„{}“ macht es rückgängig."
+
+msgid "“amsel firewall” lets guests through the firewall of this computer."
+msgstr "„amsel firewall“ lässt Gäste durch die Firewall dieses Rechners."
+
+msgid "The firewall of this computer keeps guests out. Amsel may add a rule for its port, which stays. It lets guests in from home networks."
+msgstr "Die Firewall dieses Rechners lässt Anrufe nicht herein. Amsel darf eine Regel für seinen Port eintragen, die dauerhaft bleibt. Sie gilt für Gäste aus Heimnetzen."
+
+msgid "The firewall of this computer probably keeps guests out. Amsel may add a rule for its port, which stays. It lets guests in from home networks."
+msgstr "Die Firewall dieses Rechners lässt Anrufe wahrscheinlich nicht herein. Amsel darf eine Regel für seinen Port eintragen, die dauerhaft bleibt. Sie gilt für Gäste aus Heimnetzen."
+
+msgid "The system asks for your password. Then guests get in with this link."
+msgstr "Das System fragt nach deinem Passwort. Danach kommen Gäste mit diesem Link herein."
+
+msgid "The firewall was not changed, so it still keeps guests out. “amsel firewall allow” in a terminal says why."
+msgstr "Die Firewall wurde nicht geändert und lässt Gäste weiter nicht herein. Den Grund nennt „amsel firewall allow“ im Terminal."
+
+msgid "The system asks for your password"
+msgstr "Das System fragt nach deinem Passwort"
+
+msgid "Allow"
+msgstr "Erlauben"
+
+msgid "Not now"
+msgstr "Nicht jetzt"
+
+msgid "The firewall lets guests in from home networks now."
+msgstr "Die Firewall lässt jetzt Gäste aus Heimnetzen herein."
+
+msgid "The firewall of this computer ({}) keeps guests out of UDP port {}. This lets them in: {}"
+msgstr "Die Firewall dieses Rechners ({}) lässt Gäste nicht auf den UDP-Port {}. Das ändert dieser Befehl: {}"
+
+msgid "The firewall of this computer ({}) probably keeps guests out of UDP port {}. This lets them in: {}"
+msgstr "Die Firewall dieses Rechners ({}) lässt Gäste wahrscheinlich nicht auf den UDP-Port {}. Das ändert dieser Befehl: {}"
+
+msgid "{} probably lets guests in from home networks; only root may read its rules"
+msgstr "{} lässt Gäste aus Heimnetzen wahrscheinlich herein; die Regeln darf nur root lesen"
+
+msgid "{} probably lets guests in from everywhere; only root may read its rules"
+msgstr "{} lässt Gäste von überall wahrscheinlich herein; die Regeln darf nur root lesen"
+
+msgid "Set the rule again if guests do not get in"
+msgstr "Die Regel neu setzen, falls Gäste nicht hereinkommen"
+
+msgid "The rule is there, but {} still keeps guests out."
+msgstr "Die Regel ist da, aber {} lässt Gäste weiter nicht herein."
+
+msgid "Probably a rule of your own turns them away first."
+msgstr "Wahrscheinlich weist eine eigene Regel sie vorher ab."
+
 msgid "How the call is doing (I)"
 msgstr "Wie es dem Anruf geht (I)"
 
-msgid "The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can set up a server which helps: in Amsel, under “amsel relay”."
-msgstr "Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person einen Vermittler einrichten: in Amsel mit „amsel relay“."
+msgid "The link may have expired, this network blocks calls, or the firewall of the other person keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can let you in with Amsel on a computer: “amsel firewall allow” opens the firewall, “amsel relay” adds a server which helps."
+msgstr "Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder die Firewall der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann dich die andere Person mit Amsel am Computer hereinlassen: „amsel firewall allow“ öffnet die Firewall, „amsel relay“ richtet einen Vermittler ein."
 
 msgid "No address of the link answered in time (20 seconds, 30 with a server of the caller, longer while the browser may ask about the local network): link used up, program closed, or a firewall or router drops UDP."
 msgstr "Keine Adresse des Links hat rechtzeitig geantwortet (20 Sekunden, mit einem Vermittler 30, länger, solange der Browser nach dem lokalen Netzwerk fragen kann): Link verbraucht, Programm beendet, oder eine Firewall oder ein Router verwirft UDP."
 
-msgid "If your guest has tapped “Join” already, a firewall on this computer or the router blocks the call. A server of your own mostly helps: “amsel relay window” shows and adds them."
-msgstr "Hat dein Gast schon auf „Beitreten“ getippt, sperrt eine Firewall auf diesem Rechner oder der Router den Anruf. Meist hilft ein eigener Vermittler: „amsel relay window“ zeigt deine und richtet neue ein."
+msgid "If your guest has tapped “Join” already, the firewall of this computer or the router probably blocks the call. “amsel firewall” shows whether guests get in. If they do, a server of your own mostly helps: “amsel relay window”."
+msgstr "Hat dein Gast schon auf „Beitreten“ getippt, sperrt wahrscheinlich die Firewall dieses Rechners oder der Router den Anruf. „amsel firewall“ zeigt, ob Gäste hereinkommen. Tun sie es, hilft meist ein eigener Vermittler: „amsel relay window“."
 
 msgid "No packet of a guest has arrived since the link was made. Answers of a router or a server do not count."
 msgstr "Seit der Link besteht, kam kein Paket eines Gastes an. Antworten von Router und Vermittler zählen nicht."
+
+msgid "The keys cannot be kept in the keyring. Check that secret-tool (libsecret) is installed and the keyring is open."
+msgstr "Die Schlüssel lassen sich nicht im Schlüsselbund ablegen. Prüfe, ob secret-tool (libsecret) installiert und der Schlüsselbund offen ist."
+
+msgid "Another program has the port of your contacts, so they cannot call you now."
+msgstr "Ein anderes Programm belegt den Port deiner Kontakte, deshalb können sie dich jetzt nicht anrufen."
+
+msgid "The keyring does not give out the keys of {}, who cannot call you now."
+msgstr "Der Schlüsselbund gibt die Schlüssel von {} nicht heraus, ein Anruf von dort ist jetzt nicht möglich."
+
+msgid "There is no contact {}."
+msgstr "Es gibt keinen Kontakt {}."
+
+msgid "“amsel contact” lists them."
+msgstr "„amsel contact“ zeigt alle."
+
+msgid "The keys of {} cannot be read or written."
+msgstr "Die Schlüssel von {} lassen sich nicht lesen oder schreiben."
+
+msgid "A notification is on its way to {}."
+msgstr "Eine Mitteilung an {} ist unterwegs."
+
+msgid "The phone of {} takes no notifications any more. Remove this contact and add it again."
+msgstr "Das Telefon von {} nimmt keine Mitteilungen mehr an. Entferne den Kontakt und füge ihn neu hinzu."
+
+msgid "The notification to {} was refused. Send the link instead."
+msgstr "Die Mitteilung an {} wurde abgelehnt. Schicke stattdessen den Link."
+
+msgid "The notification to {} could not be sent. Check your connection, or send the link instead."
+msgstr "Die Mitteilung an {} ließ sich nicht senden. Prüfe deine Verbindung oder schicke stattdessen den Link."
+
+msgid "Incoming call. Tap to open it."
+msgstr "Eingehender Anruf. Zum Öffnen tippen."
+
+msgid "A contact needs a name of at most 60 letters."
+msgstr "Ein Kontakt braucht einen Namen mit höchstens 60 Zeichen."
+
+msgid "Contacts have the guest page on their home screen. “amsel call NAME” makes their"
+msgstr "Kontakte haben die Gastseite auf dem Startbildschirm. „amsel call NAME“ schickt ihrem"
+
+msgid "phone show a notification, and they reach you while Amsel waits for a guest."
+msgstr "Telefon eine Mitteilung, und sie erreichen dich, solange Amsel auf einen Gast wartet."
+
+msgid "The keys are kept in the keyring."
+msgstr "Die Schlüssel liegen im Schlüsselbund."
+
+msgid "Show a code which the phone of Anna scans:"
+msgstr "Einen Code zeigen, den Annas Telefon scannt:"
+
+msgid "Call Anna:"
+msgstr "Anna anrufen:"
+
+msgid "Forget Anna:"
+msgstr "Anna entfernen:"
+
+msgid "Address of your own guest page"
+msgstr "Adresse deiner eigenen Gastseite"
+
+msgid "Your name on the phone (default: your login name)"
+msgstr "Dein Name auf dem Telefon (sonst dein Anmeldename)"
+
+msgid "Remove without asking"
+msgstr "Ohne Rückfrage entfernen"
+
+msgid "No contacts yet"
+msgstr "Noch keine Kontakte"
+
+msgid "Your contacts"
+msgstr "Deine Kontakte"
+
+msgid "Call one"
+msgstr "Anrufen"
+
+msgid "Forget one"
+msgstr "Entfernen"
+
+msgid "Add one: their phone scans a code"
+msgstr "Hinzufügen: das Telefon scannt einen Code"
+
+msgid "On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code."
+msgstr "Öffne auf dem Telefon von {} Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code."
+
+msgid "The link does the same if you send it. It is valid for 60 minutes. Ctrl+C stops."
+msgstr "Der Link tut dasselbe, wenn du ihn verschickst. Er gilt 60 Minuten. Strg+C bricht ab."
+
+msgid "The list of contacts cannot be written"
+msgstr "Die Kontaktliste lässt sich nicht schreiben"
+
+msgid "Added {}. Call with: amsel call {}"
+msgstr "{} hinzugefügt. Anrufen mit: amsel call {}"
+
+msgid "Another call is running, which has the port of your contacts."
+msgstr "Es läuft ein anderer Anruf, der den Port deiner Kontakte belegt."
+
+msgid "End it and add the contact again."
+msgstr "Beende ihn und füge den Kontakt noch einmal hinzu."
+
+msgid "This computer has no network connection."
+msgstr "Dieser Rechner hat keine Netzwerkverbindung."
+
+msgid "Connect it and add the contact again."
+msgstr "Verbinde ihn und füge den Kontakt noch einmal hinzu."
+
+msgid "Nobody opened the link."
+msgstr "Niemand hat den Link geöffnet."
+
+msgid "Add the contact again for a new one."
+msgstr "Füge den Kontakt noch einmal hinzu, dann gibt es einen neuen."
+
+msgid "The phone left before the contact was stored. Nothing was added."
+msgstr "Das Telefon war weg, bevor der Kontakt gespeichert war. Es wurde nichts hinzugefügt."
+
+msgid "Add the contact again for a new code."
+msgstr "Füge den Kontakt noch einmal hinzu, dann gibt es einen neuen Code."
+
+msgid "The contact was not added: {}"
+msgstr "Der Kontakt wurde nicht hinzugefügt: {}"
+
+msgid "Removing a contact needs your answer."
+msgstr "Zum Entfernen eines Kontakts ist deine Antwort nötig."
+
+msgid "Without a terminal use --yes."
+msgstr "Ohne Terminal hilft --yes."
+
+msgid "Remove {}? To call again you both have to add each other anew. [y/N]"
+msgstr "{} entfernen? Für weitere Anrufe müsst ihr euch neu hinzufügen. [j/N]"
+
+msgid "y yes"
+msgstr "j ja y yes"
+
+msgid "Nothing was removed."
+msgstr "Es wurde nichts entfernt."
+
+msgid "{} could not be removed."
+msgstr "{} ließ sich nicht entfernen."
+
+msgid "There already is a contact {}."
+msgstr "Es gibt schon einen Kontakt {}."
+
+msgid "Choose another name, or remove it first."
+msgstr "Wähle einen anderen Namen oder entferne ihn zuerst."
+
+msgid "A link opens in a browser. “amsel call” takes the name of a contact."
+msgstr "Ein Link gehört in den Browser. „amsel call“ nimmt den Namen eines Kontakts."
+
+msgid "Make the phone of a contact ring:"
+msgstr "Das Telefon eines Kontakts klingeln lassen:"
+
+msgid "“amsel contact” adds the people whose phone rings when you call them."
+msgstr "„amsel contact“ fügt Leute hinzu, deren Telefon klingelt, wenn du anrufst."
+
+msgid "{} is calling. Accept in the window."
+msgstr "{} ruft an. Nimm im Fenster an."

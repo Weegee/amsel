@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Messages of pacman. The package itself never changes the firewall.
+
+pre_remove() {
+	if [ -e /etc/ufw/user.rules ] && grep -q '^### tuple ###.* comment=616d73656c' /etc/ufw/user.rules ||
+		grep -qs 'port="27843"' /etc/firewalld/zones/*.xml; then
+		echo 'The firewall still has the rule of Amsel for UDP port 27843.'
+		echo 'To remove it: install Amsel again, run "amsel firewall remove", then remove Amsel.'
+	fi
+}

@@ -48,6 +48,13 @@ def adb(*words, text=None, raw=False):
     return done.stdout
 
 
+TOOLS = ("microphone", "camera", "more", "hang_up")
+
+
+def middle(box):
+    return (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+
+
 def focused_on(window):
     """Whether the window which has the focus is this one."""
     return re.search(rf"mCurrentFocus=.*{window}", adb("shell", "dumpsys", "window", "displays")) is not None
@@ -104,9 +111,10 @@ class App:
             time.sleep(0.5)
         return None
 
-    def box(self, name):
-        """The edges of a view on the screen, if it can be seen. Works while the picture moves,
-        unlike uiautomator, which waits for a screen that stands still. Scrolling is not counted."""
+    def look(self, name):
+        """The edges of a view on the screen, and whether it can be seen ("V"), only keeps its place
+        ("I") or takes no part in the layout ("G"). Works while the picture moves, unlike
+        uiautomator, which waits for a screen that stands still. Scrolling is not counted."""
         path = []
         for line in adb("shell", "dumpsys", "activity", APP).splitlines():
             view = re.match(r"( *)[\w.$]+\{\w+ (\S)\S* \S+ (-?\d+),(-?\d+)-(-?\d+),(-?\d+)(?: #\w+ \S+?:id/(\w+))?", line)
@@ -115,16 +123,22 @@ class App:
             depth, (left, top, right, bottom) = len(view[1]), map(int, view.group(3, 4, 5, 6))
             while path and path[-1][0] >= depth:
                 path.pop()
-            x, y, seen = path[-1][1:] if path else (0, 0, True)
-            path.append((depth, x + left, y + top, seen and view[2] == "V"))
+            x, y, seen = path[-1][1:] if path else (0, 0, "V")
+            # "G" hides more than "I", and "I" more than "V": what holds a view counts as well.
+            path.append((depth, x + left, y + top, min(seen, view[2], key="GIV".index)))
             if view[7] == name:
-                return (x + left, y + top, x + right, y + bottom) if path[-1][3] else None
-        return None
+                return (x + left, y + top, x + right, y + bottom), path[-1][3]
+        return None, "G"
+
+    def box(self, name):
+        """The edges of a view on the screen, if it can be seen."""
+        box, state = self.look(name)
+        return box if state == "V" else None
 
     def place(self, name):
         """The middle of a view on the screen, if it can be seen."""
         box = self.box(name)
-        return box and ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+        return box and middle(box)
 
     def tap(self, name, timeout=15):
         end, last = time.monotonic() + timeout, None
@@ -184,29 +198,61 @@ class App:
     def swipe(self, start, end, milliseconds=400):
         adb("shell", "input", "swipe", *map(str, (*start, *end, milliseconds)))
 
+    def popups(self):
+        """What the system did with a notification of Amsel over the screen: “1” shown, “0” taken away."""
+        log = adb("logcat", "-b", "events", "-d", "-s", "sysui_heads_up_status")
+        return [line.rstrip(" ]").rpartition(",")[2] for line in log.splitlines() if APP in line]
+
+    def channels(self):
+        """The channels of the notifications Amsel has now."""
+        dump = adb("shell", "dumpsys", "notification", "--noredact")
+        return re.findall(rf"NotificationRecord\(.*pkg={APP} .*Notification\(channel=(\S+)", dump)
+
     def gone(self, name, timeout=12):
         end = time.monotonic() + timeout
         while time.monotonic() < end and self.place(name):
             time.sleep(0.5)
         return not self.place(name)
 
-    def press(self, what, name, *words):
-        """Taps a button of the talk until the window says so. The buttons go after four seconds: a
-        tap which comes too late lands on the picture and only brings them back."""
+    def press(self, what, name, *words, at=None):
+        """Taps a button of the talk until the window says so. The buttons go after four seconds, and
+        on a busy computer a look at the screen is older than that when the tap arrives. So while they
+        are hidden, wake_and_tap does both on the device. A button which takes no room while hidden
+        needs its place from before, in "at"."""
         before = self.told(*words)
-        for _ in range(6):
-            place = self.place(name)
+        for _ in range(3):
+            box, state = self.look(name)
             # Asked after looking: a late answer to the last tap must not lead to a second one.
             if self.told(*words) > before:
                 break
-            if not place:
-                self.tap("call")
-                continue
-            adb("shell", "input", "tap", *map(str, place))
-            end = time.monotonic() + 1.5
-            while time.monotonic() < end and self.told(*words) <= before:
-                time.sleep(0.2)
+            spot = at if state == "G" else middle(box)
+            if spot and state == "V":
+                adb("shell", "input", "tap", *map(str, spot))
+            elif spot and (picture := self.place("call")):
+                self.wake_and_tap(picture, spot)
+            # Longer than the buttons stay: after it, they are hidden or the tap has arrived.
+            soon(lambda: self.told(*words) > before, 5)
+        if self.told(*words) <= before:
+            self.picture("missing")
         return check(self.told(*words) > before, what)
+
+    def wake_and_tap(self, picture, button):
+        """Taps the picture, waits on the device until the app says that the buttons are back, and
+        taps the button at once: a second tap which is there before that still lands on the picture."""
+        count = f"run-as {APP} grep -c buttons.back files/events"
+        adb("shell", f"old=$({count}); input tap {picture[0]} {picture[1]}; n=0; "
+                     f"while [ $({count}) -le $old ] && [ $n -lt 100 ]; do n=$((n+1)); sleep 0.05; done; "
+                     f"input tap {button[0]} {button[1]}")
+
+    def resize(self, width):
+        """Sets the width of the screen and waits until the window has laid out its buttons for it."""
+        adb("shell", "wm", "size", f"{width}x900")
+
+        def laid_out():
+            root, more = self.look("root")[0], [self.look(name)[0] for name in TOOLS]
+            return root and root[2] - root[0] == width and all(box and 0 <= box[0] < box[2] <= width for box in more)
+
+        check(soon(laid_out, 30), f"the window follows a screen {width} points wide")
 
     def focused(self):
         """The names of the views which have the keyboard."""
@@ -546,6 +592,8 @@ def more_of_a_talk(app):
     app.does("“Help” opens", lambda: app.tap("help_open"), "more", "HELP")
     app.picture("help")
     app.does("Back returns to “More”", app.back, "more", "MAIN")
+    app.does("“Settings” opens from “More”", lambda: app.tap("settings_open"), "more", "SETTINGS")
+    app.does("and Back returns to “More”", app.back, "more", "MAIN")
     app.does("“Values” opens", lambda: app.tap("values_open"), "values")
     time.sleep(2)
     values = app.events("ui")
@@ -589,6 +637,9 @@ def more_of_a_talk(app):
     hints = app.told("peek")
     app.press("the microphone goes off", "microphone", "microphone", "false")
     check(app.gone("stack"), "the buttons go after a while")
+    went = [int(event[3]) for event in app.events("ui") if event[1:3] == ["buttons", "gone"]]
+    check(bool(went) and went[-1] >= 4000,
+          f"a touch gives the buttons their whole time again: they went {went[-1:]} ms after it")
     check(app.told("peek") == hints and app.place("muted_sign") is not None,
           "without the hint, which is switched off; the sign of the muted microphone stays")
     app.press("“More” opens from the hidden buttons", "more", "more", "MAIN")
@@ -602,36 +653,40 @@ def more_of_a_talk(app):
 def in_german(app):
     """The new views in the other language, with the camera button on the own picture."""
     # The narrowest phone: 320 dp.
-    adb("shell", "wm", "size", "336x900")
-    time.sleep(3)
+    app.resize(336)
     app.press("“Mehr” opens", "more", "more", "MAIN")
     app.picture("more-de")
     app.does("its help", lambda: app.tap("help_open"), "more", "HELP")
     app.picture("help-de")
     app.does("Back", app.back, "more", "MAIN")
+    app.does("its settings", lambda: app.tap("settings_open"), "more", "SETTINGS")
+    app.picture("settings-de")
+    app.does("Back once more", app.back, "more", "MAIN")
     app.does("the introduction can be seen again", lambda: app.tap("tour_again"), "tour", "1")
     app.picture("tour-de")
     card = app.box("tour_card")
     check(card is not None and card[0] > 0 and card[2] < 336, f"the introduction fits a narrow screen: {card}")
     app.does("Back closes it", app.back, "tour", "closed")
-    if not app.place("hang_up"):
-        app.tap("call")
-    boxes = [app.box(name) for name in ("microphone", "camera", "more", "hang_up")]
-    check(all(box and box[0] >= 0 and box[2] <= 336 for box in boxes), f"and so do the buttons: {boxes}")
-    adb("shell", "wm", "size", "420x900")
-    time.sleep(3)
+    # Hidden buttons keep their places.
+    looked = [app.look(name) for name in TOOLS]
+    check(all(state != "G" and box[0] >= 0 and box[2] <= 336 for box, state in looked), f"and so do the buttons: {looked}")
+    app.resize(420)
 
 
 def camera_on_the_own_picture(app):
     """The button to turn the camera goes and comes with the other buttons."""
     if not app.place("turn"):
         app.tap("call")
-    spot = app.place("turn")
+    # Its last place, also if the buttons are hidden again by now.
+    box = app.look("turn")[0]
+    if not check(box is not None, "the camera button is on the own picture"):
+        raise Stop
+    spot = middle(box)
     check(app.gone("stack") and app.place("turn") is None, "the camera button on the own picture goes with the buttons")
     turned = app.told("flip")
     adb("shell", "input", "tap", *map(str, spot))
     check(app.place("turn") is not None and app.told("flip") == turned, "the first tap there only brings them back")
-    app.press("the next one turns the camera", "turn", "flip")
+    app.press("the next one turns the camera", "turn", "flip", at=spot)
 
 
 def soon(true, timeout=10):
@@ -657,6 +712,47 @@ def app_looks_away(page_url):
         check(soon(lambda: app.filming() and app.serving()), "back in the app both are on again")
     finally:
         amsel.stop()
+
+
+def app_keeps_the_page():
+    """“Settings” on the start page: the guest page of new links, kept over a restart."""
+    default, own = "https://weegee.github.io/amsel-guest/", "https://example.org/amsel/"
+
+    def settings():
+        app = App()
+        app.does("“Settings” opens from the start page", lambda: app.tap("settings"), "more", "SETTINGS")
+        return app
+
+    def enter(app, address):
+        """Replaces what the field holds; the Enter key saves."""
+        app.tap("page_address")
+        adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+        adb("shell", "input", "text", address)
+        adb("shell", "input", "keyevent", "ENTER")
+
+    def link_names(before, page, what):
+        # As a person leaves before the app is started again: only then has Android surely written
+        # what it keeps; a forced stop right after a change could lose it.
+        before.does("the app is left", before.leave, "hidden")
+        time.sleep(1)
+        app = App()
+        app.tap("first")
+        check(app.need("link", 30)[1].startswith(f"{page}#"), what)
+        app.tap("third")
+
+    app = settings()
+    app.picture("settings")
+    app.does("an address without https is refused", lambda: enter(app, "http://example.org/"), "page", "refused")
+    app.picture("settings-refused")
+    app.does("an own page is kept", lambda: enter(app, own), "page", "saved")
+    # The keyboard goes a moment after the address is kept, and Back would still be its own.
+    time.sleep(2)
+    app.picture("settings-saved")
+    app.does("Back closes the settings", app.back, "more", "closed")
+    link_names(app, own, "after a restart a new link names the own page")
+    app = settings()
+    app.does("“Restore default” is kept too", lambda: app.tap("page_default"), "page", "saved")
+    link_names(app, default, "and a new link names the default page again")
 
 
 def app_is_guest(page_url):
@@ -702,21 +798,33 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
         threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
     browser = getattr(playwright, kind).launch(args=call.WEBKIT if kind == "webkit" else call.CHROMIUM)
     try:
-        # As while the link is sent with a messenger.
-        # Android tells the app a moment after the key that it is hidden.
-        app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
-        check(not app.filming(), "waiting for the guest while away, no camera is open")
+        # The host of the first browser is away, as while the link is sent with a messenger. The one of
+        # the other keeps Amsel in view.
+        away = kind == "chromium"
+        if away:
+            # Android tells the app a moment after the key that it is hidden.
+            app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
+            check(not app.filming(), "waiting for the guest while away, no camera is open")
         opened = app.opened()
+        adb("logcat", "-b", "events", "-c")
         page = Guests(browser, {"browser": kind, "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
         if not app.event("ringing", 30):
             check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
             raise Stop
         time.sleep(2)
-        seen = (app.filming(), app.opened() - opened, app.serving())
-        check(seen == (False, 0, True),
-              f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
-        app.come_back()
-        check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
+        if away:
+            seen = (app.filming(), app.opened() - opened, app.serving())
+            check(seen == (False, 0, True),
+                  f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
+            check(app.popups()[:1] == ["1"] and app.channels() == ["guest"],
+                  f"a guest who arrives while the app is away is shown over the screen: {app.popups()}, {app.channels()}")
+            app.come_back()
+            check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
+            check(soon(lambda: app.popups()[-1:] == ["0"] and app.channels() == ["guest_open"]),
+                  f"opening the app takes the pop-up back and keeps the notification: {app.popups()}, {app.channels()}")
+        else:
+            check(app.popups() == [] and app.channels() == ["guest_open"],
+                  f"a guest who arrives while the app is in view is not shown over it: {app.popups()}, {app.channels()}")
         app.own_picture("ringing")
         app.tap("accept")
         code = app.need("connected", 10)[1]
@@ -760,8 +868,11 @@ def main():
     # A screen like that of a small phone, 400 × 857 dp; the default of the emulator is narrower.
     adb("shell", "wm", "size", "420x900")
     adb("shell", "wm", "density", "168")
+    # Soon after its start Android holds pop-ups back; the checks of a waiting guest need them.
+    adb("shell", "settings", "put", "system", "notification_cooldown_enabled", "0")
     with sync_playwright() as playwright:
-        for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
+        for call.case_name, case in (("app-settings", app_keeps_the_page),
+                                     ("app-guest", lambda: app_is_guest(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",

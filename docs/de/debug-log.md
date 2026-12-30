@@ -44,7 +44,7 @@ redact=false
 Nur für einen Start:
 
 ```sh
-amsel call --page=URL --log-level=debug --log-file=amsel-debug.log
+amsel call --log-level=debug --log-file=amsel-debug.log
 ```
 
 Stufen: `debug`, `info`, `warning`, `error`, `off`.

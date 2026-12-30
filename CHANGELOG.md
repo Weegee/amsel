@@ -2,15 +2,16 @@
 
 ## Unreleased
 
-- Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.
-- With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
-- Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.
+- Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this.
+- `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
+- Android: new “Settings” on the start page and under “More”, with your own guest page and the help. The app takes the colours of your system (Material You), with the most important button and “Check” in pink. Its introduction now comes at the first start and explains each permission where it asks for it. What is missing is explained again before a call, with a way to the settings once Android asks no more.
+- Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own. With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port. It says so if the VPN shuts off the home network, or if your network changed after the link was made (Android too).
+- If ufw or firewalld keeps guests out, Amsel says so before the call and asks once whether it may add a lasting rule for home networks, see `docs/outside.md` and `amsel firewall`. For this, every call now uses UDP port 27843, or a free one if that is taken.
 - `--json`: `stats` and `ended` name in `interface` what the call runs over: `wlan`, `lan`, `mobile`, `tunnel` or `other`. The report names it as well, without addresses.
-- Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. It also says before that the browser may ask for access to your local network, and waits longer while it may be asking. Update the guest page for this.
-- Guest page: if the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.
+- Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. It also says before that the browser may ask for access to your local network, and waits longer while it may be asking. A microphone which gives no sound is also told after the page had to connect anew, for example for a stuck picture. Update the guest page for this. If the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
-- Android: the app takes the colours of your system (Material You), with the most important button and “Check” in pink. Its introduction now comes at the first start and explains each permission where it asks for it. What is missing is explained again before a call, with a way to the settings once Android asks no more.
-- Android: the camera no longer stays on when you switch away before you join or let a guest in.
+- Android: the camera no longer stays on when you switch away before you join or let a guest in. With Amsel open, a waiting guest is no longer a pop-up which could swallow your tap on “Accept”. A touch gives the buttons of a call their four seconds again, as on the guest page. They no longer vanish just after you tapped one.
+- The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”. Its green and orange signs can now be seen on the light window too.
 
 ## 0.6.0 (2026-12-29)
 

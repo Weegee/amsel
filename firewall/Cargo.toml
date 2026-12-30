@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What Amsel knows of the firewall of this computer, and the small helper which changes it as root.
+[package]
+name = "amsel-firewall"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "GPL-3.0-or-later"
+description = "Lets the calls of Amsel through the firewall of this computer"
+publish = false
+
+[dependencies]
+rustix = { version = "1", features = ["process"] }
+serde_json = "1"

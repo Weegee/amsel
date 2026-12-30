@@ -49,7 +49,7 @@
     <string name="failed_network">No network. Switch on Wi-Fi or mobile data and try again.</string>
     <string name="failed_expired">The link has expired. Create a new one.</string>
     <string name="failed_left">Your guest left before the call began. Create a new link.</string>
-    <string name="failed_no_answer">No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.</string>
+    <string name="failed_no_answer">No connection. The link may have expired, this network blocks calls, or a firewall on the other person’s computer keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can open the firewall there: “amsel firewall allow”.</string>
     <string name="failed_no_answer_vpn">No connection. Your VPN may block it: allow local network sharing in its settings or turn it off, then try again. The link may also have expired.</string>
     <string name="vpn_closed">Your VPN shuts off your home network, so a guest beside you may not get through. Allow local network sharing in the settings of the VPN, then create a new link.</string>
     <string name="vpn_unheard">Nothing has arrived from your guest yet. If they have tapped “Join” already, your VPN may block the call: allow local network sharing in its settings or turn it off, then create a new link.</string>
@@ -60,6 +60,7 @@
     <string name="done">Back to the start</string>
     <string name="channel_running">Running call</string>
     <string name="channel_guest">Your guest is here</string>
+    <string name="channel_guest_open">Your guest is here, Amsel open</string>
     <string name="call">Call</string>
     <string name="guest_is_here">Your guest is here</string>
     <string name="tap_to_answer">Tap to answer.</string>
@@ -102,6 +103,15 @@
     <string name="path_local">direct, same network</string>
     <string name="path_internet">direct, internet</string>
 
+    <!-- “Settings” -->
+    <string name="settings">Settings</string>
+    <string name="guest_page">Guest page</string>
+    <string name="guest_page_text">Links you create open this page in a browser.</string>
+    <string name="save">Save</string>
+    <string name="restore_default">Restore default</string>
+    <string name="page_saved">Saved. New links open this page.</string>
+    <string name="page_refused">Not saved. The address has to start with https://, for example https://example.org/amsel/, and must not contain “#” or spaces.</string>
+
     <!-- Introduction -->
     <string name="ask_camera_title">Camera and microphone</string>
     <string name="ask_camera">For your picture and your voice. The other side sees and hears you only after you agree, and you can switch both off at any time.</string>
@@ -132,6 +142,7 @@
         <item>No connection, or it stutters</item>
         <item>Camera or microphone blocked</item>
         <item>Calling again</item>
+        <item>Your own guest page</item>
         <item>What is stored, who knows what?</item>
     </string-array>
     <string-array name="help_texts">
@@ -145,6 +156,7 @@
         <item>Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.</item>
         <item>Open the settings of this app in Android, allow camera and microphone and start again. Close other apps that use the camera.</item>
         <item>A link is meant for one call. For another call, create or ask for a new link.</item>
-        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, and what you chose for the two boxes about the buttons.</item>
+        <item>The links you create open a page in the browser. “Settings” on the start page shows its address; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: paste the link on the start page or share it to Amsel.</item>
+        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the two boxes about the buttons, and the address of your guest page if you changed it.</item>
     </string-array>
 </resources>

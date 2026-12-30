@@ -61,7 +61,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
-THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble")
+THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble", "firewall")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
@@ -131,6 +131,8 @@ class Desktop:
         catalogue.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["msgfmt", "-o", str(catalogue), str(call.ROOT / "po/de.po")], check=True)
         self.env["TEXTDOMAINDIR"] = str(RUN / "locale")
+        # The noise removal stays at DeepFilterNet, which the check of its switch relies on.
+        self.env["AMSEL_NOISE_TEST"] = "1"
         self.processes = []
         sway = RUN / "sway.conf"
         sway.write_text(f"output HEADLESS-1 resolution {SIZE[0]}x{SIZE[1]}\n"
@@ -237,6 +239,16 @@ def gain(page, kind, field, seconds=1.5):
     return inbound(page, kind, field) - before
 
 
+def settled(page):
+    """The sound energy of 1.5 s, once it no longer doubles or halves from one such time to the next."""
+    energy = gain(page, "audio", "totalAudioEnergy")
+    for _ in range(6):
+        before, energy = energy, gain(page, "audio", "totalAudioEnergy")
+        if max(before, energy) <= max(2 * min(before, energy), 0.002):
+            break
+    return energy
+
+
 def amsel_for(desktop, page_url, extra=()):
     """Starts the program on this desktop, in its language."""
     old = os.environ.copy()
@@ -299,8 +311,9 @@ def whole_call(desktop, browser, page_url, theme, measure):
         call.check(0 < sum(bar) < 300, f"the bars beside it are filled with a dark picture ({bar})")
         frames = gain(page, "video", "framesDecoded", 2)
         call.check(frames > 30, f"the program's picture arrives at the guest ({frames} pictures in 2 s)")
-        # To the noise removal a steady tone is noise, so the tone shows both states of the setting.
-        removed = gain(page, "audio", "totalAudioEnergy")
+        # To the noise removal a steady tone is noise, so the tone shows both states of the setting. Only
+        # DeepFilterNet takes it out, so AMSEL_NOISE_TEST keeps a slow machine from stepping down.
+        removed = settled(page)
         def focus():
             return (amsel.seen("focus") or [{}])[-1]
 
@@ -324,7 +337,7 @@ def whole_call(desktop, browser, page_url, theme, measure):
         desktop.keys("-k", "Escape")
         page.wait_for_timeout(1000)
         call.check(not menu_open(), "Escape closes the menu")
-        loud = gain(page, "audio", "totalAudioEnergy")
+        loud = settled(page)
         call.check(loud > 0.01, f"with the noise removal off the microphone tone arrives at the browser (energy {loud:.4f})")
         call.check(removed < loud / 5, f"before, the noise removal took the tone out (energy {removed:.4f})")
         peak = desktop.heard()
@@ -580,8 +593,9 @@ def by_hand(desktop, browser, page_url):
             raise call.Stop
         return [side / scale for side in middle_of(points)]
 
-    back, accent, error = "#eff0f1", "#3daee9", "#da4453"
-    suggested, off = mix(back, accent, 0.2), mix("#ffffff", error, 0.3)
+    error = "#da4453"
+    # The one button which matters is rose whatever the desktop.
+    suggested, off = rgb("#ff91af"), mix("#ffffff", error, 0.3)
     buttons = {"microphone": 331, "camera": 433, "more": 535, "hang up": 669}
     low = 640 - 71
     amsel = amsel_for(desktop, page_url)
@@ -741,6 +755,93 @@ def in_trouble(desktop, browser, page_url):
         amsel.stop()
 
 
+PKEXEC = """#!/bin/sh
+echo "$@" >>"RUN/asked"
+exit $(cat "RUN/answer")
+"""
+
+
+def behind_a_firewall(desktop, page_url):
+    """ufw is on, as far as its files say: the question, both answers, and that it is asked once.
+
+    A stand-in for pkexec notes what it was to start and answers as the person would. What the helper
+    does to a real ufw is up to tests/outside.py.
+    """
+    helper = pathlib.Path("/usr/lib/amsel/amsel-firewall")
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(pathlib.Path(call.PROGRAM).parent / "amsel-firewall", helper)
+    helper.chmod(0o755)
+    pathlib.Path("/etc/ufw/ufw.conf").write_text("ENABLED=yes\n")
+    programs = RUN / "bin"
+    programs.mkdir(exist_ok=True)
+    (programs / "pkexec").write_text(PKEXEC.replace("RUN", str(RUN)))
+    (programs / "pkexec").chmod(0o755)
+    desktop.env["PATH"] = f"{programs}:{desktop.env['PATH']}"
+    asked, state = RUN / "asked", RUN / "state-firewall/amsel"
+    asked.unlink(missing_ok=True)
+
+    def questions():
+        return asked.read_text().splitlines() if asked.exists() else []
+
+    def press(amsel, widget):
+        """Tab goes to this widget, if it is there, and Space presses it."""
+        for _ in range(12):
+            if (amsel.seen("focus") or [{}])[-1].get("widget") == widget:
+                desktop.keys("-k", "space")
+                return True
+            desktop.keys("-k", "Tab")
+        return False
+
+    def opened(*extra):
+        amsel = amsel_for(desktop, page_url, extra)
+        amsel.link()
+        time.sleep(1)
+        return amsel
+
+    amsel = opened()
+    try:
+        desktop.keys("-k", "Escape")
+        desktop.shot("firewall-1-question")
+        call.check(not questions(), "nobody is asked for a password before a button is pressed")
+        (RUN / "answer").write_text("126")
+        call.check(press(amsel, "allowfirewall"), "the window has the button to allow guests")
+        wait_for("the system is asked", questions)
+        time.sleep(1)
+        desktop.shot("firewall-2-refused")
+        call.check(questions() == [f"{helper} allow"], "the system is to start the helper with one word")
+        call.check(not (state / "firewall-allowed").exists(), "a closed question for the password changes nothing")
+        (RUN / "answer").write_text("0")
+        call.check(press(amsel, "allowfirewall"), "the window lets the person try again")
+        wait_for("the rule is noted", (state / "firewall-allowed").exists)
+        time.sleep(1)
+        desktop.shot("firewall-3-allowed")
+        call.check(len(questions()) == 2, "each press asks once")
+    finally:
+        amsel.stop()
+    (state / "firewall-allowed").unlink(missing_ok=True)
+    amsel = opened()
+    try:
+        call.check(press(amsel, "notnow"), "the window has the button for “Not now”")
+        wait_for("the answer is noted", (state / "firewall-later").exists)
+        desktop.shot("firewall-4-later")
+    finally:
+        amsel.stop()
+    amsel = opened()
+    try:
+        desktop.shot("firewall-5-next-call")
+        call.check(not press(amsel, "allowfirewall"), "the next call does not ask again")
+        call.check(len(questions()) == 2, "and nobody is asked for a password")
+    finally:
+        amsel.stop()
+    (state / "firewall-later").unlink()
+    amsel = opened("--port=40000")
+    try:
+        desktop.shot("firewall-6-other-port")
+        call.check(not press(amsel, "allowfirewall"), "with another port the rule of Amsel is not offered")
+    finally:
+        amsel.stop()
+
+
 def failure(desktop, page_url, theme):
     """A port which is taken shows the view for errors."""
     taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -887,6 +988,8 @@ def main(arguments):
                     by_hand(desktop, browser, page_url)
                 elif theme == "trouble":
                     in_trouble(desktop, browser, page_url)
+                elif theme == "firewall":
+                    behind_a_firewall(desktop, page_url)
                 else:
                     whole_call(desktop, browser, page_url, theme, measure)
                     if not measure:

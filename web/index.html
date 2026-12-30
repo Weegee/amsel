@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-SIijAj+chupIciQGng2QWeNbYM7UBWuiVOGIXGrmjrY=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-z3mEg5Nc4r8GmGSYelaCjY63F2mGDQXKukroz56lXmk=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -475,8 +475,11 @@ const TEXTS = {
     late: '{name} called you at {time}. If nobody is there any more, ask for a new call.',
     ring: 'This notification no longer opens a call. Ask for a new call.',
     contacts: 'Contacts', contactsNone: 'No contacts yet. Tap “Add contact”.', addContact: 'Add contact',
-    pasteLink: 'Paste invitation link', addText: 'The other person chooses “Add contact” in Amsel on their computer. Hold the iPhone in front of the code.',
+    pasteLink: 'Paste invitation link', addText: 'The other person runs “amsel contact add” on their computer and gets a code. Hold the iPhone in front of it.',
     noCode: 'No code to see? Have the link sent to you.', noCamera: 'The camera is off or blocked. Paste the link instead.',
+    addMuted: 'Without notifications nobody can call you here. Allow them for Amsel in the settings of the phone, then try again.',
+    addSilent: 'The computer does not answer. “amsel contact add” has to be running there.',
+    pairHere: 'This link adds a contact. Copy it, open Amsel from the home screen, tap “Add contact” and paste it there.',
     addBroken: 'This link does not add a contact. Ask for a new one.',
     addOld: 'This link comes from another version of Amsel. Update Amsel on the computer and ask for a new one.',
     pasteContact: 'Paste link', cancel: 'Cancel', accept: 'Accept', notNow: 'Not now', isCalling: 'is calling you',
@@ -569,8 +572,11 @@ const TEXTS = {
     late: '{name} hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
     ring: 'Diese Mitteilung öffnet keinen Anruf mehr. Bitte um einen neuen Anruf.',
     contacts: 'Kontakte', contactsNone: 'Noch keine Kontakte. Tippe auf „Kontakt hinzufügen“.', addContact: 'Kontakt hinzufügen',
-    pasteLink: 'Einladungslink einfügen', addText: 'Die andere Person wählt in Amsel am Rechner „Kontakt hinzufügen“. Halte das iPhone vor den Code.',
+    pasteLink: 'Einladungslink einfügen', addText: 'Die andere Person startet am Rechner „amsel contact add“ und bekommt einen Code. Halte das iPhone davor.',
     noCode: 'Kein Code zu sehen? Lass dir den Link schicken.', noCamera: 'Die Kamera ist aus oder gesperrt. Füge den Link ein.',
+    addMuted: 'Ohne Mitteilungen kann dich hier niemand anrufen. Erlaube sie für Amsel in den Einstellungen des Telefons und versuche es noch einmal.',
+    addSilent: 'Der Rechner antwortet nicht. Dort muss „amsel contact add“ laufen.',
+    pairHere: 'Dieser Link fügt einen Kontakt hinzu. Kopiere ihn, öffne Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und füge ihn dort ein.',
     addBroken: 'Mit diesem Link kommt kein Kontakt dazu. Bitte um einen neuen.',
     addOld: 'Dieser Link stammt von einer anderen Version von Amsel. Aktualisiere Amsel am Rechner und bitte um einen neuen.',
     pasteContact: 'Link einfügen', cancel: 'Abbrechen', accept: 'Annehmen', notNow: 'Nicht jetzt', isCalling: 'ruft dich an',
@@ -665,7 +671,7 @@ rules: [
 {"id": "devices-none", "level": "stop", "when": [["devices", "=", "none"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["No microphone was found.", "Connect one and try again.", "getUserMedia: NotFoundError or OverconstrainedError.", "Try again"], "de": ["Es wurde kein Mikrofon gefunden.", "Schließe eines an und versuche es noch einmal.", "getUserMedia: NotFoundError oder OverconstrainedError.", "Noch einmal versuchen"]},
 {"id": "devices-busy", "level": "stop", "when": [["devices", "=", "busy"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["Another app is using the camera or microphone.", "Close it and try again.", "getUserMedia: NotReadableError or AbortError.", "Try again"], "de": ["Eine andere App benutzt Kamera oder Mikrofon.", "Beende sie und versuche es noch einmal.", "getUserMedia: NotReadableError oder AbortError.", "Noch einmal versuchen"]},
 {"id": "udp-blocked", "level": "stop", "when": [["path", "=", "blocked"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["No connection: the browser hides its network address.", "Its setting “WebRTC IP handling policy” or an extension may forbid the call. Change it, or open the link in another browser or in the Amsel app for Android. If that does not help, the link may have expired, or this network blocks calls: ask for a new link.", "The browser offered no address of its own and nothing answered. Probably its policy “Disable non-proxied UDP” or an extension; a policy which only hides the address looks the same with an expired link.", "Try again"], "de": ["Keine Verbindung: Der Browser hält seine Netzadresse zurück.", "Vielleicht verbietet seine Einstellung „WebRTC IP handling policy“ oder eine Erweiterung den Anruf. Ändere sie, oder öffne den Link in einem anderen Browser oder in der Amsel-App für Android. Hilft das nicht, ist vielleicht der Link abgelaufen, oder dieses Netz sperrt Anrufe: Bitte um einen neuen Link.", "Der Browser hat keine eigene Adresse angeboten, und nichts hat geantwortet. Vermutlich seine Vorgabe „Disable non-proxied UDP“ oder eine Erweiterung; eine Vorgabe, die nur die Adresse verbirgt, sieht bei abgelaufenem Link genauso aus.", "Noch einmal versuchen"]},
-{"id": "no-answer", "level": "stop", "when": [["path", "=", "never"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["No connection.", "The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can set up a server which helps: in Amsel, under “amsel relay”.", "No address of the link answered in time (20 seconds, 30 with a server of the caller, longer while the browser may ask about the local network): link used up, program closed, or a firewall or router drops UDP.", "Try again"], "de": ["Keine Verbindung.", "Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person einen Vermittler einrichten: in Amsel mit „amsel relay“.", "Keine Adresse des Links hat rechtzeitig geantwortet (20 Sekunden, mit einem Vermittler 30, länger, solange der Browser nach dem lokalen Netzwerk fragen kann): Link verbraucht, Programm beendet, oder eine Firewall oder ein Router verwirft UDP.", "Noch einmal versuchen"]},
+{"id": "no-answer", "level": "stop", "when": [["path", "=", "never"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": "retry", "en": ["No connection.", "The link may have expired, this network blocks calls, or the firewall of the other person keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can let you in with Amsel on a computer: “amsel firewall allow” opens the firewall, “amsel relay” adds a server which helps.", "No address of the link answered in time (20 seconds, 30 with a server of the caller, longer while the browser may ask about the local network): link used up, program closed, or a firewall or router drops UDP.", "Try again"], "de": ["Keine Verbindung.", "Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder die Firewall der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann dich die andere Person mit Amsel am Computer hereinlassen: „amsel firewall allow“ öffnet die Firewall, „amsel relay“ richtet einen Vermittler ein.", "Keine Adresse des Links hat rechtzeitig geantwortet (20 Sekunden, mit einem Vermittler 30, länger, solange der Browser nach dem lokalen Netzwerk fragen kann): Link verbraucht, Programm beendet, oder eine Firewall oder ein Router verwirft UDP.", "Noch einmal versuchen"]},
 {"id": "call-lost", "level": "stop", "when": [["path", "=", "lost"]], "hold": 0, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["The connection was lost.", "For another call, ask for a new link.", "Nothing arrived for 30 seconds.", ""], "de": ["Die Verbindung ist abgerissen.", "Für einen neuen Anruf brauchst du einen neuen Link.", "30 Sekunden lang kam nichts an.", ""]},
 {"id": "offline", "level": "card", "when": [["online", "=", false], ["path", "=", "down"]], "hold": 2, "clear": 0, "fresh": false, "try": [], "button": null, "en": ["You are not connected to the internet.", "Turn on Wi-Fi or mobile data. The call then goes on by itself.", "The device reports no network.", ""], "de": ["Du bist nicht mit dem Internet verbunden.", "Schalte WLAN oder Mobilfunk ein. Der Anruf geht dann von selbst weiter.", "Das Gerät meldet kein Netz.", ""]},
 {"id": "interrupted", "level": "card", "when": [["path", "=", "down"]], "hold": 3, "clear": 0, "fresh": true, "try": [{"do": "reconnect", "wait": 8, "most": 3}], "button": null, "en": ["The connection is interrupted.", "Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.", "Nothing arrives from the other side. The guest page opens a second connection; the call ends after 30 seconds.", ""], "de": ["Die Verbindung ist unterbrochen.", "Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.", "Von der anderen Seite kommt nichts an. Die Gastseite öffnet eine zweite Verbindung; nach 30 Sekunden endet der Anruf.", ""]},
@@ -696,9 +702,10 @@ const $ = id => document.getElementById(id);
 // Started from the home screen: no address bar, so a new link has to be pasted into the page.
 const app = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 document.documentElement.classList.toggle('app', app);
-// The contacts of this app, as docs/development/planned.md describes them. Pairing and keeping them bring this
-// object; without it the page shows no contacts.
-const book = window.amselContacts ?? null;
+// The contacts of the app on the home screen, see keepContacts; only tests bring others. In a browser the page
+// shows none: there it is for one call.
+const book = window.amselContacts
+  ?? (app && isSecureContext && navigator.serviceWorker && 'PushManager' in window ? keepContacts() : null);
 let scanning = null, pairing = false, person, sheets = 0, fromContact = false;
 const say = text => {
   $('state').textContent = text;
@@ -1429,7 +1436,8 @@ async function finishHello(hello, answer, psk, prints) {
     async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-amsel ${name}`, []), kid)));
   const name = [...(await TLS.export(exporter, 'EXPORTER-amsel report', [])).slice(0, 8)]
     .map(x => x.toString(16).padStart(2, '0')).join('');
-  return { done, lanes, name, code: `${digits.slice(0, 3)} ${digits.slice(3)}` };
+  const exported = label => TLS.export(exporter, `EXPORTER-amsel ${label}`, []);
+  return { done, lanes, name, exported, code: `${digits.slice(0, 3)} ${digits.slice(3)}` };
 }
 
 // Key and salt of one SFrame stream (RFC 9605, section 4.4.2), suite AES_256_GCM_SHA512_128.
@@ -1741,6 +1749,469 @@ function buildAnswer(offer, link, ufrag, password, relayed) {
   ].join('\r\n') + '\r\n';
 }
 
+// Becomes a contact of the program which made this link, see core/src/pair.rs: tells it `card`, hands what it
+// answers to `keep`, and comes back once the program has stored the contact as well.
+async function meet(link, card, certificate, relayed, keep) {
+  const keys = await deriveKeys(link), hello = await makeHello();
+  const peer = new RTCPeerConnection({ iceServers: relayed ? turnServers(link.turn) : [], bundlePolicy: 'max-bundle',
+    certificates: [certificate] });
+  let offer, step = 0, timer;
+  try {
+    // The program expects the channels of a call, although nothing is ever sent in them.
+    const stream = new MediaStream();
+    for (const kind of ['audio', 'video']) peer.addTransceiver(kind, { direction: 'sendrecv', streams: [stream] });
+    const channel = peer.createDataChannel('keys', { negotiated: true, id: 0 });
+    channel.binaryType = 'arraybuffer';
+    const met = new Promise((resolve, reject) => {
+      const patience = ms => {
+        clearTimeout(timer);
+        timer = setTimeout(() => reject(new Error('silent')), ms);
+      };
+      patience(relayed || !link.seat ? 20000 : 8000);
+      let seal, open;
+      // Every key is for one direction, and the number of the message is the nonce.
+      const lane = async (label, use) => {
+        const key = await crypto.subtle.importKey('raw', await label, 'AES-GCM', false, [use]);
+        let n = 0;
+        return async data => new Uint8Array(await crypto.subtle[use]({ name: 'AES-GCM', iv: number(n++, 12) }, key, data));
+      };
+      const closed = () => step === 2 ? resolve() : reject(new Error('silent'));
+      channel.onopen = () => channel.send(hello.message);
+      channel.onclose = closed;
+      peer.getSenders()[0].transport?.addEventListener('statechange', event => {
+        if (event.target.state === 'closed') closed();
+      });
+      channel.onmessage = async ({ data }) => {
+        try {
+          if (step === 0) {
+            const { done, exported } = await finishHello(hello, new Uint8Array(data), keys.psk,
+              [link.fingerprint, Uint8Array.from(offer.fingerprint)]);
+            seal = await lane(exported('guest contact'), 'encrypt');
+            open = await lane(exported('host contact'), 'decrypt');
+            peer.root = await exported('contact root');
+            step = 1;
+            patience(30000); // The person there may have to open the keyring.
+            channel.send(done);
+            channel.send(await seal(utf8(JSON.stringify(card))));
+          } else if (step === 1) {
+            const { name, link: fragment } = JSON.parse(new TextDecoder().decode(await open(data)));
+            readLink(fragment);
+            await keep({ name: String(name).trim().slice(0, 60) || 'Amsel', link: fragment, root: peer.root });
+            step = 2;
+            patience(10000);
+            channel.send(await seal(utf8('kept')));
+          }
+        } catch (error) { reject(error); }
+      };
+    });
+    met.catch(() => {}); // Waited for below, after the connection is on its way.
+    await peer.setLocalDescription(await peer.createOffer());
+    offer = readOffer(peer.localDescription.sdp);
+    offer.local = await ownAddress(peer);
+    const ufrag = await packOffer(offer, keys);
+    await peer.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password, relayed) });
+    await met;
+  } finally {
+    clearTimeout(timer);
+    peer.close();
+  }
+}
+
+// The contacts, in the database which web/sw.js reads when a notification comes. Beside them, as “phone”, is the
+// key which the push service knows this app by.
+function keepContacts() {
+  const PHONE = 'phone';
+  const records = (mode, work) => new Promise((resolve, reject) => {
+    const opening = indexedDB.open('amsel', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('contacts', { keyPath: 'contact' });
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const database = opening.result, change = database.transaction('contacts', mode);
+      const request = work(change.objectStore('contacts'));
+      change.oncomplete = () => { database.close(); resolve(request?.result); };
+      change.onabort = () => { database.close(); reject(change.error); };
+    };
+  });
+  const get = id => records('readonly', store => store.get(id));
+  // Read and written in one step: a notification may change the same contact at any time.
+  const change = (id, values) => records('readwrite', store => {
+    const request = store.get(id);
+    request.onsuccess = () => { if (request.result) store.put({ ...request.result, ...values }); };
+    return request;
+  });
+  const url = bytes => base64(new Uint8Array(bytes)).replace(/\+/g, '-').replace(/\//g, '_');
+  const derive = async (root, label, size) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256',
+    salt: new Uint8Array(), info: utf8(`amsel ring 1 ${label}`) },
+  await crypto.subtle.importKey('raw', root, 'HKDF', false, ['deriveBits']), size * 8));
+
+  // Where the notifications of this app go.
+  async function address() {
+    const { pushManager } = await navigator.serviceWorker.ready;
+    let phone = await get(PHONE), subscription = await pushManager.getSubscription();
+    if (!phone) {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+      phone = { contact: PHONE, sender: (await crypto.subtle.exportKey('jwk', pair.privateKey)).d,
+        public: new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)) };
+      await records('readwrite', store => store.put(phone));
+      // It belongs to a key which is gone.
+      await subscription?.unsubscribe();
+      subscription = null;
+    }
+    subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: phone.public });
+    const { endpoint, keys } = subscription.toJSON();
+    return { endpoint, key: keys.p256dh.replace(/=+$/, ''), auth: keys.auth.replace(/=+$/, ''), sender: phone.sender,
+      public: url(phone.public) };
+  }
+
+  return {
+    async list() {
+      const all = (await records('readonly', store => store.getAll())).filter(one => one.contact !== PHONE);
+      return all.map(one => ({ id: one.contact, name: one.name, last: one.last ?? null }))
+        .sort((a, b) => a.name.localeCompare(b.name, LANG));
+    },
+    async link(id) {
+      const { link } = await get(id);
+      await change(id, { last: { time: Math.floor(Date.now() / 1000), incoming: false } });
+      return link;
+    },
+    rename: (id, name) => change(id, { name }),
+    async remove(id) {
+      await records('readwrite', store => store.delete(id));
+      if ((await this.list()).length) return;
+      // Nobody is left who may send notifications here.
+      await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe();
+      await records('readwrite', store => store.delete(PHONE));
+    },
+    // Asked right after a tap, otherwise Safari refuses.
+    prepare: () => Notification.requestPermission(),
+    async add(text) {
+      const [, fragment] = text.match(/#pair=([A-Za-z0-9_-]+)/) ?? [];
+      if (!fragment) throw new Error('link');
+      const link = readLink(fragment);
+      if (Notification.permission !== 'granted') throw new Error('muted');
+      const card = await address();
+      const certificate = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
+      let id;
+      const keep = async ({ name, link: fragment, root }) => {
+        id = Array.from(await derive(root, 'contact', 8), x => x.toString(16).padStart(2, '0')).join('');
+        const chain = await derive(root, 'chain', 32);
+        await records('readwrite', store => store.put({ contact: id, chain, number: 0, name, link: fragment, last: null }));
+      };
+      try {
+        await meet(link, card, certificate, false, keep).catch(error => {
+          if (error.message !== 'silent' || !link.seat || id) throw error;
+          return meet(link, card, certificate, true, keep);
+        });
+      } catch (error) {
+        // The program has not stored it, so nobody would ever call.
+        if (id) await this.remove(id);
+        throw error;
+      }
+      // Otherwise the browser may clear it after a while.
+      await navigator.storage?.persist?.().catch(() => {});
+    },
+    async scan(video, signal) {
+      const canvas = document.createElement('canvas'), pen = canvas.getContext('2d', { willReadFrequently: true });
+      while (!signal.aborted) {
+        if (video.videoWidth) {
+          [canvas.width, canvas.height] = [video.videoWidth, video.videoHeight];
+          pen.drawImage(video, 0, 0);
+          const text = readCode(pen.getImageData(0, 0, canvas.width, canvas.height));
+          if (text) return text;
+        }
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    },
+  };
+}
+
+// Text of the first QR code in a picture, or null. Safari has no reader of its own. The picture is
+// made black and white against its neighbourhood, the three corners with their rings are found, and the
+// squares are read through the perspective they give.
+function readCode({ data, width, height }) {
+  // What a phone sees of a code needs no more than this.
+  const step = Math.max(1, Math.floor(Math.min(width, height) / 480));
+  const w = Math.floor(width / step), h = Math.floor(height / step);
+  const sums = new Float64Array((w + 1) * (h + 1)), grey = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0, row = 0; x < w; x++) {
+      const i = (y * width + x) * step * 4;
+      row += grey[y * w + x] = (data[i] * 2 + data[i + 1] * 5 + data[i + 2]) >> 3;
+      sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row;
+    }
+  }
+  const dark = new Uint8Array(w * h), reach = Math.max(8, Math.min(w, h) >> 3);
+  for (let y = 0; y < h; y++) {
+    const top = Math.max(0, y - reach), bottom = Math.min(h, y + reach + 1);
+    for (let x = 0; x < w; x++) {
+      const left = Math.max(0, x - reach), right = Math.min(w, x + reach + 1);
+      const sum = sums[bottom * (w + 1) + right] - sums[top * (w + 1) + right]
+        - sums[bottom * (w + 1) + left] + sums[top * (w + 1) + left];
+      dark[y * w + x] = grey[y * w + x] < sum / (bottom - top) / (right - left) * .92 ? 1 : 0;
+    }
+  }
+  const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h ? dark[Math.floor(y) * w + Math.floor(x)] : 0;
+
+  // Five runs of 1:1:3:1:1 through a point: their middle and the size of a square, or null.
+  const cross = (x, y, dx, dy, most) => {
+    if (!at(x, y)) return null;
+    const side = sign => {
+      const runs = [0, 0, 0];
+      let i = sign > 0 ? 0 : 1;
+      for (let part = 0; part < 3; part++) {
+        for (; at(x + sign * i * dx, y + sign * i * dy) === (part === 1 ? 0 : 1); i++) {
+          if (++runs[part] > most) return null;
+          if (x + sign * i * dx < 0 || y + sign * i * dy < 0 || x + sign * i * dx >= w || y + sign * i * dy >= h) return null;
+        }
+      }
+      return runs;
+    };
+    const a = side(1), b = side(-1);
+    if (!a || !b) return null;
+    const unit = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 7;
+    if (unit < 1 || Math.abs(a[0] + b[0] - 3 * unit) > 1.5 * unit) return null;
+    if ([a[1], a[2], b[1], b[2]].some(run => Math.abs(run - unit) > .8 * unit)) return null;
+    return { shift: (a[0] - b[0]) / 2, unit };
+  };
+  const rings = [];
+  for (let y = 2; y < h; y += 2) {
+    for (let x = 0; x < w;) {
+      const from = x, colour = dark[y * w + x];
+      while (x < w && dark[y * w + x] === colour) x++;
+      if (!colour) continue;
+      const middle = (from + x) >> 1;
+      const across = cross(middle, y, 1, 0, w / 4);
+      const down = across && cross(Math.round(middle + across.shift), y, 0, 1, w / 4);
+      const again = down && cross(Math.round(middle + across.shift), Math.round(y + down.shift), 1, 0, w / 4);
+      if (!again) continue;
+      const ring = { x: Math.round(middle + across.shift) + again.shift, y: y + down.shift, unit: (again.unit + down.unit) / 2, n: 1 };
+      const same = rings.find(o => Math.hypot(o.x - ring.x, o.y - ring.y) < 3 * o.unit);
+      if (!same) rings.push(ring);
+      else {
+        for (const key of ['x', 'y', 'unit']) same[key] = (same[key] * same.n + ring[key]) / (same.n + 1);
+        same.n++;
+      }
+    }
+  }
+  rings.sort((a, b) => b.n - a.n).splice(8);
+
+  // Arithmetic in GF(256) for the Reed-Solomon code.
+  const exp = new Uint8Array(512), log = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) {
+    exp[i] = exp[i + 255] = x;
+    log[x] = i;
+    x = x << 1 ^ (x > 127 ? 0x11d : 0);
+  }
+  const times = (a, b) => a && b ? exp[log[a] + log[b]] : 0;
+  const value = (poly, x) => poly.reduceRight((sum, c) => times(sum, x) ^ c, 0); // Lowest power first.
+  // Repairs a block in place; false if too much of it is wrong.
+  const repair = (block, extra) => {
+    const last = block.length - 1;
+    const check = () => Array.from({ length: extra }, (_, i) => block.reduce((sum, c) => times(sum, exp[i]) ^ c, 0));
+    const signs = check();
+    if (signs.every(s => !s)) return true;
+    let where = [1], before = [1], size = 0, gap = 1, old = 1; // Berlekamp and Massey
+    for (let n = 0; n < extra; n++) {
+      let off = signs[n];
+      for (let i = 1; i <= size; i++) off ^= times(where[i] ?? 0, signs[n - i]);
+      if (!off) { gap++; continue; }
+      const kept = [...where], factor = times(off, exp[255 - log[old]]);
+      before.forEach((c, i) => { where[i + gap] = (where[i + gap] ?? 0) ^ times(factor, c); });
+      where = Array.from(where, c => c ?? 0);
+      if (2 * size <= n) [size, before, old, gap] = [n + 1 - size, kept, off, 1];
+      else gap++;
+    }
+    if (size > extra / 2) return false;
+    const amount = signs.map((_, i) => where.slice(0, i + 1).reduce((sum, c, j) => sum ^ times(c, signs[i - j]), 0));
+    for (let i = 0; i <= last; i++) { // Forney
+      const back = exp[(255 - i) % 255];
+      if (value(where, back)) continue;
+      const slope = value(where.map((c, j) => j % 2 ? c : 0), back);
+      if (!slope) return false;
+      block[last - i] ^= times(value(amount, back), exp[255 - log[slope]]);
+    }
+    return check().every(s => !s);
+  };
+
+  // Check bytes for each block and number of blocks, versions 1 to 25, for L, M, Q and H (ISO/IEC 18004).
+  const EXTRA = ['', '7 10 15 20 26 18 20 24 30 18 20 24 26 30 22 24 28 30 28 28 28 28 30 30 26',
+    '10 16 26 18 24 16 18 22 22 26 30 22 22 24 24 28 28 26 26 26 26 28 28 28 28',
+    '13 22 18 26 18 24 18 22 20 24 28 26 24 20 30 24 28 28 26 30 28 30 30 30 30',
+    '17 28 22 16 22 28 26 26 24 28 24 28 22 24 24 30 28 28 26 28 30 24 30 30 30'].map(row => row.split(' ').map(Number));
+  const BLOCKS = ['', '1 1 1 1 1 2 2 2 2 4 4 4 4 4 6 6 6 6 7 8 8 9 9 10 12',
+    '1 1 1 2 2 4 4 4 5 5 5 8 9 9 10 10 11 13 14 16 17 17 18 20 21',
+    '1 1 2 2 4 4 6 6 8 8 8 10 12 16 12 17 16 18 21 20 23 23 25 27 29',
+    '1 1 2 4 4 4 5 6 8 8 11 11 16 16 18 16 19 21 25 25 25 34 30 32 35'].map(row => row.split(' ').map(Number));
+
+  // The perspective which takes the unit square to four points (Heckbert, 1989).
+  const lens = ([a, b, c, d]) => {
+    const sx = a.x - b.x + c.x - d.x, sy = a.y - b.y + c.y - d.y;
+    const ux = b.x - c.x, uy = b.y - c.y, vx = d.x - c.x, vy = d.y - c.y, all = ux * vy - vx * uy;
+    const g = (sx * vy - vx * sy) / all, k = (ux * sy - sx * uy) / all;
+    const m = [b.x - a.x + g * b.x, d.x - a.x + k * d.x, a.x, b.y - a.y + g * b.y, d.y - a.y + k * d.y, a.y];
+    return (u, v) => {
+      const z = g * u + k * v + 1;
+      return { x: (m[0] * u + m[1] * v + m[2]) / z, y: (m[3] * u + m[4] * v + m[5]) / z };
+    };
+  };
+
+  const text = (size, get) => {
+    const version = (size - 17) / 4;
+    // Both copies of the format, compared with every one there is.
+    const near = [0, 1, 2, 3, 4, 5, 7, 8], copies = [
+      [...near.map(i => get(8, i)), get(7, 8), ...[5, 4, 3, 2, 1, 0].map(i => get(i, 8))],
+      [...[1, 2, 3, 4, 5, 6, 7, 8].map(i => get(size - i, 8)), ...[7, 6, 5, 4, 3, 2, 1].map(i => get(8, size - i))]];
+    let format = -1, best = 4;
+    for (let f = 0; f < 32; f++) {
+      let code = f << 10;
+      for (let i = 14; i > 9; i--) if (code >> i & 1) code ^= 0x537 << (i - 10);
+      code = (f << 10 | code) ^ 0x5412;
+      for (const copy of copies) {
+        const wrong = copy.reduce((n, bit, i) => n + (bit ^ code >> i & 1), 0);
+        if (wrong < best) [format, best] = [f, wrong];
+      }
+    }
+    if (format < 0) return null;
+    const level = [2, 1, 4, 3][format >> 3], mask = format & 7;
+    const flip = [(x, y) => (x + y) % 2, (x, y) => y % 2, x => x % 3, (x, y) => (x + y) % 3,
+      (x, y) => (Math.floor(x / 3) + (y >> 1)) % 2, (x, y) => x * y % 2 + x * y % 3,
+      (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2][mask];
+    const marks = [];
+    if (version > 1) {
+      const count = Math.floor(version / 7) + 2, space = Math.floor((version * 8 + count * 3 + 5) / (count * 4 - 4)) * 2;
+      for (let i = 0, p = size - 7; i < count - 1; i++, p -= space) marks.unshift(p);
+      marks.unshift(6);
+    }
+    const last = marks.length - 1;
+    const fixed = (x, y) => x === 6 || y === 6 || (x < 9 && y < 9) || (x < 9 && y >= size - 8) || (x >= size - 8 && y < 9)
+      || (version > 6 && ((x < 6 && y >= size - 11) || (y < 6 && x >= size - 11)))
+      || marks.some((a, i) => marks.some((b, j) => Math.abs(x - a) < 3 && Math.abs(y - b) < 3
+        && !(i === 0 && j === 0) && !(i === 0 && j === last) && !(i === last && j === 0)));
+    const bytes = [];
+    let bits = 0, byte = 0;
+    for (let right = size - 1, up = true; right > 0; right -= 2, up = !up) {
+      if (right === 6) right--;
+      for (let i = 0; i < size; i++) {
+        const y = up ? size - 1 - i : i;
+        for (const x of [right, right - 1]) {
+          if (fixed(x, y)) continue;
+          byte = byte << 1 | get(x, y) ^ (flip(x, y) === 0 ? 1 : 0);
+          if (++bits % 8 === 0) { bytes.push(byte); byte = 0; }
+        }
+      }
+    }
+    const extra = EXTRA[level][version - 1], count = BLOCKS[level][version - 1];
+    const short = Math.floor(bytes.length / count) - extra, longer = bytes.length % count;
+    const blocks = Array.from({ length: count }, () => []);
+    let next = 0;
+    for (let i = 0; i <= short; i++) blocks.forEach((block, b) => { if (i < short || b >= count - longer) block.push(bytes[next++]); });
+    for (let i = 0; i < extra; i++) for (const block of blocks) block.push(bytes[next++]);
+    if (!blocks.every(block => repair(block, extra))) return null;
+    const plain = blocks.flatMap(block => block.slice(0, -extra));
+    let read = 0;
+    const take = n => {
+      let number = 0;
+      for (; n > 0; n--, read++) number = number << 1 | (plain[read >> 3] ?? 0) >> (7 - read % 8) & 1;
+      return number;
+    };
+    // Only bytes: a link has small letters, so every maker of codes uses them.
+    const found = [];
+    while (read + 4 <= plain.length * 8) {
+      const mode = take(4);
+      if (mode === 0) break;
+      if (mode !== 4) return null;
+      const length = take(version < 10 ? 8 : 16);
+      if (read + 8 * length > plain.length * 8) return null;
+      for (let i = 0; i < length; i++) found.push(take(8));
+    }
+    return found.length ? new TextDecoder().decode(new Uint8Array(found)) : null;
+  };
+
+  const between = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const attempt = three => {
+    // The corner opposite the longest side; the other two in the order of the clock.
+    const [corner, p, q] = three.map((one, i) => [one, three[(i + 1) % 3], three[(i + 2) % 3]])
+      .sort((a, b) => between(b[1], b[2]) - between(a[1], a[2]))[0];
+    const clockwise = (p.x - corner.x) * (q.y - corner.y) - (p.y - corner.y) * (q.x - corner.x) > 0;
+    const [right, below] = clockwise ? [p, q] : [q, p];
+    const unit = (corner.unit + right.unit + below.unit) / 3;
+    const turn = Math.atan2(right.y - corner.y, right.x - corner.x);
+    // Runs along the lines of the picture are longer than those along the code if it is turned.
+    const along = unit * Math.max(Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn)));
+    const guess = Math.round(((between(corner, right) + between(corner, below)) / 2 / along + 7 - 17) / 4);
+    for (const version of [guess, guess - 1, guess + 1, guess - 2, guess + 2]) {
+      if (version < 1 || version > 25) continue;
+      const size = 17 + 4 * version, span = size - 7;
+      const flat = { x: right.x + below.x - corner.x, y: right.y + below.y - corner.y };
+      const ends = [flat];
+      if (version > 1) {
+        // The small ring near the fourth corner tells the perspective.
+        const part = 1 - 3 / span, ex = { x: (right.x - corner.x) / span, y: (right.y - corner.y) / span };
+        const ey = { x: (below.x - corner.x) / span, y: (below.y - corner.y) / span };
+        const middle = { x: corner.x + part * (flat.x - corner.x), y: corner.y + part * (flat.y - corner.y) };
+        const rated = [];
+        for (let i = -36; i <= 36; i++) {
+          for (let j = -36; j <= 36; j++) {
+            const x = middle.x + (ex.x * i + ey.x * j) / 3, y = middle.y + (ex.y * i + ey.y * j) / 3;
+            let fits = 0;
+            for (let a = -2; a <= 2; a++) {
+              for (let b = -2; b <= 2; b++) {
+                const wanted = Math.max(Math.abs(a), Math.abs(b)) === 1 ? 0 : 1;
+                if (at(x + ex.x * a + ey.x * b, y + ex.y * a + ey.y * b) === wanted) fits++;
+              }
+            }
+            if (fits > 22) rated.push({ x, y, fits, far: Math.hypot(i, j) });
+          }
+        }
+        rated.sort((a, b) => b.fits - a.fits || a.far - b.far);
+        const top = rated.filter(one => one.fits === rated[0].fits && between(one, rated[0]) < unit);
+        if (top.length) {
+          ends.unshift({ x: top.reduce((n, o) => n + o.x, 0) / top.length, y: top.reduce((n, o) => n + o.y, 0) / top.length, mark: true });
+        }
+      }
+      for (const end of ends) {
+        // Four known points of the code, in squares from its corner.
+        const inner = end.mark ? size - 6.5 : size - 3.5;
+        const from = lens([{ x: 3.5, y: 3.5 }, { x: size - 3.5, y: 3.5 }, { x: inner, y: inner }, { x: 3.5, y: size - 3.5 }]);
+        const to = lens([corner, right, end, below]);
+        // Turned round by a few steps of Newton: from squares of the code to the unit square.
+        const back = (x, y) => {
+          let u = (x - 3.5) / span, v = (y - 3.5) / span;
+          for (let n = 0; n < 6; n++) {
+            const p0 = from(u, v), pu = from(u + 1e-4, v), pv = from(u, v + 1e-4);
+            const a = (pu.x - p0.x) * 1e4, b = (pv.x - p0.x) * 1e4, c = (pu.y - p0.y) * 1e4, d = (pv.y - p0.y) * 1e4;
+            const det = a * d - b * c;
+            u += ((x - p0.x) * d - b * (y - p0.y)) / det;
+            v += (a * (y - p0.y) - c * (x - p0.x)) / det;
+          }
+          return to(u, v);
+        };
+        const squares = new Uint8Array(size * size);
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const point = back(x + .5, y + .5);
+            squares[y * size + x] = at(point.x, point.y);
+          }
+        }
+        const found = text(size, (x, y) => squares[y * size + x]);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  for (let a = 0; a < rings.length; a++) {
+    for (let b = a + 1; b < rings.length; b++) {
+      for (let c = b + 1; c < rings.length; c++) {
+        const three = [rings[a], rings[b], rings[c]], units = three.map(ring => ring.unit);
+        if (Math.max(...units) > 2 * Math.min(...units)) continue;
+        const found = attempt(three);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}
+
 // The connection in use, and while it is interrupted a second one which may replace it.
 let pc, spare, media, link, keys, certificate, wake, started = false, over = false, newLink = false;
 let giveUp, detour, gone, connected = false, broken = false;
@@ -1775,13 +2246,16 @@ function end(text, again) {
 // Rates are means since the last call of this function. What a browser does not say is null.
 let counted = {}, latest, quiet = {};
 // Whether this microphone gives nothing but zeros, or nothing at all. The browser goes on counting
-// when another one takes over, so what was there at the first look does not count.
-function silence({ totalAudioEnergy: energy }) {
+// when another one takes over, so what was there at the first look does not count. A new connection
+// counts from the beginning again, and what is known of the microphone stays.
+function silence({ totalAudioEnergy: energy }, peer) {
   const [track] = media.getAudioTracks();
-  if (!track?.enabled || typeof energy !== 'number') return false;
-  const first = quiet.track !== track;
-  if (first) quiet = { track, energy };
-  return !first && energy === quiet.energy;
+  if (!track?.enabled) return false;
+  if (typeof energy !== 'number') return quiet.track === track && quiet.silent;
+  if (quiet.track !== track) quiet = { track, peer, energy, silent: false };
+  else if (quiet.peer !== peer) Object.assign(quiet, { peer, energy });
+  else quiet.silent = energy === quiet.energy;
+  return quiet.silent;
 }
 // Whoever asks within half a second gets the same values: two rates out of one moment would be wrong.
 function technical() {
@@ -1789,8 +2263,9 @@ function technical() {
   return latest.values;
 }
 async function measure() {
-  if (!pc) return null;
-  const all = [...(await pc.getStats()).values()];
+  const peer = pc;
+  if (!peer) return null;
+  const all = [...(await peer.getStats()).values()];
   const find = (type, kind) => all.find(x => x.type === type && (!kind || x.kind === kind)) || {};
   const transport = find('transport');
   const pair = all.find(x => x.id === transport.selectedCandidatePairId) ||
@@ -1802,7 +2277,7 @@ async function measure() {
   const rates = { out: kbit(sent, counted.sent), in: kbit(got, counted.got) };
   const heard = find('inbound-rtp', 'audio'), camera = find('media-source', 'video'), microphone = find('media-source', 'audio');
   const sums = {
-    peer: pc, lost: (back.packetsLost ?? 0) + (heard.packetsLost ?? 0), came: (back.packetsReceived ?? 0) + (heard.packetsReceived ?? 0),
+    peer, lost: (back.packetsLost ?? 0) + (heard.packetsLost ?? 0), came: (back.packetsReceived ?? 0) + (heard.packetsReceived ?? 0),
     pictures: back.packetsReceived, decoded: back.framesDecoded, taken: camera.frames,
     made: (heard.concealedSamples ?? NaN) - (heard.silentConcealedSamples ?? 0), samples: heard.totalSamplesReceived,
   };
@@ -1812,7 +2287,7 @@ async function measure() {
   const lately = {
     loss: known(since('lost') / (Math.max(since('lost'), 0) + since('came'))), gaps: known(since('made') / since('samples')),
     stuck: since('pictures') > 5 && since('decoded') === 0, frozen: since('taken') === 0,
-    silent: silence(microphone),
+    silent: silence(microphone, peer),
     // A browser names the network already while it is still trying how much gets through.
     smaller: out.frameHeight < camera.height * .9 || pair.availableOutgoingBitrate < 400000,
   };
@@ -2238,6 +2713,11 @@ function openLink() {
   const text = $('link').value.trim();
   const marked = [...text.matchAll(/#([^\s#]+)/g)].map(found => found[1]);
   const fragment = marked.sort((a, b) => b.length - a.length)[0] ?? text;
+  if (book && fragment.startsWith('pair=')) {
+    openAdd();
+    pair(`#${fragment}`);
+    return;
+  }
   try {
     readLink(fragment);
   } catch (error) {
@@ -2825,7 +3305,7 @@ async function pair(text) {
     await book.add(text.trim());
   } catch (error) {
     console.warn(error);
-    $('addWrong').textContent = error.message === 'old' ? T.addOld : T.addBroken;
+    $('addWrong').textContent = { old: T.addOld, muted: T.addMuted, silent: T.addSilent }[error.message] ?? T.addBroken;
     return false;
   } finally {
     pairing = false;
@@ -2867,7 +3347,10 @@ function openAdd() {
   $('viewfinder').hidden = false;
   say('');
   view('add');
-  scanCode().catch(error => console.warn(error));
+  // One question after the other: first the notifications, then the camera.
+  Promise.resolve(book.prepare?.()).catch(error => console.warn(error)).then(() => {
+    if (document.body.dataset.view === 'add') return scanCode();
+  }).catch(error => console.warn(error));
 }
 
 $('contactLink').placeholder = T.pasteContact;
@@ -2930,6 +3413,18 @@ async function begin() {
   // to freeze the whole tab in Firefox on a slow or busy device. Not reproduced.
   if (offline) addEventListener('load', keepOffline, { once: true });
   let call = null, unreadable = '';
+  if (location.hash.startsWith('#pair=') && !problem) {
+    // The camera of the phone and messengers open the browser, which shares nothing with the app.
+    if (!book) {
+      say(T.pairHere);
+      return view('over');
+    }
+    const text = location.hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    openContacts();
+    openAdd();
+    return pair(text);
+  }
   const ring = location.hash.startsWith('#ring=');
   document.body.classList.toggle('book', !!book);
   if (ring && !problem) {

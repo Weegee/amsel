@@ -16,23 +16,27 @@ make install
 
 ## Benutzen
 
-Lege die Dateien aus `web/` (ohne `mlkem/`) auf einen beliebigen Webspeicher mit https und erzeuge dann einen Link. Ein Gast kann die Seite auch als App auf den Startbildschirm legen und den nächsten Link dort einfügen:
+Erzeuge einen Link:
 
 ```sh
-amsel call --page=https://example.org/amsel/
+amsel call
 ```
+
+Der Link öffnet die Seite <https://weegee.github.io/amsel-guest/> oder [deine eigene](docs/de/guest-page.md). Ein Gast kann die Seite auch als App auf den Startbildschirm legen und den nächsten Link dort einfügen.
 
 Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei. Du nimmst an, dann seht und hört ihr euch.
 
 - Echo und Hintergrundgeräusche werden aus deinem Mikrofon entfernt. Hört dein Gast sich trotzdem selbst, trag Kopfhörer.
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
 - Im Anruf: M Mikrofon, C Kamera, F Vollbild, H Hilfe, F2 Prüfcode, I wie es dem Anruf geht, V tauscht die zwei Bilder, Strg+W auflegen. Geht etwas schief, kopiert Strg+C die Meldung. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und schaltest das Entfernen der Geräusche ab.
-- `amsel call --page=URL --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.
+- `amsel call --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.
 - `amsel --help` nennt alle Optionen.
 
 ## Android
 
 Deine Gäste brauchen keine App: Sie öffnen deinen Link im Browser, bei einem am Handy erzeugten Link auf der Seite <https://weegee.github.io/amsel-guest/>. Die App ist dafür da, vom eigenen Handy aus anzurufen.
+
+Auch die App kann [deine eigene Gastseite](docs/de/guest-page.md) benutzen, siehe „Einstellungen“ auf ihrer Startseite.
 
 Es ist eine erste Test-App für Handys ab Android 14 (arm64-v8a). Installiere sie auf einem von zwei Wegen:
 
@@ -51,6 +55,7 @@ Blockiert der Browser deines Gastes UDP, kommt kein Anruf zustande: siehe [„De
 
 ## Mehr
 
+- [Kontakte mit iPhone anrufen](docs/de/contacts.md)
 - [Debug-Log: Fehler finden](docs/de/debug-log.md)
 - [Fehler finden, Bericht sichern](docs/de/troubles.md)
 - [Sicherheit: was einen Anruf schützt und was nicht](docs/development/security.md)

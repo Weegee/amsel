@@ -7,7 +7,9 @@ import android.media.AudioManager
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsets
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -15,14 +17,18 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.text.NumberFormat
 
-/** “More” of a talk, as on the guest page: one sheet with three pages. */
+/** “More” of a talk, as on the guest page: one sheet with its pages. Before a call it holds the settings. */
 class More(private val activity: MainActivity) {
-    enum class Page(val title: Int) { MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help) }
+    enum class Page(val title: Int) {
+        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings)
+    }
 
     private val sheet: View = activity.findViewById(R.id.sheet)
     private val panel: ScrollView = activity.findViewById(R.id.panel)
     private val values: LinearLayout = activity.findViewById(R.id.values)
     private var page = Page.MAIN
+    private var helpFrom = Page.MAIN
+    private val address: EditText = activity.findViewById(R.id.page_address)
     private val names = listOf(
         R.string.value_size, R.string.value_rate, R.string.value_kbit,
         R.string.value_delay, R.string.value_loss, R.string.value_path,
@@ -54,8 +60,16 @@ class More(private val activity: MainActivity) {
         }
         on(R.id.sheet) { close() }
         on(R.id.sheet_close) { close() }
-        on(R.id.help_open) { show(Page.HELP) }
-        on(R.id.help_back) { show(Page.MAIN) }
+        on(R.id.help_open) { help(Page.MAIN) }
+        on(R.id.settings_help) { help(Page.SETTINGS) }
+        on(R.id.help_back) { back() }
+        on(R.id.settings_open) { show(Page.SETTINGS) }
+        on(R.id.page_save) { save(address.text.toString().trim().ifEmpty { Core.defaultPage() }) }
+        on(R.id.page_default) { save(Core.defaultPage()) }
+        address.setOnEditorActionListener { _, _, _ ->
+            activity.findViewById<View>(R.id.page_save).performClick()
+            true
+        }
         on(R.id.switch_camera) { Call.flip() }
         on(R.id.checked) {
             Call.checked = true
@@ -94,6 +108,12 @@ class More(private val activity: MainActivity) {
 
     fun show(wanted: Page) {
         val opening = !open
+        // Coming back from the help, what was typed stays.
+        if (wanted == Page.SETTINGS && (opening || page == Page.MAIN)) {
+            address.setText(activity.guestPage)
+            shown(R.id.page_said, false)
+        }
+        if (wanted != Page.SETTINGS) keyboardAway()
         page = wanted
         sheet.visibility = View.VISIBLE
         if (opening) {
@@ -101,9 +121,10 @@ class More(private val activity: MainActivity) {
             speakers()
         }
         activity.findViewById<TextView>(R.id.sheet_title).setText(page.title)
-        shown(R.id.sheet_code, page != Page.HELP)
+        shown(R.id.sheet_code, page == Page.MAIN || page == Page.CODE)
         shown(R.id.code_head, page == Page.MAIN)
         shown(R.id.sheet_main, page == Page.MAIN)
+        shown(R.id.sheet_settings, page == Page.SETTINGS)
         shown(R.id.sheet_help, page == Page.HELP)
         panel.scrollTo(0, 0)
         refresh()
@@ -111,13 +132,42 @@ class More(private val activity: MainActivity) {
         Call.seen("more\t${page.name}")
     }
 
-    /** One step back: from a page to the sheet, from the sheet to the call. */
+    private fun help(from: Page) {
+        helpFrom = from
+        show(Page.HELP)
+    }
+
+    /** One step back: from a page to the one before, from the first of them to what lies behind. */
     fun back() {
-        if (page == Page.HELP) show(Page.MAIN) else close()
+        when {
+            page == Page.HELP -> show(helpFrom)
+            // Outside a talk there is no “More” behind the settings.
+            page == Page.SETTINGS && Call.stage == Call.Stage.TALKING -> show(Page.MAIN)
+            else -> close()
+        }
+    }
+
+    /** Keeps the address if a link can point there, and says which of the two happened. */
+    private fun save(wanted: String) {
+        val good = Core.checkPage(wanted)
+        if (good) {
+            activity.guestPage = wanted
+            address.setText(wanted)
+            keyboardAway()
+        }
+        activity.findViewById<TextView>(R.id.page_said).setText(if (good) R.string.page_saved else R.string.page_refused)
+        shown(R.id.page_said, true)
+        Call.seen(if (good) "page\tsaved" else "page\trefused")
+    }
+
+    private fun keyboardAway() {
+        address.clearFocus()
+        activity.window.insetsController?.hide(WindowInsets.Type.ime())
     }
 
     fun close() {
         if (!open) return
+        keyboardAway()
         sheet.visibility = View.GONE
         activity.overlays()
         Call.seen("more\tclosed")

@@ -19,6 +19,7 @@ Links are secrets and are never printed or written.
 import base64
 import collections
 import contextlib
+import faulthandler
 import functools
 import http.server
 import ipaddress
@@ -657,8 +658,13 @@ def troubles(guests, page_url):
         # Three at once: the first of the list is told, the timeline knows them all.
         page.evaluate("() => { failing.video = 'black'; failing.audio = 'silent'; }")
         page.evaluate("() => { ATTEMPTS['reopen-microphone'](); ATTEMPTS['reopen-camera'](); }")
+        # A stuck picture opens a new connection, under load at any moment, and its counters begin anew.
+        check(bool(until(page, "signs.microphone === 'silent'", 20)), "the microphone is found to be silent")
+        page.evaluate("() => { window.before = pc; window.anew = performance.now(); ATTEMPTS['restart-picture'](); }")
+        check(bool(until(page, "pc !== before && !broken", 15)), "a new connection is opened for the picture")
         network(f"net_limit {PORT} down delay 20ms loss 25%")
         check(bool(card(page, "The other side cannot hear you.", 45)), f"a silent microphone is told {steps(page)[-6:]}")
+        check(not page.evaluate("timeline.some(e => e.at > anew && e.microphone === 'on')"), "the new connection does not take it for a working one")
         until(page, "['camera-black', 'loss'].every(id => timeline.some(e => e.trouble === id && e.step === 'advise'))", 20)
         said = steps(page)
         check("camera-black try reopen-camera" in said and "camera-black advise" in said, "a black picture: the camera is tried once, then it is told")
@@ -1180,6 +1186,10 @@ def run(playwright, name, page_url, runs=1, plain=False):
         capture.judge()
 
 
+# Seconds one case may take before it counts as hung; the others get a quarter of an hour.
+CASE_LIMITS = {"calm": 2700}
+
+
 def main(arguments):
     global case_name
     global SOFTWARE
@@ -1211,7 +1221,11 @@ def main(arguments):
         for case_name in names:
             for kind in (["plain.json"] if plain else ["json", "runs.json"]):
                 (OUT / f"{case_name}.{kind}").unlink(missing_ok=True)
+            # A browser which no longer answers would block for ever: page.evaluate has no limit of
+            # its own. Then the program prints where it waits and fails.
+            faulthandler.dump_traceback_later(CASE_LIMITS.get(case_name, 900) * runs, exit=True)
             run(playwright, case_name, page_url, runs, plain)
+            faulthandler.cancel_dump_traceback_later()
     server.shutdown()
     print(", ".join(f"{verdicts[v]} {v}" for v in ("PASS", "FAIL", "WARN", "SKIP", "BLOCKED")))
     return 1 if verdicts["FAIL"] else 3 if verdicts["BLOCKED"] else 0

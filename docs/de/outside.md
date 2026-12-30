@@ -2,15 +2,33 @@
 
 # Jemanden außerhalb deines Netzes anrufen
 
-Starte den Anruf wie immer: `amsel call --page=URL`. `URL` ist die Adresse mit https, unter der deine Gastseite liegt.
+Starte den Anruf wie immer: `amsel call`. Der Link öffnet die [Gastseite](guest-page.md).
 
 Amsel probiert jeden Weg selbst: dein Heimnetz, IPv6 und deinen Router, den es bittet, den Port zu öffnen. Macht der Router das nicht, fragt Amsel einen öffentlichen Server von Cloudflare, von wo das Internet dich sieht, auch wenn dein Gast am Ende bei dir zu Hause ist. Der Server erfährt deine IP-Adresse und sonst nichts.
 
+## Gäste durch deine Firewall lassen
+
+Läuft auf deinem Rechner ufw oder firewalld, kommen Gäste wahrscheinlich nicht herein, auch nicht im eigenen WLAN. Amsel merkt das vor dem Anruf:
+
+1. Wähle im Fenster „Erlauben“ und gib dein Passwort ein.
+
+Das ist nur einmal nötig. Die Regel bleibt, öffnet nur den UDP-Port 27843 und lässt nur Gäste aus Heimnetzen herein. Ohne dein Passwort ändert sich nichts.
+
+| Im Terminal | Wirkung |
+|---|---|
+| `amsel firewall` | zeigt, ob Gäste hereinkommen |
+| `amsel firewall allow` | dasselbe wie „Erlauben“ |
+| `amsel firewall allow --internet` | lässt auch Gäste aus dem Internet herein; nötig, wenn sie dich über einen Port erreichen, den dein Router öffnet |
+| `amsel firewall remove` | entfernt die Regel wieder; mach das, bevor du Amsel deinstallierst |
+
+Andere Firewalls ändert Amsel nicht, etwa eigene Regeln für nftables. Dort hilft ein eigener Vermittler, siehe unten. Ist Amsel nicht als Paket installiert, nennt `amsel firewall allow` den Befehl, der die Regel von Hand setzt.
+
 ## Wenn dein Gast „Keine Verbindung“ sieht
 
-1. Öffne die Einstellungsseite deines Routers und suche nach „Portfreigabe“ oder „UPnP“. Gibt es einen Schalter, mit dem ein Gerät selbst Ports öffnen darf, schalte ihn für deinen Rechner ein.
-2. Rufe noch einmal mit einem neuen Link an.
-3. Hilft das nicht, richte einen eigenen Vermittler ein. Einer davon genügt:
+1. Rufe `amsel firewall` auf. Kommen Gäste nicht herein, lass sie wie oben beschrieben herein.
+2. Öffne die Einstellungsseite deines Routers und suche nach „Portfreigabe“ oder „UPnP“. Gibt es einen Schalter, mit dem ein Gerät selbst Ports öffnen darf, schalte ihn für deinen Rechner ein.
+3. Rufe noch einmal mit einem neuen Link an.
+4. Hilft das nicht, richte einen eigenen Vermittler ein. Einer davon genügt:
 
 | Vermittler | Hilft | Du brauchst |
 |---|---|---|
@@ -85,7 +103,9 @@ Auf einem Mietserver sind diese Schritte noch nicht erprobt. Für einen einzelne
 
 | Wenn | Dann |
 |---|---|
-| Dein Router öffnet Ports, aber niemand kommt durch | Vielleicht steht die Firewall deines eigenen Rechners im Weg. Öffne dort einen Port und rufe mit ihm an. Mit ufw: `sudo ufw allow 40000/udp`, dann `amsel call --page=URL --port=40000` |
-| Du hast selbst einen Port weitergeleitet | Rufe mit `--port=PORT` an; findet Amsel deine öffentliche Adresse nicht, ergänze `--address=203.0.113.7` mit der, die dein Router zeigt |
+| Dein Router öffnet Ports, aber niemand kommt durch | Vielleicht lässt deine Firewall nur Heimnetze herein: `amsel firewall allow --internet` |
+| Du hast selbst einen Port weitergeleitet | Leite den UDP-Port 27843 weiter, den Amsel immer nimmt, oder rufe mit `--port=PORT` an; findet Amsel deine öffentliche Adresse nicht, ergänze `--address=203.0.113.7` mit der, die dein Router zeigt |
+| Gäste kommen trotz „Erlauben“ nicht herein | Vielleicht weist eine eigene Regel sie vorher ab: `sudo ufw status numbered` |
+| Du rufst mit `--port=PORT` an | Die Regel von Amsel gilt nur für den Port 27843. Für den anderen Port nennt Amsel den Befehl |
 | Amsel meldet, dass dein Vermittler nicht antwortet | Prüfe den Dienst und die Firewall des Servers |
 | Die Seite sagt, der Link stamme aus einer älteren Fassung | Aktualisiere die Seite zusammen mit Amsel |

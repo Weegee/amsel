@@ -1,0 +1,12 @@
+# Allows one published value: the authentication secret in the example of RFC 8291, section 5
+# (https://www.rfc-editor.org/rfc/rfc8291#section-5). The tests of core/src/push.rs check against it.
+title = "amsel"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Example of RFC 8291, section 5"
+condition = "AND"
+paths = ['''^core/src/push\.rs$''']
+regexes = ['''^BTBZMqHH6r4Tts7J_aSIgg$''']

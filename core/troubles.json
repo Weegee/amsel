@@ -37,7 +37,7 @@
    "title": "No connection: the browser hides its network address.", "text": "Its setting “WebRTC IP handling policy” or an extension may forbid the call. Change it, or open the link in another browser or in the Amsel app for Android. If that does not help, the link may have expired, or this network blocks calls: ask for a new link.", "button": {"do": "retry", "label": "Try again"},
    "technical": "The browser offered no address of its own and nothing answered. Probably its policy “Disable non-proxied UDP” or an extension; a policy which only hides the address looks the same with an expired link."},
   {"id": "no-answer", "sides": ["guest"], "level": "stop", "when": [["path", "=", "never"]], "hold": 0, "clear": 0, "try": [],
-   "title": "No connection.", "text": "The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can set up a server which helps: in Amsel, under “amsel relay”.", "button": {"do": "retry", "label": "Try again"},
+   "title": "No connection.", "text": "The link may have expired, this network blocks calls, or the firewall of the other person keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can let you in with Amsel on a computer: “amsel firewall allow” opens the firewall, “amsel relay” adds a server which helps.", "button": {"do": "retry", "label": "Try again"},
    "technical": "No address of the link answered in time (20 seconds, 30 with a server of the caller, longer while the browser may ask about the local network): link used up, program closed, or a firewall or router drops UDP."},
   {"id": "call-lost", "sides": ["host", "guest"], "level": "stop", "when": [["path", "=", "lost"]], "hold": 0, "clear": 0, "try": [],
    "title": "The connection was lost.", "text": "For another call, ask for a new link.", "button": null,
@@ -145,7 +145,7 @@
    "title": "Nothing has arrived from your guest yet.", "text": "If your guest has tapped “Join” already, your VPN may block the call. Allow access to the local network in its settings or turn it off, then start the call again.", "button": null,
    "technical": "No packet of a guest has arrived since the link was made, and a VPN carries what goes to the internet."},
   {"id": "nobody-heard", "sides": ["host"], "level": "hint", "when": [["path", "=", "unheard"], ["vpn", "=", "off"]], "hold": 120, "clear": 0, "try": [],
-   "title": "Nothing has arrived from your guest yet.", "text": "If your guest has tapped “Join” already, a firewall on this computer or the router blocks the call. A server of your own mostly helps: “amsel relay window” shows and adds them.", "button": null,
+   "title": "Nothing has arrived from your guest yet.", "text": "If your guest has tapped “Join” already, the firewall of this computer or the router probably blocks the call. “amsel firewall” shows whether guests get in. If they do, a server of your own mostly helps: “amsel relay window”.", "button": null,
    "technical": "No packet of a guest has arrived since the link was made. Answers of a router or a server do not count."}
  ],
  "words": ["ok", "on", "off", "moving", "none", "up", "waiting", "local", "internet-v4", "internet-v6", "relay", "wlan", "lan", "mobile", "tunnel", "closed", "same", "changed", "pcp", "upnp", "guest", "host",

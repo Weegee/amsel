@@ -19,6 +19,7 @@ use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
 };
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
+use crate::pair::Standing;
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Echo, Speech};
 use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
@@ -55,6 +56,8 @@ pub enum Event<'a> {
         sandbox: &'static str,
         /// How a guest from outside can come in.
         reach: Reach,
+        /// Another program has the usual port, so a rule of a firewall for it does not hold here.
+        port_taken: bool,
     },
     Refused(Reason),
     /// A guest is there. `code` is the check code of this connection; `first` is false after an
@@ -66,8 +69,10 @@ pub enum Event<'a> {
     },
     /// As a guest: the own picture is there, and the person has to accept before anything goes out.
     Ready,
-    /// The person has to accept before anything goes out.
-    Ringing,
+    /// The person has to accept before anything goes out. `caller` is the name of a contact.
+    Ringing {
+        caller: Option<&'a str>,
+    },
     Accepted,
     FirstFrame {
         milliseconds: u64,
@@ -95,6 +100,7 @@ pub trait Front {
 pub struct Settings {
     pub page: String,
     pub addresses: Vec<IpAddr>,
+    /// 0 takes the usual one, see `net::PORT`, or a free one if that is taken.
     pub port: u16,
     /// Looks for ways for a guest from outside; taken by the call.
     pub scout: RefCell<Option<Scout>>,
@@ -103,6 +109,8 @@ pub struct Settings {
     pub source: Source,
     /// The link to open, as a guest. None makes one and waits for the guest.
     pub join: Option<Link>,
+    /// Who may call with an invitation of their own; taken by the call.
+    pub contacts: RefCell<Vec<Standing>>,
     /// Ask before picture and sound go out.
     pub ask: bool,
     /// Remove background noise from the own microphone, from the start of the call.
@@ -514,8 +522,10 @@ pub fn run<P: Platform>(
     }
     let mut host = match &settings.join {
         Some(link) => Host::join(link, &settings.addresses)?,
+        None if settings.port == 0 => Host::usual(&settings.addresses)?,
         None => Host::new(&settings.addresses, settings.port)?,
     };
+    host.admit(settings.contacts.take());
     let mut receiver = platform.receiver(sounds.as_ref().map(Sounds::hear))?;
     let voice = if sounds.is_some() { Voice::Fed } else { Voice::Tone };
     let mut new_sender = |source: &Source| {
@@ -546,7 +556,8 @@ pub fn run<P: Platform>(
     let audio = platform.audio();
     if settings.join.is_none() {
         let url = format!("{}#{}", settings.page, host.fragment());
-        front.event(Event::Link { url: &url, sandbox, reach: host.reach() });
+        let port_taken = settings.port == 0 && !host.is_usual();
+        front.event(Event::Link { url: &url, sandbox, reach: host.reach(), port_taken });
     } else if settings.ask {
         preview(&mut sender, &source, &mut camera_on, front)?;
         front.event(Event::Ready);
@@ -613,7 +624,7 @@ pub fn run<P: Platform>(
                     // A guest has accepted before it connected.
                     if settings.ask && settings.join.is_none() {
                         preview(&mut sender, &source, &mut camera_on, front)?;
-                        front.event(Event::Ringing);
+                        front.event(Event::Ringing { caller: host.caller() });
                     } else {
                         accept = true;
                     }
@@ -671,6 +682,8 @@ pub fn run<P: Platform>(
                         front.event(Event::GuestReport);
                     }
                 }
+                // Only told while two people become contacts.
+                Happening::Contact(_) => {}
                 Happening::Closed(how) => {
                     if how == End::Lost {
                         watch.set("path", "lost");
