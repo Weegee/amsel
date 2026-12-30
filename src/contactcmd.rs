@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 
 use crate::post::{Post, Sent};
 use crate::relaycmd::{self, feed};
-use crate::{complain, fill, note, out, refused, style, without_secret};
+use crate::{complain, fill, note, out, page_refused, refused, style, without_secret};
 
 /// A longer name fits into no list.
 const NAME_MAX: usize = 60;
@@ -48,7 +48,6 @@ struct Book {
     names: Vec<String>,
     /// The links of the contacts name this port.
     port: u16,
-    page: String,
 }
 
 impl Book {
@@ -57,7 +56,6 @@ impl Book {
         for (key, value) in text.lines().filter_map(|line| line.split_once('=')) {
             match key {
                 "port" => book.port = value.parse().ok().filter(|port| *port >= 1024).unwrap_or(0),
-                "page" if page_fits(value) => book.page = value.into(),
                 "contact" if name_fits(value) => book.names.push(value.into()),
                 _ => {}
             }
@@ -67,7 +65,7 @@ impl Book {
 
     fn text(&self) -> String {
         let names: String = self.names.iter().map(|name| format!("contact={name}\n")).collect();
-        format!("port={}\npage={}\n{names}", self.port, self.page)
+        format!("port={}\n{names}", self.port)
     }
 
     fn load() -> Book {
@@ -321,11 +319,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Action, Str
         Some("add") => {
             let name = named(words.next())?;
             let me = me.or_else(|| std::env::var("USER").ok()).unwrap_or_else(|| "Amsel".into());
-            let page = page.unwrap_or_else(|| Book::load().page);
-            if page.is_empty() {
-                return Err(gettext("“amsel contact add” needs --page=URL, the address of the guest page."));
-            }
-            Ok(Action::Add { name, page, me: named(Some(me))?, addresses })
+            Ok(Action::Add { name, page: page.unwrap_or_default(), me: named(Some(me))?, addresses })
         }
         Some("remove") => Ok(Action::Remove { name: named(words.next())?, sure }),
         Some(other) => Err(fill(gettext("There is no command “{}”."), &[&without_secret(other)])),
@@ -341,15 +335,12 @@ fn help() {
     out(&gettext("The keys are kept in the keyring."));
     out(&format!("\n{}{}{}", s.bold, gettext("Examples"), s.off));
     let example = |what: String, command: &str| out(&format!("  {what}\n    {}{command}{}", s.code, s.off));
-    example(
-        gettext("Show a code which the phone of Anna scans:"),
-        "amsel contact add Anna --page=https://example.org/amsel/",
-    );
+    example(gettext("Show a code which the phone of Anna scans:"), "amsel contact add Anna");
     example(gettext("Call Anna:"), "amsel call Anna");
     example(gettext("Forget Anna:"), "amsel contact remove Anna");
     out(&format!("\n{}{}{}", s.bold, gettext("Options"), s.off));
     let option = |name: &str, what: String| out(&format!("  {}{name:<20}{} {what}", s.code, s.off));
-    option("-p, --page=URL", gettext("Address of the guest page; needed the first time"));
+    option("-p, --page=URL", gettext("Address of your own guest page"));
     option("    --as=NAME", gettext("Your name on the phone (default: your login name)"));
     option("-a, --address=ADDR", gettext("Put this IP address into the link; repeatable"));
     option("-y, --yes", gettext("Remove without asking"));
@@ -438,7 +429,7 @@ fn show(name: &str, page: &str, me: &str, addresses: &[IpAddr], signal: &AtomicU
     };
     pair::meet(&mut host, me, &standing, signal, hold, || {
         book.names.push(name.into());
-        (book.port, book.page) = (host_port, page.into());
+        book.port = host_port;
         book.save().context(gettext("The list of contacts cannot be written"))
     })
 }
@@ -526,15 +517,25 @@ pub fn run(action: Action) -> ExitCode {
             );
             1
         }
-        Action::Add { name, page, me, addresses } => match add(&name, &page, &me, &addresses) {
-            Ok(true) => 0,
-            Ok(false) => 130,
-            Err(error) => {
-                let (what, help) = explain(&error);
-                complain(&what, &help);
-                1
+        Action::Add { name, page, me, addresses } => {
+            let page = match crate::page::choose(&page, |name| std::env::var_os(name)) {
+                Ok(page) => page,
+                Err(wrong) => {
+                    let (what, help) = page_refused(&wrong);
+                    complain(&what, &help);
+                    return ExitCode::from(2);
+                }
+            };
+            match add(&name, &page, &me, &addresses) {
+                Ok(true) => 0,
+                Ok(false) => 130,
+                Err(error) => {
+                    let (what, help) = explain(&error);
+                    complain(&what, &help);
+                    1
+                }
             }
-        },
+        }
     })
 }
 
@@ -570,13 +571,9 @@ mod tests {
 
     #[test]
     fn the_file_holds_names_and_skips_junk() {
-        let book = Book {
-            names: vec!["Anna".into(), "Ben = B".into()],
-            port: 40000,
-            page: "https://example.org/".into(),
-        };
+        let book = Book { names: vec!["Anna".into(), "Ben = B".into()], port: 40000 };
         assert_eq!(Book::parse(&book.text()), book);
-        assert_eq!(Book::parse("port=80\npage=x\ncontact=\n\nwhat"), Book::default());
+        assert_eq!(Book::parse("port=80\nwhat=x\ncontact=\n\nwhat"), Book::default());
     }
 
     #[test]

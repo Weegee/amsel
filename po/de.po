@@ -30,8 +30,24 @@ msgstr "--size braucht 540 oder 720, nicht „{}“."
 msgid "There is no command “{}”."
 msgstr "Den Befehl „{}“ gibt es nicht."
 
-msgid "“amsel call” needs --page=URL, the address of the guest page."
-msgstr "„amsel call“ braucht --page=URL, die Adresse der Gastseite."
+msgid ""
+"Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\n"
+"in {}, or else {}."
+msgstr ""
+"Ohne --page öffnet der Link die Seite aus AMSEL_PAGE, aus „page=“ unter [call]\n"
+"in {}, sonst {}."
+
+msgid "{} needs an https:// address without “#” or spaces, not “{}”."
+msgstr "{} braucht eine Adresse mit https:// ohne „#“ und Leerzeichen, nicht „{}“."
+
+msgid "Correct the variable, or unset it to use the settings file or {}."
+msgstr "Berichtige die Variable oder entferne sie, dann gilt die Einstellungsdatei oder {}."
+
+msgid "“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”."
+msgstr "„page“ unter [call] in {} braucht eine Adresse mit https:// ohne „#“ und Leerzeichen, nicht „{}“."
+
+msgid "Correct the line, or remove it to use {}."
+msgstr "Berichtige die Zeile oder entferne sie, dann gilt {}."
 
 msgid "Usage:"
 msgstr "Aufruf:"
@@ -1724,9 +1740,6 @@ msgstr "Eingehender Anruf. Zum Öffnen tippen."
 msgid "A contact needs a name of at most 60 letters."
 msgstr "Ein Kontakt braucht einen Namen mit höchstens 60 Zeichen."
 
-msgid "“amsel contact add” needs --page=URL, the address of the guest page."
-msgstr "„amsel contact add“ braucht --page=URL, die Adresse der Gastseite."
-
 msgid "Contacts have the guest page on their home screen. “amsel call NAME” makes their"
 msgstr "Kontakte haben die Gastseite auf dem Startbildschirm. „amsel call NAME“ schickt ihrem"
 
@@ -1745,8 +1758,8 @@ msgstr "Anna anrufen:"
 msgid "Forget Anna:"
 msgstr "Anna entfernen:"
 
-msgid "Address of the guest page; needed the first time"
-msgstr "Adresse der Gastseite; beim ersten Mal nötig"
+msgid "Address of your own guest page"
+msgstr "Adresse deiner eigenen Gastseite"
 
 msgid "Your name on the phone (default: your login name)"
 msgstr "Dein Name auf dem Telefon (sonst dein Anmeldename)"

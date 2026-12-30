@@ -99,6 +99,15 @@
     <string name="path_local">direkt, im selben Netz</string>
     <string name="path_internet">direkt, übers Internet</string>
 
+    <!-- “Settings” -->
+    <string name="settings">Einstellungen</string>
+    <string name="guest_page">Gastseite</string>
+    <string name="guest_page_text">Links, die du erzeugst, öffnen im Browser diese Seite.</string>
+    <string name="save">Speichern</string>
+    <string name="restore_default">Vorgabe wiederherstellen</string>
+    <string name="page_saved">Gespeichert. Neue Links öffnen diese Seite.</string>
+    <string name="page_refused">Nicht gespeichert. Die Adresse muss mit https:// beginnen, zum Beispiel https://example.org/amsel/, und darf weder „#“ noch Leerzeichen enthalten.</string>
+
     <string name="tour_1_title">Dein Bild</string>
     <string name="tour_1">So sieht dich die andere Seite. Mikrofon und Kamera kannst du jederzeit ausschalten.</string>
     <string name="tour_2_title">Knöpfe im Anruf</string>
@@ -120,6 +129,7 @@
         <item>Keine Verbindung, oder es ruckelt</item>
         <item>Kamera oder Mikrofon gesperrt</item>
         <item>Noch einmal anrufen</item>
+        <item>Eigene Gastseite</item>
         <item>Was wird gespeichert, wer erfährt was?</item>
     </string-array>
     <string-array name="help_texts">
@@ -133,6 +143,7 @@
         <item>Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.</item>
         <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
         <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum.</item>
-        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, und was du bei den zwei Häkchen zu den Knöpfen gewählt hast.</item>
+        <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den zwei Häkchen zu den Knöpfen gewählt hast und die Adresse deiner Gastseite, falls du sie geändert hast.</item>
     </string-array>
 </resources>

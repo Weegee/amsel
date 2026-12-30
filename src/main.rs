@@ -8,6 +8,7 @@ mod icons;
 mod layers;
 mod logcmd;
 mod media;
+mod page;
 mod paint;
 mod platform;
 mod post;
@@ -33,6 +34,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 use amsel_core::call::{self, Event, Front, Outcome, Summary};
+use amsel_core::link::PAGE;
 use amsel_core::media::Source;
 use amsel_core::net::{Reason, mailbox};
 use amsel_core::pair::Standing;
@@ -295,9 +297,6 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     if !call {
         return Ok(Task::Nothing);
     }
-    if o.page.is_empty() && o.contact.is_none() {
-        return Err(gettext("“amsel call” needs --page=URL, the address of the guest page."));
-    }
     Ok(Task::Call(Box::new(o)))
 }
 
@@ -305,7 +304,7 @@ fn usage(s: &Style) -> String {
     let (usage, options) = (gettext("Usage:"), gettext("OPTIONS"));
     let indent = " ".repeat(usage.chars().count());
     format!(
-        "{usage} {}{PROG} call [NAME] --page=URL [{options}]{}\n{indent} {}{PROG} contact [add|remove]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
+        "{usage} {}{PROG} call [NAME] [{options}]{}\n{indent} {}{PROG} contact [add|remove]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
         s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
     )
 }
@@ -322,15 +321,15 @@ fn help() {
     out(&gettext("Call someone who opens a link in a browser. Audio and video go directly"));
     out(&format!("{}\n", gettext("to this computer, or over your own server if you set one up.")));
     out(&format!("{}{}{}", s.bold, gettext("Examples"), s.off));
-    example(gettext("Print a link and wait for one guest:"), "amsel call --page=https://example.org/amsel/");
+    example(gettext("Print a link and wait for one guest:"), "amsel call");
     example(gettext("Make the phone of a contact ring:"), "amsel call Anna");
     example(
         gettext("Reach a guest outside your network through your own relay:"),
-        "amsel call --page=URL --relay=relay.example.org",
+        "amsel call --relay=relay.example.org",
     );
     example(
         gettext("Offer the public address of the router and a forwarded port:"),
-        "amsel call --page=URL --address=203.0.113.7 --port=40000",
+        "amsel call --address=203.0.113.7 --port=40000",
     );
     example(
         gettext("Save a report of the running call, without link, keys or addresses:"),
@@ -351,6 +350,11 @@ fn help() {
     option("    --log-file=FILE", gettext("Write the debug log to this file"));
     option("-h, --help", gettext("Show this help"));
     option("-V, --version", gettext("Show the version"));
+    // Translators: both {} are file or web addresses, keep the lines short.
+    let page = gettext(
+        "Without --page the link opens the page in AMSEL_PAGE, in “page=” under [call]\nin {}, or else {}.",
+    );
+    out(&format!("\n{}", fill(page, &["~/.config/amsel/amsel.conf", PAGE])));
     out(&format!(
         "\n{}",
         gettext("Without --address the link names the addresses of this computer, and Amsel asks")
@@ -361,6 +365,29 @@ fn help() {
     out(&gettext("“amsel relay” sets up servers which help if a guest outside does not get through."));
     out(&gettext("“amsel contact” adds the people whose phone rings when you call them."));
     out(&gettext("“amsel log” finds, shows and deletes the debug log; it holds no links."));
+}
+
+/// Why the address which was set for good is of no use: what is wrong, and what helps.
+pub fn page_refused(wrong: &page::Wrong) -> (String, String) {
+    let (what, help) = match wrong {
+        page::Wrong::Variable(value) => (
+            fill(
+                gettext("{} needs an https:// address without “#” or spaces, not “{}”."),
+                &[page::VARIABLE, &without_secret(value)],
+            ),
+            gettext("Correct the variable, or unset it to use the settings file or {}."),
+        ),
+        page::Wrong::File(file, value) => (
+            fill(
+                gettext(
+                    "“page” under [call] in {} needs an https:// address without “#” or spaces, not “{}”.",
+                ),
+                &[&file.display().to_string(), &without_secret(value)],
+            ),
+            gettext("Correct the line, or remove it to use {}."),
+        ),
+    };
+    (what, fill(help, &[PAGE]))
 }
 
 fn number(value: f64, digits: usize) -> String {
@@ -998,6 +1025,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // The phone of a contact opens the page it was added with.
+    if options.contact.is_none() {
+        match page::choose(&options.page, |name| std::env::var_os(name)) {
+            Ok(page) => options.page = page,
+            Err(wrong) => {
+                let (what, help) = page_refused(&wrong);
+                complain(&what, &help);
+                return ExitCode::from(2);
+            }
+        }
+    }
 
     let signal = Arc::new(AtomicUsize::new(0));
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
@@ -1101,7 +1139,8 @@ mod tests {
     #[test]
     fn wrong_options_are_refused() {
         let page = "--page=https://example.org/";
-        assert!(parse(&["call"]).unwrap_err().contains("--page"));
+        let Ok(Task::Call(o)) = parse(&["call"]) else { panic!("a call needs no option") };
+        assert!(o.page.is_empty(), "the page is chosen afterwards, see page.rs");
         for args in [
             &["call", page, "--size=600"][..],
             &["call", "--page=ftp://x"],

@@ -6,5 +6,5 @@ Comment[de]=Videoanrufe zu zweit per Link
 Exec=amsel
 Icon=amsel
 Categories=Network;Telephony;
-# Gives the window its name and icon. A call needs a page, so there is nothing to start from a menu yet.
+# Gives the window its name and icon. `amsel` alone only prints its usage, so there is nothing to start from a menu yet.
 NoDisplay=true

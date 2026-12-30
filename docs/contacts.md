@@ -7,16 +7,16 @@ You need `secret-tool` (package `libsecret`) and an open keyring, such as KWalle
 ## Add a contact
 
 1. On the iPhone, open the guest page in Safari, tap “Share” and “Add to Home Screen”. This needs iOS 16.4 or later.
-2. On the computer, run this with the address of your guest page. It shows a code and a link:
+2. On the computer, run this. It shows a code and a link:
 
    ```sh
-   amsel contact add Anna --page=https://example.org/amsel/
+   amsel contact add Anna
    ```
 
 3. On the iPhone, open Amsel from the home screen, tap “Add contact” and allow notifications and the camera.
 4. Scan the code. If Anna is elsewhere, send her the link instead, to paste there.
 
-Both sides then list each other. `--as NAME` sets the name Anna sees for you.
+Both sides then list each other. `--as NAME` sets the name Anna sees for you. The contact uses the same guest page as your links; to change it, see [your own guest page](guest-page.md).
 
 ## Call
 

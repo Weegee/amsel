@@ -7,16 +7,16 @@ Du brauchst `secret-tool` (Paket `libsecret`) und einen offenen Schlüsselbund, 
 ## Kontakt hinzufügen
 
 1. Öffne auf dem iPhone die Gastseite in Safari, tippe auf „Teilen“ und „Zum Home-Bildschirm“. Das geht ab iOS 16.4.
-2. Starte am Rechner diesen Befehl mit der Adresse deiner Gastseite. Er zeigt einen Code und einen Link:
+2. Starte am Rechner diesen Befehl. Er zeigt einen Code und einen Link:
 
    ```sh
-   amsel contact add Anna --page=https://example.org/amsel/
+   amsel contact add Anna
    ```
 
 3. Öffne auf dem iPhone Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und erlaube Mitteilungen und Kamera.
 4. Scanne den Code. Ist Anna woanders, schick ihr stattdessen den Link zum Einfügen.
 
-Danach steht jeder in der Liste des anderen. `--as NAME` legt fest, wie du bei Anna heißt.
+Danach steht jeder in der Liste des anderen. `--as NAME` legt fest, wie du bei Anna heißt. Der Kontakt nutzt dieselbe Gastseite wie deine Links; ändern kannst du sie wie in [eigene Gastseite](guest-page.md) beschrieben.
 
 ## Anrufen
 

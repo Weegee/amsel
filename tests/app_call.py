@@ -310,6 +310,8 @@ def more_of_a_talk(app):
     app.does("“Help” opens", lambda: app.tap("help_open"), "more", "HELP")
     app.picture("help")
     app.does("Back returns to “More”", app.back, "more", "MAIN")
+    app.does("“Settings” opens from “More”", lambda: app.tap("settings_open"), "more", "SETTINGS")
+    app.does("and Back returns to “More”", app.back, "more", "MAIN")
     app.does("“Values” opens", lambda: app.tap("values_open"), "values")
     time.sleep(2)
     values = app.events("ui")
@@ -373,6 +375,9 @@ def in_german(app):
     app.does("its help", lambda: app.tap("help_open"), "more", "HELP")
     app.picture("help-de")
     app.does("Back", app.back, "more", "MAIN")
+    app.does("its settings", lambda: app.tap("settings_open"), "more", "SETTINGS")
+    app.picture("settings-de")
+    app.does("Back once more", app.back, "more", "MAIN")
     app.does("the introduction can be seen again", lambda: app.tap("tour_again"), "tour", "1")
     app.picture("tour-de")
     card = app.box("tour_card")
@@ -421,6 +426,47 @@ def app_looks_away(page_url):
         check(soon(lambda: app.filming() and app.serving()), "back in the app both are on again")
     finally:
         amsel.stop()
+
+
+def app_keeps_the_page():
+    """“Settings” on the start page: the guest page of new links, kept over a restart."""
+    default, own = "https://weegee.github.io/amsel-guest/", "https://example.org/amsel/"
+
+    def settings():
+        app = App()
+        app.does("“Settings” opens from the start page", lambda: app.tap("settings"), "more", "SETTINGS")
+        return app
+
+    def enter(app, address):
+        """Replaces what the field holds; the Enter key saves."""
+        app.tap("page_address")
+        adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+        adb("shell", "input", "text", address)
+        adb("shell", "input", "keyevent", "ENTER")
+
+    def link_names(before, page, what):
+        # As a person leaves before the app is started again: only then has Android surely written
+        # what it keeps; a forced stop right after a change could lose it.
+        before.does("the app is left", before.leave, "hidden")
+        time.sleep(1)
+        app = App()
+        app.tap("first")
+        check(app.need("link", 30)[1].startswith(f"{page}#"), what)
+        app.tap("third")
+
+    app = settings()
+    app.picture("settings")
+    app.does("an address without https is refused", lambda: enter(app, "http://example.org/"), "page", "refused")
+    app.picture("settings-refused")
+    app.does("an own page is kept", lambda: enter(app, own), "page", "saved")
+    # The keyboard goes a moment after the address is kept, and Back would still be its own.
+    time.sleep(2)
+    app.picture("settings-saved")
+    app.does("Back closes the settings", app.back, "more", "closed")
+    link_names(app, own, "after a restart a new link names the own page")
+    app = settings()
+    app.does("“Restore default” is kept too", lambda: app.tap("page_default"), "page", "saved")
+    link_names(app, default, "and a new link names the default page again")
 
 
 def app_is_guest(page_url):
@@ -525,7 +571,8 @@ def main():
     adb("shell", "wm", "size", "420x900")
     adb("shell", "wm", "density", "168")
     with sync_playwright() as playwright:
-        for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
+        for call.case_name, case in (("app-settings", app_keeps_the_page),
+                                     ("app-guest", lambda: app_is_guest(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
