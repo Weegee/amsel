@@ -616,7 +616,12 @@ def by_hand(desktop, browser, page_url):
         if len(points) < 200:
             call.check(False, f"nothing on the screen has the colour {colour}")
             raise call.Stop
-        return [side / scale for side in middle_of(points)]
+        # The logo is rose too and stands above: a button is the lowest block of the colour.
+        rows = {y for _, y in points}
+        top = max(rows)
+        while top - 1 in rows:
+            top -= 1
+        return [side / scale for side in middle_of([p for p in points if p[1] >= top])]
 
     error = "#da4453"
     # The one button which matters is rose whatever the desktop.
