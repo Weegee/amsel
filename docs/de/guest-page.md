@@ -2,11 +2,11 @@
 
 # Eine eigene Gastseite benutzen
 
-Deine Links öffnen <https://weegee.github.io/amsel-guest/>, solange du keine andere Seite nennst. Das hier brauchst du nur, wenn du die Seite selbst betreiben willst.
+Deine Links öffnen <https://amsel-app.github.io/>, solange du keine andere Seite nennst. Das hier brauchst du nur, wenn du die Seite selbst betreiben willst.
 
 ## Die Seite ins Netz stellen
 
-Kopiere die Dateien aus `web/` (ohne `mlkem/`) auf einen beliebigen Webspeicher mit https. Nimm sie aus derselben Version wie dein Amsel und kopiere sie nach jedem Update neu.
+Kopiere die Dateien aus `web/` (ohne die Ordner `mlkem/` und `moved/`) auf einen beliebigen Webspeicher mit https. Nimm sie aus derselben Version wie dein Amsel und kopiere sie nach jedem Update neu.
 
 ## Am Rechner
 

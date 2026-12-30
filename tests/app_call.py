@@ -769,7 +769,7 @@ def app_looks_away(page_url):
 
 def app_keeps_the_page():
     """“Settings” on the start page: the guest page of new links, kept over a restart."""
-    default, own = "https://weegee.github.io/amsel-guest/", "https://example.org/amsel/"
+    default, own = "https://amsel-app.github.io/", "https://example.org/amsel/"
 
     def settings():
         app = App()
@@ -850,6 +850,29 @@ def app_is_guest(page_url):
         check(bool(told) and told[0]["code"] == code, "both sides show the same check code")
     finally:
         amsel.stop()
+
+
+def app_opens_links(page_url):
+    """A tap on a link to the guest page, at its new address or the one from before: the app takes it
+    into the call. The program makes the link; only what is behind “#” counts for the app."""
+    def tap(address):
+        return adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+                   "-c", "android.intent.category.BROWSABLE", "-d", f"'{address}'", APP)
+
+    # Given to the app alone, an address which no filter of it takes starts nothing.
+    taken = lambda address: "Status: ok" in tap(address)
+    check(not taken("https://weegee.github.io/other/"), "another page of the old server is not the app's")
+    for what, page in (("old", "https://weegee.github.io/amsel-guest/"), ("new", "https://amsel-app.github.io/")):
+        amsel = Amsel(page_url, 540)
+        try:
+            app = App()
+            check(taken(f"{page}#{amsel.link().split('#', 1)[1]}"), f"the app takes a link with the {what} address")
+            app.need("ready", 30)
+            app.tap("accept")
+            app.need("connected", 30)
+            check(amsel.event("connected", 20) is not None, f"and the {what} address leads into the call")
+        finally:
+            amsel.stop()
 
 
 def browser_fault(page):
@@ -1016,6 +1039,7 @@ def main():
                                      # After the case which walks through the introduction of the first start.
                                      ("app-settings", app_keeps_the_page),
                                      ("app-cancel", app_cancels),
+                                     ("app-links", lambda: app_opens_links(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",

@@ -1,0 +1,33 @@
+# Umzug der Gastseite
+
+Seit 2026-12-29 liegt die Gastseite unter `https://amsel-app.github.io/` (eigene Organisation, eigener Ursprung). Vorher lag sie unter `https://weegee.github.io/amsel-guest/`, wo jede andere Seite desselben Kontos ihren Speicher lesen konnte.
+
+| Ort | Inhalt |
+|---|---|
+| `amsel-app/amsel-app.github.io` | die Seite: die Dateien aus `web/`, ohne die Ordner `mlkem/` und `moved/` |
+| `Weegee/amsel-guest` | bis zur Weiterleitung dieselben Dateien, danach `web/moved/` |
+
+Die Vorgabe steht einmal, als `PAGE` in `core/src/link.rs`. Die App nimmt Links beider Adressen (`AndroidManifest.xml`, je ein eigener Filter).
+
+## Beim Release veröffentlichen
+
+Das macht Kedalion. Die neue Seite muss stehen, bevor die alte weiterleitet.
+
+1. Die Dateien aus `web/` der neuen Version nach `amsel-app/amsel-app.github.io` legen.
+2. Prüfen: `https://amsel-app.github.io/` lädt, und ein Anruf darüber kommt zustande.
+3. **Nur wenn der Hinweis gebaut ist** (siehe unten): in `Weegee/amsel-guest` `index.html` und `sw.js` durch die aus `web/moved/` ersetzen. Manifest und Symbole bleiben, damit abgelegte Seiten Namen und Symbol behalten.
+4. Prüfen: ein alter Link endet unter der neuen Adresse, mit demselben Teil hinter `#`.
+
+Die Weiterleitung bleibt für immer: Alte Links liegen in Verläufen von Messengern.
+
+## Was die Weiterleitung tut
+
+- Sie geht mit dem Teil hinter `#` zur neuen Adresse. Den behält der Browser, kein Server sieht ihn.
+- Sie meldet den alten Service Worker ab und leert seinen Speicher, sonst nichts auf dem gemeinsamen Ursprung.
+- Sie geht **nicht** von selbst weiter, wenn etwas zurückbleibt: Kontakte, eine gewählte Einstellung oder eine auf dem Home-Bildschirm abgelegte Seite. Gelöscht wird davon nichts.
+
+**Offen:** Was die Seite dann zeigt. Der Nutzer wählt zwischen den [Varianten](views/moved/); bis dahin bleibt die Seite in diesem Fall leer und darf nicht veröffentlicht werden.
+
+Kontakte lassen sich nicht übernehmen: Die Mitteilungen hängen am Ursprung. Version 0.6.0 hatte noch keine.
+
+Prüfungen: `make check-page` (Weiterleitung, Speicher) und `tests/call.py moved` in `make check` (ein Anruf über die alte Adresse).

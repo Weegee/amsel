@@ -149,7 +149,7 @@ check-text: check-unit
 # The calls are measured, so nothing else may run beside them.
 check-call: check-text
 	$(BOX) offline cargo build --release --locked --offline -j$(CARGO_JOBS)
-	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720 moved'
 
 # What the checks below run. Built once, before the first of them, and not changed while they run.
 check-binaries: cache-fill

@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- What stays at the address the guest page had before. It goes on to the new one and takes the link with it.
+     The part after “#” holds the keys of a call: the browser keeps it, no server is asked with it.
+     How this is published: docs/development/moving.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'sha256-+Atdgl5KSuAHupwe6Osxsocq0t/07txlUE4kuzFBHM4='; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Amsel</title>
+</head>
+<body>
+<script>
+'use strict';
+const NEW = 'https://amsel-app.github.io/';
+// Storage and service worker are not waited for any longer than this.
+const PATIENCE = 3000;
+const within = (promise, otherwise) =>
+  Promise.race([promise, new Promise(resolve => setTimeout(resolve, PATIENCE, otherwise))]).catch(() => otherwise);
+
+// The names of the contacts of the app on the home screen, see web/index.html. Nothing is created here.
+function contacts() {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open('amsel');
+    opening.onupgradeneeded = () => opening.transaction.abort();
+    opening.onerror = event => { event.preventDefault(); resolve([]); };
+    opening.onsuccess = () => {
+      const database = opening.result;
+      if (!database.objectStoreNames.contains('contacts')) {
+        database.close();
+        return resolve([]);
+      }
+      const request = database.transaction('contacts').objectStore('contacts').getAll();
+      request.onsuccess = () => {
+        database.close();
+        // “phone” is the key of the notifications, not a person.
+        resolve(request.result.filter(one => one.contact !== 'phone').map(one => one.name));
+      };
+      request.onerror = () => { database.close(); reject(request.error); };
+    };
+  });
+}
+
+// What was chosen on the page. That the introduction was seen is not worth a word.
+function settings() {
+  try {
+    return ['amsel-always', 'amsel-hint', 'amsel-view'].some(key => localStorage.getItem(key) !== null);
+  } catch {
+    return false;
+  }
+}
+
+// The old service worker and what it keeps. Other pages share this server: only what is ours goes.
+async function clear() {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (registration?.scope === new URL('./', location.href).href) await registration.unregister();
+  await window.caches?.delete('amsel');
+}
+
+(async () => {
+  const lost = {
+    names: await within(contacts(), []),
+    settings: settings(),
+    app: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
+  };
+  await within(clear());
+  if (!lost.names.length && !lost.settings && !lost.app) return location.replace(NEW + location.search + location.hash);
+  // Something does not come along, so nobody is sent on without a word. The words for this are a view of their
+  // own, which is not built yet: docs/development/views/moved/.
+  document.body.dataset.lost = JSON.stringify(lost);
+})();
+</script>
+</body>
+</html>

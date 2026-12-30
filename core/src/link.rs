@@ -408,7 +408,7 @@ pub fn request(username: &str, password: &str) -> Vec<u8> {
 }
 
 /// The guest page a link points at as long as its maker names no other one.
-pub const PAGE: &str = "https://weegee.github.io/amsel-guest/";
+pub const PAGE: &str = "https://amsel-app.github.io/";
 
 /// Whether `page` may stand in front of the “#” of a link for good: an https address with a host
 /// and without “#”, spaces or control characters. Browsers give camera and microphone to no other.

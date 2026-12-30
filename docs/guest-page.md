@@ -2,11 +2,11 @@ English | [Deutsch](de/guest-page.md)
 
 # Use your own guest page
 
-Your links open <https://weegee.github.io/amsel-guest/> unless you name another page. Do this only if you want to host the page yourself.
+Your links open <https://amsel-app.github.io/> unless you name another page. Do this only if you want to host the page yourself.
 
 ## Put the page online
 
-Copy the files of `web/` (without `mlkem/`) to any web space with https. Take them from the same version as your Amsel, and copy them again after every update.
+Copy the files of `web/` (without the folders `mlkem/` and `moved/`) to any web space with https. Take them from the same version as your Amsel, and copy them again after every update.
 
 ## On the computer
 
