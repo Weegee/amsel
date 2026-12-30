@@ -197,6 +197,20 @@ mod tests {
     }
 
     #[test]
+    fn weak_colours_are_taken_as_far_as_they_need_to_be_seen() {
+        assert!((contrast(WHITE, BLACK) - 21.0).abs() < 0.01);
+        for theme in [Theme::breeze(false), Theme::breeze(true)] {
+            for weak in [theme.border, theme.accent, theme.back] {
+                assert!(contrast(visible(weak, theme.back, theme.text, 3.0), theme.back) >= 3.0);
+            }
+            assert_eq!(visible(theme.text, theme.back, theme.accent, 3.0), theme.text, "strong stays");
+        }
+        for (ground, least) in [(ROSE, 4.5), (mix(ROSE, INK, 0.18), 4.5), (mix(ROSE, WHITE, 0.35), 4.5)] {
+            assert!(contrast(INK, ground) >= least);
+        }
+    }
+
+    #[test]
     fn mixing_goes_from_the_first_to_the_second() {
         assert_eq!(mix(WHITE, BLACK, 0.0), WHITE);
         assert_eq!(mix(WHITE, BLACK, 1.0), BLACK);

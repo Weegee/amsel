@@ -439,7 +439,7 @@ impl<'a> Stack<'a> {
     fn checkbox(&mut self, id: Id, on: bool, word: String) {
         let (accent, border, base) = (
             self.pen.theme.mark(),
-            mix(self.pen.theme.border, self.pen.theme.text, 0.45),
+            visible(self.pen.theme.border, self.pen.theme.back, self.pen.theme.text, 3.0),
             self.pen.theme.base,
         );
         let size = (self.pen.em * 1.2).round();
