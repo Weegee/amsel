@@ -7,6 +7,7 @@ pub mod tree;
 
 use std::time::Instant;
 
+use amsel_core::net::Devices;
 use gettextrs::gettext;
 use pangocairo::pango::EllipsizeMode;
 
@@ -170,6 +171,8 @@ pub struct Model {
     pub picture: bool,
     pub video: Option<(i32, i32)>,
     pub interrupted: bool,
+    /// Which devices of the other side are on.
+    pub theirs: Devices,
     pub toast: Option<(Option<Mood>, String)>,
     pub health: Health,
     /// The values of the call lie over the picture.
@@ -1242,11 +1245,19 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
 
 /// Messages below each other at the upper edge, and in the middle that there is no picture yet.
 fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
-    let mut lines: Vec<(Option<Mood>, String)> = Vec::new();
-    if let Some(toast) = &model.toast {
-        lines.push(toast.clone());
+    // A sign with its colour before the words, or the words alone.
+    let mut lines: Vec<(Option<(&str, Colour)>, String)> = Vec::new();
+    if let Some((mood, words)) = &model.toast {
+        lines.push((mood.map(|mood| (sign(mood), tint(mood))), words.clone()));
     } else if model.peek {
         lines.push((None, gettext("Move the pointer for the buttons")));
+    }
+    // Stays as long as it is true: silence or a black picture is then no fault.
+    if !model.theirs.microphone {
+        lines.push((Some((icons::MIC_OFF, WHITE)), gettext("The other side’s microphone is off.")));
+    }
+    if !model.theirs.camera {
+        lines.push((Some((icons::VIDEOCAM_OFF, WHITE)), gettext("The other side’s camera is off.")));
     }
     let mut add = |words| lines.push((None, words));
     // A card says it already.
@@ -1268,9 +1279,9 @@ fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let mut items = Vec::new();
     let (mut y, mut left) = (12.0, window.w / 2.0);
     let last = lines.len() - 1;
-    for (n, (mood, line)) in lines.into_iter().enumerate() {
+    for (n, (icon, line)) in lines.into_iter().enumerate() {
         let mut text = Text::new(line, WHITE).within(widest, Align::Middle);
-        let beside = if mood.is_some() { 26.0 } else { 0.0 };
+        let beside = if icon.is_some() { 26.0 } else { 0.0 };
         let (w, h) = pen.measure(&text);
         text.width = Some(w);
         let at = Rect::new(((window.w - w - beside) / 2.0).round() - 12.0, y, w + beside + 24.0, h + 12.0);
@@ -1278,9 +1289,9 @@ fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         let [ground, mut words] = badge(at, text);
         words.shift(beside, 0.0);
         items.extend([ground, words]);
-        if let Some(mood) = mood {
+        if let Some((path, colour)) = icon {
             let at = Rect::new(at.x + 12.0, (at.y + at.h / 2.0 - 9.0).round(), 18.0, 18.0);
-            items.push(Item::Icon { at, path: sign(mood), colour: tint(mood) });
+            items.push(Item::Icon { at, path, colour });
         }
         y += at.h + if n == last { 0.0 } else { 8.0 };
     }
@@ -1645,6 +1656,7 @@ mod tests {
             picture: true,
             video: Some((720, 1280)),
             interrupted: false,
+            theirs: Devices::default(),
             toast: None,
             health: Health::default(),
             advanced: false,
@@ -1937,6 +1949,37 @@ mod tests {
                     let side = if dark { "dark" } else { "light" };
                     let path = std::path::Path::new(&folder).join(format!("{name}-{side}.png"));
                     crate::paint::picture(&pen, &scene.panels, size, &path);
+                }
+            }
+        }
+    }
+
+    /// What the other side has switched off is said over the picture, also without the buttons.
+    #[test]
+    fn what_the_other_side_has_off_is_said() {
+        for (name, size) in [("theirs", (960, 640)), ("theirs-small", (480, 480))] {
+            for chrome in [true, false] {
+                let pen = Pen::new(Theme::breeze(true));
+                let mut model = model(View::Call);
+                model.chrome = chrome;
+                let icons = |model: &Model| {
+                    let scene = scene(model, &pen, size);
+                    let items = scene.panel(Part::Notes).map(|note| {
+                        note.items.iter().filter(|item| matches!(item, Item::Icon { .. })).count()
+                    });
+                    items.unwrap_or(0)
+                };
+                assert_eq!(icons(&model), 0);
+                model.theirs = Devices { microphone: false, camera: true };
+                assert_eq!(icons(&model), 1);
+                model.theirs = Devices { microphone: false, camera: false };
+                assert_eq!(icons(&model), 2);
+                let shown = scene(&model, &pen, size);
+                let note = shown.panel(Part::Notes).expect("the notes");
+                assert!(!note.at.meets(&shown.panel(Part::Own).expect("the own picture").at), "{name}");
+                if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                    let path = std::path::Path::new(&folder).join(format!("{name}-{chrome}.png"));
+                    crate::paint::picture(&pen, &shown.panels, size, &path);
                 }
             }
         }

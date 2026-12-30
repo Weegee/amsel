@@ -36,6 +36,8 @@
     <string name="camera">Camera</string>
     <string name="camera_off">Camera off</string>
     <string name="camera_is_off">Your camera is off.</string>
+    <string name="their_microphone_is_off">The other side’s microphone is off.</string>
+    <string name="their_camera_is_off">The other side’s camera is off.</string>
     <string name="camera_failed">The camera does not work. Close other apps that use it and switch it on again.</string>
     <string name="flip">Flip</string>
     <string name="hang_up">Hang up</string>

@@ -33,6 +33,7 @@ Der Ablauf ist der Schlüsselplan von TLS 1.3 (RFC 8446, 7.1) mit vereinbartem S
 - Format SFrame (RFC 9605), Verfahren `AES_256_GCM_SHA512_128`.
 - Vier Schlüssel: Gast und Programm, je Bild und Ton. Der Zähler sitzt im Verschlüssler und steigt nur.
 - Ton: der ganze Opus-Rahmen.
+- Datenkanal nach der Vereinbarung: Der Bericht des Gastes und je Richtung der Zustand der Geräte (Mikrofon und Kamera an oder aus, zwei Byte) haben eigene Schlüssel. Den Zustand kann eine ältere Gegenstelle nicht öffnen und übergeht ihn, deshalb bleibt die Version von Link und Vereinbarung gleich. Die angerufene Seite sagt ihren erst, wenn die andere ihren gesagt hat.
 - Bild: Das ganze Bild steckt verschlüsselt in einer NAL-Einheit. Lesbar bleiben Kopien von SPS und PPS (Auflösung, Profil) und drei Byte Kopf, weil die Browser daran Pakete schneiden. Der Empfänger benutzt nur, was in der geprüften Hülle steckt.
 - Im Browser arbeitet ein Worker mit `RTCRtpScriptTransform`. Ohne Schlüssel lässt er nichts durch.
 - WebKit reicht Bild und Ton unverschlüsselt weiter, solange der Worker noch nicht läuft (beobachtet mit WebKit für Linux am 2026-12-30; für Safari angenommen, nicht geprüft). Die Gegenseite verwirft solche Rahmen. Deshalb schließt die Seite die Schlüsselvereinbarung erst ab, wenn der Worker alle vier Ströme übernommen und die Schlüssel bestätigt hat. Prüfung: `late_worker` in `tests/call.py`.

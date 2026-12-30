@@ -431,6 +431,22 @@ def without_encryption(playwright, page_url):
         browser.close()
 
 
+def devices_are_told(page, amsel):
+    """The program says when the guest switches its microphone or camera off, and on again. The other
+    direction is in tests/window.py, where the program has its buttons."""
+    def last():
+        said = amsel.seen("other-side")
+        return (said[-1]["microphone"], said[-1]["camera"]) if said else None
+
+    for button, wanted, what in (("mute", (False, True), "microphone off"), ("camera", (False, False), "camera off"),
+                                 ("mute", (True, False), "microphone on again"), ("camera", (True, True), "camera on again")):
+        page.evaluate(f"document.getElementById('{button}').click()")
+        end = time.monotonic() + 8
+        while last() != wanted and time.monotonic() < end:
+            page.wait_for_timeout(100)
+        check(last() == wanted, f"the program is told: {what}")
+
+
 def caller_hangs_up(guests, url_page, size):
     """The program ends the call; the guest page has to notice at once and free camera and microphone."""
     amsel = Amsel(url_page, size)
@@ -440,6 +456,7 @@ def caller_hangs_up(guests, url_page, size):
             check(False, "connected for the hang-up of the program")
             raise Stop
         check(page.evaluate("sendReport(JSON.stringify(makeReport(), null, 1))") is True and bool(amsel.seen("report")), "this browser can send its report to the program")
+        devices_are_told(page, amsel)
         amsel.process.send_signal(signal.SIGINT)
         over = until(page, "document.querySelector('#leave').hidden"
                      " && [...media.getTracks()].every(t => t.readyState === 'ended')", 5)

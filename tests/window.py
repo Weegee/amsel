@@ -378,20 +378,31 @@ def whole_call(desktop, browser, page_url, theme, measure):
         desktop.keys("m")
         page.wait_for_timeout(1500)
         level_is(loudness(page), lambda level: level < TONE / 100, "a muted microphone sends silence")
+        call.check(page.is_visible("#theirMic") and page.is_hidden("#theirCam"),
+                   "the guest page says that the other microphone is off")
+        page.screenshot(path=str(call.ROOT / f"target/e2e/window/{theme}-7-guest-page.png"))
         desktop.shot(f"{theme}-7-muted")
         time.sleep(4.5)
         desktop.shot(f"{theme}-8-muted-buttons-hidden")
         desktop.keys("m")
         page.wait_for_timeout(1000)
         level_is(loudness(page), lambda level: level > TONE / 3, "the microphone comes back")
+        call.check(page.is_hidden("#theirMic"), "and takes it back when it is on again")
 
         desktop.keys("c")
         page.wait_for_timeout(1500)
         desktop.shot(f"{theme}-9-camera-off")
         call.check(gain(page, "video", "framesDecoded", 2) <= 14, "a camera switched off sends only a black picture")
+        call.check(page.is_visible("#theirCam"), "the guest page says that the other camera is off")
+        # The other way: the guest switches off, the window says it over the picture.
+        page.evaluate("document.getElementById('mute').click()")
+        page.wait_for_timeout(1000)
+        desktop.shot(f"{theme}-9-other-side-off")
+        page.evaluate("document.getElementById('mute').click()")
         desktop.keys("c")
         page.wait_for_timeout(1500)
         call.check(gain(page, "video", "framesDecoded", 2) > 30, "the camera comes back")
+        call.check(page.is_hidden("#theirCam"), "and the word of the camera is gone")
 
         def guest_is_large():
             # Two rows: a white bar wanders over the guest's picture and may hide one of them.

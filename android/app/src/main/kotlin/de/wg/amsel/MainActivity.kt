@@ -556,6 +556,8 @@ class MainActivity : Activity() {
         show(R.id.decline, ringing)
         show(R.id.other, talking)
         show(R.id.own, Call.camera)
+        show(R.id.their_microphone, talking && !Call.theirMicrophone)
+        show(R.id.their_camera, talking && !Call.theirCamera)
         // Without the own picture the other one is the large one again.
         if (!Call.camera) this.pictures.reset()
 

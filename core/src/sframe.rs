@@ -23,6 +23,9 @@ pub const HOST_AUDIO: u8 = 2;
 pub const HOST_VIDEO: u8 = 3;
 /// The report a guest may send during the call.
 pub const GUEST_REPORT: u8 = 4;
+/// Which devices are off, told by each side.
+pub const GUEST_STATE: u8 = 5;
+pub const HOST_STATE: u8 = 6;
 /// Clear bytes of the first slice: its header, the kind of slice and the parameter set it uses.
 const CLEAR: usize = 3;
 
@@ -121,7 +124,7 @@ impl Sealer {
         self.seal(&[], packet)
     }
 
-    /// One part of a report, which only a guest sends.
+    /// A message on the data channel: a part of a report, or which devices are off.
     pub fn part(&mut self, plain: &[u8]) -> Result<Vec<u8>> {
         self.seal(&[], plain)
     }
@@ -188,7 +191,7 @@ impl Opener {
         self.open(&[], packet)
     }
 
-    /// One part of a report.
+    /// A message on the data channel.
     pub fn part(&mut self, sealed: &[u8]) -> Result<Vec<u8>> {
         self.open(&[], sealed)
     }

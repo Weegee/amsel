@@ -356,6 +356,8 @@ pub enum Happening {
     Estimate(u32),
     /// The guest has sent its report. What is in it is not checked yet.
     Report(Vec<u8>),
+    /// Which devices of the other side are on.
+    Theirs(Devices),
     /// As a guest: the other side has our report.
     ReportArrived,
     /// Somebody who becomes a contact said this, see `pair.rs`.
@@ -464,14 +466,47 @@ struct Session {
     report: Vec<u8>,
     /// Only while two people become contacts.
     talk: Option<Talk>,
+    /// The guest has said which of its devices are on, so it understands being told.
+    listens: bool,
+    /// What the other side has been told about the own devices.
+    said: Option<Devices>,
 }
 
 /// What a guest says after the agreement.
 #[derive(PartialEq, Debug)]
 enum Told {
     Report(Vec<u8>),
+    /// Which of its devices are on.
+    Devices(Devices),
     /// Its picture stands still and a new connection shall help, although this one is alive.
     Renewal,
+}
+
+/// Which devices of one side are on. A side too old to say so counts as on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Devices {
+    pub microphone: bool,
+    pub camera: bool,
+}
+
+impl Default for Devices {
+    fn default() -> Self {
+        Devices { microphone: true, camera: true }
+    }
+}
+
+/// The first byte of the message which says it; the second has one bit for each device which is off.
+const DEVICES: u8 = 3;
+
+impl Devices {
+    fn message(self) -> [u8; 2] {
+        [DEVICES, u8::from(!self.microphone) | u8::from(!self.camera) << 1]
+    }
+
+    fn read(message: &[u8]) -> Option<Self> {
+        let &[DEVICES, off] = message else { return None };
+        Some(Devices { microphone: off & 1 == 0, camera: off & 2 == 0 })
+    }
 }
 
 /// How long a guest which has said so may replace a connection which is alive.
@@ -497,6 +532,8 @@ struct Lanes {
     audio_in: Opener,
     video_in: Opener,
     report_in: Opener,
+    state_out: Sealer,
+    state_in: Opener,
     /// Only a guest sends a report.
     report_out: Option<Sealer>,
 }
@@ -509,6 +546,8 @@ impl Lanes {
             audio_in: Opener::new(&keys.guest_audio, sframe::GUEST_AUDIO),
             video_in: Opener::new(&keys.guest_video, sframe::GUEST_VIDEO),
             report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
+            state_out: Sealer::new(&keys.host_state, sframe::HOST_STATE),
+            state_in: Opener::new(&keys.guest_state, sframe::GUEST_STATE),
             report_out: None,
         }
     }
@@ -522,6 +561,8 @@ impl Lanes {
             video_in: Opener::new(&keys.host_video, sframe::HOST_VIDEO),
             // Nobody sends a report to a guest.
             report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
+            state_out: Sealer::new(&keys.guest_state, sframe::GUEST_STATE),
+            state_in: Opener::new(&keys.host_state, sframe::HOST_STATE),
             report_out: Some(Sealer::new(&keys.guest_report, sframe::GUEST_REPORT)),
         }
     }
@@ -536,7 +577,11 @@ impl Session {
     /// an earlier one, or that the guest is about to open a new connection.
     fn told(&mut self, sealed: &[u8]) -> Option<Told> {
         // Whatever cannot be opened is left aside: a call does not end for it.
-        let part = self.lanes()?.report_in.part(sealed).ok()?;
+        let lanes = self.lanes()?;
+        if let Ok(state) = lanes.state_in.part(sealed) {
+            return Devices::read(&state).map(Told::Devices);
+        }
+        let part = lanes.report_in.part(sealed).ok()?;
         let (kind, text) = part.split_first()?;
         if *kind == 2 {
             return Some(Told::Renewal);
@@ -1213,6 +1258,8 @@ impl Host {
             video: out.1,
             keys: if visiting { Agreement::Asked(Box::new(hello()?)) } else { Agreement::Waiting },
             report: Vec::new(),
+            listens: false,
+            said: None,
             talk: None,
         })
     }
@@ -1578,6 +1625,10 @@ impl Host {
                         match s.told(&message.data) {
                             Some(Told::Report(text)) => out.push(Happening::Report(text)),
                             Some(Told::Renewal) => self.renewal = Some(Instant::now()),
+                            Some(Told::Devices(devices)) => {
+                                s.listens = true;
+                                out.push(Happening::Theirs(devices));
+                            }
                             None => {}
                         }
                     }
@@ -1729,6 +1780,24 @@ impl Host {
         }
         out.push(Happening::Connected);
         Ok(())
+    }
+
+    /// Tells the other side which own devices are on, if that is news to this connection. The
+    /// side which is called says it only once it has been told the same: a page or program from
+    /// before this message gets nothing it does not know.
+    pub fn tell_devices(&mut self, devices: Devices) {
+        let visiting = self.visit.is_some();
+        let Some(s) = self.session.as_mut().filter(|s| visiting || s.listens) else { return };
+        if s.said == Some(devices) {
+            return;
+        }
+        let Some(lanes) = s.lanes() else { return };
+        let Ok(sealed) = lanes.state_out.part(&devices.message()) else { return };
+        let Some(mut channel) = s.rtc.channel(s.channel) else { return };
+        if channel.write(true, &sealed).unwrap_or(false) {
+            s.said = Some(devices);
+            self.next = Instant::now();
+        }
     }
 
     /// As a guest: seals this report in parts and queues them for the data channel. False if there
@@ -2374,6 +2443,51 @@ mod tests {
     fn visitor(host: &Host) -> Host {
         let link = Link::read(&host.fragment()).unwrap();
         Host::join(&link, &[LOCAL.parse().unwrap()]).unwrap()
+    }
+
+    #[test]
+    fn each_side_learns_which_devices_of_the_other_are_off() {
+        let (mut host, mut guest) = (host(), None);
+        let guest = guest.insert(visitor(&host));
+        guest.connect().unwrap();
+        visit(&mut host, guest, |here, there| connected(here) && connected(there));
+        let theirs = |seen: &[Happening]| {
+            seen.iter().filter_map(|h| if let Happening::Theirs(d) = h { Some(*d) } else { None }).next_back()
+        };
+        let muted = Devices { microphone: false, camera: true };
+        let dark = Devices { microphone: true, camera: false };
+
+        // A guest from before this message says nothing, and so it is told nothing.
+        host.tell_devices(muted);
+        for _ in 0..50 {
+            assert_eq!(theirs(&guest.drive().unwrap()), None);
+            host.drive().unwrap();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+
+        guest.tell_devices(dark);
+        visit(&mut host, guest, |here, _| theirs(here) == Some(dark));
+        // Now the side which is called knows that it is understood.
+        host.tell_devices(muted);
+        visit(&mut host, guest, |_, there| theirs(there) == Some(muted));
+        // Both on again, in both directions.
+        guest.tell_devices(Devices::default());
+        host.tell_devices(Devices::default());
+        visit(&mut host, guest, |here, there| {
+            theirs(here) == Some(Devices::default()) && theirs(there) == Some(Devices::default())
+        });
+    }
+
+    #[test]
+    fn a_word_about_devices_is_read_as_it_was_written() {
+        for microphone in [false, true] {
+            for camera in [false, true] {
+                let devices = Devices { microphone, camera };
+                assert_eq!(Devices::read(&devices.message()), Some(devices));
+            }
+        }
+        assert_eq!(Devices::read(&[DEVICES]), None);
+        assert_eq!(Devices::read(&[0, 1]), None);
     }
 
     #[test]

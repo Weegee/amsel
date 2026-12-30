@@ -52,6 +52,28 @@
             android:tint="@color/on_off"
             android:visibility="gone" />
 
+        <LinearLayout
+            android:id="@+id/theirs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/their_microphone"
+                style="@style/Theirs"
+                android:drawableStart="@drawable/ic_microphone_off"
+                android:text="@string/their_microphone_is_off" />
+
+            <TextView
+                android:id="@+id/their_camera"
+                style="@style/Theirs"
+                android:drawableStart="@drawable/ic_camera_off"
+                android:text="@string/their_camera_is_off" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/peek"
             android:layout_width="wrap_content"

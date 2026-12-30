@@ -27,6 +27,7 @@ The link opens the page <https://amsel-app.github.io/>, or [your own](docs/guest
 A window opens with the link. Send it to your guest with any messenger. The guest opens it, starts the preview, allows camera and microphone, and joins. You accept, then you see and hear each other.
 
 - Echo and background noise are taken out of your microphone. If your guest still hears themselves, wear headphones.
+- If you or your guest switch off microphone or camera, the other side is told over the picture.
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
 - In the call: M microphone, C camera, F full screen, H help, F2 check code, I how the call is doing, V exchanges the two pictures, Ctrl+W hang up. If something fails, Ctrl+C copies the message. “More” chooses camera, microphone and speaker, and switches the noise removal off.
 - `amsel call --no-window` runs without a window, sends test sound and picture and counts what arrives.

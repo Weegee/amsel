@@ -70,6 +70,12 @@ object Call {
         private set
     var height = 0
         private set
+    /** What the other side has on. */
+    var theirMicrophone = true
+        private set
+    var theirCamera = true
+        private set
+
     var microphone = true
         private set
     var camera = true
@@ -180,6 +186,8 @@ object Call {
         stats = emptyList()
         sending = emptyList()
         microphone = true
+        theirMicrophone = true
+        theirCamera = true
         guest = joined.isNotEmpty()
         linked = false
         reportState = ReportState.NONE
@@ -291,6 +299,9 @@ object Call {
             "ringing" -> stage = Stage.RINGING
             "connected" -> {
                 code = said[1]
+                // A new connection says it anew.
+                theirMicrophone = true
+                theirCamera = true
                 linked = true
                 val names = said.getOrElse(3) { "" }
                 if (guest && names.isNotEmpty()) {
@@ -304,6 +315,10 @@ object Call {
             "report" -> health.reported()
             "report-sent" -> reportState = ReportState.SENT
             "report-unsent" -> reportState = ReportState.UNSENT
+            "theirs" -> {
+                theirMicrophone = said[1].toBoolean()
+                theirCamera = said[2].toBoolean()
+            }
             "interrupted" -> {
                 linked = false
                 notice = R.string.interrupted

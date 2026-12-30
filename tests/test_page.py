@@ -122,6 +122,7 @@ VECTORS = """async ([vectors, agreement]) => {
     hello_sha384: await sha384(hello.message), answer_sha384: await sha384(answer), done: text(agreed.done),
     code: agreed.code, sealed_sound: text(await seal(lane(0), [], given.sound)),
     sealed_picture: text(await sealPicture(lane(3), given.picture)), sealed_part: text(await seal(lane(4), [], given.sound)),
+    guest_state: text(await agreed.exported('guest state')), host_state: text(await agreed.exported('host state')),
     ...await contact(agreed, given.sound),
   };
 

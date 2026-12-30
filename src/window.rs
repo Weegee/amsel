@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use amsel_core::call::{Command, Commands, Event, Front, Message};
 use amsel_core::link::{PAGE, page_ok};
 use amsel_core::media::Source;
-use amsel_core::net::{End, mailbox};
+use amsel_core::net::{Devices, End, mailbox};
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::Reach;
 use anyhow::{Context, Result};
@@ -72,6 +72,8 @@ enum Notice {
     Accepted,
     FirstFrame,
     Interrupted(bool),
+    /// Which devices of the other side are on.
+    Theirs(Devices),
     Toast(String),
     Trouble(&'static Rule, Step),
     Values(Values),
@@ -106,6 +108,7 @@ impl Front for Relay {
             Event::Resumed => Some(Notice::Interrupted(false)),
             Event::Trouble { rule, step } => Some(Notice::Trouble(rule, *step)),
             Event::GuestReport => Some(Notice::Toast(guest_report())),
+            Event::Theirs(devices) => Some(Notice::Theirs(*devices)),
             Event::ReportArrived | Event::ReportMissed => None,
             Event::Stats(stats) => {
                 let path = stats.quality.path.filter(|path| self.2 != Some(*path));
@@ -520,6 +523,7 @@ impl App {
             picture: false,
             video: None,
             interrupted: false,
+            theirs: Devices::default(),
             toast: None,
             health: Health::default(),
             advanced: there("advanced"),
@@ -719,6 +723,7 @@ impl App {
                 self.model.interrupted = now;
                 self.wake();
             }
+            Notice::Theirs(devices) => self.model.theirs = devices,
             Notice::Toast(what) => self.toast(None, what),
             Notice::Trouble(rule, step) => self.trouble(rule, step),
             Notice::Values(values) => {

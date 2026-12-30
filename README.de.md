@@ -27,6 +27,7 @@ Der Link öffnet die Seite <https://amsel-app.github.io/> oder [deine eigene](do
 Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei. Du nimmst an, dann seht und hört ihr euch.
 
 - Echo und Hintergrundgeräusche werden aus deinem Mikrofon entfernt. Hört dein Gast sich trotzdem selbst, trag Kopfhörer.
+- Schaltest du oder dein Gast Mikrofon oder Kamera aus, steht das bei der Gegenseite über dem Bild.
 - Der Link gilt für einen Gast und einen Anruf und verfällt nach 60 Minuten, wenn niemand beitritt.
 - Im Anruf: M Mikrofon, C Kamera, F Vollbild, H Hilfe, F2 Prüfcode, I wie es dem Anruf geht, V tauscht die zwei Bilder, Strg+W auflegen. Geht etwas schief, kopiert Strg+C die Meldung. Unter „Mehr“ wählst du Kamera, Mikrofon und Lautsprecher und schaltest das Entfernen der Geräusche ab.
 - `amsel call --no-window` läuft ohne Fenster, sendet Testton und Testbild und zählt, was ankommt.

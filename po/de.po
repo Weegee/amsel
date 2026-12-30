@@ -2090,3 +2090,20 @@ msgstr "Amsel konnte {} nicht schreiben."
 
 msgid "Address of the guest page"
 msgstr "Adresse der Gastseite"
+
+
+#: src/main.rs src/view.rs
+msgid "The other side’s microphone is off."
+msgstr "Das Mikrofon der Gegenseite ist aus."
+
+#: src/main.rs src/view.rs
+msgid "The other side’s camera is off."
+msgstr "Die Kamera der Gegenseite ist aus."
+
+#: src/main.rs
+msgid "The other side’s microphone is on again."
+msgstr "Das Mikrofon der Gegenseite ist wieder an."
+
+#: src/main.rs
+msgid "The other side’s camera is on again."
+msgstr "Die Kamera der Gegenseite ist wieder an."

@@ -35,6 +35,8 @@
     <string name="camera">Kamera</string>
     <string name="camera_off">Kamera aus</string>
     <string name="camera_is_off">Deine Kamera ist aus.</string>
+    <string name="their_microphone_is_off">Das Mikrofon der Gegenseite ist aus.</string>
+    <string name="their_camera_is_off">Die Kamera der Gegenseite ist aus.</string>
     <string name="camera_failed">Die Kamera geht nicht. Schließe andere Apps, die sie benutzen, und schalte sie wieder ein.</string>
     <string name="flip">Drehen</string>
     <string name="hang_up">Auflegen</string>

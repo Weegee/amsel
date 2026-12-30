@@ -28,6 +28,8 @@ class Pictures(private val activity: MainActivity) {
     private val sign: View = activity.findViewById(R.id.muted_sign)
     private val stack: View = activity.findViewById(R.id.stack)
     private val peek: View = activity.findViewById(R.id.peek)
+    private val theirs: View = activity.findViewById(R.id.theirs)
+    private val live: View = activity.findViewById(R.id.live)
     private var swapped = false
     private var top = false
     private var left = false
@@ -192,6 +194,11 @@ class Pictures(private val activity: MainActivity) {
         // The hint about the buttons stays clear of a small picture at the top.
         val hint = (if (top) Gravity.BOTTOM else Gravity.TOP) or Gravity.CENTER_HORIZONTAL
         put(peek, WRAP_CONTENT, WRAP_CONTENT, hint, 0, if (top) bars.bottom + dp(72) else bars.top + dp(20))
+
+        // Below the check code and the time, below a small picture up there and below the values.
+        var under = if (talking && top) above + ownHeight + dp(8) else bars.top + dp(64)
+        if (live.visibility == View.VISIBLE) under = maxOf(under, live.bottom + dp(8))
+        put(theirs, WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, under)
 
         val muted = talking && !buttons && !Call.microphone
         sign.visibility = if (muted) View.VISIBLE else View.GONE

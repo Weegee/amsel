@@ -1148,6 +1148,19 @@ def app_is_host(playwright, page_url, address, kind="chromium", tries=None):
         check(page.evaluate("pc.code") == code, "both sides show the same check code")
         if tries:
             tries.look(page)
+        # What one side switches off, the other one is told.
+        for button, sign, what in (("mute", "their_microphone", "microphone"), ("camera", "their_camera", "camera")):
+            page.evaluate(f"document.getElementById('{button}').click()")
+            check(soon(lambda: app.place(sign) is not None), f"the app says that the guest’s {what} is off")
+            values, words = app.box("live"), app.box(sign)
+            check(not values or not words or words[1] >= values[3], "and the values do not lie over it")
+            app.picture(sign)
+            page.evaluate(f"document.getElementById('{button}').click()")
+            check(soon(lambda: app.place(sign) is None), "and takes it back")
+        app.press("the app’s microphone goes off", "microphone", "microphone", "false")
+        check(soon(lambda: page.is_visible("#theirMic")), "the page says so")
+        app.press("and on again", "microphone", "microphone", "true")
+        check(soon(lambda: page.is_hidden("#theirMic")), "and takes it back")
         if kind == "chromium":
             app.press("“More” opens for the report", "more", "more", "MAIN")
             app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")

@@ -40,7 +40,7 @@ use amsel_core::call::{self, Event, Front, Outcome, Summary};
 use amsel_core::link::PAGE;
 use amsel_core::media::Source;
 use amsel_core::meet::Line;
-use amsel_core::net::{Reason, mailbox};
+use amsel_core::net::{Devices, Reason, mailbox};
 use amsel_core::pair::Standing;
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::{Reach, Scout};
@@ -562,6 +562,8 @@ pub struct Printer {
     stats: bool,
     /// For the phone of the contact this call is for.
     bell: Option<contactcmd::Bell>,
+    /// Which devices of the other side were on when it last said so.
+    theirs: Devices,
     /// What the debug log said last about the pictures.
     shape: Option<(i32, i32, &'static str, Option<&'static str>)>,
 }
@@ -575,6 +577,26 @@ impl Printer {
     fn event_json(&self, line: String) {
         if self.json {
             out(&line);
+        }
+    }
+
+    /// A line for what the other side has switched off or on again.
+    fn theirs(&mut self, now: Devices) {
+        let line =
+            serde_json::json!({"event": "other-side", "microphone": now.microphone, "camera": now.camera});
+        self.event_json(line.to_string());
+        let before = std::mem::replace(&mut self.theirs, now);
+        if before.microphone != now.microphone {
+            note(&match now.microphone {
+                true => gettext("The other side’s microphone is on again."),
+                false => gettext("The other side’s microphone is off."),
+            });
+        }
+        if before.camera != now.camera {
+            note(&match now.camera {
+                true => gettext("The other side’s camera is on again."),
+                false => gettext("The other side’s camera is off."),
+            });
         }
     }
 
@@ -722,6 +744,8 @@ impl Front for Printer {
                 note(&text);
             }
             Event::Connected { milliseconds, code, first, .. } => {
+                // A new connection says it anew.
+                self.theirs = Devices::default();
                 if first {
                     self.event_json(
                         serde_json::json!({"event": "connected", "ms": milliseconds}).to_string(),
@@ -762,6 +786,7 @@ impl Front for Printer {
             Event::ReportArrived | Event::ReportMissed => {}
             Event::CameraFailed(device) => complain(&platform::camera_failed(device), ""),
             Event::Expired => self.event_json(event_line("expired")),
+            Event::Theirs(devices) => self.theirs(devices),
         }
     }
 }
@@ -825,6 +850,8 @@ impl Printer {
             Event::ReportArrived | Event::ReportMissed => {}
             Event::CameraFailed(_) => warn!(target: "amsel::media", "camera.failed"),
             Event::Expired => warn!(target: "amsel::call", "link.expired"),
+            // The terminal and the window say it; nothing for the log.
+            Event::Theirs(_) => {}
         }
     }
 }
@@ -1019,7 +1046,13 @@ impl Options {
     }
 
     fn printer(&self) -> Printer {
-        Printer { json: self.json, stats: self.stats, bell: self.bell.take(), shape: None }
+        Printer {
+            json: self.json,
+            stats: self.stats,
+            bell: self.bell.take(),
+            theirs: Devices::default(),
+            shape: None,
+        }
     }
 }
 

@@ -111,6 +111,9 @@ pub struct Keys {
     pub host_audio: Bytes,
     pub host_video: Bytes,
     pub guest_report: Bytes,
+    /// Under these each side says which of its devices are off, one key for each direction.
+    pub guest_state: Bytes,
+    pub host_state: Bytes,
     /// For two people who become contacts, see `pair.rs`.
     pub contact: Contact,
     /// Six digits both sides can read to each other.
@@ -203,6 +206,8 @@ impl Exchange {
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
             guest_report: key("EXPORTER-amsel guest report"),
+            guest_state: key("EXPORTER-amsel guest state"),
+            host_state: key("EXPORTER-amsel host state"),
             contact: Contact::new(&exporter),
             code: String::new(),
             name: name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
@@ -302,6 +307,8 @@ pub mod guest {
             host_audio: key("EXPORTER-amsel host audio"),
             host_video: key("EXPORTER-amsel host video"),
             guest_report: key("EXPORTER-amsel guest report"),
+            guest_state: key("EXPORTER-amsel guest state"),
+            host_state: key("EXPORTER-amsel host state"),
             contact: Contact::new(&exporter),
             code: code(&exporter, &hello.nonce, nonce),
             name: super::name(&s.export(&exporter, "EXPORTER-amsel report", b"")),
@@ -388,6 +395,8 @@ mod tests {
             "host_audio": text(&keys.host_audio),
             "host_video": text(&keys.host_video),
             "guest_report": text(&keys.guest_report),
+            "guest_state": text(&keys.guest_state),
+            "host_state": text(&keys.host_state),
             "guest_contact": text(&keys.contact.guest),
             "host_contact": text(&keys.contact.host),
             "contact_root": text(&keys.contact.root),
@@ -433,7 +442,7 @@ mod tests {
         let all = |k: &Keys| {
             let c = &k.contact;
             let media = [&k.guest_audio, &k.guest_video, &k.host_audio, &k.host_video];
-            [&media[..], &[&k.guest_report, &c.guest, &c.host, &c.root]]
+            [&media[..], &[&k.guest_report, &k.guest_state, &k.host_state, &c.guest, &c.host, &c.root]]
                 .concat()
                 .into_iter()
                 .cloned()
@@ -441,7 +450,7 @@ mod tests {
         };
         assert_eq!(all(&ours), all(&theirs));
         let different: std::collections::HashSet<_> = all(&ours).into_iter().collect();
-        assert_eq!(different.len(), 8);
+        assert_eq!(different.len(), 10);
     }
 
     #[test]

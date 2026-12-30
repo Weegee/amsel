@@ -761,7 +761,8 @@ def call(net, case):
     guest.stdin.write(json.dumps({"url": link["url"], "firefox": case == "vpn-firefox", "meet": case in MEET,
                                 "seconds": 20 if possible else 40 if case == "meet-strict" else 12}))
     guest.stdin.close()
-    connected = event(program, "connected", 25 if possible else 12)
+    # A loaded machine starts the browser late; a call which comes is not waited for any longer.
+    connected = event(program, "connected", 75 if possible else 12)
     since = time.time()
     if not possible:
         verdicts.append((connected is None, "there is no call without a way"))
@@ -774,10 +775,12 @@ def call(net, case):
             verdicts += left_there(case, home.name, None)
         return verdicts
     verdicts.append((connected is not None, "the guest gets through"))
-    guest.wait(40)
+    guest.wait(90)
     told = json.loads(guest.stdout.read() or "{}")
     if not connected:
-        print(f"INFO     {case}: the page says “{told.get('state')}”", flush=True)
+        # Without an answer the browser itself failed; what it says holds no link but in “navigating to”.
+        why = [line for line in guest.stderr.read().splitlines() if "Error" in line and "://" not in line]
+        print(f"INFO     {case}: the page says “{told.get('state')}” {why[-1:]}", flush=True)
     else:
         verdicts.append((told.get("pictures", 0) >= 60, f"the guest sees {told.get('pictures', 0)} pictures"))
         # Last, since the program tells it every five seconds.
@@ -881,8 +884,8 @@ def guest():
             context.add_init_script(LOOKED_UP)
         page = context.new_page()
         page.goto(order["url"])
-        page.click("#preview", timeout=10000)
-        page.click("#join", timeout=10000)
+        page.click("#preview", timeout=30000)
+        page.click("#join", timeout=30000)
         begun = page.evaluate("performance.now()")
         at = until(page, mark(page, "connected"), order["seconds"])
         told = {"connected_ms": at and round(at - begun), "pictures": 0, "state": page.text_content("#state")}

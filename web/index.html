@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-YwNVcJgNWfUFfKTw8lqy3zSN0How/Oi7fe/kXn2jqwg=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-+gkm0/Qr6G//XeWdVNn+RJXecAJWI85hSEkCDyZIX00='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-/dIVXZMSaCdJgGJvpFe1dn9Ui1o3peee03PFa8fFhnI=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-lCbLNS0OSb3RtI+c4M8UBpQdzxx2tOMFR4bFni8m0Ug='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -156,6 +156,24 @@
   @keyframes peek { 0% { visibility: visible; opacity: 0; } 6%, 85% { visibility: visible; opacity: 1; }
     100% { visibility: hidden; opacity: 0; } }
   #top svg { width: 18px; height: 18px; }
+  /* What the other side has switched off. It stays when the buttons go: silence or a black picture is then
+     no fault. Below the check code and the time, and below a small picture up there. */
+  #theirs { position: fixed; z-index: 2; left: 50%; top: calc(env(safe-area-inset-top) + 4rem + 8px);
+    transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: max-content; max-width: calc(100vw - 32px); margin: 0; pointer-events: none; }
+  #theirs span { display: flex; align-items: center; gap: 8px; padding: .5rem 1rem; border-radius: 999px;
+    background: #000b; color: #fff; font-weight: 600; }
+  #theirs b { font-weight: inherit; }
+  #theirs [hidden] { display: none; }
+  #theirs svg { flex: none; width: 20px; height: 20px; }
+  body:has(.small[data-corner^=t]) #theirs {
+    top: calc(env(safe-area-inset-top) + 4rem + clamp(96px, 27vw, 220px) * 4 / 3 + 8px); }
+  @media (orientation: landscape) {
+    body:has(.small[data-corner^=t]) #theirs {
+      top: calc(env(safe-area-inset-top) + 4rem + clamp(96px, 17vw, 220px) * 9 / 16 + 8px); }
+  }
+  /* The values take the upper part. */
+  body:has(#live:not([hidden])) #theirs { top: auto; bottom: calc(env(safe-area-inset-bottom) + var(--stack, 8rem) + 28px); }
   #mutedSign { position: fixed; z-index: 2; left: calc(env(safe-area-inset-left) + 18px);
     bottom: calc(env(safe-area-inset-bottom) + 16px); display: grid; place-items: center; width: 40px; height: 40px;
     border-radius: 50%; background: #f9c6c0; color: #8a1109; visibility: hidden; }
@@ -328,6 +346,7 @@
 </div>
 <p id="top" data-in="call" hidden><button type="button" id="lock" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-lock"/></svg><span id="check" data-t="check"></span></button><span id="clock">0:00</span></p>
 <p id="peek" aria-hidden="true"></p>
+<p id="theirs" role="status" data-in="call" hidden><span id="theirMic" hidden><svg aria-hidden="true"><use href="#i-mic-off"/></svg><b data-t="theirMic"></b></span><span id="theirCam" hidden><svg aria-hidden="true"><use href="#i-camera-off"/></svg><b data-t="theirCam"></b></span></p>
 <p id="mutedSign" role="img" data-label="micOff"><svg aria-hidden="true"><use href="#i-mic-off"/></svg></p>
 <section id="live" tabindex="0" aria-labelledby="liveTitle" hidden>
   <h2><span id="liveSign" aria-hidden="true">● </span><span id="liveTitle"></span></h2>
@@ -562,6 +581,7 @@ const TEXTS = {
     lostMic: 'The microphone could not be switched on again. Hang up and ask for a new link.',
     lostMicReady: 'The microphone could not be switched on again. Close this page and open the link again.',
     mic: 'Microphone', muted: 'Muted', micOff: 'Your microphone is off.',
+    theirMic: 'The other side’s microphone is off.', theirCam: 'The other side’s camera is off.',
     camera: 'Camera', cameraShut: 'Camera off', camOff: 'Your camera is off.', flip: 'Flip',
     more: 'More', close: 'Close', code: 'Check code',
     codeText: 'Read the digits to each other. If they are the same on both sides, nobody listens in on the way. If they differ, hang up.',
@@ -674,6 +694,7 @@ const TEXTS = {
     lostMic: 'Das Mikrofon ließ sich nicht wieder einschalten. Lege auf und bitte um einen neuen Link.',
     lostMicReady: 'Das Mikrofon ließ sich nicht wieder einschalten. Schließe die Seite und öffne den Link noch einmal.',
     mic: 'Mikrofon', muted: 'Stumm', micOff: 'Dein Mikrofon ist aus.',
+    theirMic: 'Das Mikrofon der Gegenseite ist aus.', theirCam: 'Die Kamera der Gegenseite ist aus.',
     camera: 'Kamera', cameraShut: 'Kamera aus', camOff: 'Deine Kamera ist aus.', flip: 'Drehen',
     more: 'Mehr', close: 'Schließen', code: 'Prüfcode',
     codeText: 'Lest euch die Ziffern vor. Sind sie auf beiden Seiten gleich, hört unterwegs niemand mit. Sind sie verschieden, legt auf.',
@@ -1366,32 +1387,65 @@ function showMode() {
   }
 }
 
-// Tells the program something after the agreement. The first byte says what: 0 the last part of a
-// report, 1 an earlier one, 2 that a new connection follows although this one is alive.
-async function tell({ worker, channel }, parts) {
-  const sealed = await new Promise(done => {
+function ask(worker, message) {
+  return new Promise(done => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = ({ data }) => done(data);
-    worker.postMessage({ parts }, [port2]);
+    worker.postMessage(message, [port2]);
   });
+}
+
+// Tells the program something after the agreement. The first byte says what: 0 the last part of a
+// report, 1 an earlier one, 2 that a new connection follows although this one is alive, and 3 which
+// devices are off. The last one has a key of its own, which a program from before it cannot open.
+async function tell({ worker, channel }, parts, kid = 4) {
+  const sealed = await ask(worker, { parts, kid });
   if (!sealed.length) throw new Error('nothing sealed');
   for (const part of sealed) channel.send(part);
+}
+
+// Says which of the own devices are off: one bit each. One word after the other, so that the last
+// one which arrives is the last one which was true.
+function tellDevices(peer) {
+  if (!peer?.confirmed) return;
+  peer.telling = (peer.telling ?? Promise.resolve()).then(async () => {
+    const off = (media.getAudioTracks()[0].enabled ? 0 : 1) | (media.getVideoTracks().length ? 0 : 2);
+    if (peer.said === off || peer.channel.readyState !== 'open') return;
+    await tell(peer, [Uint8Array.of(3, off)], 5);
+    peer.said = off;
+  }).catch(error => console.warn(error));
+}
+
+// What the program says after the agreement: that the report has arrived, or which of its devices
+// are off.
+async function hear(peer, data) {
+  if (data.byteLength === 1) return peer.arrived?.(true);
+  const told = await ask(peer.worker, { sealed: new Uint8Array(data) });
+  if (told?.[0] !== 3 || told.length !== 2) return;
+  peer.theirs = told[1];
+  showTheirs();
+}
+
+function showTheirs() {
+  const off = pc?.theirs ?? 0;
+  $('theirMic').hidden = !(off & 1);
+  $('theirCam').hidden = !(off & 2);
 }
 
 // Sends the report to the program, encrypted like picture and sound with a key of its own, in parts
 // which every browser can send. The program answers with one byte once it has read all of them.
 // Sends the text the person has seen, not a newer one.
 async function sendReport(shown) {
-  const { channel, confirmed } = pc;
-  if (!confirmed || broken || over) return false;
+  const peer = pc;
+  if (!peer.confirmed || broken || over) return false;
   const text = utf8(shown), parts = [];
   // buildAnswer allows messages of 4096 bytes.
   for (let at = 0; at < text.length; at += 4000) parts.push(concat([at + 4000 < text.length ? 1 : 0], text.subarray(at, at + 4000)));
   const arrived = new Promise(done => {
-    channel.onmessage = ({ data }) => done(data.byteLength === 1);
+    peer.arrived = done;
     setTimeout(done, 15000, false);
   });
-  await tell(pc, parts);
+  await tell(peer, parts);
   return arrived;
 }
 
@@ -1538,7 +1592,8 @@ async function finishHello(hello, answer, psk, prints) {
   const done = concat(last, await TLS.finished(traffic, concat(transcript, last)));
   const b = await TLS.export(exporter, 'EXPORTER-amsel code', concat(hello.nonce, told.slice(1122)));
   const digits = String((b[0] * 2 ** 24 + (b[1] << 16 | b[2] << 8 | b[3])) % 1e6).padStart(6, '0');
-  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report'].map(
+  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report',
+    'guest state', 'host state'].map(
     async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-amsel ${name}`, []), kid)));
   const name = [...(await TLS.export(exporter, 'EXPORTER-amsel report', [])).slice(0, 8)]
     .map(x => x.toString(16).padStart(2, '0')).join('');
@@ -1689,7 +1744,10 @@ function frames() {
   self.onmessage = ({ data, ports }) => {
     if (data === 'count') return self.postMessage({ ...count });
     if (data.parts) {
-      return Promise.all(data.parts.map(part => seal(lanes[4], [], part))).catch(() => []).then(sealed => ports[0].postMessage(sealed));
+      return Promise.all(data.parts.map(part => seal(lanes[data.kid], [], part))).catch(() => []).then(sealed => ports[0].postMessage(sealed));
+    }
+    if (data.sealed) {
+      return open(lanes[6], [], data.sealed).catch(() => null).then(plain => ports[0].postMessage(plain));
     }
     if (data === 'keyframe') return pictures?.sendKeyFrameRequest?.()?.catch(() => {});
     for (const lane of data) lanes[lane.kid] = { ...lane, next: 0, seen: new Set() };
@@ -2650,6 +2708,8 @@ function buttons() {
   }
   document.body.classList.toggle('muted', !sound);
   showSelf();
+  tellDevices(pc);
+  tellDevices(spare);
 }
 
 let reading;
@@ -2858,6 +2918,7 @@ async function keepAwake() {
 }
 
 function show() {
+  showTheirs();
   $('remote').srcObject = pc.stream;
   play();
 }
@@ -3095,8 +3156,10 @@ function agree(peer, hello, prints) {
       if (channel.readyState !== 'open') return;
       // The program sends nothing before this either.
       channel.send(done);
+      channel.onmessage = ({ data }) => hear(peer, data);
       // From here on a camera which is switched on or off reaches this connection too.
       peer.confirmed = true;
+      tellDevices(peer);
       await wire(peer);
       peer.code = code;
       peer.name = name;

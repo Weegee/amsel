@@ -19,7 +19,7 @@ use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
 };
 use crate::meet::Line;
-use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
+use crate::net::{Devices, End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::pair::Standing;
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Echo, Speech};
@@ -95,6 +95,8 @@ pub enum Event<'a> {
     },
     /// The guest has sent its report, which belongs to the one of this call from now on.
     GuestReport,
+    /// Which devices of the other side are on. A new connection starts with both until told.
+    Theirs(Devices),
     /// As a guest: the other side has our report.
     ReportArrived,
     /// As a guest: no answer came to our report in time.
@@ -742,6 +744,7 @@ pub fn run<P: Platform>(
                     front.event(Event::Resumed);
                     watch.judge(front);
                 }
+                Happening::Theirs(devices) => front.event(Event::Theirs(devices)),
                 Happening::KeyframeWanted => sender.ask_keyframe(),
                 Happening::Damaged => {
                     gate.lost();
@@ -956,6 +959,10 @@ pub fn run<P: Platform>(
             first_frame = true;
             let milliseconds = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
             front.event(Event::FirstFrame { milliseconds });
+        }
+        if connected.is_some() {
+            let microphone = sounds.as_ref().is_none_or(|sounds| !sounds.muted.load(Relaxed));
+            host.tell_devices(Devices { microphone, camera: camera_on });
         }
         if !moved {
             // Until the first picture is out of the decoder, look more often.

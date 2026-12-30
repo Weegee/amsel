@@ -116,6 +116,7 @@ impl Front for Teller {
                 format!("trouble\t{}\t{name}\t{}\t{told}", rule.id, attempt.unwrap_or(""))
             }
             Event::GuestReport => "report".into(),
+            Event::Theirs(devices) => format!("theirs\t{}\t{}", devices.microphone, devices.camera),
             Event::ReportArrived => "report-sent".into(),
             Event::ReportMissed => "report-unsent".into(),
             Event::Refused(_) => return,
