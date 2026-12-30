@@ -470,7 +470,7 @@ class MainActivity : Activity() {
         val shut = stage == Stage.OVER && Ask.HOME in Ask.here() && lacking(Ask.HOME).isNotEmpty() &&
             (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)
         // What to know before anybody is there, also that a guest was turned away for its keys.
-        val told = Call.health.told?.takeIf { stage == Stage.WAITING }
+        val told = Call.health.hint?.takeIf { stage == Stage.WAITING }
         if (told != null) {
             val words = if (told.id == "keys-refused") getString(R.string.keys_refused_waiting)
             else "${getString(told.title)} ${getString(told.text)}"

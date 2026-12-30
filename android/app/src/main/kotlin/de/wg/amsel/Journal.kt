@@ -20,7 +20,7 @@ object Journal {
     private val PLAIN = Regex("[A-Za-z0-9 _+-]{0,40}|DTLS 1\\.[23]|[A-Z0-9_]{0,64}")
     private val STATS = listOf(
         "height_in", "fps_in", "kbit_in", "height_out", "fps_out", "kbit_out", "rtt_ms", "loss_in",
-        "path", "opened", "refused", "dtls", "group", "cipher", "loss_out", "limited",
+        "path", "opened", "refused", "dtls", "group", "cipher",
     )
 
     /** The older file first. */
@@ -59,6 +59,7 @@ object Journal {
             "connected" -> listOf("first" to value(2))
             "size" -> listOf("width" to value(1), "height" to value(2))
             "stats" -> STATS.mapIndexed { i, name -> name to value(i + 1) }
+            "health" -> listOf("loss_out" to value(1), "limited" to value(2))
             "trouble" -> listOf("trouble" to said.getOrNull(1)?.takeIf { it in RULES }, "step" to word(2), "do" to word(3))
             "ended" -> listOf("reason" to word(1), "seconds" to said.getOrNull(2)?.toDoubleOrNull())
             "failed" -> listOf("reason" to word(1))

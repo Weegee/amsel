@@ -149,7 +149,7 @@
         <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
         <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum.</item>
         <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
-        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den zwei Häkchen zu den Knöpfen gewählt hast und die Adresse deiner Gastseite, falls du sie geändert hast.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den Häkchen zu den Knöpfen und zu „Erweitert“ gewählt hast, die Adresse deiner Gastseite, falls du sie geändert hast, und ein Protokoll deiner Anrufe der letzten 14 Tage. Das Protokoll enthält Zahlen und Stichworte, keinen Link, Schlüssel und keine Adresse. Zum Löschen öffne unter „Mehr“ oder in den „Einstellungen“ „Wie es dem Anruf geht“ und tippe auf „Protokoll löschen“.</item>
     </string-array>
     <string name="hide">Ausblenden</string>
     <string name="restart_camera">Kamera aus und an</string>
@@ -169,7 +169,7 @@
     <string name="try_camera">die Kamera neu öffnen</string>
     <string name="try_picture">das Bild neu starten</string>
     <string name="try_other">reparieren</string>
-    <string name="part_encoder">Encoder</string>
+    <string name="part_encoder">Kodierer</string>
     <string name="part_network">Netz</string>
     <string name="part_other">Gegenseite</string>
     <string name="part_sound">Ton</string>
