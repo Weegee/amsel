@@ -527,7 +527,7 @@ class MainActivity : Activity() {
         if (state != 0) set(R.id.state, state)
         show(R.id.trouble, card != null)
         if (card != null) {
-            findViewById<TextView>(R.id.trouble_title).text = "${Mood.BAD.sign} ${getText(card.title)}"
+            findViewById<TextView>(R.id.trouble_title).text = getString(R.string.trouble_mark, getString(card.title))
             set(R.id.trouble_text, card.text)
         }
         show(R.id.trouble_remedy, card?.id == "encoder-stuck" && Call.camera)

@@ -199,4 +199,5 @@
     <string name="delete">Delete</string>
     <string name="log_deleted">The log is deleted.</string>
     <string name="log_empty">The log is empty.</string>
+    <string name="trouble_mark" translatable="false">✖ %1$s</string>
 </resources>
