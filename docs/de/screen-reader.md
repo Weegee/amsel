@@ -17,5 +17,5 @@ Die Tasten gelten wie immer; „Hilfe“ unter „Mehr“ nennt sie.
 
 ## Gut zu wissen
 
-- Solange ein Bildschirmleser läuft, können andere Programme deiner Sitzung das Fenster lesen und seine Knöpfe drücken, wie bei jedem Fenster über AT-SPI. Dazu gehört der Prüfcode.
+- Jedes Programm deiner Sitzung kann über AT-SPI das Fenster lesen und seine Knöpfe drücken, auch ohne laufenden Bildschirmleser, denn es kann den Bus für Bedienhilfen selbst einschalten. So kann es den Prüfcode lesen, einen Gast annehmen, das Mikrofon einschalten und den Link kopieren.
 - Ein Knopf, den der Bildschirmleser drückt, kann den Link erst kopieren, wenn das Fenster einmal deine Tastatur hatte.

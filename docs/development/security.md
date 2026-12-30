@@ -58,7 +58,11 @@ Stand 2026-12-28.
 
 ## Rechte mit Fenster
 
-Das Fenster braucht mehr als `--no-window`: Schriften, Symbole und die Farben des Desktops (KDE legt sie in `gtk-4.0` ab), Fontconfig und PipeWire lesen, `~/.local/state/amsel` schreiben und die Sockets von Wayland und PipeWire erreichen. D-Bus ist abgeschaltet, deshalb erreichen Bildschirmleser das Fenster nicht. Kameras, die erst nach dem Start angesteckt werden, sind nicht zugänglich.
+Das Fenster braucht mehr als `--no-window`: Schriften, Symbole und die Farben des Desktops (KDE legt sie in `gtk-4.0` ab), Fontconfig und PipeWire lesen, `~/.local/state/amsel` schreiben und die Sockets von Wayland und PipeWire erreichen. D-Bus ist für den Fensterprozess abgeschaltet. Kameras, die erst nach dem Start angesteckt werden, sind nicht zugänglich.
+
+Bildschirmleser erreichen das Fenster über einen eigenen Prozess (`amsel a11y-bridge`, `src/a11y.rs`). Er startet vor der Beschränkung, ist selbst nicht beschränkt und hält den Sitzungsbus. Über eine Pipe bekommt er, was angezeigt wird, ohne den geheimen Teil des Links und ohne einen getippten Schlüssel. Zurück gibt er nur die Nummer eines angezeigten Knopfs oder Felds, und das Fenster prüft, ob es gerade da und bedienbar ist.
+
+Restrisiko Bedienhilfen: Jedes Programm der Sitzung kann AT-SPI selbst einschalten, auch ohne Bildschirmleser (`tests/test_a11y.py`, `listen`). Dann liest es das Fenster samt Prüfcode und drückt seine Knöpfe: „Link kopieren“ (danach steht der ganze Link in der Zwischenablage), „Annehmen“, Mikrofon und Kamera. Das gilt für jedes Fenster mit AT-SPI. Ein unbeschränktes Programm der Sitzung kann Mikrofon und Kamera auch ohne Amsel öffnen (abgeleitet). Ob ein Programm in einer Sandbox, etwa Flatpak, so weit kommt, ist nicht geprüft.
 
 Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm der Sitzung und kann dort andere Ton- und Bildströme erreichen (abgeleitet, nicht geprüft). Mit `--no-window` gibt es diese Verbindung nicht.
 

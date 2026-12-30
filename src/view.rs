@@ -1741,7 +1741,6 @@ mod tests {
         }
     }
 
-    /// A picture for a look at it: where AMSEL_SHOTS names a folder.
     /// Put together while it runs, so that nothing here looks like a secret.
     #[test]
     fn a_screen_reader_hears_neither_a_typed_key_nor_the_secret_of_a_link() {
@@ -1768,6 +1767,7 @@ mod tests {
         assert!(all.contains("example.org") && !all.contains("madeup"), "{all}");
     }
 
+    /// A picture for a look at it: where AMSEL_SHOTS names a folder.
     #[test]
     fn a_card_lies_over_nothing_that_is_needed() {
         for (name, advanced, ids, size) in [

@@ -17,5 +17,5 @@ The keys work as always; “Help” under “More” lists them.
 
 ## Good to know
 
-- While a screen reader is at work, other programs of your session can read the window and press its buttons, as with any window over AT-SPI. That includes the check code.
+- Every program of your session can read the window and press its buttons over AT-SPI, also while no screen reader runs, since it can switch the accessibility bus on by itself. That covers reading the check code, accepting a guest, turning the microphone on and copying the link.
 - A button pressed by the screen reader can copy the link only after the window has had your keyboard once.
