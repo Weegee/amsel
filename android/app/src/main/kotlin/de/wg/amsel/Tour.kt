@@ -94,6 +94,7 @@ class Tour(private val activity: MainActivity) {
         step = wanted
         val now = steps[step]
         val last = step == steps.lastIndex
+        activity.findViewById<View>(R.id.tour_brand).visibility = if (step == 0) View.VISIBLE else View.GONE
         activity.findViewById<TextView>(R.id.tour_title).setText(now.title)
         activity.findViewById<TextView>(R.id.tour_text).setText(now.words)
         activity.findViewById<TextView>(R.id.tour_step).text = activity.getString(R.string.step, step + 1, steps.size)

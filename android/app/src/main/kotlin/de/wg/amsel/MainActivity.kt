@@ -465,7 +465,9 @@ class MainActivity : Activity() {
 
     private fun drawPage(stage: Stage) {
         val start = stage == Stage.START
-        set(R.id.title, if (stage == Stage.WAITING) R.string.waiting else R.string.app_name)
+        // Elsewhere the name beside the logo says all a title would.
+        show(R.id.title, stage == Stage.WAITING)
+        set(R.id.title, R.string.waiting)
         // Without this permission a call in the same Wi-Fi finds no way.
         val shut = stage == Stage.OVER && Ask.HOME in Ask.here() && lacking(Ask.HOME).isNotEmpty() &&
             (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)

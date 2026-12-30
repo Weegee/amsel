@@ -7,7 +7,10 @@ use std::f64::consts::PI;
 use pangocairo::{cairo, pango};
 use svgtypes::{SimplePathSegment, SimplifyingPathParser};
 
-use crate::theme::{BLACK, Colour, Theme, WHITE, faint, mix, rgb};
+use crate::theme::{BLACK, Colour, INK, ROSE, Theme, WHITE, faint, mix, rgb};
+
+/// The drawing of the program's icon; the logo in the window is read from it.
+const LOGO: &str = include_str!("../data/amsel.svg");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -133,6 +136,8 @@ pub enum Item {
         path: &'static str,
         colour: Colour,
     },
+    /// The logo, decoration only: the name stands beside it.
+    Logo(Rect),
     /// Around a round button which has the keyboard; with edges it stands out from any picture.
     Ring {
         at: Rect,
@@ -161,6 +166,7 @@ impl Item {
             Item::Box { at, .. }
             | Item::Shadow { at, .. }
             | Item::Shade(at)
+            | Item::Logo(at)
             | Item::Icon { at, .. }
             | Item::Ring { at, .. }
             | Item::Clip(at) => moved(at),
@@ -311,6 +317,7 @@ impl Pen {
                     colour(cr, *c);
                     icon(cr, path, at);
                 }
+                Item::Logo(at) => logo(cr, at),
                 Item::Ring { at, colour: c, edges } => {
                     let bands: &[(f64, f64, Colour)] = &[(6.0, 2.0, BLACK), (1.0, 2.0, WHITE)];
                     for (out, width, band) in bands.iter().filter(|_| *edges).chain(&[(3.5, 3.0, *c)]) {
@@ -398,6 +405,60 @@ fn icon(cr: &cairo::Context, path: &str, at: &Rect) {
     cr.translate(at.x, at.y);
     cr.scale(at.w / 960.0, at.h / 960.0);
     cr.translate(0.0, 960.0);
+    trace(cr, path);
+    let _ = cr.fill();
+    let _ = cr.restore();
+}
+
+/// The paths of the logo, and its circles as middle, radius and colour.
+fn drawing() -> (impl Iterator<Item = &'static str>, impl Iterator<Item = ([f64; 3], Colour)>) {
+    let paths = LOGO.split(" d=\"").skip(1).filter_map(|rest| rest.split('"').next());
+    let circles = LOGO.split("<circle ").skip(1).filter_map(|tag| {
+        let value = |name: &str| tag.split_once(name)?.1.split('"').next();
+        let number = |name: &str| value(name)?.parse().ok();
+        let fill = u32::from_str_radix(value("fill=\"#")?, 16).ok()?;
+        Some(([number("cx=\"")?, number("cy=\"")?, number("r=\"")?], rgb(fill)))
+    });
+    (paths, circles)
+}
+
+/// The rounded square of `data/amsel.svg` with the bird on it, `at` being the square. Rose with
+/// dark ink reads on a light and on a dark window.
+fn logo(cr: &cairo::Context, at: &Rect) {
+    let _ = cr.save();
+    cr.translate(at.x, at.y);
+    // The square of the drawing: 66 units from 21 on, with corners of 16.
+    cr.scale(at.w / 66.0, at.h / 66.0);
+    cr.translate(-21.0, -21.0);
+    rounded(cr, &Rect::new(21.0, 21.0, 66.0, 66.0), 16.0);
+    colour(cr, ROSE);
+    let _ = cr.fill();
+    // The transform of the group around the bird.
+    cr.translate(55.8, 52.5);
+    cr.scale(0.819, 0.819);
+    cr.translate(-56.0, -54.0);
+    cr.set_line_width(4.0);
+    cr.set_line_cap(cairo::LineCap::Round);
+    cr.set_line_join(cairo::LineJoin::Round);
+    let (paths, circles) = drawing();
+    for path in paths {
+        cr.new_path();
+        trace(cr, path);
+        colour(cr, INK);
+        let _ = cr.fill_preserve();
+        let _ = cr.stroke();
+    }
+    for ([x, y, radius], fill) in circles {
+        cr.new_path();
+        cr.arc(x, y, radius, 0.0, PI * 2.0);
+        colour(cr, fill);
+        let _ = cr.fill();
+    }
+    let _ = cr.restore();
+}
+
+/// Appends an SVG path to what cairo draws next.
+fn trace(cr: &cairo::Context, path: &str) {
     let mut from = (0.0, 0.0);
     for segment in SimplifyingPathParser::from(path).flatten() {
         match segment {
@@ -421,8 +482,6 @@ fn icon(cr: &cairo::Context, path: &str, at: &Rect) {
             SimplePathSegment::ClosePath => cr.close_path(),
         }
     }
-    let _ = cr.fill();
-    let _ = cr.restore();
 }
 
 /// Lets cairo draw into the memory of a buffer, in the units of the window from `origin` on.
@@ -487,6 +546,20 @@ mod tests {
             assert_eq!(pixel(width / 2, height / 2), [20, 10, 200, 255]);
             assert_eq!(pixel(0, 0), [0, 0, 0, 0]);
             assert_eq!(pixel(0, height / 2), [152, 151, 150, 255]);
+        }
+    }
+
+    #[test]
+    fn the_logo_is_read_whole_from_the_icon() {
+        let (paths, circles) = drawing();
+        assert_eq!((paths.count(), circles.count()), (2, 3));
+        // What `logo` repeats of the drawing.
+        for part in [
+            r##"<rect x="21" y="21" width="66" height="66" rx="16" fill="#ff91af"/>"##,
+            r#"transform="translate(55.8 52.5) scale(.819) translate(-56 -54)""#,
+            r##"fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4""##,
+        ] {
+            assert!(LOGO.contains(part), "{part}");
         }
     }
 

@@ -300,6 +300,25 @@
             android:orientation="vertical"
             android:padding="20dp">
 
+            <!-- The logo is decoration: a screen reader says the name once. -->
+            <ImageView
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/logo" />
+
+            <TextView
+                android:id="@+id/name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="12dp"
+                android:accessibilityHeading="true"
+                android:text="@string/app_name"
+                android:textColor="@color/ink"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/title"
                 android:layout_width="wrap_content"
