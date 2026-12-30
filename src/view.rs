@@ -13,7 +13,7 @@ use crate::health::{self, Health, Mood};
 use crate::paint::{Align, Item, Pen, Rect, Text};
 use crate::sheet::{self, STEPS};
 use crate::sound::Device;
-use crate::theme::{BLACK, Colour, INK, ROSE, WHITE, faint, mix, rgb, visible};
+use crate::theme::{BLACK, Colour, INK, ROSE, Theme, WHITE, faint, mix, rgb, visible};
 use crate::{fill, icons};
 
 /// The own picture with its border.
@@ -655,7 +655,7 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 stack.space(20.0);
                 let size = (pen.em * 1.5).round();
                 let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
-                let colour = if mood == Mood::Bad { pen.theme.error } else { rgb(0xe08a00) };
+                let colour = shade(&pen.theme, mood);
                 stack.items.push(Item::Icon { at, path: sign(mood), colour });
                 stack.space(size + 6.0);
                 stack.text(words(&stack, hint), Align::Middle);
@@ -890,6 +890,17 @@ fn tint(mood: Mood) -> Colour {
     })
 }
 
+/// The colour of a sign on the ground of the window, where the tones for a dark ground are too
+/// weak: green, orange or the desktop's red, taken towards the text until it can be seen.
+fn shade(theme: &Theme, mood: Mood) -> Colour {
+    let colour = match mood {
+        Mood::Good => rgb(0x27ae60),
+        Mood::Warn => rgb(0xe08a00),
+        Mood::Bad => theme.error,
+    };
+    visible(colour, theme.back, theme.text, 3.0)
+}
+
 fn sign(mood: Mood) -> &'static str {
     if mood == Mood::Good { icons::CHECK_CIRCLE } else { icons::WARNING }
 }
@@ -903,7 +914,7 @@ fn trouble(model: &Model, pen: &Pen, window: Rect, buttons: f64, scene: &mut Sce
     let line = pen.measure(&title.clone().cut(EllipsizeMode::End).within(wide, Align::Start)).1;
     let size = (pen.em * 1.6).round();
     let at = Rect::new(stack.x, ((line - size) / 2.0).round(), size, size);
-    stack.items.push(Item::Icon { at, path: icons::WARNING, colour: rgb(0xe08a00) });
+    stack.items.push(Item::Icon { at, path: icons::WARNING, colour: shade(&pen.theme, Mood::Warn) });
     (stack.x, stack.w) = (at.x + size + 10.0, wide - size - 10.0);
     stack.text(title, Align::Start);
     (stack.x, stack.w) = (at.x, wide);
@@ -998,18 +1009,12 @@ fn live(model: &Model, pen: &Pen, window: Rect, end: f64) -> Option<Panel> {
 /// How every part of the call is doing, and what happened.
 fn state(model: &Model, inner: &mut Stack) {
     let pen = inner.pen;
-    // On the ground of the window the light tones are too weak, so the words keep their colour.
-    let colour = |mood| match mood {
-        Mood::Good => rgb(0x27ae60),
-        Mood::Warn => rgb(0xe08a00),
-        Mood::Bad => pen.theme.error,
-    };
     let size = (pen.em * 1.1).round();
     let entry = |inner: &mut Stack, mood: Mood, words: String, weight: i32| {
         let text = inner.plain(words).sized(1.0, weight).within(inner.w - size - 8.0, Align::Start);
         let tall = pen.measure(&text).1;
         let at = Rect::new(inner.x, inner.y + 1.0, size, size);
-        inner.items.push(Item::Icon { at, path: sign(mood), colour: colour(mood) });
+        inner.items.push(Item::Icon { at, path: sign(mood), colour: shade(&pen.theme, mood) });
         inner.items.push(Item::Text { x: inner.x + size + 8.0, y: inner.y, text });
         inner.space(tall.max(size));
     };
@@ -1665,6 +1670,43 @@ mod tests {
                     let path = std::path::Path::new(&folder).join(format!("{name}-{side}.png"));
                     crate::paint::picture(&pen, &scene.panels, size, &path);
                 }
+            }
+        }
+    }
+
+    /// The signs on the ground of the window, measured where they are drawn.
+    #[test]
+    fn signs_can_be_seen_light_and_dark() {
+        for dark in [false, true] {
+            let theme = Theme::breeze(dark);
+            let back = theme.back;
+            let pen = Pen::new(theme);
+            let mut seen = Vec::new();
+            for (view, sheet, ids) in [
+                (View::Wait, None, &["delay"][..]),
+                (View::Wait, None, &["microphone-silent"]),
+                (View::Call, None, &["microphone-silent"]),
+                (View::Call, Some(Sheet::State), &["loss", "delay"]),
+            ] {
+                let mut model = model(view);
+                (model.microphone, model.sheet) = (true, sheet);
+                model.health = crate::health::tests::ill(ids);
+                let scene = scene(&model, &pen, (960, 640));
+                for item in scene.panels.iter().filter(|p| p.part != Part::Live).flat_map(|p| &p.items) {
+                    match item {
+                        Item::Icon { path, colour, .. }
+                            if *path == icons::WARNING || *path == icons::CHECK_CIRCLE =>
+                        {
+                            let ratio = contrast(*colour, back);
+                            assert!(ratio >= 3.0, "{ids:?} dark={dark}: {ratio:.2}:1");
+                            seen.push(*colour);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            for mood in [Mood::Good, Mood::Warn, Mood::Bad] {
+                assert!(seen.contains(&shade(&pen.theme, mood)), "{mood:?} dark={dark}: not measured");
             }
         }
     }

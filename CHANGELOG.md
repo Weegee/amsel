@@ -15,6 +15,7 @@
 - Android: the camera no longer stays on when you switch away before you join or let a guest in.
 - The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”.
 - Android: a touch gives the buttons of a call their four seconds again, as on the guest page. They no longer vanish just after you tapped one.
+- The window on the PC: the green and orange signs can now be seen on the light window too.
 
 ## 0.6.0 (2026-12-29)
 
