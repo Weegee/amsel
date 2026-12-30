@@ -20,7 +20,7 @@ import java.io.FileNotFoundException
 class Shared : ContentProvider() {
     private fun file(uri: Uri): File {
         val name = uri.lastPathSegment
-        if (name != REPORT && name != LOG) throw FileNotFoundException()
+        if (name != REPORT && name != LOG && name != RECORDS) throw FileNotFoundException()
         return File(folder(context!!), name)
     }
 
@@ -48,6 +48,7 @@ class Shared : ContentProvider() {
     companion object {
         const val REPORT = "amsel-report.json"
         const val LOG = "amsel-log.jsonl"
+        const val RECORDS = "amsel-call-reports.json"
         private const val TYPE = "application/json"
 
         private fun folder(context: Context) = File(context.cacheDir, "share")

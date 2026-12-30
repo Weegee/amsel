@@ -402,6 +402,41 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
 
+                <CheckBox
+                    android:id="@+id/keep_reports"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/exchange_reports"
+                    android:textColor="@color/ink"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/records_share"
+                        style="@style/Pill.Wide"
+                        android:layout_weight="1"
+                        android:minWidth="0dp"
+                        android:background="@drawable/pill_soft"
+                        android:text="@string/share_records"
+                        android:textColor="@color/ink" />
+
+                    <Button
+                        android:id="@+id/records_delete"
+                        style="@style/Pill.Wide"
+                        android:layout_weight="1"
+                        android:minWidth="0dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/pill_soft"
+                        android:text="@string/delete_records"
+                        android:textColor="@color/ink" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/report_note"
                     android:layout_width="match_parent"

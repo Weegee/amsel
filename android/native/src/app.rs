@@ -189,6 +189,9 @@ struct Wish {
     port: u16,
     /// How a guest from outside may get in, see `outside::plan`.
     ways: String,
+    /// Where the reports of both sides are kept, and whether they are exchanged.
+    records: String,
+    exchange: bool,
 }
 
 fn run(wish: &Wish) -> Result<String> {
@@ -221,8 +224,8 @@ fn run(wish: &Wish) -> Result<String> {
         meet: RefCell::new(meet),
         contacts: Default::default(),
         timeline: current.timeline.clone(),
-        records: None,
-        exchange: false,
+        records: (!wish.records.is_empty()).then(|| wish.records.clone().into()),
+        exchange: wish.exchange,
         version: env!("CARGO_PKG_VERSION"),
     };
     let mut phone = Phone {
@@ -367,6 +370,8 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
     test: jboolean,
     port: jint,
     ways: JString,
+    records: JString,
+    exchange: jboolean,
 ) -> jstring {
     let wish = Wish {
         link: text(&mut env, &link),
@@ -375,6 +380,8 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         test: test != 0,
         port: u16::try_from(port).unwrap_or(0),
         ways: text(&mut env, &ways),
+        records: text(&mut env, &records),
+        exchange: exchange != 0,
     };
     let last = run(&wish).unwrap_or_else(|e| {
         // The cause is for the tests alone: it may name an address, so the app neither shows nor logs it.
@@ -410,6 +417,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_command(mut env: JNIEnv, _: JObject
     let command = match said.split_once('\t').unwrap_or((&said, "")) {
         ("accept", _) => Command::Accept,
         ("hang-up", _) => Command::HangUp,
+        ("exchange", on) => Command::Exchange(on == "on"),
         ("microphone", on) => Command::Microphone(on == "on"),
         ("camera", on) => Command::Camera(on == "on"),
         ("choose-camera", id) => Command::ChooseCamera(id.into()),

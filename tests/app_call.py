@@ -1156,6 +1156,10 @@ def app_is_host(playwright, page_url, address, kind="chromium", tries=None):
             holds_no_secret(report, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
                             "the report of the host")
             check('"side":"host"' in report, "it is the report of the host")
+            kept = shared(app, "records_share", "amsel-call-reports.json")
+            check('"guest": {' in kept and '"report": "amsel"' in kept, "the app keeps both reports of the call")
+            holds_no_secret(kept, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
+                            "the saved reports")
             app.tap("advanced")
             app.does("Back returns from it to “More”", app.back, "more", "MAIN")
             app.does("and “More” closes", app.back, "more", "closed")

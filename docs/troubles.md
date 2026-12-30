@@ -55,7 +55,27 @@ The other side gets both reports with `amsel report`; the one of the guest is un
 - What went wrong, what Amsel tried and whether it helped.
 - The kind of browser, system and network, for example “firefox”, “wlan”, “tunnel” (a VPN) or “internet-v6”.
 
-Never in it: link, key, check code, address, name, picture or sound. Nothing is sent by itself.
+Never in it: link, key, check code, address, name, picture or sound.
+
+Every field: `report` (“amsel”), `format`, `side` (`host` or `guest`), `version` (not from a browser), `calls`, `made` (time), `timeline` with `at` (seconds) and these values: `path`, `camera`, `microphone`, `output`, `picture_in`, `picture_out`, `online`, `visible`, `battery`, `limited_by`, `height_out`, `fps_out`, `height_in`, `fps_in`, `kbit_out`, `kbit_in`, `rtt_ms`, `loss_out`, `loss_in`, `gaps`, `estimate_kbit`, `refused`, `decoder`, `audio_delay_ms`, `way`, `interface`, `vpn`, `network`, `router`, `server`, `stun`, `trouble`, `step`, `do`, `helped`, `reason`, `encoder`, `browser`, `browser_version`, `system`, `echo`, `overdriven`, `microphone_choice`, `speaker_choice`, `sound_system`.
+
+## Call reports of both sides
+
+Until Amsel 1.0.0 both sides send each other their report during the call and when hanging up. From 1.0.0 this is off unless you switch it on. Your choice stays through updates.
+
+- Your computer and the app keep one file per call with both reports, for 14 days and 10 MiB at most.
+- A browser keeps nothing: its report lies with whoever made the link.
+- Switch it off before joining or while waiting: “Exchange call reports”. In the app also under “More”. On the computer also `reports=off` under `[call]` in `~/.config/amsel/amsel.conf`, or `--no-reports` for one call.
+- A side which switched it off sends nothing. A guest who did so gets no report either. A host who did so also keeps none.
+
+On the computer, list or delete the files:
+
+```bash
+amsel report --saved
+amsel report --delete
+```
+
+In the app: “More”, “How the call is doing”, then “Share call reports” or “Delete call reports”.
 
 ## “XDG_RUNTIME_DIR is not set”
 

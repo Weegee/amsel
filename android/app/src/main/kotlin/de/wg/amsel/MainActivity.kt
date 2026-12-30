@@ -32,6 +32,7 @@ import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.view.accessibility.AccessibilityManager
+import android.widget.CompoundButton
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -551,6 +552,13 @@ class MainActivity : Activity() {
         drawValues(talking)
         show(R.id.explain, ringing)
         show(R.id.tip, stage == Stage.READY)
+        // Said before anybody joins, and switched off there.
+        show(R.id.exchange, ringing || stage == Stage.READY || stage == Stage.WAITING)
+        findViewById<CompoundButton>(R.id.exchange).run {
+            setOnCheckedChangeListener(null)
+            isChecked = Records.exchange(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Records.setExchange(this@MainActivity, on) }
+        }
         show(R.id.accept, ringing || stage == Stage.READY)
         set(R.id.accept, if (ringing) R.string.accept else R.string.join)
         show(R.id.decline, ringing)

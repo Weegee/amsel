@@ -962,7 +962,7 @@ fn print_report() -> ExitCode {
     };
     out(report.trim_end());
     note(&gettext(
-        "The report holds no link, key, check code, address, name, picture or sound. Nothing was sent.",
+        "The report holds no link, key, check code, address, name, picture or sound. This command sent nothing.",
     ));
     ExitCode::SUCCESS
 }

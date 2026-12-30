@@ -111,6 +111,18 @@ Remove the rule of Amsel again; do this before you uninstall Amsel.
 .SS amsel report
 Print a report of the running call, without link, keys or addresses.
 It works while the call or its window is open; once Amsel is closed, the report is gone.
+.TP
+.B \-\-saved
+List the reports of both sides which calls have left on this computer.
+.TP
+.B \-\-delete
+Delete them, after asking.
+.TP
+.BR \-y ", " \-\-yes
+With \-\-delete, without asking.
+.TP
+.BR \-n ", " \-\-dry\-run
+With \-\-delete, only say what it would delete.
 .SS amsel log
 Show where the debug log is and how large it is.
 .TP
@@ -152,6 +164,9 @@ sends a test picture.
 .TP
 .B \-\-no\-window
 Run without a window, for tests and scripts.
+.TP
+.B \-\-no\-reports
+Send and keep no reports of this call by itself.
 .TP
 .B \-\-software
 Encode and decode without the GPU.

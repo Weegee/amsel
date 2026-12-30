@@ -271,6 +271,18 @@
                 android:textColor="#ffffff"
                 android:textSize="15sp" />
 
+            <CheckBox
+                android:id="@+id/exchange"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:shadowColor="#000000"
+                android:shadowRadius="6"
+                android:text="@string/exchange_reports"
+                android:textColor="#ffffff"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
             <Button
                 android:id="@+id/accept"
                 style="@style/Pill.Wide"

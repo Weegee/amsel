@@ -205,7 +205,8 @@ object Call {
             // Sound and pictures leave from this thread.
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val ways = if (joined.isEmpty()) Relays(app).ways() else Relays(app).public()
-            val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0, ways)
+            val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0, ways,
+                Records.folder(app).path, Records.exchange(app))
             // The next call has events of its own; this one has to have read all of its.
             events.join()
             main.post { heard(app, last ?: "failed\tother") }
