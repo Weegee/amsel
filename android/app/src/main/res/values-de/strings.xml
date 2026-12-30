@@ -187,7 +187,7 @@
     <string name="guest_report_arrived">Dein Gast hat einen Bericht geschickt</string>
     <string name="keys_refused_waiting">Die Verschlüsselung mit einem Gast ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen. Brich ab und schicke einen neuen Link.</string>
     <string name="share_report">Bericht teilen</string>
-    <string name="report_none">Seit dem Start von Amsel gab es keinen Anruf.</string>
+    <string name="report_none">Seit Amsel läuft, gab es noch keinen Anruf.</string>
     <string name="report_note">Bericht und Protokoll enthalten Zahlen und Stichworte zu Anrufen: keinen Link, Schlüssel und keine Adresse, nichts Gesagtes oder Gezeigtes. Sie verlassen das Handy nur dorthin, wohin du sie schickst.</string>
     <string name="share_log">Protokoll teilen</string>
     <string name="delete_log">Protokoll löschen</string>
