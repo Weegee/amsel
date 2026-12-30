@@ -248,7 +248,7 @@ def leaks(net, node):
 
 # Settings, locks and the bus of the system of its own: a firewall which another case has turned on
 # would otherwise be seen by the program and by the helper.
-APART = ["unshare", "--mount", "--propagation", "private", "sh", "-ec", """
+OWN_SETTINGS = ["unshare", "--mount", "--propagation", "private", "sh", "-ec", """
 mount -t tmpfs tmpfs /run
 for folder in /etc/ufw /etc/firewalld; do
     kept=$(mktemp -d)
@@ -697,8 +697,8 @@ def main(arguments):
     while waiting or running:
         while waiting and len(running) < 3:
             case = waiting.pop(0)
-            apart = APART if case in ("ufw", "firewalld") else []
-            running.append(subprocess.Popen([*apart, sys.executable, __file__, case]))
+            own = OWN_SETTINGS if case in ("ufw", "firewalld") else []
+            running.append(subprocess.Popen([*own, sys.executable, __file__, case]))
         results += [p.returncode for p in running if p.poll() is not None]
         running = [p for p in running if p.returncode is None]
         time.sleep(0.1)
