@@ -5,7 +5,7 @@
 The page may run its one script and use its one style sheet, nothing else. That script may start
 WebAssembly (ML-KEM, see build-mlkem.py), one worker out of its own text and the service worker
 web/sw.js (both through the policy “amsel”). Manifest and icons come from beside the page.
-web/moved/index.html, which stays at the old address of the page, may only run its one script.
+web/moved/index.html, which stays at the old address of the page, may run its one script and use its one style sheet.
 Exit: 0 done or up to date, 1 the policy does not match, 2 wrong usage or an unexpected page.
 """
 
@@ -36,7 +36,8 @@ def policy(page):
 
 
 def moved_policy(page):
-    return f"default-src 'none'; script-src {checksum(page, 'script')}; base-uri 'none'; form-action 'none'"
+    return (f"default-src 'none'; script-src {checksum(page, 'script')}; style-src {checksum(page, 'style')}; "
+            "base-uri 'none'; form-action 'none'")
 
 
 def main():

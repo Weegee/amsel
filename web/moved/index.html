@@ -8,14 +8,67 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-+Atdgl5KSuAHupwe6Osxsocq0t/07txlUE4kuzFBHM4='; base-uri 'none'; form-action 'none'">
+  content="default-src 'none'; script-src 'sha256-MEZCCYVofUs96rOutp5PIIYTozMKBJ4oRwDXZtYKBO4='; style-src 'sha256-K3TszsgrxRvqfvk2O52SNaRQPIDDDO9GRWVs+4V4rkw='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Amsel</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --main: #0a5bc4; --on-main: #fff; --dim: #565b65; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --main: #a9ccff; --on-main: #06213f; --dim: #b4b9c4; }
+}
+body { margin: 0; min-height: 100dvh; box-sizing: border-box; background: var(--bg); color: var(--fg);
+  font: 1.0625rem/1.45 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
+main { box-sizing: border-box; min-height: 100dvh; max-width: 30rem; margin: 0 auto; display: flex;
+  flex-direction: column; gap: 20px; padding: max(32px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+main[hidden], details[hidden] { display: none; }
+h1 { font-size: 1.625rem; margin: 0; }
+p { margin: 0; }
+#lost { color: var(--dim); }
+#go { display: block; text-align: center; background: var(--main); color: var(--on-main); font-weight: 600;
+  border-radius: 999px; padding: 16px; text-decoration: none; }
+details { margin-top: auto; }
+summary { padding: 14px 16px; background: var(--soft); border-radius: 16px; }
+ol { margin: 16px 0 0; padding-left: 1.3em; }
+li + li { margin-top: 12px; }
+</style>
 </head>
 <body>
+<main hidden>
+<h1 id="title"></h1>
+<p><span id="where"></span> <b>amsel-app.github.io</b></p>
+<p id="lost"></p>
+<a id="go"></a>
+<details id="how">
+<summary id="summary"></summary>
+<ol id="steps"></ol>
+</details>
+</main>
 <script>
 'use strict';
 const NEW = 'https://amsel-app.github.io/';
+// What the note says, shown only when something cannot come along. {names}: the contacts.
+const WORDS = {
+  en: {
+    title: 'Amsel has moved', where: 'New address:', go: 'Continue to the new address', call: 'Go to the call',
+    contacts: 'Contacts ({names}) do not come along. Calls by them arrive again once you have added them anew.',
+    settings: 'Your settings on this page do not come along.',
+    both: 'Contacts ({names}) and settings do not come along. Calls by these contacts arrive again once you have added them anew.',
+    app: 'The icon on your Home Screen still opens the old address.',
+    how: 'How to set up Amsel again',
+    open: 'Open amsel-app.github.io in Safari.', add: 'Tap Share in Safari, then “Add to Home Screen”.',
+    again: 'Ask {names} for a new code, then tap “Add contact” there.', remove: 'Then remove the old icon.',
+  },
+  de: {
+    title: 'Amsel ist umgezogen', where: 'Neue Adresse:', go: 'Weiter zur neuen Adresse', call: 'Zum Anruf',
+    contacts: 'Kontakte ({names}) kommen nicht mit. Ihre Anrufe kommen erst wieder an, wenn du sie neu hinzufügst.',
+    settings: 'Deine Einstellungen auf dieser Seite kommen nicht mit.',
+    both: 'Kontakte ({names}) und Einstellungen kommen nicht mit. Anrufe dieser Kontakte kommen erst wieder an, wenn du sie neu hinzufügst.',
+    app: 'Das Symbol auf deinem Home-Bildschirm öffnet noch die alte Adresse.',
+    how: 'So richtest du Amsel neu ein',
+    open: 'Öffne amsel-app.github.io in Safari.', add: 'Tippe in Safari auf „Teilen“, dann auf „Zum Home-Bildschirm“.',
+    again: 'Bitte {names} um einen neuen Code und tippe dort auf „Kontakt hinzufügen“.', remove: 'Lösche dann das alte Symbol.',
+  },
+};
 // Storage and service worker are not waited for any longer than this.
 const PATIENCE = 3000;
 const within = (promise, otherwise) =>
@@ -60,6 +113,32 @@ async function clear() {
   await window.caches?.delete('amsel');
 }
 
+// The names are what others typed: they only ever become text.
+function tell({ names, settings, app }, target) {
+  const language = (navigator.language ?? '').startsWith('de') ? 'de' : 'en', words = WORDS[language];
+  const list = new Intl.ListFormat(language).format(names);
+  const say = (id, text) => {
+    document.getElementById(id).textContent = text.replace('{names}', () => list);
+  };
+  document.documentElement.lang = language;
+  say('title', words.title);
+  say('where', words.where);
+  say('lost', names.length ? words[settings ? 'both' : 'contacts'] : settings ? words.settings : words.app);
+  // A link of a call leads right into it; the other parts after “#” do not.
+  const fragment = new URL(target).hash.slice(1);
+  say('go', fragment && !fragment.startsWith('pair=') ? words.call : words.go);
+  say('summary', words.how);
+  document.getElementById('go').href = target;
+  // Without an icon and without contacts there is nothing to set up again.
+  document.getElementById('how').hidden = !names.length && !app;
+  for (const step of ['open', 'add', names.length && 'again', app && 'remove'].filter(Boolean)) {
+    const item = document.createElement('li');
+    item.textContent = words[step].replace('{names}', () => list);
+    document.getElementById('steps').append(item);
+  }
+  document.querySelector('main').hidden = false;
+}
+
 (async () => {
   const lost = {
     names: await within(contacts(), []),
@@ -67,10 +146,11 @@ async function clear() {
     app: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
   };
   await within(clear());
-  if (!lost.names.length && !lost.settings && !lost.app) return location.replace(NEW + location.search + location.hash);
-  // Something does not come along, so nobody is sent on without a word. The words for this are a view of their
-  // own, which is not built yet: docs/development/views/moved/.
-  document.body.dataset.lost = JSON.stringify(lost);
+  // A call by a contact can only be opened where the contact is: that part stays here.
+  const target = NEW + location.search + (location.hash.startsWith('#ring=') ? '' : location.hash);
+  if (!lost.names.length && !lost.settings && !lost.app) return location.replace(target);
+  // Something does not come along, so nobody is sent on without a word.
+  tell(lost, target);
 })();
 </script>
 </body>

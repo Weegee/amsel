@@ -15,7 +15,7 @@ Das macht Kedalion. Die neue Seite muss stehen, bevor die alte weiterleitet.
 
 1. Die Dateien aus `web/` der neuen Version nach `amsel-app/amsel-app.github.io` legen.
 2. Prüfen: `https://amsel-app.github.io/` lädt, und ein Anruf darüber kommt zustande.
-3. **Nur wenn der Hinweis gebaut ist** (siehe unten): in `Weegee/amsel-guest` `index.html` und `sw.js` durch die aus `web/moved/` ersetzen. Manifest und Symbole bleiben, damit abgelegte Seiten Namen und Symbol behalten.
+3. In `Weegee/amsel-guest` `index.html` und `sw.js` durch die aus `web/moved/` ersetzen. Manifest und Symbole bleiben, damit abgelegte Seiten Namen und Symbol behalten.
 4. Prüfen: ein alter Link endet unter der neuen Adresse, mit demselben Teil hinter `#`.
 
 Die Weiterleitung bleibt für immer: Alte Links liegen in Verläufen von Messengern.
@@ -26,7 +26,7 @@ Die Weiterleitung bleibt für immer: Alte Links liegen in Verläufen von Messeng
 - Sie meldet den alten Service Worker ab und leert seinen Speicher, sonst nichts auf dem gemeinsamen Ursprung.
 - Sie geht **nicht** von selbst weiter, wenn etwas zurückbleibt: Kontakte, eine gewählte Einstellung oder eine auf dem Home-Bildschirm abgelegte Seite. Gelöscht wird davon nichts.
 
-**Offen:** Was die Seite dann zeigt. Der Nutzer wählt zwischen den [Varianten](views/moved/); bis dahin bleibt die Seite in diesem Fall leer und darf nicht veröffentlicht werden.
+Dann zeigt sie einen Hinweis: was zurückbleibt, einen Knopf zur neuen Adresse (mit dem Link) und zugeklappt die Schritte zum Neueinrichten. Gebaut ist die empfohlene [Variante B](views/moved/); die Wahl kann der Nutzer vor dem Release ändern.
 
 Kontakte lassen sich nicht übernehmen: Die Mitteilungen hängen am Ursprung. Version 0.6.0 hatte noch keine.
 
