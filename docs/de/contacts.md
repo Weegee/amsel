@@ -28,6 +28,20 @@ Anna tippt auf die Mitteilung und nimmt an. Der Link im Fenster gilt weiter, fal
 
 Anna kann auch dich aus ihrer Liste anrufen, aber nur, solange Amsel an deinem Rechner auf einen Gast wartet. Hat sich deine Adresse geändert, ruf Anna einmal an: Dann kennt ihr Telefon die neue.
 
+## Sichern und wiederherstellen
+
+iOS löscht unter Umständen, was eine App auf dem Home-Bildschirm gespeichert hat. Eine Sicherung bringt die Kontakte auf dem iPhone zurück.
+
+1. Tippe in Amsel auf dem iPhone unter der Liste auf „Sicherung“, dann auf „Sicherung speichern“.
+2. Gib zweimal ein Kennwort mit mindestens 12 Zeichen ein und tippe auf „Sicherung verschlüsseln“.
+3. Tippe auf „Datei speichern“ und bewahre die Datei außerhalb von Amsel auf, zum Beispiel in der App „Dateien“.
+
+Zum Wiederherstellen tippe auf „Sicherung“, „Aus Datei wiederherstellen“, wähle die Datei und gib ihr Kennwort ein. Amsel fragt, bevor es einen Kontakt ersetzt, der schon in der Liste steht; Kontakte, die nicht in der Datei sind, bleiben.
+
+Einen wiederhergestellten Kontakt kannst du vom Telefon aus anrufen. Wurde der Speicher der App gelöscht, kann er das Telefon nicht mehr anklingeln: Entferne ihn am Rechner und fügt euch neu hinzu.
+
+Ohne das Kennwort kann niemand die Datei öffnen. Sie enthält die Schlüssel deiner Kontakte, gib sie also niemandem.
+
 ## Anzeigen und entfernen
 
 ```sh

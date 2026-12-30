@@ -28,6 +28,20 @@ Anna taps the notification and accepts. The link in the window still works, in c
 
 Anna can also call you from her list, but only while Amsel waits for a guest on your computer. If your address has changed, call Anna once: her phone then knows the new one.
 
+## Back up and restore
+
+iOS may delete what an app on the home screen has stored. A backup brings the contacts on the iPhone back.
+
+1. In Amsel on the iPhone, tap “Backup” below the list, then “Save a backup”.
+2. Type a password twice, at least 12 characters, and tap “Encrypt the backup”.
+3. Tap “Save the file” and keep it outside Amsel, for example in the Files app.
+
+To restore, tap “Backup”, “Restore from a file”, choose the file and type its password. Amsel asks before it replaces a contact which is already in the list; contacts which are not in the file stay.
+
+A restored contact can be called from the phone. If the app's storage was deleted, that contact cannot ring the phone any more: remove it on the computer and add each other again.
+
+Without the password nobody can open the file. It holds the keys of your contacts, so give it to nobody.
+
 ## List and remove
 
 ```sh

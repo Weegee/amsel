@@ -298,7 +298,7 @@ FAKE_CALL = """() => {
     answered();
   };
 }"""
-SEEN_TOUR = "try { localStorage.setItem('amsel-tour', '1'); } catch {}"
+SEEN_TOUR = "try { localStorage.setItem('amsel-tour', '1'); localStorage.setItem('amsel-tour-contacts', '1'); } catch {}"
 QUIET = "document.body.classList.contains('quiet')"
 SOUND = "media.getAudioTracks()[0].enabled"
 VIEW = "document.body.dataset.view"
@@ -1094,6 +1094,150 @@ def contacts_view(browser, url):
     context.close()
 
 
+# Contacts as pairing stores them, beside the key of the phone.
+KEPT = """async people => {
+  const opening = indexedDB.open('amsel', 1);
+  opening.onupgradeneeded = () => opening.result.createObjectStore('contacts', { keyPath: 'contact' });
+  const database = await new Promise(done => { opening.onsuccess = () => done(opening.result); });
+  const change = database.transaction('contacts', 'readwrite'), store = change.objectStore('contacts');
+  if (people) {
+    store.clear();
+    for (const one of people) store.put(one.chain ? { ...one, chain: new Uint8Array(one.chain) } : one);
+  }
+  const all = store.getAll();
+  await new Promise(done => { change.oncomplete = done; });
+  database.close();
+  return all.result.map(one => one.chain ? { ...one, chain: [...one.chain] } : one);
+}"""
+ANNA = {"contact": "00112233445566aa", "chain": list(range(32)), "number": 3, "name": "Anna Ünal", "link": FRAGMENT,
+        "last": {"time": 1700000000, "incoming": True}}
+BEN = {"contact": "ffeeddccbbaa0099", "chain": list(range(32, 64)), "number": 0, "name": "Ben", "link": FRAGMENT,
+       "last": None}
+PASSWORD = "sieben blaue Amseln"
+
+
+def backups(browser, url):
+    """The contacts in a file locked with a password, and back, with the database the page really uses."""
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, service_workers="block",
+                                  accept_downloads=True)
+    context.add_init_script("Object.defineProperty(Navigator.prototype, 'standalone', {get: () => true});"
+                            "Object.defineProperty(Navigator.prototype, 'canShare', {value: undefined});")
+    page = context.new_page()
+    violations = []
+    page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
+    page.goto(url)
+    check(comes(page, f"{VIEW} === 'contacts'") and page.is_hidden("#tour"),
+          "an empty list does not start the step of the contacts")
+    page.click("#backupOpen")
+    check(page.is_visible("#restore") and page.is_disabled("#backupSave"), "without contacts there is nothing to save")
+    page.click("#backupClose")
+    page.evaluate(KEPT, [ANNA, BEN, {"contact": "phone", "sender": "secret-of-the-phone"}])
+    page.reload()
+    page.locator("#tour:visible").wait_for()
+    check(page.text_content("#tourTitle") == "Your contacts" and page.text_content("#tourStep") == ""
+          and page.evaluate("$('backupOpen').classList.contains('spot')"),
+          "with contacts one step points at the button of the backup")
+    page.click("#tourNext")
+    check(comes(page, "!$('tour').open && !document.querySelector('.spot') && history.state === null"),
+          "“Done” closes it")
+    check(page.evaluate("localStorage.getItem('amsel-tour')") is None,
+          "the introduction of the first call is still to come")
+    page.reload()
+    check(comes(page, "$('contactList').children.length === 2") and page.is_hidden("#tour"), "the step comes once")
+    page.click("#contactsHelp")
+    check(page.is_visible("#tour"), "“Help” brings it back")
+    page.go_back()
+    check(comes(page, "!$('tour').open && !document.querySelector('.spot')"), "and Back closes it")
+
+    page.click("#backupOpen")
+    page.click("#backupSave")
+    for first, second, told in [("short", "short", "at least 12"), (PASSWORD, PASSWORD + "x", "not the same")]:
+        page.fill("#passwordNew", first)
+        page.fill("#passwordAgain", second)
+        page.press("#passwordAgain", "Enter")
+        check(says_in(page, "#backupWrong", told) and page.is_hidden("#fileSave"), f"no backup: {told}")
+    page.fill("#passwordAgain", PASSWORD)
+    page.press("#passwordAgain", "Enter")
+    page.locator("#fileSave:visible").wait_for()
+    with page.expect_download() as download:
+        page.click("#fileSave")
+    saved = pathlib.Path(download.value.path()).read_text()
+    held = json.loads(saved)
+    check(download.value.suggested_filename.startswith("amsel-contacts-")
+          and sorted(held) == ["amsel", "data", "iv", "salt", "version"] and held["version"] == 1,
+          "the backup is a file with its version")
+    check(not any(word in saved for word in ["Anna", "Ben", ANNA["contact"], FRAGMENT[:30], "secret-of-the-phone"]),
+          "nothing of the contacts can be read in it")
+    page.click("#backupClose")
+    check(comes(page, "!$('backup').open && history.state === null && !$('passwordNew').value"),
+          "closing forgets the passwords")
+
+    def restore(text, password=None):
+        page.click("#backupOpen")
+        with page.expect_file_chooser() as chooser:
+            page.click("#restore")
+        chooser.value.set_files([{"name": "backup.txt", "mimeType": "text/plain", "buffer": text.encode()}])
+        comes(page, "!!$('backupWrong').textContent || !$('passwordOpen').closest('form').hidden", 5000)
+        if password and page.is_visible("#passwordOpen"):
+            page.fill("#passwordOpen", password)
+            page.press("#passwordOpen", "Enter")
+            comes(page, "!!$('backupWrong').textContent || !$('restored').closest('div').hidden"
+                        " || !$('replaceText').closest('div').hidden", 20000)
+
+    def refused(text, told, name, password=None):
+        page.evaluate(KEPT, [BEN])
+        restore(text, password)
+        check(says_in(page, "#backupWrong", told) and page.evaluate(KEPT) == [BEN], f"{name} is refused")
+        page.click("#backupClose")
+        comes(page, "!$('backup').open && history.state === null")
+
+    changed = held["data"][:20] + ("B" if held["data"][20] == "A" else "A") + held["data"][21:]
+    refused(saved, "Wrong password", "a wrong password", "sieben blaue Drosseln")
+    refused(json.dumps({**held, "data": changed}), "or the file is damaged", "a changed file", PASSWORD)
+    refused(saved[:len(saved) // 2], "is damaged", "half a file")
+    refused(json.dumps({**held, "salt": "AAAA"}), "is damaged", "a file with a short salt")
+    refused("Dear Anna, …", "not a backup", "another file")
+    refused(json.dumps({"contacts": [ANNA]}), "not a backup", "other data")
+    refused(json.dumps({**held, "version": 0}), "another version", "an older format")
+    refused(json.dumps({**held, "version": 2}), "another version", "a newer format")
+
+    # The system has thrown away what the app had stored.
+    page.evaluate(KEPT, [])
+    restore(saved, PASSWORD)
+    check(page.is_visible("#restored") and page.text_content("#restored").startswith("Contacts restored: 2."),
+          "into an empty list the contacts come back without a question")
+    check(page.evaluate(KEPT) == [ANNA, BEN], "every contact as it was, without the key of the phone")
+    check(comes(page, f"{NAMES} === 'Anna Ünal,Ben'"), "and the list shows them")
+    page.click("#backupDone")
+
+    # Anna has been renamed and has heard two more rings since the backup.
+    later = {**ANNA, "name": "Anne", "number": 5, "chain": [7] * 32}
+    older = {**BEN, "name": "Benni"}
+    carla = {**BEN, "contact": "0123456789abcdef", "name": "Carla"}
+    page.evaluate(KEPT, [later, older, carla])
+    restore(saved, PASSWORD)
+    check(page.is_visible("#replaceNow") and "Anne, Benni" in page.text_content("#replaceText")
+          and "Carla" not in page.text_content("#replaceText"), "before it replaces contacts it asks, by name")
+    check(page.evaluate(KEPT) == [later, carla, older], "and nothing has changed yet")
+    page.click("#replaceNot")
+    check(comes(page, "!$('backup').open") and page.evaluate(KEPT) == [later, carla, older],
+          "“Cancel” leaves the list as it was")
+    comes(page, "history.state === null")
+    restore(saved, PASSWORD)
+    page.click("#replaceNow")
+    page.locator("#restored:visible").wait_for()
+    check(page.evaluate(KEPT) == [{**later, "name": "Anna Ünal"}, carla, BEN],
+          "“Replace” takes the file, keeps who is not in it and never turns the rings of a contact back")
+    page.go_back()
+    check(comes(page, "!$('backup').open") and page.evaluate(VIEW) == "contacts", "Back closes the sheet")
+    check(not violations, "no Content Security Policy violation")
+    context.close()
+
+
+def says_in(page, selector, words):
+    return words in (page.text_content(selector) or "")
+
+
 def pasting(browser, url):
     context = browser.new_context(locale="en-US", service_workers="block")
     page = context.new_page()
@@ -1351,6 +1495,7 @@ def main():
         pasting(browser, url)
         standalone(browser, url)
         contacts_view(browser, url)
+        backups(browser, url)
         lost_microphone(browser, url)
         installable(browser)
         moved(browser)

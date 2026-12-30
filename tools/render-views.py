@@ -172,6 +172,13 @@ CONTACTS = {
     "contact-edit": "$('contactList').querySelector('button').click(); $('edit').click();",
     "contact-remove": "$('contactList').querySelector('button').click(); $('edit').click(); $('remove').click();",
     "add": "openAdd();", "incoming": "showIncoming({ name: 'Anna', words: '', text: T.isCalling });",
+    # The one step of the introduction which the list has, and the steps of the backup.
+    "contacts-step": "", "backup": "await showBackup();",
+    "backup-save": "await showBackup(); backupStep('save'); $('backupWrong').textContent = T.passwordShort;",
+    "backup-ready": "await showBackup(); backupStep('ready');",
+    "backup-open": "await showBackup(); $('fileName').textContent = 'amsel-contacts-2026-12-30.txt'; backupStep('open');",
+    "backup-replace": "await showBackup(); $('replaceText').textContent = T.replaceAsk.replace('{names}', 'Anna, Ben'); "
+                      "backupStep('replace');",
 }
 
 
@@ -210,6 +217,8 @@ def one_view(scheme, size, scale, lang, write):
             page = context.new_page()
             if state in CONTACTS:
                 page.add_init_script(BOOK)
+                page.add_init_script("localStorage.setItem('amsel-tour-contacts', '1');" if state != "contacts-step"
+                                     else "localStorage.removeItem('amsel-tour-contacts');")
             page.goto(PAGE.as_uri() + ("" if state == "link" or state in CONTACTS else f"#{LINK}"))
             page.evaluate("seen => seen ? localStorage.setItem('amsel-tour', '1') : localStorage.clear()",
                           state != "tour")

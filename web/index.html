@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-C6ZD8XCz1NQUXfZbaQT0wZFAH8hz9OZZKtY4iEbKhgQ=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-nZ3QhvhaU1hY7DDZGWweVlGy40HQXkcqF6CXA/gcTT4='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-1G78ZKHd5AweWK/7ZPBfN48RtdvDDBoCC0987OD5sWo=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-7GhoWKKw/tXr8uabQynQJc6yYrPbyRabhGWEYmh0Qbw='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -101,7 +101,7 @@
   .pill:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
   body[data-view=ready] .pill:focus-visible { outline-color: #fff; }
 
-  #link, #contactLink, #newName { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
+  #link, #contactLink, #newName, #backup input[type=password] { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
           border-radius: 999px; background: var(--soft); color: var(--fg); text-align: center; }
 
   /* Installed on the home screen nothing zooms, pulls or gets marked by accident; in a tab zooming stays. */
@@ -172,6 +172,10 @@
   #tour { width: min(330px, 100vw - 30px); max-height: calc(80dvh - 12px); margin: auto auto 20dvh;
     border-radius: 18px; background: #fff; color: #15171b; }
   #tour::backdrop { background: #000b; }
+  /* A step at a button: what dims the rest is a shadow around that button, which stays bright. */
+  #tour.spot::backdrop { background: none; }
+  .plain.spot { position: relative; z-index: 1; border-radius: 12px; background: var(--bg);
+    box-shadow: 0 0 0 3px var(--rose), 0 0 0 100vmax #000b; }
   #tour div { padding: 14px 16px; }
   #tour footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     margin-top: 12px; font-weight: 700; }
@@ -242,11 +246,15 @@
   .brand svg { width: 88px; height: 88px; }
   :is(#contacts, #add) h1, h1 + [data-t=addText] { align-self: stretch; text-align: start; }
   #sheetName { font-size: 1.25rem; }
-  :is(.screen, #sheet) .pill { flex: none; width: min(100%, 26rem); }
+  :is(.screen, #sheet, #backup) .pill { flex: none; width: min(100%, 26rem); }
   .pill.second, body[data-view] #home { border-color: var(--line); background: var(--soft); color: var(--fg); }
   .pill.danger { border-color: #c62828; background: #c62828; color: #fff; }
   .dim { color: var(--dim); font-size: .9375rem; }
   .foot { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; margin-top: auto; }
+  #backupWrong, #backup p { max-width: 26rem; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; }
+  .plain { min-width: 48px; min-height: 48px; padding: 0 8px; border: 0; background: none; color: inherit;
+    text-decoration: underline; }
   #contactList { align-self: stretch; padding: 0; list-style: none; }
   #contactList button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 8px 0;
     border: 0; border-bottom: 1px solid var(--soft); background: none; color: inherit; text-align: start; }
@@ -261,7 +269,7 @@
   #scan { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #viewfinder::after { content: ''; position: absolute; inset: 0; margin: auto; width: min(210px, 70%); height: min(210px, 70%);
     border: 4px solid #fff; border-radius: 24px; }
-  #addWrong:empty, #sheetWrong:empty { display: none; }
+  #addWrong:empty, #sheetWrong:empty, #backupWrong:empty { display: none; }
   body[data-view=incoming] { background: #111318; color: #fff; }
   #incoming .face { margin-top: auto; }
   .answers { display: flex; justify-content: space-around; align-self: stretch; margin-top: auto; }
@@ -272,17 +280,17 @@
   .answers button:focus-visible i { outline: 3px solid #fff; outline-offset: 3px; }
   #decline i { background: #c62828; } #accept i { background: var(--rose); color: var(--ink); }
 
-  #sheet { width: min(100%, 30rem); max-width: 100%; max-height: calc(100dvh - 24px); margin: auto auto 0;
+  :is(#sheet, #backup) { width: min(100%, 30rem); max-width: 100%; max-height: calc(100dvh - 24px); margin: auto auto 0;
     border-radius: 24px 24px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 -2px 24px #0006; }
-  #sheet::backdrop { background: #0009; }
-  #sheet > div, #sheet [data-step] { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
-  #sheet > div { padding: 24px 16px calc(env(safe-area-inset-bottom) + 24px); }
-  #sheet [data-step] { align-self: stretch; }
-  #sheet label { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-  #sheet > div { position: relative; }
-  #sheetClose { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 48px; height: 48px;
+  :is(#sheet, #backup)::backdrop { background: #0009; }
+  :is(#sheet, #backup) > div, :is(#sheet, #backup) [data-step] { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+  :is(#sheet, #backup) > div { padding: 24px 16px calc(env(safe-area-inset-bottom) + 24px); }
+  :is(#sheet, #backup) [data-step] { align-self: stretch; }
+  :is(#sheet, #backup) label { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+  :is(#sheet, #backup) > div { position: relative; }
+  :is(#sheetClose, #backupClose) { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 48px; height: 48px;
     padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); }
-  #contactLink, #newName { width: min(100%, 26rem); border-radius: 12px; background: var(--bg); text-align: start; }
+  #contactLink, #newName, #backup input[type=password] { width: min(100%, 26rem); border-radius: 12px; background: var(--bg); text-align: start; }
 
   .code { font-size: 1.75rem; font-weight: 600; letter-spacing: .05em; }
   summary { min-height: 48px; padding: .75rem 0; font-weight: 600; cursor: pointer; }
@@ -357,6 +365,10 @@
       <div class="foot">
         <button type="button" id="addOpen" class="pill" data-t="addContact"></button>
         <button type="button" id="linkOpen" class="pill second" data-t="pasteLink"></button>
+        <div class="row">
+          <button type="button" id="backupOpen" class="plain" data-t="backup" aria-haspopup="dialog"></button>
+          <button type="button" id="contactsHelp" class="plain" data-t="help" aria-haspopup="dialog"></button>
+        </div>
       </div>
     </section>
     <section id="add" class="screen" data-in="add" hidden>
@@ -404,6 +416,43 @@
       <p id="removeText"></p>
       <button type="button" id="removeNow" class="pill danger" data-t="remove"></button>
       <button type="button" id="keep" class="pill second" data-t="cancel"></button>
+    </div>
+  </div>
+</dialog>
+<dialog id="backup" aria-labelledby="backupTitle">
+  <div>
+    <button type="button" id="backupClose" data-label="close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    <h2 id="backupTitle" data-t="backup"></h2>
+    <p id="backupWrong" role="alert"></p>
+    <div data-step="main">
+      <p data-t="backupWhy"></p>
+      <button type="button" id="backupSave" class="pill" data-t="backupSave"></button>
+      <button type="button" id="restore" class="pill second" data-t="restoreFile"></button>
+      <input type="file" id="backupFile" hidden>
+    </div>
+    <form data-step="save" novalidate>
+      <p data-t="passwordNew"></p>
+      <label><span data-t="password"></span><input type="password" id="passwordNew" autocomplete="new-password"></label>
+      <label><span data-t="passwordAgain"></span><input type="password" id="passwordAgain" autocomplete="new-password"></label>
+      <button class="pill" data-t="lockBackup"></button>
+    </form>
+    <div data-step="ready">
+      <p data-t="backupReady"></p>
+      <button type="button" id="fileSave" class="pill" data-t="fileSave"></button>
+    </div>
+    <form data-step="open" novalidate>
+      <p id="fileName" class="dim"></p>
+      <label><span data-t="password"></span><input type="password" id="passwordOpen" autocomplete="current-password"></label>
+      <button class="pill" data-t="restore"></button>
+    </form>
+    <div data-step="replace">
+      <p id="replaceText"></p>
+      <button type="button" id="replaceNow" class="pill danger" data-t="replace"></button>
+      <button type="button" id="replaceNot" class="pill second" data-t="cancel"></button>
+    </div>
+    <div data-step="done">
+      <p id="restored" role="status"></p>
+      <button type="button" id="backupDone" class="pill" data-t="done"></button>
     </div>
   </div>
 </dialog>
@@ -545,6 +594,20 @@ const TEXTS = {
     tour3Title: 'Check and help',
     tour3: 'At the top, next to the lock, it says “Check”. Tap it and read the digits to each other: then you know nobody listens in. Under “More” you find the help and everything else.',
     step: '{n} of {all}', next: 'Next', done: 'Done',
+    tour4Title: 'Your contacts',
+    tour4: 'Tap a name to call. The iPhone may delete what a web app stores, so save a backup here now and then.',
+    backup: 'Backup', backupWhy: 'The iPhone may delete what a web app stores. A backup brings your contacts back.',
+    backupSave: 'Save a backup', restoreFile: 'Restore from a file', restore: 'Restore',
+    passwordNew: 'This password locks the file. Use at least 12 characters. Without it nobody can open the file, not even you.',
+    password: 'Password', passwordAgain: 'Password again', passwordShort: 'The password needs at least 12 characters.',
+    passwordDiffers: 'The two passwords are not the same.', lockBackup: 'Encrypt the backup',
+    backupReady: 'The backup is ready. Keep it outside Amsel, for example in the Files app.', fileSave: 'Save the file',
+    replaceAsk: 'Already in your list: {names}. The entries from the file replace them.', replace: 'Replace',
+    restored: 'Contacts restored: {n}. If one of them can no longer ring you, add each other again.',
+    backupForeign: 'This is not a backup of Amsel contacts.',
+    backupVersion: 'This backup comes from another version of Amsel, which this one cannot read.',
+    backupDamaged: 'This backup is damaged. Take another copy of it.',
+    backupPassword: 'Wrong password, or the file is damaged.',
     stillOn: 'The call goes on. To end it, tap “Hang up”.',
     check: 'Check', checked: 'Checked, the digits match', help: 'Help', back: 'Back',
     peek: 'Tap the picture for the buttons', peekHover: 'Move the pointer for the buttons',
@@ -643,6 +706,20 @@ const TEXTS = {
     tour3Title: 'Prüfen und Hilfe',
     tour3: 'Oben neben dem Schloss steht „Prüfen“. Tippe darauf und lest euch die Ziffern vor: Dann wisst ihr, dass niemand mithört. Unter „Mehr“ findest du die Hilfe und alles Weitere.',
     step: '{n} von {all}', next: 'Weiter', done: 'Fertig',
+    tour4Title: 'Deine Kontakte',
+    tour4: 'Tippe auf einen Namen, um anzurufen. Das iPhone löscht unter Umständen, was eine Web-App speichert: Speichere hier ab und zu eine Sicherung.',
+    backup: 'Sicherung', backupWhy: 'Das iPhone löscht unter Umständen, was eine Web-App speichert. Eine Sicherung bringt deine Kontakte zurück.',
+    backupSave: 'Sicherung speichern', restoreFile: 'Aus Datei wiederherstellen', restore: 'Wiederherstellen',
+    passwordNew: 'Dieses Kennwort verschließt die Datei. Nimm mindestens 12 Zeichen. Ohne das Kennwort kann niemand die Datei öffnen, auch du nicht.',
+    password: 'Kennwort', passwordAgain: 'Kennwort noch einmal', passwordShort: 'Das Kennwort braucht mindestens 12 Zeichen.',
+    passwordDiffers: 'Die beiden Kennwörter sind nicht gleich.', lockBackup: 'Sicherung verschlüsseln',
+    backupReady: 'Die Sicherung ist fertig. Bewahre sie außerhalb von Amsel auf, zum Beispiel in der App „Dateien“.', fileSave: 'Datei speichern',
+    replaceAsk: 'Schon in deiner Liste: {names}. Die Einträge aus der Datei ersetzen sie.', replace: 'Ersetzen',
+    restored: 'Wiederhergestellte Kontakte: {n}. Kann dich einer nicht mehr anklingeln, fügt euch neu hinzu.',
+    backupForeign: 'Das ist keine Sicherung von Amsel-Kontakten.',
+    backupVersion: 'Diese Sicherung stammt aus einer anderen Version von Amsel, die diese hier nicht lesen kann.',
+    backupDamaged: 'Diese Sicherung ist beschädigt. Nimm eine andere Kopie davon.',
+    backupPassword: 'Falsches Kennwort, oder die Datei ist beschädigt.',
     stillOn: 'Der Anruf läuft weiter. Zum Beenden tippe auf „Auflegen“.',
     check: 'Prüfen', checked: 'Geprüft, die Ziffern sind gleich', help: 'Hilfe', back: 'Zurück',
     peek: 'Tippe auf das Bild für die Knöpfe', peekHover: 'Bewege den Zeiger für die Knöpfe',
@@ -815,21 +892,37 @@ function openTour(fromMore) {
   $('tour').showModal();
 }
 
+// One step more, on the list of contacts, at the button it is about.
+function showContactsStep() {
+  history.pushState({ tour: 'contacts' }, '');
+  $('tourTitle').textContent = T.tour4Title;
+  $('tourText').textContent = T.tour4;
+  $('tourStep').textContent = '';
+  $('tourNext').textContent = T.done;
+  $('tour').dataset.step = 'contacts';
+  $('tour').classList.add('spot');
+  $('backupOpen').classList.add('spot');
+  $('tour').showModal();
+}
+
 function closeTour() {
   if ($('tour').open) $('tour').close();
-  store('amsel-tour', '1');
+  store($('tour').dataset.step === 'contacts' ? 'amsel-tour-contacts' : 'amsel-tour', '1');
+  $('tour').classList.remove('spot');
+  $('backupOpen').classList.remove('spot');
   stir();
 }
 
 function finishTour() {
-  const steps = history.state?.tour ?? 0;
+  // The entry of the history holds how many steps lead here; the one of the contacts is a single one.
+  const at = history.state?.tour ?? 0, steps = at === 'contacts' ? 1 : at;
   closeTour();
   if (steps) history.go(-steps);
 }
 
 function nextStep() {
   const n = Number($('tour').dataset.step);
-  if (n >= 3) return finishTour();
+  if (!(n < 3)) return finishTour(); // The step of the contacts has no number.
   history.pushState({ tour: n + 1 }, '');
   showStep(n + 1);
 }
@@ -1306,14 +1399,8 @@ function showReport() {
     $('send').disabled = false;
   };
   const file = new File([text], 'amsel-report.txt', { type: 'text/plain' });
-  const shares = navigator.canShare?.({ files: [file] });
-  $('share').textContent = shares ? T.share : T.save;
-  $('share').onclick = async () => {
-    if (shares) return navigator.share({ files: [file] }).catch(error => console.warn(error)); // Closed without sharing.
-    const url = URL.createObjectURL(file);
-    Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  };
+  $('share').textContent = navigator.canShare?.({ files: [file] }) ? T.share : T.save;
+  $('share').onclick = () => handOut(file);
 }
 
 const MID = 'urn:ietf:params:rtp-hdrext:sdes:mid';
@@ -1829,6 +1916,81 @@ async function meet(link, card, certificate, relayed, keep) {
   }
 }
 
+// To another app where the system offers that, otherwise as a download. Asked right after a tap.
+async function handOut(file) {
+  // Refused when the person closes the sheet without sharing.
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(error => console.warn(error));
+  const url = URL.createObjectURL(file);
+  Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// A backup of the contacts: one file, locked with a password, with the ciphers of the browser. AES-256 stays
+// safe against quantum computers, and the password is all which protects the file, so it has to be long.
+// Version 1 is PBKDF2-HMAC-SHA-256 with this many rounds and AES-256-GCM. The file cannot choose either, so
+// nobody can weaken it or make the page work for hours.
+const BACKUP_ROUNDS = 600000, PASSWORD_MIN = 12, BACKUP_MOST = 1e6;
+const unbase64 = text => Uint8Array.from(atob(text), x => x.charCodeAt(0));
+// For more bytes than fit into the arguments of one call, see base64.
+const longBase64 = bytes => btoa(Array.from(bytes, x => String.fromCharCode(x)).join(''));
+
+async function backupKey(password, salt, use) {
+  // The same letter typed on another keyboard may arrive as other bytes.
+  const typed = await crypto.subtle.importKey('raw', utf8(password.normalize()), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: BACKUP_ROUNDS }, typed,
+    { name: 'AES-GCM', length: 256 }, false, [use]);
+}
+
+async function sealBackup(people, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const plain = utf8(JSON.stringify(people.map(one => ({ ...one, chain: base64(one.chain) }))));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8('amsel contacts 1') },
+    await backupKey(password, salt, 'encrypt'), plain);
+  return JSON.stringify({ amsel: 'contacts', version: 1, salt: base64(salt), iv: base64(iv),
+    data: longBase64(new Uint8Array(data)) });
+}
+
+// What can be told without the password. Throws 'foreign', 'version' or 'damaged'.
+function readBackup(text) {
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new Error(text.startsWith('{"amsel":"contacts"') ? 'damaged' : 'foreign');
+  }
+  if (file?.amsel !== 'contacts') throw new Error('foreign');
+  if (file.version !== 1) throw new Error('version');
+  try {
+    const [salt, iv, data] = [file.salt, file.iv, file.data].map(unbase64);
+    if (salt.length === 16 && iv.length === 12 && data.length > 16) return { salt, iv, data };
+  } catch {
+    // Told below.
+  }
+  throw new Error('damaged');
+}
+
+// The contacts of a file. Throws 'password' or 'damaged'.
+async function unlockBackup({ salt, iv, data }, password) {
+  const key = await backupKey(password, salt, 'decrypt');
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: utf8('amsel contacts 1') }, key, data);
+  } catch {
+    throw new Error('password');
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(plain)).map(({ contact, chain, number, name, link, last }) => {
+      const one = { contact, chain: unbase64(chain), number, name, link,
+        last: Number.isFinite(last?.time) ? { time: last.time, incoming: last.incoming === true } : null };
+      if (!/^[0-9a-f]{16}$/.test(contact) || one.chain.length !== 32 || !Number.isSafeInteger(number) || number < 0
+        || typeof name !== 'string' || typeof link !== 'string') throw new Error('record');
+      return one;
+    });
+  } catch {
+    throw new Error('damaged');
+  }
+}
+
 // The contacts, in the database which web/sw.js reads when a notification comes. Beside them, as “phone”, is the
 // key which the push service knows this app by.
 function keepContacts() {
@@ -1887,6 +2049,22 @@ function keepContacts() {
       return link;
     },
     rename: (id, name) => change(id, { name }),
+    // Everything which is kept of the contacts, without the key of this phone: a new installation makes its own.
+    all: async () => (await records('readonly', store => store.getAll())).filter(one => one.contact !== PHONE),
+    // All of them or none. A contact which is here and has heard as many rings or more keeps what it knows
+    // from them, so that an old file cannot turn it back; only its name comes from the file.
+    async restore(people) {
+      await records('readwrite', store => {
+        for (const one of people) {
+          const request = store.get(one.contact);
+          request.onsuccess = () => {
+            const here = request.result;
+            store.put(here && here.number >= one.number ? { ...here, name: one.name } : one);
+          };
+        }
+      });
+      await navigator.storage?.persist?.().catch(() => {});
+    },
     async remove(id) {
       await records('readwrite', store => store.delete(id));
       if ((await this.list()).length) return;
@@ -3125,6 +3303,7 @@ window.addEventListener('popstate', () => {
   if ($('tour').open) return state.tour ? showStep(state.tour) : closeTour();
   if ($('panel').open) return more(false);
   if ($('sheet').open && !state.sheet) return $('sheet').close();
+  if ($('backup').open && !state.backup) return $('backup').close();
   const { view: now } = document.body.dataset;
   // Back from adding a contact or from the link field leads to the list again.
   if (book && location.hash.length <= 1 && !state.add && !state.link && (now === 'add' || now === 'link')) return openContacts();
@@ -3241,6 +3420,8 @@ async function listContacts() {
     return row;
   }));
   $('contactsNone').hidden = people.length > 0;
+  if (people.length && !stored('amsel-tour-contacts') && document.body.dataset.view === 'contacts'
+    && !document.querySelector('dialog[open]')) showContactsStep();
 }
 
 function openContacts() {
@@ -3324,6 +3505,110 @@ async function changeContact(change) {
   await listContacts();
 }
 
+// The sheet of the backup. What it is busy with is dropped when it is closed.
+let backups = 0, backupMade, backupRead, backupPeople;
+
+function backupStep(name, focus) {
+  for (const part of $('backup').querySelectorAll('[data-step]')) part.hidden = part.dataset.step !== name;
+  $('backupWrong').textContent = '';
+  if (focus) $(focus).focus();
+}
+
+function forgetBackup() {
+  backups++;
+  backupMade = backupRead = backupPeople = null;
+  for (const field of $('backup').querySelectorAll('input')) field.value = '';
+  for (const button of $('backup').querySelectorAll('button')) button.disabled = false;
+}
+
+async function showBackup() {
+  forgetBackup();
+  backupStep('main');
+  history.pushState({ backup: true }, '');
+  $('backup').showModal();
+  $('backupSave').disabled = true; // Until it is known that there is something to save.
+  const asked = backups;
+  const people = await book.list();
+  if (asked !== backups) return;
+  $('backupSave').disabled = !people.length;
+  $(people.length ? 'backupSave' : 'restore').focus();
+}
+
+// Runs one slow step: its button waits, and a failure is told. False when the sheet was closed meanwhile.
+async function backupWork(button, work) {
+  const asked = backups;
+  button.disabled = true;
+  $('backupWrong').textContent = '';
+  try {
+    const result = await work();
+    return asked === backups ? { result } : false;
+  } catch (error) {
+    console.warn(error);
+    if (asked === backups) {
+      $('backupWrong').textContent = { foreign: T.backupForeign, version: T.backupVersion, damaged: T.backupDamaged,
+        password: T.backupPassword }[error.message] ?? T.noChange;
+    }
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function makeBackup(event) {
+  event.preventDefault();
+  const password = $('passwordNew').value;
+  const wrong = password.length < PASSWORD_MIN ? T.passwordShort
+    : password !== $('passwordAgain').value ? T.passwordDiffers : '';
+  $('backupWrong').textContent = wrong;
+  if (wrong) return;
+  const made = await backupWork(event.submitter ?? event.target.querySelector('button'),
+    async () => sealBackup(await book.all(), password));
+  if (!made) return;
+  $('passwordNew').value = $('passwordAgain').value = '';
+  backupMade = new File([made.result], `amsel-contacts-${new Date().toISOString().slice(0, 10)}.txt`,
+    { type: 'text/plain' });
+  backupStep('ready', 'fileSave');
+}
+
+async function chooseBackup() {
+  const file = $('backupFile').files[0];
+  $('backupFile').value = ''; // The same file can be chosen again.
+  if (!file) return;
+  const read = await backupWork($('restore'), async () => {
+    if (file.size > BACKUP_MOST) throw new Error('foreign');
+    return readBackup(await file.text());
+  });
+  if (!read) return;
+  backupRead = read.result;
+  $('fileName').textContent = file.name;
+  backupStep('open', 'passwordOpen');
+}
+
+// Nothing is replaced without a question.
+async function unlock(event) {
+  event.preventDefault();
+  const opened = await backupWork(event.submitter ?? event.target.querySelector('button'), async () => {
+    const people = await unlockBackup(backupRead, $('passwordOpen').value);
+    const ids = new Set(people.map(one => one.contact));
+    // By the names in the list now: those are what the person knows.
+    return { people, names: (await book.list()).filter(one => ids.has(one.id)).map(one => one.name) };
+  });
+  if (!opened) return;
+  $('passwordOpen').value = '';
+  backupPeople = opened.result.people;
+  if (!opened.result.names.length) return restore($('restore'));
+  $('replaceText').textContent = T.replaceAsk.replace('{names}', () => opened.result.names.join(', '));
+  backupStep('replace', 'replaceNot');
+}
+
+async function restore(button) {
+  const people = backupPeople;
+  if (!await backupWork(button, () => book.restore(people))) return;
+  $('restored').textContent = T.restored.replace('{n}', people.length);
+  backupStep('done', 'backupDone');
+  await listContacts();
+}
+
 function stopScan() {
   scanning?.abort();
   scanning = null;
@@ -3387,6 +3672,22 @@ function openAdd() {
 }
 
 $('contactLink').placeholder = T.pasteContact;
+$('backupOpen').onclick = showBackup;
+$('contactsHelp').onclick = showContactsStep;
+$('backupSave').onclick = () => backupStep('save', 'passwordNew');
+$('backup').querySelector('[data-step=save]').onsubmit = makeBackup;
+$('fileSave').onclick = () => handOut(backupMade);
+$('restore').onclick = () => $('backupFile').click();
+$('backupFile').onchange = chooseBackup;
+$('backup').querySelector('[data-step=open]').onsubmit = unlock;
+$('replaceNow').onclick = () => restore($('replaceNow'));
+$('replaceNot').onclick = $('backupClose').onclick = $('backupDone').onclick = () => $('backup').close();
+$('backup').addEventListener('close', () => {
+  // Passwords and contacts do not stay in the page.
+  forgetBackup();
+  if (history.state?.backup) history.back();
+});
+$('backup').addEventListener('click', event => { if (event.target === $('backup')) $('backup').close(); }); // beside it
 $('addOpen').onclick = openAdd;
 $('addCancel').onclick = () => history.back();
 $('contactLink').addEventListener('paste', () => setTimeout(() => pair($('contactLink').value)));

@@ -31,7 +31,7 @@ Eine eigene iPhone-App ist vorerst ausgeschlossen: Ohne bezahltes Entwicklerkont
 2. Erledigt: Kontaktliste C, Hinzufügen A und eingehender Anruf B sind gebaut ([Bilder](views/contacts/README.md)), gegen die [Schnittstelle](#schnittstelle-zwischen-ansichten-und-kontakten) unten.
 3. Erledigt: Koppeln über eine gewöhnliche Amsel-Verbindung (`core/src/pair.rs`, `meet` in `web/index.html`). Der Rechner zeigt einen Link als QR-Code, die Web-App scannt ihn mit einem eigenen Leser (`readCode`) oder nimmt ihn eingefügt. [Ablauf](post-quantum.md#koppeln).
 4. Erledigt im Terminal: `amsel contact` und `amsel call NAME` (`src/contactcmd.rs`), Schlüssel im Schlüsselbund. Kontakte erreichen den Rechner, solange Amsel auf einen Gast wartet, mit Fenster oder ohne. Offen: Kontakte und Code im Fenster (neue Ansicht, der Nutzer wählt), dauerhaft warten im Hintergrund, Kontakte in der Android-App.
-5. Web-App: Liste und `navigator.storage.persist()` sind erledigt. Offen: Sichern und Wiederherstellen als verschlüsselte Datei. Die Ansicht dafür fehlt noch.
+5. Web-App: Liste und `navigator.storage.persist()` sind erledigt. Sichern und Wiederherstellen als verschlüsselte Datei ist gebaut (`docs/contacts.md`, Bilder in `views/contacts-backup/`). Offen: die Wahl des Aufbaus und der Versuch am echten iPhone.
 6. Versuch gegen ein echtes iPhone: Erlaubnis für Mitteilungen, Kamera, Zustellung, Rückruf.
 
 Noch offen im Betrieb:
