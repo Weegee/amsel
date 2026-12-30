@@ -736,19 +736,36 @@ def moved(browser):
         change.oncomplete = () => { opening.result.close(); done(); };
       };
     })"""
-    for what, set_up, lost in (
-            ("a contact", contacts, {"names": ["Anna"], "settings": False, "app": False}),
-            ("a setting", "() => localStorage.setItem('amsel-always', 'true')",
-             {"names": [], "settings": True, "app": False})):
+    standalone = "Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true })"
+    for what, set_up, fragment, says_so, steps in (
+            ("a contact", contacts, FRAGMENT, "Contacts (Anna) do not come along. Calls by them arrive again", 3),
+            ("a setting", "() => localStorage.setItem('amsel-always', 'true')", FRAGMENT,
+             "Your settings on this page do not come along.", 0),
+            ("the icon on the Home Screen", None, "", "The icon on your Home Screen still opens the old address.", 3),
+            ("a call by a contact", contacts, "ring=AQ", "Contacts (Anna) do not come along.", 3)):
         context, page = fresh()
+        violations = []
+        page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
         page.goto(beside)
-        page.evaluate(set_up)
-        page.goto(f"{old}#{FRAGMENT}")
-        check(comes(page, "!!document.body.dataset.lost", 10000)
-              and json.loads(page.evaluate("document.body.dataset.lost")) == lost and page.url == f"{old}#{FRAGMENT}",
-              f"with {what} which cannot come along the page stays and knows it")
-        if lost["names"]:
+        if set_up:
+            page.evaluate(set_up)
+        else:
+            page.add_init_script(standalone)
+        page.goto(old + (f"#{fragment}" if fragment else ""))
+        page.locator("main:visible").wait_for()
+        shown = page.locator("#steps li").count() if page.is_visible("#how") else 0
+        check(page.text_content("#lost").startswith(says_so) and shown == steps and not violations,
+              f"with {what} which cannot come along the page stays and says so")
+        onward = "" if fragment.startswith("ring=") or not fragment else f"#{fragment}"
+        says = "Go to the call" if fragment == FRAGMENT else "Continue to the new address"
+        check(page.get_attribute("#go", "href") == new + onward and page.text_content("#go") == says,
+              f"{what}: one tap leads on, the link whole")
+        if set_up == contacts:
             check(page.evaluate("async () => (await indexedDB.databases()).length") == 1, "and deletes no contact")
+        if fragment == FRAGMENT:
+            page.click("#go")
+            page.locator("#preview:visible").wait_for()
+            check(page.url == f"{new}#{FRAGMENT}", f"{what}: the tap opens the link on the new address")
         context.close()
     server.shutdown()
     server.server_close()
