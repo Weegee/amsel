@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-9fzL/yCRAfQ5Hvc4MHNPmZOQeezpHzPt3wFaHY5U0ww=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-7GhoWKKw/tXr8uabQynQJc6yYrPbyRabhGWEYmh0Qbw='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-9fzL/yCRAfQ5Hvc4MHNPmZOQeezpHzPt3wFaHY5U0ww=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-P+lXVHRYNS6PxMfQuoNp+2NWfw4nukBH39JS6xEwXx4='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -195,7 +195,10 @@
   #unsolved { min-height: 48px; padding: .4rem .9rem; border: 0; }
   #live { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top) + max(48px, 3.2rem)); left: 8px; width: min(100% - 16px, 24rem);
     padding: 12px; border-radius: 14px; background: #1c1c1cf0; color: #f1f2f4;
-    font-size: clamp(12px, .9rem, min(3.8vw, 1.9vh)); line-height: 1.35; pointer-events: none; }
+    font-size: clamp(12px, .9rem, min(3.8vw, 1.9vh)); line-height: 1.35;
+    /* It ends above the buttons; what does not fit scrolls in the card. */
+    max-height: calc(100dvh - env(safe-area-inset-top) - max(48px, 3.2rem) - var(--stack, 0px)
+      - env(safe-area-inset-bottom) - 24px); overflow-y: auto; overscroll-behavior: contain; }
   #live h2 { font-size: 1.1em; }
   #live li { display: grid; grid-template-columns: 7em 1fr 5em; gap: .5em; align-items: center; }
   /* With a card the picture between both has to stay free, and with large text also all else. */
@@ -323,7 +326,7 @@
 <p id="top" data-in="call" hidden><button type="button" id="lock" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-lock"/></svg><span id="check" data-t="check"></span></button><span id="clock">0:00</span></p>
 <p id="peek" aria-hidden="true"></p>
 <p id="mutedSign" role="img" data-label="micOff"><svg aria-hidden="true"><use href="#i-mic-off"/></svg></p>
-<section id="live" hidden>
+<section id="live" tabindex="0" aria-labelledby="liveTitle" hidden>
   <h2><span id="liveSign" aria-hidden="true">● </span><span id="liveTitle"></span></h2>
   <ul id="liveValues"></ul>
   <ol id="liveSteps"></ol>

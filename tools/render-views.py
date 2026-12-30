@@ -82,6 +82,9 @@ QUIET = "await new Promise(done => setTimeout(done, 300)); document.body.classLi
 # A minute of the doctor in one moment.
 JUDGED = "for (let s = 0; s < 60; s++) { const real = performance.now(); performance.now = () => real + 1000; examine(); }"
 ADVANCED = """$('mode').value = 'advanced'; showMode();
+  const longest = Object.keys(T.do).reduce((a, b) => T.do[b].length > T.do[a].length ? b : a);
+  for (let n = 0; n < 2; n++) timeline.push({ at: performance.now(), trouble: 'loss', step: 'try', do: longest });
+  showSteps($('liveSteps'), 2);
   for (const n of [900, 1400, 1350, 1420, 700, 760, 1200]) showValues({ ...await technical(), kbit_in: n, rtt_ms: n / 10 });"""
 BUILT = {
     "start": "", "ready": "await preview();", "tour": "await preview(); nextStep();",
@@ -108,9 +111,26 @@ COVERED = """() => {
   const faults = [], seen = e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   if (document.querySelector('dialog[open]') || document.body.classList.contains('quiet')) return faults;
   const boxes = [...document.querySelectorAll('#tools button, .pill, #tip, #state:not(.sr), #top, #card:not([hidden]) :is(h2, p, button), #live:not([hidden]) :is(h2, li), #unsolved')].filter(seen)
-    .map(e => [e.id, e.getBoundingClientRect()]);
+    .map(e => {
+      // The values scroll in their card, so only what shows of them can cover anything.
+      const r = e.getBoundingClientRect(), live = e.closest('#live')?.getBoundingClientRect();
+      return [e.id || e.textContent.slice(0, 30), !live ? r : { left: r.left, right: r.right,
+        top: Math.max(r.top, live.top), bottom: Math.min(r.bottom, live.bottom) }];
+    }).filter(([, r]) => r.bottom > r.top);
+  const live = document.getElementById('live'), style = getComputedStyle(live);
+  if (seen(live) && live.scrollHeight > live.clientHeight + 1 && (style.overflowY !== 'auto' || style.pointerEvents === 'none'))
+    faults.push('the values cannot be scrolled');
   const pip = document.getElementById('pip');
   if (document.body.dataset.view === 'call' && seen(pip)) boxes.push(['pip', pip.getBoundingClientRect()]);
+  // The card of values is not to reach the buttons either, between its lines as little as with them.
+  if (seen(live)) {
+    const a = live.getBoundingClientRect();
+    for (const button of [...document.querySelectorAll('#tools button')].filter(seen)) {
+      const b = button.getBoundingClientRect();
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+        faults.push(`covers: the card of values and ${button.id}`);
+    }
+  }
   const explaining = !document.getElementById('explain').hidden;
   boxes.forEach(([name, a], i) => {
     if (a.top < 0 || a.left < 0 || a.right > innerWidth + .5) faults.push(`outside the screen: ${name}`);
