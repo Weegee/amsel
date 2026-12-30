@@ -59,6 +59,14 @@ Amsel tries the server at once and adds it only if it works. With “Use only yo
 
 The same works in the terminal: `amsel relay add turn turn.example.org` adds a server, `amsel relay --help` shows the rest.
 
+### On the phone
+
+1. Tap “Settings” on the start page, then “Manual: own relays”.
+2. Choose the kind and type the address and the key. The key stays encrypted on the phone.
+3. Tap “Check and add”.
+
+Without this, the app asks your router and the server of Cloudflare, as on the computer. Relays are kept on each device by itself. In mobile networks mostly only `turn` or `cloudflare` helps.
+
 ### TURN server
 
 Turn on access by key. For coturn this is in `turnserver.conf`:

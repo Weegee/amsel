@@ -169,6 +169,7 @@ class MainActivity : Activity() {
         on(R.id.second) { if (Call.stage == Stage.WAITING) copy() else settings() }
         on(R.id.third) { Call.hangUp() }
         on(R.id.settings) { more.show(More.Page.SETTINGS) }
+        on(R.id.set_up) { more.show(More.Page.RELAYS) }
         on(R.id.open) { join(field.text.toString()) }
         field.setOnEditorActionListener { _, _, _ ->
             join(field.text.toString())
@@ -311,6 +312,8 @@ class MainActivity : Activity() {
         }
         if (problem == 0) begin(link) else draw()
     }
+
+    fun keyboardAway() = more.keyboardAway()
 
     private fun first() {
         when (Call.stage) {
@@ -473,9 +476,13 @@ class MainActivity : Activity() {
             (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)
         // What to know before anybody is there, also that a guest was turned away for its keys.
         val told = Call.health.hint?.takeIf { stage == Stage.WAITING }
+        val relay = if (stage == Stage.WAITING && told == null) Call.relay else 0
         if (told != null) {
-            val words = if (told.id == "keys-refused") getString(R.string.keys_refused_waiting)
-            else "${getString(told.title)} ${getString(told.text)}"
+            val words = when (told.id) {
+                "keys-refused" -> getString(R.string.keys_refused_waiting)
+                "nobody-heard" -> getString(R.string.nobody_heard)
+                else -> "${getString(told.title)} ${getString(told.text)}"
+            }
             val view = findViewById<TextView>(R.id.text)
             if (view.text.toString() != words) view.text = words
         } else {
@@ -488,9 +495,11 @@ class MainActivity : Activity() {
                     else -> R.string.create_text
                 },
                 // Only one possible reason among others, so the usual advice stays in front of it.
-                if (shut) R.string.failed_home_network else 0
+                if (shut) R.string.failed_home_network else relay
             )
         }
+        // Where an own server would help, or the one there is does not.
+        show(R.id.set_up, told?.id == "nobody-heard" || relay != 0)
         show(R.id.first, stage != Stage.PREPARING)
         set(
             R.id.first, when (stage) {

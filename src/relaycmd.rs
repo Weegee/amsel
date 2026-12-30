@@ -10,59 +10,22 @@ use std::io::{BufRead, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
-use amsel_core::turn::{ACCESS, Access};
+use amsel_core::servers::{self, cloudflare as cloud};
+pub use amsel_core::servers::{Kind, Server};
+use amsel_core::turn::Access;
 use amsel_core::ways::{self, Check, Plan};
 use gettextrs::gettext;
 
 use crate::{PROG, complain, fill, note, out, refused, relaywindow, style, without_secret};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Relay,
-    Turn,
-    Stun,
-    Cloudflare,
-}
-
-impl Kind {
-    const ALL: [Kind; 4] = [Kind::Relay, Kind::Turn, Kind::Stun, Kind::Cloudflare];
-
-    /// As in the command and the file.
-    fn word(self) -> &'static str {
-        match self {
-            Kind::Relay => "amsel",
-            Kind::Turn => "turn",
-            Kind::Stun => "stun",
-            Kind::Cloudflare => "cloudflare",
-        }
+/// What a server of this kind does and what it learns.
+fn purpose(kind: Kind) -> String {
+    match kind {
+        Kind::Relay => gettext("tells from where your guest calls; sees both IP addresses"),
+        Kind::Turn => gettext("passes the encrypted call on if nothing else works; sees both IP addresses"),
+        Kind::Stun => gettext("tells how the internet sees you; sees your IP address"),
+        Kind::Cloudflare => gettext("like turn, with your own Cloudflare account"),
     }
-
-    fn parse(text: &str) -> Option<Kind> {
-        Kind::ALL.into_iter().find(|kind| kind.word() == text)
-    }
-
-    pub fn secret(self) -> bool {
-        matches!(self, Kind::Turn | Kind::Cloudflare)
-    }
-
-    /// What it does and what it learns.
-    fn purpose(self) -> String {
-        match self {
-            Kind::Relay => gettext("tells from where your guest calls; sees both IP addresses"),
-            Kind::Turn => {
-                gettext("passes the encrypted call on if nothing else works; sees both IP addresses")
-            }
-            Kind::Stun => gettext("tells how the internet sees you; sees your IP address"),
-            Kind::Cloudflare => gettext("like turn, with your own Cloudflare account"),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Server {
-    pub kind: Kind,
-    /// Its address, for Cloudflare the number of the key.
-    pub name: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -78,8 +41,8 @@ impl Servers {
             let (key, value) = (key.trim(), value.trim());
             if key == "only" {
                 servers.only = matches!(value, "true" | "yes" | "on" | "1");
-            } else if let Some(kind) = Kind::parse(key).filter(|kind| good(*kind, value)) {
-                servers.list.push(Server { kind, name: value.into() });
+            } else {
+                servers.list.extend(Kind::parse(key).and_then(|kind| Server::new(kind, value)));
             }
         }
         servers
@@ -117,12 +80,6 @@ pub fn folder() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     let folder = set("XDG_CONFIG_HOME").filter(|p| p.is_absolute());
     Some(folder.or_else(|| Some(set("HOME")?.join(".config")))?.join("amsel"))
-}
-
-/// Whether this can be the name of such a server.
-fn good(kind: Kind, name: &str) -> bool {
-    let extra = if kind == Kind::Cloudflare { "" } else { ".-:[]" };
-    (1..=200).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
 }
 
 /// Where the secrets are; another place in the tests.
@@ -170,67 +127,44 @@ pub fn feed(mut command: Command, text: &str) -> Option<std::process::Output> {
     written.ok().map(|()| told)
 }
 
-/// Where Cloudflare gives out access for a day.
-const CLOUDFLARE: &str = "https://rtc.live.cloudflare.com";
-
 /// Has Cloudflare make access for a day out of the lasting key, which stays on this computer.
 /// curl gets the key over its stdin, where no list of processes shows it.
 fn cloudflare(at: &str, id: &str, token: &str) -> Result<Access, Check> {
-    let clean = |text: &str| text.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
-    if !clean(token) || !clean(id) {
+    if !cloud::clean(token) || !cloud::clean(id) {
         return Err(Check::Refused);
     }
     let mut curl = Command::new("curl");
     curl.args(["-q", "--silent", "--max-time", "4", "--proto", "=https,http", "--config", "-"]);
     curl.args(["--write-out", "\n%{http_code}"]).stdout(Stdio::piped()).stderr(Stdio::null());
     let order = format!(
-        "url = \"{at}/v1/turn/keys/{id}/credentials/generate-ice-servers\"\n\
-         header = \"Authorization: Bearer {token}\"\nheader = \"Content-Type: application/json\"\n\
-         data = \"{{\\\"ttl\\\": {}}}\"\n",
-        ACCESS.as_secs()
+        "url = \"{at}{}\"\nheader = \"Authorization: Bearer {token}\"\n\
+         header = \"Content-Type: application/json\"\ndata = \"{}\"\n",
+        cloud::path(id),
+        cloud::body().replace('"', "\\\"")
     );
     let told = feed(curl, &order).ok_or(Check::Silent)?;
     let text = String::from_utf8_lossy(&told.stdout);
     let (body, code) = text.rsplit_once('\n').ok_or(Check::Silent)?;
-    match code {
-        "200" | "201" => read_access(body).ok_or(Check::Silent),
-        "400" | "401" | "403" | "404" => Err(Check::Refused),
-        _ => Err(Check::Silent),
-    }
-}
-
-fn read_access(body: &str) -> Option<Access> {
-    let told: serde_json::Value = serde_json::from_str(body).ok()?;
-    let text = |v: &serde_json::Value, key: &str| Some(v.get(key)?.as_str()?.to_string());
-    told["iceServers"].as_array()?.iter().find_map(|entry| {
-        let (user, password) = (text(entry, "username")?, text(entry, "credential")?);
-        let servers = entry["urls"].as_array()?.iter().filter_map(|url| url.as_str()?.strip_prefix("turn:"));
-        let udp = servers.filter_map(|s| s.strip_suffix("?transport=udp"));
-        let server = udp.min_by_key(|s| !s.ends_with(":3478"))?.to_string();
-        Some(Access { server, user, password })
-    })
+    cloud::access(code.parse().unwrap_or(0), body)
 }
 
 /// What the servers do for one call, and what to tell the user about those which cannot help.
 pub fn plan(servers: &Servers, keyring: &dyn Keyring) -> (Plan, Vec<String>) {
     let (mut plan, mut said) = (Plan::default(), Vec::new());
     for server in &servers.list {
-        let name = server.name.clone();
-        let secret = || keyring.get(server).ok_or(());
-        match server.kind {
-            Kind::Relay => plan.relays.push(name),
-            Kind::Stun => plan.stun.push(name),
-            Kind::Turn | Kind::Cloudflare => match secret() {
-                Err(()) => {
-                    let text = gettext(
-                        "The keyring does not give out the key for {}, so this call does without it.",
-                    );
-                    said.push(fill(text, &[&server.name]));
-                }
-                Ok(secret) => match access(server, &secret) {
-                    Ok(access) => plan.turn.push(access),
-                    Err(why) => said.push(problem(server, why)),
-                },
+        if !server.kind.secret() {
+            server.join(&mut plan, None);
+            continue;
+        }
+        match keyring.get(server) {
+            None => {
+                let text =
+                    gettext("The keyring does not give out the key for {}, so this call does without it.");
+                said.push(fill(text, &[&server.name]));
+            }
+            Some(secret) => match access(server, &secret) {
+                Ok(access) => server.join(&mut plan, Some(access)),
+                Err(why) => said.push(problem(server, why)),
             },
         }
     }
@@ -241,26 +175,18 @@ pub fn plan(servers: &Servers, keyring: &dyn Keyring) -> (Plan, Vec<String>) {
 }
 
 fn access(server: &Server, secret: &str) -> Result<Access, Check> {
-    if server.kind == Kind::Cloudflare {
-        return cloudflare(CLOUDFLARE, &server.name, secret);
+    match server.kind {
+        Kind::Cloudflare => cloudflare(cloud::HOST, &server.name, secret),
+        _ => Ok(servers::turn(&server.name, secret)),
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    Ok(Access::from_key(&server.name, secret, now.map_or(0, |t| t.as_secs())))
 }
 
 /// Asks this server alone.
 pub fn check(server: &Server, secret: Option<&str>) -> Check {
-    let mut plan = Plan::default();
-    match (server.kind, secret) {
-        (Kind::Relay, _) => plan.relays.push(server.name.clone()),
-        (Kind::Stun, _) => plan.stun.push(server.name.clone()),
-        (_, None) => return Check::Refused,
-        (_, Some(secret)) => match access(server, secret) {
-            Ok(access) => plan.turn.push(access),
-            Err(why) => return why,
-        },
+    match secret.filter(|_| server.kind.secret()).map(|secret| access(server, secret)).transpose() {
+        Ok(access) => server.check(access),
+        Err(why) => why,
     }
-    ways::check(plan)
 }
 
 pub fn problem(server: &Server, why: Check) -> String {
@@ -297,8 +223,8 @@ pub enum Action {
 
 /// The server of this name, or why there cannot be one.
 pub fn named(kind: Kind, name: &str) -> Result<Server, String> {
-    if good(kind, name) {
-        return Ok(Server { kind, name: name.into() });
+    if let Some(server) = Server::new(kind, name) {
+        return Ok(server);
     }
     let text = match kind {
         Kind::Cloudflare => gettext("The ID of a Cloudflare key has only letters and digits, not “{}”."),
@@ -408,7 +334,7 @@ fn commands(servers: &Servers) {
     let row = |command: &str, what: String| out(&format!("  {}{command:<34}{} {what}", s.code, s.off));
     for kind in Kind::ALL {
         let what = if kind == Kind::Cloudflare { "KEY-ID" } else { "ADDRESS" };
-        row(&format!("amsel relay add {} {what}", kind.word()), kind.purpose());
+        row(&format!("amsel relay add {} {what}", kind.word()), purpose(kind));
     }
     row("amsel relay window", gettext("Do all this in a window"));
     match servers.only {
@@ -444,7 +370,7 @@ fn list(servers: &Servers) {
         out(&format!("{}● {}{}", s.bold, gettext("Your servers, asked in this order"), s.off));
         for server in &servers.list {
             out(&format!("  {:<11} {}{}{}", server.kind.word(), s.code, server.name, s.off));
-            out(&format!("  {:<11} {}", "", server.kind.purpose()));
+            out(&format!("  {:<11} {}", "", purpose(server.kind)));
         }
     }
     out(&match servers.only {

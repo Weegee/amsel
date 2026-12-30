@@ -45,7 +45,7 @@ Es ist eine erste Test-App für Handys ab Android 14 (arm64-v8a). Installiere si
 
 [<img src="docs/images/get-it-on-obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Weegee/amsel)
 
-Ein in der App erzeugter Link geht bisher nur im selben WLAN.
+Kommt jemand anderswo nicht zu dir durch: [Jemanden außerhalb deines Netzes anrufen](docs/de/outside.md#am-handy).
 
 ## Keine Verbindung
 

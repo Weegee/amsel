@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- “More” as on the guest page: one sheet with three pages (everything, the check code, the help),
-     see More.kt. A part of the window, not a dialog, so that Back and the tests reach it. -->
+<!-- “More” as on the guest page: one sheet with its pages (everything, the check code, the settings,
+     the help), see More.kt; the page of the own relays is in relays.xml. A part of the window, not a dialog, so that Back and the tests reach it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/sheet"
@@ -227,6 +227,15 @@
                     android:layout_marginTop="8dp"
                     android:orientation="vertical"
                     android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/seen_by"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
@@ -291,6 +300,31 @@
                     android:layout_width="match_parent"
                     android:background="@drawable/pill_soft"
                     android:text="@string/restore_default"
+                    android:textColor="@color/ink" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:accessibilityHeading="true"
+                    android:text="@string/outside"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/outside_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/relays_open"
+                    style="@style/Pill.Wide"
+                    android:layout_width="match_parent"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/outside_manual"
                     android:textColor="@color/ink" />
 
                 <LinearLayout
@@ -423,6 +457,13 @@
                     android:text="@string/back"
                     android:textColor="@color/ink" />
             </LinearLayout>
+
+            <ViewStub
+                android:id="@+id/relays_stub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inflatedId="@+id/sheet_relays"
+                android:layout="@layout/relays" />
 
             <LinearLayout
                 android:id="@+id/sheet_help"

@@ -53,6 +53,14 @@ object Call {
     var health = Health()
         private set
 
+    /** The sentence about an own server which does not help this call, 0 if there is nothing. */
+    var relay = 0
+        private set
+
+    /** Who has seen the address of this device while the link was made: a word of app.rs. */
+    var seenBy = ""
+        private set
+
     /** The shape of the other picture; 0 before the first one. */
     var width = 0
         private set
@@ -147,6 +155,8 @@ object Call {
         cancelled = false
         notice = 0
         health = Health()
+        relay = 0
+        seenBy = ""
         width = 0
         height = 0
         stats = emptyList()
@@ -174,7 +184,8 @@ object Call {
         thread(name = "call") {
             // Sound and pictures leave from this thread.
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0)
+            val ways = if (joined.isEmpty()) Relays(app).ways() else ""
+            val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0, ways)
             // The next call has events of its own; this one has to have read all of its.
             events.join()
             main.post { heard(app, last ?: "failed\tother") }
@@ -239,6 +250,12 @@ object Call {
         when (said[0]) {
             "link" -> {
                 link = said[1]
+                relay = when (said[2]) {
+                    "silent" -> R.string.relay_one_silent
+                    "lost" -> R.string.relay_all_silent
+                    else -> 0
+                }
+                seenBy = said[4]
                 stage = Stage.WAITING
             }
             "ready" -> stage = Stage.READY

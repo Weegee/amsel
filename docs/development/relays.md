@@ -1,6 +1,6 @@
 # Wege von außen und Vermittler
 
-Stand 2026-12-29. Anleitung für Nutzer: [outside.md](../de/outside.md).
+Stand 2026-12-30. Anleitung für Nutzer: [outside.md](../de/outside.md).
 
 **Ergebnis:** Amsel probiert die Wege der Reihe nach. Der einzige öffentliche Dienst, dessen Betreiber die Nutzung ohne Konto klar anbietet, ist der STUN-Server von Cloudflare. Ein STUN-Server allein bringt aber nur selten jemanden durch; sicher hilft erst ein TURN-Server.
 
@@ -17,6 +17,7 @@ Stand 2026-12-29. Anleitung für Nutzer: [outside.md](../de/outside.md).
 - Der Gast fragt nie einen öffentlichen Server. Seine Adresse würde niemandem nützen, weil es keinen Rückweg zum Programm gibt.
 - Unter „Mehr“ steht im Anruf der benutzte Weg und wer deine IP-Adresse gesehen hat (`way` in `src/main.rs`).
 - Eingerichtet wird mit `amsel relay` (`src/relaycmd.rs`) oder im Fenster (`src/relaywindow.rs`). Der Anruf selbst darf nichts starten und nichts in die Einstellungen schreiben; das Fenster öffnet deshalb eine Shell, die vor der Sandbox startet und auf eine Zeile wartet.
+- In der App für Android stehen dieselben Wege und dieselbe Seite (`Relays.kt`, `RelayPage.kt`). Arten, Namen und Zugänge kennt der Kern für beide (`core/src/servers.rs`). Den Router nennt dort nur das System (`Plan::gateways`), und Cloudflare fragt die App selbst, weil der Kern nur UDP spricht.
 - Amsel nimmt auch als Gast den Weg über den TURN-Server im Link, ebenfalls nach 4 s (`Host::join` in `core/src/net.rs`).
 - Hilft ein eingerichteter Vermittler diesem Anruf nicht (kein Schlüssel im Schlüsselbund, von Cloudflare abgelehnt, keine Antwort), steht das im Terminal und auf der Warteseite.
 - Sobald der Gast verbunden ist, wird kein STUN-Server mehr gefragt.
@@ -65,4 +66,5 @@ Ohne eigenen Server möglich: Das Programm des Anrufers holt mit dem Schlüssel 
 ## Prüfen
 
 - `make check-outside`: Anrufe mit Chromium durch nachgebaute Netze, je Weg ein Fall. Mit coturn: `turn` (DTLS), `turn-rsa` und `turn-tcp` (beide ohne DTLS, weil das Zertifikat nicht passt oder fehlt). Ein Mitschnitt prüft, dass die Fragen nur ohne DTLS lesbar sind.
-- Nicht geprüft: echte Router, Mobilfunk, iPhone, TURN über TLS auf Port 443.
+- `make check-apk`: die App als Anrufer und als Gast nur über coturn (DTLS), jeder direkte Weg gesperrt, dazu ein nachgebauter Router mit PCP (`app-relay-host`, `app-relay-guest` in `tests/app_call.py`).
+- Nicht geprüft: Cloudflare und UPnP aus der App, echte Router, Mobilfunk, iPhone, TURN über TLS auf Port 443.

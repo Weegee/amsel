@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The page of the own relays in “More”, see RelayPage.kt. Built when it is opened for the first time. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sheet_relays"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/relays_text"
+        android:textColor="@color/ink"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/relay_none"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/relay_none"
+        android:textColor="@color/ink"
+        android:textSize="16sp" />
+
+    <LinearLayout
+        android:id="@+id/relay_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+    <LinearLayout
+        android:id="@+id/relay_gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/relay_gone_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/ink"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/relay_undo"
+            style="@style/Pill.Wide"
+            android:layout_width="match_parent"
+            android:background="@drawable/pill_soft"
+            android:text="@string/undo"
+            android:textColor="@color/ink" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/relay_again"
+        style="@style/Pill.Wide"
+        android:layout_width="match_parent"
+        android:background="@drawable/pill_soft"
+        android:text="@string/check_again"
+        android:textColor="@color/ink" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:accessibilityHeading="true"
+        android:text="@string/relay_add_title"
+        android:textColor="@color/ink"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:labelFor="@+id/relay_kind"
+        android:text="@string/kind"
+        android:textColor="@color/ink"
+        android:textSize="16sp" />
+
+    <Spinner
+        android:id="@+id/relay_kind"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp" />
+
+    <TextView
+        android:id="@+id/relay_purpose"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/ink"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/relay_name_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:labelFor="@+id/relay_name"
+        android:text="@string/address"
+        android:textColor="@color/ink"
+        android:textSize="16sp" />
+
+    <EditText
+        android:id="@+id/relay_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/field"
+        android:imeOptions="actionNext|flagNoPersonalizedLearning"
+        android:importantForAutofill="no"
+        android:inputType="textUri|textNoSuggestions"
+        android:minHeight="52dp"
+        android:paddingHorizontal="16dp"
+        android:saveEnabled="false"
+        android:textColor="@color/ink"
+        android:textSize="17sp" />
+
+    <LinearLayout
+        android:id="@+id/relay_secret"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/relay_key_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:labelFor="@+id/relay_key"
+            android:text="@string/key"
+            android:textColor="@color/ink"
+            android:textSize="16sp" />
+
+        <EditText
+            android:id="@+id/relay_key"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/field"
+            android:imeOptions="actionDone|flagNoPersonalizedLearning"
+            android:importantForAutofill="no"
+            android:inputType="textPassword"
+            android:minHeight="52dp"
+            android:paddingHorizontal="16dp"
+            android:saveEnabled="false"
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+
+        <CheckBox
+            android:id="@+id/relay_peek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/show_key"
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/relay_key_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/ink"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/relay_said"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/ink"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <Button
+        android:id="@+id/relay_add"
+        style="@style/Pill.Wide"
+        android:layout_width="match_parent"
+        android:background="@drawable/pill_main"
+        android:text="@string/relay_add"
+        android:textColor="@color/icon_ink" />
+
+    <CheckBox
+        android:id="@+id/relay_only"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:minHeight="48dp"
+        android:text="@string/relay_only"
+        android:textColor="@color/ink"
+        android:textSize="17sp" />
+
+    <TextView
+        android:id="@+id/relay_only_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/ink"
+        android:textSize="15sp" />
+</LinearLayout>

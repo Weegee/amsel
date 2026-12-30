@@ -20,12 +20,14 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 from playwright.sync_api import Error, sync_playwright
 
 import call
+import outside
 from call import Amsel, Guests, Stop, check, frame_counts, mark, only_resent, private, rtp, stats, until
 
 APP = "de.wg.amsel"
@@ -34,6 +36,9 @@ PICTURES = call.ROOT / "target/android"
 SECONDS = 15
 # The emulator does all its video work on the processor, next to a browser.
 FEWEST = SECONDS * 5
+
+# A TURN server of the person, and the port of the program where the app is the guest.
+TURN, GUARDED = "203.0.113.2", 41000
 
 # How far the darkest and the lightest place of the picture are apart, from 0 to 255.
 CONTRAST = """() => {
@@ -1066,6 +1071,194 @@ def app_is_host(playwright, page_url, address, kind="chromium", tries=None):
         browser.close()
 
 
+class Turn:
+    """A TURN server beside the emulator, with every direct way between both sides shut."""
+
+    def __init__(self):
+        self.key = "north" + os.urandom(8).hex()
+        self.folder = tempfile.TemporaryDirectory()
+        subprocess.run(["ip", "addr", "replace", f"{TURN}/32", "dev", "lo"], check=True)
+        # What passes the server comes from its address; nothing else gets to the port of a host.
+        # The emulator uses the port of the app outside as well: the server and the router answer to it.
+        subprocess.run(["nft", "-f", "-"], check=True, text=True, input=f"""table inet shut {{ chain out {{
+            type filter hook output priority 0; policy accept;
+            udp dport {call.PORT} udp sport != {{ 3478, 5351 }} drop
+            ip saddr != {TURN} udp dport {GUARDED} drop
+            ip daddr != {TURN} udp sport {GUARDED} drop
+            ip6 nexthdr udp udp dport {GUARDED} drop
+        }}
+        }}""")
+        with open(call.OUT / "app-turn.log", "w", encoding="utf-8") as log:
+            self.process = subprocess.Popen(
+                ["turnserver", "-n", "--log-file=stdout", f"--listening-ip={TURN}", f"--relay-ip={TURN}",
+                 f"--realm={outside.REALM}", "--use-auth-secret", f"--static-auth-secret={self.key}", "--no-cli",
+                 *outside.certificate(self.folder.name, outside.CERTIFICATES["turn"]),
+                 f"--pidfile={self.folder.name}/turn.pid"], stdout=log, stderr=subprocess.STDOUT)
+        check(soon(self.answers), "the TURN server answers")
+
+    @staticmethod
+    def answers():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asking:
+            asking.settimeout(1)
+            try:
+                asking.sendto(struct.pack(">HHI", 1, 0, 0x2112A442) + os.urandom(12), (TURN, 3478))
+                return bool(asking.recv(1500))
+            except OSError:
+                return False
+
+    def end(self):
+        self.process.terminate()
+        self.process.wait()
+
+    def stop(self):
+        self.end()
+        subprocess.run(["nft", "delete", "table", "inet", "shut"], check=False)
+        subprocess.run(["ip", "addr", "del", f"{TURN}/32", "dev", "lo"], check=False)
+        self.folder.cleanup()
+
+
+def router(asked):
+    """A router which opens every port it is asked for over PCP, as the emulator hands it over."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    listener.bind(("127.0.0.1", 5351))
+    while True:
+        question, source = listener.recvfrom(1500)
+        if len(question) != 60 or question[:2] != b"\2\1":
+            continue
+        asked.append(struct.unpack(">H", question[40:42])[0])
+        outer = b"\0" * 10 + b"\xff\xff" + socket.inet_aton("198.51.100.7")
+        listener.sendto(b"\2\x81\0\0" + question[4:8] + b"\0" * 16 + question[24:42] + question[40:42] + outer,
+                        source)
+
+
+def own_relays(app, turn):
+    """From the settings to a relay which works, by the keyboard once the page is open."""
+    app.does("“Settings” opens", lambda: app.tap("settings"), "more", "SETTINGS")
+    app.picture("settings-outside")
+    check(dialog("relays_open"), "the settings lead to the own relays")
+    app.ui("and they open", "more", "RELAYS")
+    app.picture("relays-empty")
+
+    def enter(key):
+        adb("shell", "input", "text", key)
+        adb("shell", "input", "keyevent", "ENTER")
+
+    app.tap("relay_name")
+    enter(TURN)
+    app.does("a relay which refuses the key is not kept", lambda: enter("south"), "relays", "refused")
+    app.picture("relays-refused")
+    kept = lambda: adb("shell", f"run-as {APP} cat shared_prefs/relays.xml")
+    check(TURN not in kept(), "and nothing of it stays")
+
+    def again():
+        adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+        enter(turn.key)
+
+    app.does("one which works is kept, spoken to over DTLS", again, "relays", "added", "works")
+    app.picture("relays-added")
+    check(soon(lambda: TURN in kept()) and turn.key not in kept(), "its key is only kept encrypted")
+    app.does("“Remove” takes it away", lambda: app.tap("relay_remove"), "relays", "removed")
+    app.picture("relays-removed")
+    check(TURN not in kept(), "with its key")
+    app.does("and “Undo” brings it back", lambda: app.tap("relay_undo"), "relays", "back")
+    check(TURN in kept(), "as it was")
+    app.swipe((200, 700), (200, 100), 200)
+    app.swipe((200, 700), (200, 100), 200)
+    app.does("only own relays may be asked", lambda: dialog("relay_only"), "relays", "only", "true")
+    app.picture("relays-only")
+    app.does("Back leads to the settings", app.back, "more", "SETTINGS")
+    app.does("and out of them", app.back, "more", "closed")
+
+
+def app_hosts_over_a_relay(playwright, page_url):
+    """The app makes the link. No direct way is open, so the call comes about only over the relay."""
+    turn = Turn()
+    asked = []
+    threading.Thread(target=router, args=(asked,), daemon=True).start()
+    browser = playwright.chromium.launch(args=call.CHROMIUM)
+    try:
+        app = App(port=call.PORT)
+        own_relays(app, turn)
+        # As a person leaves before the app is started again: what it keeps is written by then.
+        app.does("the app is left", app.leave, "hidden")
+        time.sleep(1)
+        app = App(port=call.PORT)
+        app.tap("first")
+        link = app.need("link", 30)
+        check(call.PORT in asked and link[3] == "pcp", f"the app asks its router for the port of the call: {link[2:]}")
+        check(link[2] == "" and link[4:] == ["own", "dtls"],
+              f"after a restart the relay helps, over DTLS, and no public server is asked: {link[2:]}")
+        page = Guests(browser, {"browser": "chromium", "size": 540}).open(f"{page_url}#{link[1].split('#', 1)[1]}")
+        app.need("ringing", 40)
+        app.tap("accept")
+        app.need("connected", 10)
+        check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a picture")
+        app.need("picture", 30)
+        app.press("“More” opens", "more", "more", "MAIN")
+        app.does("“Values” opens", lambda: app.tap("values_open"), "values")
+        time.sleep(1)
+        app.picture("relay-values")
+        app.does("Back closes it", app.back, "more", "closed")
+        app.talk()
+        check(app.events("stats")[-1][9] == "relay", f"the call runs over the relay: {app.events('stats')[-1][9]}")
+        call.press(page, "#leave")
+        app.judge()
+
+        turn.end()
+        app = App(port=call.PORT)
+        app.tap("first")
+        link = app.need("link", 30)
+        check(link[2] == "silent", f"the app notices that its relay does not answer: {link[2:]}")
+        app.picture("relay-silent")
+        app.does("and leads to the own relays", lambda: app.tap("set_up"), "more", "RELAYS")
+        app.ui("where the check says the same", "relays", "asked", "silent", timeout=15)
+        app.picture("relays-silent")
+        app.does("Back", app.back, "more", "SETTINGS")
+        app.does("and back to the link", app.back, "more", "closed")
+        app.tap("third")
+    finally:
+        browser.close()
+        turn.stop()
+        # The cases which follow have no relay.
+        adb("shell", "am", "force-stop", APP)
+        adb("shell", f"run-as {APP} rm -f shared_prefs/relays.xml")
+
+
+def app_is_guest_over_a_relay(page_url):
+    """The program makes the link and has the relay, which the app takes from the link."""
+    turn = Turn()
+    home, before = tempfile.TemporaryDirectory(), dict(os.environ)
+    outside.own_servers(home.name, f"turn={TURN}", turn.key)
+    os.environ.update(XDG_CONFIG_HOME=home.name, PATH=f"{home.name}:{before['PATH']}")
+    amsel = None
+    try:
+        amsel = Amsel(page_url, 540, port=GUARDED)
+        app = App(link=amsel.link())
+        app.need("ready", 30)
+        app.tap("accept")
+        app.need("connected", 40)
+        app.need("picture", 30)
+        app.press("“More” opens", "more", "more", "MAIN")
+        app.does("“Values” opens", lambda: app.tap("values_open"), "values")
+        time.sleep(1)
+        app.picture("relay-guest")
+        app.does("Back closes it", app.back, "more", "closed")
+        app.talk()
+        check(app.events("stats")[-1][9] == "relay", f"the call runs over the relay: {app.events('stats')[-1][9]}")
+        app.press("“Hang up” ends the call", "hang_up", "hang-up")
+        app.judge()
+        ended = amsel.event("ended", 20)
+        check(ended is not None and ended["path"] == "relay" and ended["decoded"] >= FEWEST,
+              f"the program says the same: {ended and [ended[k] for k in ('path', 'decoded')]}")
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+        if amsel:
+            amsel.stop()
+        turn.stop()
+        home.cleanup()
+
+
 def main():
     call.OUT.mkdir(parents=True, exist_ok=True)
 
@@ -1090,6 +1283,8 @@ def main():
                                      # After the case which walks through the introduction of the first start.
                                      ("app-settings", app_keeps_the_page),
                                      ("app-cancel", app_cancels),
+                                     ("app-relay-host", lambda: app_hosts_over_a_relay(playwright, page_url)),
+                                     ("app-relay-guest", lambda: app_is_guest_over_a_relay(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-trouble", lambda: app_is_troubled(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),

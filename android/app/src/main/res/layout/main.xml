@@ -352,6 +352,14 @@
                 android:textColor="@color/ink" />
 
             <Button
+                android:id="@+id/set_up"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_soft"
+                android:text="@string/relays"
+                android:textColor="@color/ink"
+                android:visibility="gone" />
+
+            <Button
                 android:id="@+id/third"
                 style="@style/Pill.Wide"
                 android:background="@drawable/pill_soft"

@@ -71,7 +71,9 @@ Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm 
 
 Am Code geprüft, nicht am Gerät:
 
-- Die App speichert weder Links noch Schlüssel noch Kontakte, schreibt kein Log und ist von Sicherung und Geräteumzug ausgenommen.
+- Die App speichert weder Links noch Kontakte, schreibt kein Log und ist von Sicherung und Geräteumzug ausgenommen.
+- Schlüssel eigener Vermittler liegen mit AES-GCM verschlüsselt in den privaten Einstellungen der App, gebunden an ihren Server. Der Schlüssel dafür verlässt den Android-Keystore nicht (`Relays.kt`). In den Link kommt nur der Zugang für einen Tag.
+- Mit VPN bittet die App keinen Router um einen Port, wie am PC (`Scout::start` in `core/src/ways.rs`).
 - Die Mitteilung zum laufenden Anruf enthält keinen Link. Ein kopierter Link ist als vertraulich markiert.
 - Tastatur und Ausfüllhilfe sollen den eingefügten Link nicht speichern.
 - Jede andere App kann Amsel einen Link geben. Amsel verbindet sich dann, sendet aber vor dem Antippen weder Bild noch Ton. Wer den Link erzeugt hat, sieht dabei die Adresse des Handys.

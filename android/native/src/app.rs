@@ -15,7 +15,9 @@ use amsel_core::call::{self, Cause, Command, Commands, Event, Front, Mail, Messa
 use amsel_core::link::{Invite, Link, PAGE, Refusal, Unreadable, VERSION, page_ok};
 use amsel_core::media::{Audio, Deliver, Hear, Platform, Source, Voice};
 use amsel_core::net::mailbox;
+use amsel_core::servers::{Kind, Server, cloudflare};
 use amsel_core::trouble::{Step, Timeline};
+use amsel_core::ways::{self, Check, Scout};
 use anyhow::{Context, Result, ensure};
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -23,6 +25,7 @@ use jni::sys::{jboolean, jint, jstring};
 use ndk::native_window::NativeWindow;
 
 use crate::codec::held;
+use crate::outside::{plan, server, told};
 use crate::receiving::{Receiver, Screen};
 use crate::sending::{Own, Sender};
 use crate::sound::Devices;
@@ -91,17 +94,21 @@ impl Platform for Phone {
     }
 }
 
-struct Teller(Outlet<String>);
+struct Teller {
+    to: Outlet<String>,
+    /// A server of the person gives no access now, so nobody asks it.
+    without: bool,
+}
 
 impl Front for Teller {
     fn event(&mut self, event: Event<'_>) {
         // Ahead of `stats` and on its own, so that the places of the values there stay.
         if let Event::Stats(s) = &event {
             let loss = s.quality.loss_out.map_or(-1.0, |v| v * 100.0);
-            let _ = self.0.send(format!("health\t{loss}\t{}", s.cause != Cause::None));
+            let _ = self.to.send(format!("health\t{loss}\t{}", s.cause != Cause::None));
         }
         let text = match event {
-            Event::Link { url, .. } => format!("link\t{url}"),
+            Event::Link { url, reach, .. } => format!("link\t{url}\t{}", told(&reach, self.without)),
             Event::Trouble { rule, step } => {
                 let (name, attempt) = step.words();
                 let told = matches!(step, Step::Over { told: true, .. });
@@ -137,7 +144,7 @@ impl Front for Teller {
                 s.quality.why.map_or(String::new(), |(kind, step)| format!("{kind:?}: {step}")),
             ),
         };
-        let _ = self.0.send(text);
+        let _ = self.to.send(text);
     }
 }
 
@@ -175,6 +182,8 @@ struct Wish {
     /// Test tone, and without a camera the test picture, on this port.
     test: bool,
     port: u16,
+    /// How a guest from outside may get in, see `outside::plan`.
+    ways: String,
 }
 
 fn run(wish: &Wish) -> Result<String> {
@@ -190,6 +199,9 @@ fn run(wish: &Wish) -> Result<String> {
         "" => Source::Black,
         id => Source::Camera(id.into()),
     };
+    // A guest needs only the servers its link names.
+    let (plan, without) = plan(&wish.ways);
+    let scout = join.is_none().then(|| Scout::start(plan));
     let settings = Settings {
         page: wish.page.clone(),
         addresses: Vec::new(),
@@ -199,8 +211,7 @@ fn run(wish: &Wish) -> Result<String> {
         join,
         ask: true,
         remove_noise: true,
-        // The app says nowhere yet who would see the address, and Android hides the router.
-        scout: RefCell::new(None),
+        scout: RefCell::new(scout),
         contacts: Default::default(),
         timeline: current.timeline.clone(),
     };
@@ -210,7 +221,8 @@ fn run(wish: &Wish) -> Result<String> {
         teller: teller.clone(),
     };
     let mail = (current.commands.clone(), mail);
-    let result = call::run(&settings, &mut phone, mail, &AtomicUsize::new(0), &mut Teller(teller));
+    let result =
+        call::run(&settings, &mut phone, mail, &AtomicUsize::new(0), &mut Teller { to: teller, without });
     result.map(|outcome| ended(&outcome))
 }
 
@@ -261,6 +273,65 @@ pub extern "system" fn Java_de_wg_amsel_Core_checkPage(
     page_ok(&text(&mut env, &page)).into()
 }
 
+/// Whether a server of this kind can have this name.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_serverOk(
+    mut env: JNIEnv,
+    _: JObject,
+    kind: JString,
+    name: JString,
+) -> jboolean {
+    let (kind, name) = (text(&mut env, &kind), text(&mut env, &name));
+    Kind::parse(&kind).and_then(|kind| Server::new(kind, &name)).is_some().into()
+}
+
+/// Asks one server, given as in a line of `plan`, and says in one word what came of it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_askServer(
+    mut env: JNIEnv,
+    _: JObject,
+    line: JString,
+) -> jstring {
+    let check = match server(&text(&mut env, &line)) {
+        Some((server, Ok(access))) => server.check(access),
+        Some((_, Err(why))) => why,
+        None => Check::Unknown,
+    };
+    let word = match check {
+        Check::Works => "works",
+        Check::Bare => "bare",
+        Check::Silent => "silent",
+        Check::Refused => "refused",
+        Check::Forbidden => "forbidden",
+        Check::Unknown => "unknown",
+    };
+    env.new_string(word).map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+/// Where the app asks Cloudflare for access with this key, and what it sends there: two lines.
+/// Null if the key cannot be one.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_cloudflare(
+    mut env: JNIEnv,
+    _: JObject,
+    id: JString,
+    token: JString,
+) -> jstring {
+    let (id, token) = (text(&mut env, &id), text(&mut env, &token));
+    if !cloudflare::clean(&id) || !cloudflare::clean(&token) {
+        return std::ptr::null_mut();
+    }
+    let question = format!("{}{}\n{}", cloudflare::HOST, cloudflare::path(&id), cloudflare::body());
+    env.new_string(question).map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+/// The first public server which may be asked, for the person to read.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_publicServer(env: JNIEnv, _: JObject) -> jstring {
+    let name = ways::PUBLIC[0].rsplit_once(':').map_or(ways::PUBLIC[0], |(name, _)| name);
+    env.new_string(name).map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
 /// Prepares a call, so that commands and events of it have a place. False if the system refuses.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_de_wg_amsel_Core_prepare(_: JNIEnv, _: JObject) -> jboolean {
@@ -286,6 +357,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
     camera: JString,
     test: jboolean,
     port: jint,
+    ways: JString,
 ) -> jstring {
     let wish = Wish {
         link: text(&mut env, &link),
@@ -293,6 +365,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         camera: text(&mut env, &camera),
         test: test != 0,
         port: u16::try_from(port).unwrap_or(0),
+        ways: text(&mut env, &ways),
     };
     let last = run(&wish).unwrap_or_else(|e| {
         // The cause is for the tests alone: it may name an address, so the app neither shows nor logs it.
