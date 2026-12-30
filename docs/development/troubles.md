@@ -67,7 +67,7 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 
 - `android/native/src/app.rs` meldet jeden Schritt als Ereignis `trouble`; `Health.kt` merkt sich Störungen, Verlauf und Werte wie `src/health.rs`.
 - `make page` schreibt die Regeln des Programms nach `Rules.kt` und `values*/troubles.xml`. Nennt ein Text einen Befehl des Rechners, hat die Regel unter `app` einen eigenen.
-- Karte über den Knöpfen; „Wie es dem Anruf geht“ unter „Mehr“ und „Einstellungen“ zeigt Teile, Verlauf, „Bericht teilen“, „Protokoll teilen“ und „Erweitert“ (Live-Werte über dem Bild).
+- Karte über den Knöpfen; „Wie es dem Anruf geht“ unter „Mehr“ und „Einstellungen“ zeigt Teile, Verlauf, „Bericht teilen“, „Protokoll teilen“ und „Erweitert“ (Live-Werte über dem Bild); als Gast in einem lebenden Anruf dazu „An mein Gegenüber senden“.
 - Geteilt wird über `Shared.kt`: nur diese zwei Dateien, nur an die gewählte App.
 
 ## Nachrichten nach der Schlüsselvereinbarung
@@ -94,7 +94,7 @@ Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die K
 
 ## Offen
 
-- **Android:** Am Gerät noch nicht geprüft. Die App kennt keinen Knopf „An mein Gegenüber senden“: Als Gast gibt man den Bericht über „Teilen“ weiter.
+- **Android:** Am Gerät noch nicht geprüft. Als Gast in einem lebenden Anruf hat die App den Knopf „An mein Gegenüber senden“ wie die Gastseite; als Gastgeber und ohne lebende Verbindung fehlt er.
 - **„An <Kontaktname> senden“:** Der Knopf heißt immer „An mein Gegenüber senden“, bis es Kontakte gibt und der Link einen Namen trägt.
 - **Programm:** erkennt schwarze und dunkle Bilder, einen Neustart von PipeWire und falsche Geräte nicht. Nach dem Neustart von PipeWire kann es wegen seiner eingeschränkten Rechte keine neue Verbindung öffnen.
 - **Echo und Übersteuern:** kommen mit der Sprachkette als weitere Regeln.

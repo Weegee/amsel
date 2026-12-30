@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewStub
 import android.view.WindowInsets
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -79,6 +80,7 @@ class More(private val activity: MainActivity) {
         on(R.id.health_open) { health(Page.MAIN) }
         on(R.id.settings_health) { health(Page.SETTINGS) }
         on(R.id.health_back) { back() }
+        on(R.id.report_send) { sendReport() }
         on(R.id.report_share) { shareReport() }
         on(R.id.log_share) {
             val log = Journal.all(activity)
@@ -188,9 +190,20 @@ class More(private val activity: MainActivity) {
         shown(R.id.health_said, true)
     }
 
+    private fun reportText(version: String) = Core.report(version) ?: run {
+        said(R.string.report_none)
+        null
+    }
+
+    private fun sendReport() {
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        val report = reportText(version) ?: return
+        Call.sendReport(report)
+    }
+
     private fun shareReport() {
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
-        val report = Core.report(version) ?: return said(R.string.report_none)
+        val report = reportText(version) ?: return
         Shared.send(activity, Shared.REPORT, report)
     }
 
@@ -238,6 +251,32 @@ class More(private val activity: MainActivity) {
         val history = SpannableStringBuilder(activity.getText(R.string.history))
         history.setSpan(StyleSpan(Typeface.BOLD), 0, history.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         words(R.id.health_lines, history.append(lines))
+
+        // A guest in a living call may send the report to the other side, as on the guest page.
+        val canSend = Call.guest && Call.linked && Call.stage == Call.Stage.TALKING
+        shown(R.id.report_send, canSend)
+        activity.findViewById<Button>(R.id.report_send).isEnabled = Call.reportState != Call.ReportState.SENDING
+        val share = activity.findViewById<Button>(R.id.report_share)
+        if (canSend) {
+            share.setBackgroundResource(R.drawable.pill_soft)
+            share.setTextColor(activity.getColor(R.color.ink))
+        } else {
+            share.setBackgroundResource(R.drawable.pill_main)
+            share.setTextColor(activity.getColor(R.color.icon_ink))
+        }
+        val reportWords = when (Call.reportState) {
+            Call.ReportState.SENDING -> R.string.report_sending
+            Call.ReportState.SENT -> R.string.report_sent
+            Call.ReportState.UNSENT -> R.string.report_unsent
+            else -> 0
+        }
+        words(R.id.report_said, if (reportWords != 0) activity.getText(reportWords) else "")
+        Call.seen("report\t" + when (Call.reportState) {
+            Call.ReportState.SENDING -> "sending"
+            Call.ReportState.SENT -> "sent"
+            Call.ReportState.UNSENT -> "unsent"
+            else -> "none"
+        })
     }
 
     /** What calls from outside do without the person. */

@@ -751,6 +751,7 @@ impl Front for Printer {
                 self.event_json(event_line("report"));
                 note(&guest_report());
             }
+            Event::ReportArrived | Event::ReportMissed => {}
             Event::CameraFailed(device) => complain(&platform::camera_failed(device), ""),
             Event::Expired => self.event_json(event_line("expired")),
         }
@@ -813,6 +814,7 @@ impl Printer {
                 info!(target: "amsel::call", rule = rule.id, step, attempt, "trouble");
             }
             Event::GuestReport => info!(target: "amsel::call", "guest.report"),
+            Event::ReportArrived | Event::ReportMissed => {}
             Event::CameraFailed(_) => warn!(target: "amsel::media", "camera.failed"),
             Event::Expired => warn!(target: "amsel::call", "link.expired"),
         }

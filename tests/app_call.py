@@ -827,11 +827,13 @@ def app_cancels():
     app.picture("cancelled")
 
 
+@call.runtime_folder()
 def app_is_guest(page_url):
     """The Linux program makes the link, the app opens it."""
     amsel = Amsel(page_url, 540)
     try:
-        app = App(link=amsel.link())
+        link = amsel.link()
+        app = App(link=link)
         introduction(app)
         app.need("ready", 30)
         app.own_picture("ready")
@@ -840,6 +842,24 @@ def app_is_guest(page_url):
         app.need("picture", 30)
         time.sleep(2)
         app.picture("guest")
+        app.press("“More” opens for the report", "more", "more", "MAIN")
+        app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+        check(app.box("report_send") is not None, "as guest in a living call the app offers “Send to the other side”")
+        app.does("the report goes to the other side", lambda: app.tap("report_send"), "report", "sent")
+        check(amsel.event("report", 10) is not None, "the program says that the guest has sent its report")
+        app.picture("health-report")
+        asked = subprocess.run([call.PROGRAM, "report"], capture_output=True, text=True, timeout=20)
+        check(asked.returncode == 0, "“amsel report” gives the report of the running call")
+        if asked.returncode == 0:
+            guest = json.loads(asked.stdout).get("guest") or {}
+            holds_no_secret(json.dumps(guest),
+                            [("the fragment of the link", link.partition("#")[2]), ("the check code", code)],
+                            "the report the guest sent")
+            check(guest.get("side") == "guest" and guest.get("report") == "amsel",
+                  f"the program keeps it as the report of a guest: {sorted(guest)}")
+            check(allowed_report(guest), "the report the guest sent holds only what the list allows")
+        app.does("Back returns from it to “More”", app.back, "more", "MAIN")
+        app.does("and “More” closes", app.back, "more", "closed")
         more_of_a_talk(app)
         app.talk()
         # The buttons are gone by now; the first tap brings them back.
@@ -929,6 +949,39 @@ def holds_no_secret(words, secrets, what):
     check(bool(words) and not found, f"{what} holds no link, address or check code: {found}")
 
 
+def allowed_report(guest):
+    """Whether a report the program kept from the guest holds only numbers, flags and allowed words."""
+    rules = json.loads((call.ROOT / "core/troubles.json").read_text())
+    values = set(rules["values"])
+    words = set(rules["words"])
+    for rule in rules["rules"]:
+        words.add(rule["id"])
+        words.update(condition[2] for condition in rule["when"] if isinstance(condition[2], str))
+        words.update(attempt["do"] for attempt in rule["try"] if isinstance(attempt.get("do"), str))
+    if set(guest) != {"report", "format", "side", "calls", "made", "timeline"}:
+        return False
+    if guest["report"] != "amsel" or guest["format"] != 1 or guest["side"] != "guest":
+        return False
+    if not isinstance(guest["made"], int) or isinstance(guest["made"], bool):
+        return False
+    if not all(isinstance(name, str) and re.fullmatch(r"[0-9a-f]{16}", name) for name in guest["calls"]):
+        return False
+    for entry in guest["timeline"]:
+        if not isinstance(entry, dict):
+            return False
+        for name, value in entry.items():
+            if name == "at":
+                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    return False
+            elif name not in values:
+                return False
+            elif isinstance(value, (bool, int, float)):
+                pass
+            elif not (isinstance(value, str) and value in words):
+                return False
+    return True
+
+
 def shared(app, button, name):
     """Taps a button which opens “Share”, takes what would be sent and closes the chooser again."""
     app.does(f"“Share” offers {name}", lambda: app.tap(button), "shared", name)
@@ -961,6 +1014,7 @@ def app_is_troubled(page_url):
         app.tap("first")
         app.tap("settings")
         app.does("“How the call is doing” opens from the settings", lambda: app.tap("settings_health"), "more", "HEALTH")
+        check(app.box("report_send") is None, "without a living connection the app offers no “Send to the other side”")
         app.picture("health")
         secrets = [("the fragment of the link", link.partition("#")[2]), ("the check code", code)]
         report = shared(app, "report_share", "amsel-report.json")
@@ -977,6 +1031,28 @@ def app_is_troubled(page_url):
         check('"trouble"' not in kept, "nothing of before is left in the log")
         copies = adb("shell", f"run-as {APP} ls cache/share")
         check("amsel-report.json" in copies and "amsel-log.jsonl" not in copies, "nor is the copy made to share the log")
+    finally:
+        amsel.process.send_signal(signal.SIGCONT)
+        amsel.stop()
+
+
+def app_report_without_answer(page_url):
+    """As guest the other side is stopped when the report goes out: after 15 seconds it did not arrive."""
+    amsel = Amsel(page_url, 540)
+    try:
+        app = App(link=amsel.link())
+        app.need("ready", 30)
+        app.tap("accept")
+        app.need("connected", 30)
+        app.need("picture", 30)
+        app.press("“More” opens for the report", "more", "more", "MAIN")
+        app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+        check(app.box("report_send") is not None, "as guest in a living call the app offers “Send to the other side”")
+        spot = app.place("report_send")
+        amsel.process.send_signal(signal.SIGSTOP)
+        adb("shell", "input", "tap", *map(str, spot))
+        app.ui("after 15 seconds without answer it says that the report did not arrive", "report", "unsent", timeout=20)
+        check(app.gone("report_send"), "and without a living connection the button is gone")
     finally:
         amsel.process.send_signal(signal.SIGCONT)
         amsel.stop()
@@ -1052,6 +1128,7 @@ def app_is_host(playwright, page_url, address, kind="chromium", tries=None):
         if kind == "chromium":
             app.press("“More” opens for the report", "more", "more", "MAIN")
             app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+            check(app.box("report_send") is None, "as host the app offers no “Send to the other side”")
             report = shared(app, "report_share", "amsel-report.json")
             holds_no_secret(report, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
                             "the report of the host")
@@ -1287,6 +1364,7 @@ def main():
                                      ("app-relay-guest", lambda: app_is_guest_over_a_relay(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-trouble", lambda: app_is_troubled(page_url)),
+                                     ("app-report-unsent", lambda: app_report_without_answer(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
                                       lambda: Tries().run(lambda tries: app_is_host(

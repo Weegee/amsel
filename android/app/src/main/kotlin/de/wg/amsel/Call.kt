@@ -80,12 +80,25 @@ object Call {
         private set
     /** The last values of the core, in the order of its event `stats`; see app.rs. */
     var stats = emptyList<String>()
+        private set
 
     /** The values of the event `health`, which belong to the next `stats`. */
     private var sending = emptyList<String>()
         private set
     private var chosen = 0
-    private var guest = false
+
+    /** Whether this side opened the link of the other one. */
+    var guest = false
+        private set
+
+    /** Whether the connection to the other side is alive now. */
+    var linked = false
+        private set
+
+    /** What came of sending the report to the other side as a guest. */
+    enum class ReportState { NONE, SENDING, SENT, UNSENT }
+    var reportState = ReportState.NONE
+        private set
     private var focus: AudioFocusRequest? = null
 
     /** False while no window of the app is to be seen. */
@@ -163,6 +176,8 @@ object Call {
         sending = emptyList()
         microphone = true
         guest = joined.isNotEmpty()
+        linked = false
+        reportState = ReportState.NONE
         rested = false
         cameras = if (mayFilm && trial?.films != false) camerasOf(app) else emptyList()
         chosen = 0
@@ -238,6 +253,14 @@ object Call {
         seen("flip")
     }
 
+    /** Sends this report to the other side, as a guest in a living call. */
+    fun sendReport(text: String) {
+        if (!guest || !linked || stage != Stage.TALKING || reportState == ReportState.SENDING) return
+        reportState = ReportState.SENDING
+        Core.command("report\t" + text)
+        tell()
+    }
+
     /** Tells the tests what the person sees; only the debug build listens. */
     fun seen(what: String) {
         trial?.witness?.invoke("ui\t$what")
@@ -262,13 +285,22 @@ object Call {
             "ringing" -> stage = Stage.RINGING
             "connected" -> {
                 code = said[1]
+                linked = true
                 if (guest) talk()
             }
             "accepted" -> talk()
             "trouble" -> health.step(said[1], said[2], said[3])
             "report" -> health.reported()
-            "interrupted" -> notice = R.string.interrupted
-            "resumed" -> notice = 0
+            "report-sent" -> reportState = ReportState.SENT
+            "report-unsent" -> reportState = ReportState.UNSENT
+            "interrupted" -> {
+                linked = false
+                notice = R.string.interrupted
+            }
+            "resumed" -> {
+                linked = true
+                notice = 0
+            }
             "size" -> {
                 width = said[1].toInt()
                 height = said[2].toInt()
@@ -289,6 +321,7 @@ object Call {
             }
             "ended", "failed" -> {
                 silence(app)
+                linked = false
                 stage = if (cancelled) Stage.START else Stage.OVER
                 link = ""
                 code = ""

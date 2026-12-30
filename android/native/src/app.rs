@@ -115,6 +115,8 @@ impl Front for Teller {
                 format!("trouble\t{}\t{name}\t{}\t{told}", rule.id, attempt.unwrap_or(""))
             }
             Event::GuestReport => "report".into(),
+            Event::ReportArrived => "report-sent".into(),
+            Event::ReportMissed => "report-unsent".into(),
             Event::Refused(_) => return,
             Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
             Event::Ready => "ready".into(),
@@ -404,6 +406,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_command(mut env: JNIEnv, _: JObject
         ("microphone", on) => Command::Microphone(on == "on"),
         ("camera", on) => Command::Camera(on == "on"),
         ("choose-camera", id) => Command::ChooseCamera(id.into()),
+        ("report", text) if !text.is_empty() => Command::Report(text.as_bytes().to_vec()),
         _ => return,
     };
     if let Some(current) = current() {

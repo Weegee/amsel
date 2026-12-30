@@ -25,6 +25,9 @@ use crate::speech::{Blocks, Echo, Speech};
 use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
 use crate::ways::{Reach, Scout};
 
+/// How long a guest waits for the answer to its report.
+const REPORT_WAIT: Duration = Duration::from_secs(15);
+
 /// What the person wants.
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -39,6 +42,8 @@ pub enum Command {
     ChooseSpeaker(Option<String>),
     /// Whether background noise is removed from the own microphone.
     RemoveNoise(bool),
+    /// As a guest: sends this report to the other side.
+    Report(Vec<u8>),
 }
 
 pub enum Message {
@@ -87,6 +92,10 @@ pub enum Event<'a> {
     },
     /// The guest has sent its report, which belongs to the one of this call from now on.
     GuestReport,
+    /// As a guest: the other side has our report.
+    ReportArrived,
+    /// As a guest: no answer came to our report in time.
+    ReportMissed,
     /// This camera is in use or gone; the call goes on without its picture.
     CameraFailed(&'a str),
     Expired,
@@ -575,6 +584,8 @@ pub fn run<P: Platform>(
     watch.set("camera", if camera_on { "on" } else { "off" });
     let mut arrived = 0u64;
     let mut reported: Option<Instant> = None;
+    // As a guest: when the report went out and the answer is still missing.
+    let mut sent_report: Option<Instant> = None;
     let mut choice = Choice::default();
     let mut gate = Gate::default();
     let mut restarts = Restarts::default();
@@ -589,6 +600,12 @@ pub fn run<P: Platform>(
     // Pictures waiting for their sound.
     let mut held: VecDeque<(Instant, Frame, bool)> = VecDeque::new();
     while end.is_none() && !stop && signal.load(Relaxed) == 0 {
+        if let Some(at) = sent_report
+            && at.elapsed() >= REPORT_WAIT
+        {
+            sent_report = None;
+            front.event(Event::ReportMissed);
+        }
         // Whatever this round queues has to go out before the loop may sleep.
         let mut moved = false;
         let mut accept = false;
@@ -683,6 +700,11 @@ pub fn run<P: Platform>(
                         front.event(Event::GuestReport);
                     }
                 }
+                Happening::ReportArrived => {
+                    if sent_report.take().is_some() {
+                        front.event(Event::ReportArrived);
+                    }
+                }
                 // Only told while two people become contacts.
                 Happening::Contact(_) => {}
                 Happening::Closed(how) => {
@@ -746,6 +768,15 @@ pub fn run<P: Platform>(
                     choice.speaker = node.clone();
                     if let Some(audio) = audio.filter(|_| connected.is_some()) {
                         audio.choose_speaker(node);
+                    }
+                }
+                Command::Report(text) => {
+                    if sent_report.is_none() {
+                        if host.send_report(&text) {
+                            sent_report = Some(Instant::now());
+                        } else {
+                            front.event(Event::ReportMissed);
+                        }
                     }
                 }
             }
@@ -862,6 +893,9 @@ pub fn run<P: Platform>(
             }
             if let Some((due, ..)) = held.front() {
                 limit = limit.min(due.saturating_duration_since(Instant::now()));
+            }
+            if let Some(at) = sent_report {
+                limit = limit.min(REPORT_WAIT.saturating_sub(at.elapsed()));
             }
             host.wait(&inbox, limit)?;
         }

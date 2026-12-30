@@ -254,6 +254,10 @@
     <string name="guest_report_arrived">Your guest has sent a report</string>
     <string name="keys_refused_waiting">The encryption with a guest could not be confirmed, so the call did not start. Cancel, and send a new link.</string>
     <string name="share_report">Share report</string>
+    <string name="report_send">Send to the other side</string>
+    <string name="report_sending">Sending the report …</string>
+    <string name="report_sent">✅ The other side has your report now.</string>
+    <string name="report_unsent">The report did not arrive. Pass it on with the button above.</string>
     <string name="report_none">There has been no call since Amsel started.</string>
     <string name="report_note">Report and log hold numbers and words about calls: no link, key or address, nothing said or shown. They leave the phone only where you send them.</string>
     <string name="share_log">Share log</string>

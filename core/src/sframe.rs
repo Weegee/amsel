@@ -122,7 +122,6 @@ impl Sealer {
     }
 
     /// One part of a report, which only a guest sends.
-    #[cfg(test)]
     pub fn part(&mut self, plain: &[u8]) -> Result<Vec<u8>> {
         self.seal(&[], plain)
     }

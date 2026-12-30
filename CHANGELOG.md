@@ -13,7 +13,7 @@
 - Android: links from the app now also work outside your Wi-Fi. As on the PC, the app asks your router and a public server of Cloudflare, which sees your IP address, or your own relays, see “Settings” and `docs/outside.md`. Their keys are kept encrypted. It says so if a relay does not answer or nothing arrives from your guest.
 - Your own TURN server, on the PC and on Android: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
 - The window on the PC and the guest page look more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see, German “Prüfcode” instead of “Prüfzahl”. The window’s green and orange signs can now be seen on its light background too. The guest page has the logo and Atkinson Hyperlegible (a copy of your own needs the font files), and very large text no longer pushes “Accept” off the screen. The window before and after a call, and the Android app, show the logo beside or above the name.
-- Android: a trouble shows as a card, and “How the call is doing” has what happened, live values and buttons to share a report or a log.
+- Android: a trouble shows as a card, and “How the call is doing” has what happened, live values and buttons to share a report or a log. As a guest you can send the report straight to the other side.
 
 ## 0.6.0 (2026-12-29)
 

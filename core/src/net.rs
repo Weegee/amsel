@@ -5,7 +5,7 @@
 //! str0m does no I/O itself. The first packet of a guest carries everything that is needed to
 //! create the session, see `link.rs`; until then nothing is answered.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::fd::{AsFd, OwnedFd};
@@ -341,6 +341,8 @@ pub enum Happening {
     Estimate(u32),
     /// The guest has sent its report. What is in it is not checked yet.
     Report(Vec<u8>),
+    /// As a guest: the other side has our report.
+    ReportArrived,
     /// Somebody who becomes a contact said this, see `pair.rs`.
     Contact(Vec<u8>),
     Closed(End),
@@ -473,13 +475,15 @@ enum Agreement {
     Done(Box<Lanes>),
 }
 
-/// The four encrypted streams of a session.
+/// The encrypted streams of a session.
 struct Lanes {
     audio_out: Sealer,
     video_out: Sealer,
     audio_in: Opener,
     video_in: Opener,
     report_in: Opener,
+    /// Only a guest sends a report.
+    report_out: Option<Sealer>,
 }
 
 impl Lanes {
@@ -490,6 +494,7 @@ impl Lanes {
             audio_in: Opener::new(&keys.guest_audio, sframe::GUEST_AUDIO),
             video_in: Opener::new(&keys.guest_video, sframe::GUEST_VIDEO),
             report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
+            report_out: None,
         }
     }
 
@@ -502,6 +507,7 @@ impl Lanes {
             video_in: Opener::new(&keys.host_video, sframe::HOST_VIDEO),
             // Nobody sends a report to a guest.
             report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
+            report_out: Some(Sealer::new(&keys.guest_report, sframe::GUEST_REPORT)),
         }
     }
 }
@@ -627,6 +633,8 @@ pub struct Host {
     provider: Arc<CryptoProvider>,
     certificate: DtlsCert,
     session: Option<Session>,
+    /// As a guest: sealed parts of the own report which wait for room in the data channel.
+    report_parts: VecDeque<Vec<u8>>,
     call: Option<Call>,
     /// ICE names of the guest already used, so that a recorded packet opens nothing again.
     used: HashSet<String>,
@@ -728,6 +736,7 @@ impl Host {
             provider,
             certificate,
             session: None,
+            report_parts: VecDeque::new(),
             call: None,
             used: HashSet::new(),
             carried: (0, 0),
@@ -935,6 +944,7 @@ impl Host {
         let session = self.session(&guest, first, now)?;
         self.carried = self.traffic();
         self.traffic = (0, 0);
+        self.report_parts.clear();
         self.session = Some(session);
         self.next = now;
         Ok(())
@@ -949,6 +959,7 @@ impl Host {
             None if now >= begun + visit.answer => {
                 (visit.begun, visit.announce) = (None, None);
                 self.session = None;
+                self.report_parts.clear();
                 let vpn = self.place.vpn != Vpn::Off;
                 out.push(Happening::Failed(if vpn { Trouble::NoAnswerVpn } else { Trouble::NoAnswer }));
                 return Ok(());
@@ -1159,6 +1170,7 @@ impl Host {
     /// Moves all pending input and output, then returns what happened. Never blocks.
     pub fn drive(&mut self) -> Result<Vec<Happening>> {
         let mut out = Vec::new();
+        self.flush_report();
         if self.drain(&mut out).is_err() {
             self.damaged(&mut out);
         }
@@ -1225,6 +1237,7 @@ impl Host {
         }
         if self.session.as_ref().is_some_and(|s| !s.secure() && now >= s.since + HANDSHAKE) {
             self.session = None;
+            self.report_parts.clear();
         }
         self.persist(now, &mut out)?;
         if let Some(call) = self.call.as_mut().filter(|c| !c.closed) {
@@ -1345,6 +1358,7 @@ impl Host {
         let Ok(session) = self.session(&guest, source, now) else { return Ok(()) };
         self.used.insert(guest.local_ufrag.clone());
         self.renewal = None;
+        self.report_parts.clear();
         self.session = Some(session);
         if relayed { self.seen(&guest, source, out) } else { self.feed(input, out) }
     }
@@ -1382,6 +1396,7 @@ impl Host {
         let Some(s) = &mut self.session else { return };
         if !s.secure() {
             self.session = None;
+            self.report_parts.clear();
         } else if s.rtc.is_alive() {
             if !out.iter().any(|h| matches!(h, Happening::Damaged)) {
                 out.push(Happening::Damaged);
@@ -1439,6 +1454,13 @@ impl Host {
                             ensure!(channel.write(true, &hello.message)?, "channel");
                         }
                     }
+                    Event::ChannelData(message)
+                        if message.id == s.channel
+                            && self.visit.is_some()
+                            && message.data.as_slice() == ARRIVED =>
+                    {
+                        out.push(Happening::ReportArrived);
+                    }
                     Event::ChannelData(message) if message.id == s.channel && s.talk.is_some() => {
                         // Whatever cannot be opened is left aside.
                         if let Some(text) = s.talk.as_mut().and_then(|t| t.open(&message.data).ok()) {
@@ -1456,6 +1478,7 @@ impl Host {
                         if self.agree(&message.data, out).is_err() {
                             // Only somebody with the secret gets here, and with the wrong keys.
                             self.session = None;
+                            self.report_parts.clear();
                             if let Some(visit) = &mut self.visit {
                                 visit.begun = None;
                                 out.push(Happening::Failed(Trouble::Unconfirmed));
@@ -1598,6 +1621,54 @@ impl Host {
         }
         out.push(Happening::Connected);
         Ok(())
+    }
+
+    /// As a guest: seals this report in parts and queues them for the data channel. False if there
+    /// is no living connection or a report is still on its way out.
+    pub fn send_report(&mut self, text: &[u8]) -> bool {
+        if text.is_empty() || !self.report_parts.is_empty() {
+            return false;
+        }
+        let Some(s) = self.session.as_mut().filter(|s| s.secure()) else { return false };
+        let Agreement::Done(lanes) = &mut s.keys else { return false };
+        let Some(sealer) = lanes.report_out.as_mut() else { return false };
+        let mut parts = VecDeque::new();
+        for (at, chunk) in text.chunks(4000).enumerate() {
+            let kind = if (at + 1) * 4000 < text.len() { 1 } else { 0 };
+            let Ok(part) = sealer.part(&[&[kind], chunk].concat()) else { return false };
+            parts.push_back(part);
+        }
+        self.report_parts = parts;
+        self.next = Instant::now();
+        true
+    }
+
+    /// As a guest: puts waiting parts of the own report into the data channel as far as it has room.
+    fn flush_report(&mut self) {
+        loop {
+            let Some(part) = self.report_parts.pop_front() else { return };
+            let Some(s) = self.session.as_mut().filter(|s| s.secure()) else {
+                self.report_parts.clear();
+                return;
+            };
+            let Some(mut channel) = s.rtc.channel(s.channel) else {
+                self.report_parts.clear();
+                return;
+            };
+            match channel.write(true, &part) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.report_parts.push_front(part);
+                    // Full until the other side confirms something; no use in asking all the time.
+                    self.next = self.next.min(Instant::now() + Duration::from_millis(10));
+                    return;
+                }
+                Err(_) => {
+                    self.report_parts.clear();
+                    return;
+                }
+            }
+        }
     }
 
     /// Tells the guest that its report has arrived and could be read.
@@ -2012,6 +2083,35 @@ mod tests {
             assert!(host.session.as_ref().unwrap().report.len() <= REPORT, "it does not grow forever");
         }
         assert!(host.call.as_ref().is_some_and(|c| !c.closed));
+    }
+
+    #[test]
+    fn a_report_from_a_guest_of_amsel_arrives_and_is_answered() {
+        let mut host = host();
+        let guest = &mut visitor(&host);
+        guest.connect().unwrap();
+        visit(&mut host, guest, |here, there| connected(here) && connected(there));
+        // More parts than a data channel takes at once, so they go out over several rounds.
+        let text = vec![b'x'; 50_000];
+        assert!(guest.send_report(&text));
+        let mut got = None;
+        let mut answered = false;
+        visit(&mut host, guest, |here, there| {
+            if let Some(report) = here.iter().find_map(|h| match h {
+                Happening::Report(report) => Some(report),
+                _ => None,
+            }) {
+                got = Some(report.clone());
+            }
+            answered |= there.iter().any(|h| matches!(h, Happening::ReportArrived));
+            got.is_some()
+        });
+        assert_eq!(got.as_deref(), Some(&text[..]));
+        assert!(!answered, "no answer before the host has read the report");
+        host.report_arrived();
+        visit(&mut host, guest, |_, there| there.iter().any(|h| matches!(h, Happening::ReportArrived)));
+        // Nobody sends a report to a guest: the host cannot send one.
+        assert!(!host.send_report(b"{}"));
     }
 
     #[test]

@@ -53,7 +53,7 @@ object Journal {
         fun word(at: Int) = said.getOrNull(at)?.takeIf(WORD::matches)
         val fields: List<Pair<String, Any?>> = when (said[0]) {
             "link", "ready", "ringing", "accepted", "picture", "interrupted", "resumed", "camera-failed",
-            "expired", "report",
+            "expired", "report", "report-sent", "report-unsent",
             -> emptyList()
             // The check code stays out.
             "connected" -> listOf("first" to value(2))

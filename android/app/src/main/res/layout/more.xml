@@ -377,11 +377,30 @@
                     android:textSize="16sp" />
 
                 <Button
+                    android:id="@+id/report_send"
+                    style="@style/Pill.Wide"
+                    android:background="@drawable/pill_main"
+                    android:text="@string/report_send"
+                    android:textColor="@color/icon_ink"
+                    android:visibility="gone" />
+
+                <Button
                     android:id="@+id/report_share"
                     style="@style/Pill.Wide"
                     android:background="@drawable/pill_main"
                     android:text="@string/share_report"
                     android:textColor="@color/icon_ink" />
+
+                <TextView
+                    android:id="@+id/report_said"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/report_note"

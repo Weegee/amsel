@@ -102,6 +102,7 @@ impl Front for Relay {
             Event::Resumed => Some(Notice::Interrupted(false)),
             Event::Trouble { rule, step } => Some(Notice::Trouble(rule, *step)),
             Event::GuestReport => Some(Notice::Toast(guest_report())),
+            Event::ReportArrived | Event::ReportMissed => None,
             Event::Stats(stats) => {
                 let path = stats.quality.path.filter(|path| self.2 != Some(*path));
                 if let Some(path) = path {
@@ -396,6 +397,7 @@ fn record(command: &Command) {
         Command::ChooseMicrophone(node) => ("microphone.chosen", None, node.as_deref()),
         Command::ChooseSpeaker(node) => ("speaker.chosen", None, node.as_deref()),
         Command::RemoveNoise(on) => ("noise.removal", Some(*on), None),
+        Command::Report(_) => ("report", None, None),
     };
     tracing::info!(target: "amsel::window", reason = name, on, device, "command");
 }
