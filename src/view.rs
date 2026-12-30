@@ -732,12 +732,6 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 buttons.push((Id::ChangePage, gettext("Guest page…"), Look::Plain, tip));
             }
             stack.buttons(buttons, 20.0, Align::Middle);
-            stack.space(16.0);
-            stack.centred_checkbox(
-                Id::Reports,
-                model.exchange,
-                gettext("Exchange call reports (no picture, sound or addresses)"),
-            );
             firewall(model, pen, &mut stack, &words);
             for (n, told) in model.told.iter().enumerate() {
                 stack.space(if n == 0 { 24.0 } else { 8.0 });
@@ -757,6 +751,13 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 let show = (Id::ShowServers, gettext("Show your servers"), Look::Plain, String::new());
                 stack.buttons(vec![show], 0.0, Align::Middle);
             }
+            // Last, so that the way of the keyboard through what is above stays the same.
+            stack.space(16.0);
+            stack.centred_checkbox(
+                Id::Reports,
+                model.exchange,
+                gettext("Exchange call reports (no picture, sound or addresses)"),
+            );
         }
         View::Ring => {
             // On a window too low for all of it the own picture gives way, then the last line.
