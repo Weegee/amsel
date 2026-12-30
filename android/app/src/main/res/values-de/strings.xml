@@ -107,7 +107,7 @@
     <string name="ask_home">Für Anrufe im selben WLAN. Amsel sucht keine Geräte und ermittelt keine Position.</string>
     <string name="skip">Überspringen</string>
     <string name="not_now">Nicht jetzt</string>
-    <string name="failed_home_network">Keine Verbindung. Amsel darf nicht in dein Heimnetz: Erlaube in den Einstellungen „Geräte in der Nähe“ und versuche es mit einem neuen Link.</string>
+    <string name="failed_home_network">Im selben WLAN kann auch eine fehlende Erlaubnis der Grund sein: Erlaube in den Einstellungen von Amsel „Geräte in der Nähe“.</string>
     <string name="tour_2_title">Knöpfe im Anruf</string>
     <string name="tour_2">Sie verschwinden nach vier Sekunden. Tippe auf das Bild, dann sind sie wieder da. Halte ein Symbol gedrückt, um zu sehen, was es tut.</string>
     <string name="tour_3_title">Prüfen und Hilfe</string>

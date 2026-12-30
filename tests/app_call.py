@@ -48,6 +48,19 @@ def adb(*words, text=None, raw=False):
     return done.stdout
 
 
+def focused_on(window):
+    """Whether the window which has the focus is this one."""
+    return re.search(rf"mCurrentFocus=.*{window}", adb("shell", "dumpsys", "window", "displays")) is not None
+
+
+def written(words):
+    """Whether a screen which stands still shows these words somewhere."""
+    adb("shell", "uiautomator", "dump", "/sdcard/view.xml")
+    said = adb("shell", "cat", "/sdcard/view.xml")
+    adb("shell", "rm", "/sdcard/view.xml")
+    return words in said
+
+
 class App:
     """The app in the emulator. A new trial forgets the events of the call before."""
 
@@ -58,6 +71,14 @@ class App:
                 # Words with a "#" of their own, and a non-breaking space before the link.
                 text=f"Call #2 about C#:\u00a0{link} until then")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.TrialActivity", "--ei", "port", str(port), "--ez", "films", str(films).lower())
+        self.up()
+
+    def up(self, timeout=90):
+        """Waits for the app's own window: `am start -W` is done with the activity which only hands over,
+        and on a busy machine the window comes long after it."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and not focused_on(rf"{APP}/{APP}\.MainActivity"):
+            time.sleep(0.5)
 
     def events(self, name):
         lines = adb("shell", f"run-as {APP} cat files/events").splitlines()
@@ -375,8 +396,62 @@ def app_refuses():
     check(app.place("second") is not None, "without the microphone the page offers the settings")
     app.tap("first")
     check(dialog("button1"), "asked no more, the dialog still explains")
-    focus = adb("shell", "dumpsys", "window", "displays")
-    check(re.search(r"mCurrentFocus=.*com\.android\.settings", focus) is not None, "and its button opens the settings")
+    check(opens_settings(), "and its button opens the settings")
+
+
+def opens_settings(timeout=30):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if focused_on(r"com\.android\.settings"):
+            return True
+        time.sleep(1)
+    return False
+
+
+def kept(*names):
+    """Writes what the app has kept, each name as something which is true."""
+    lines = "".join(f'<boolean name="{name}" value="true" />' for name in names)
+    adb("shell", f"run-as {APP} sh -c 'mkdir -p shared_prefs; cat > shared_prefs/MainActivity.xml'",
+        text=f'<?xml version="1.0" encoding="utf-8"?>\n<map>{lines}</map>\n')
+
+
+def app_question_closed():
+    """A question of Android closed without a choice is no refusal: it comes again."""
+    fresh("POST_NOTIFICATIONS", "ACCESS_LOCAL_NETWORK")
+    app = App()
+    app.ui("the introduction is there", "tour", "1")
+    app.tap("tour_next")
+    end = time.monotonic() + 30
+    while time.monotonic() < end and not focused_on("GrantPermissionsActivity"):
+        time.sleep(0.5)
+    check(focused_on("GrantPermissionsActivity"), "Android asks for camera and microphone")
+    time.sleep(2)
+    app.back()
+    app.ui("closed without a choice, the introduction goes on", "tour", "2")
+    app.does("“Skip” closes it", lambda: app.tap("tour_skip"), "tour", "closed")
+    app.tap("first")
+    check(dialog("button1"), "the call explains what it needs")
+    check(answers(ALLOW) >= 1, "and Android asks again instead of only the settings being offered")
+
+
+def app_without_notices():
+    """Android asks no more for notifications: each call says what for and offers the settings."""
+    fresh("CAMERA", "RECORD_AUDIO", "ACCESS_LOCAL_NETWORK")
+    adb("shell", "pm", "set-permission-flags", APP, "android.permission.POST_NOTIFICATIONS", "user-set", "user-fixed")
+    # As after an update from 0.6.0, which kept nothing about refusals.
+    kept("introduced")
+    app = App()
+    app.ui("only the step for notifications comes", "tour", "1")
+    app.does("Android answers by itself and the step is over", lambda: app.tap("tour_next"), "tour", "closed")
+    app.tap("first")
+    check(dialog("button2"), "the call explains the notifications")
+    check(app.event("link", 30) is not None, "“Not now” goes on with the call")
+    app = App()
+    app.tap("first")
+    check(dialog("button1"), "the next call explains them again")
+    check(opens_settings(), "and its button opens the settings")
+
+
 
 
 def app_skips(page_url):
@@ -417,6 +492,8 @@ def app_without_home_network(page_url):
             time.sleep(2)
         app.picture("no-home-network")
         check(app.place("second") is not None, "a call which finds no way offers the settings")
+        check(written("Ask for a new link") and written("Nearby devices"),
+              "and keeps the usual advice beside the missing permission")
     finally:
         amsel.stop()
 
@@ -424,8 +501,7 @@ def app_without_home_network(page_url):
 def app_updates():
     """After 0.6.0, which kept only that the introduction was seen: the missing steps alone."""
     fresh("CAMERA", "RECORD_AUDIO")
-    adb("shell", f"run-as {APP} sh -c 'mkdir -p shared_prefs; cat > shared_prefs/MainActivity.xml'",
-        text='<?xml version="1.0" encoding="utf-8"?>\n<map><boolean name="introduced" value="true" /></map>\n')
+    kept("introduced")
     app = App()
     app.ui("after an update the introduction comes once more", "tour", "1")
     app.tap("tour_next")
@@ -679,7 +755,9 @@ def main():
                                      ("app-refuses", app_refuses),
                                      ("app-skips", lambda: app_skips(page_url)),
                                      ("app-no-home-network", lambda: app_without_home_network(page_url)),
-                                     ("app-updates", app_updates)):
+                                     ("app-updates", app_updates),
+                                     ("app-question-closed", app_question_closed),
+                                     ("app-without-notices", app_without_notices)):
             try:
                 case()
             except Stop:

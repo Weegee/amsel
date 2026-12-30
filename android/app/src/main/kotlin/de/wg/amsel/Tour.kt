@@ -52,7 +52,7 @@ class Tour(private val activity: MainActivity) {
         activity.findViewById<View>(R.id.tour_next).setOnClickListener {
             val missing = steps[step].ask?.let(activity::lacking).orEmpty()
             if (missing.isEmpty()) forward()
-            else activity.requestPermissions(missing.toTypedArray(), ASKED_IN_TOUR)
+            else activity.request(missing.toTypedArray(), ASKED_IN_TOUR)
         }
         activity.findViewById<View>(R.id.tour_skip).setOnClickListener { close() }
     }

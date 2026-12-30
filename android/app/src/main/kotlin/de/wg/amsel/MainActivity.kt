@@ -39,6 +39,9 @@ import android.window.OnBackInvokedDispatcher
 import de.wg.amsel.Call.Stage
 import kotlin.math.min
 
+/** An answer faster than this was given without a question on the screen. */
+private const val SILENT_MILLIS = 500
+
 class MainActivity : Activity() {
     private lateinit var root: View
     private lateinit var other: SurfaceView
@@ -73,6 +76,10 @@ class MainActivity : Activity() {
 
     /** The link to join once the permissions are there; empty for a new one. */
     private var wanted = ""
+
+    /** When Android was asked last, and for what it wanted the reason to be told then. */
+    private var askedAt = 0L
+    private var explainable = emptySet<String>()
 
     /** A link which waits for the end of the introduction. */
     private var later: String? = null
@@ -152,6 +159,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        forgetRefusals()
         turned()
         Call.look(this, true)
         Call.listen(listener)
@@ -298,26 +306,29 @@ class MainActivity : Activity() {
         problem = 0
         wanted = link
         val missing = Ask.here().filter { lacking(it).isNotEmpty() }
+        if (missing.isEmpty()) return go()
         val askable = missing.flatMap(::lacking).filterNot(::refused)
-        // Android asks no more, only the settings help. A notice is not worth a question at each call.
-        val shown = missing.filter { one ->
-            lacking(one).any { !refused(it) } || one != Ask.NOTICE
-        }
-        if (shown.isEmpty()) return go()
-        AlertDialog.Builder(this)
-            .setMessage(shown.joinToString("\n\n") { getString(it.words) })
+        val dialog = AlertDialog.Builder(this)
+            .setMessage(missing.joinToString("\n\n") { getString(it.words) })
             .setPositiveButton(if (askable.isEmpty()) R.string.open_settings else R.string.next) { _, _ ->
                 if (askable.isEmpty()) {
                     field.setText(wanted)
                     settings()
                 } else {
-                    requestPermissions(askable.toTypedArray(), ASKED_FOR_CALL)
+                    request(askable.toTypedArray(), ASKED_FOR_CALL)
                 }
             }
             .setNegativeButton(R.string.not_now) { _, _ -> go() }
             // Closed without an answer: no call, and the link is not lost.
             .setOnCancelListener { field.setText(wanted) }
-            .show()
+        // For what Android asks no more, only the settings help, also beside another question.
+        if (askable.isNotEmpty() && missing.flatMap(::lacking).any(::refused)) {
+            dialog.setNeutralButton(R.string.open_settings) { _, _ ->
+                field.setText(wanted)
+                settings()
+            }
+        }
+        dialog.show()
     }
 
     private fun may(permission: String) = checkSelfPermission(permission) == PERMISSION_GRANTED
@@ -328,13 +339,32 @@ class MainActivity : Activity() {
     private fun refused(permission: String) =
         kept.getBoolean("denied $permission", false) && !shouldShowRequestPermissionRationale(permission)
 
+    /** Allowed in the meantime, for example in the settings: an earlier refusal counts no more. */
+    private fun forgetRefusals() {
+        Ask.here().flatMap { it.permissions.toList() }.filter(::may)
+            .forEach { kept.edit().remove("denied $it").apply() }
+    }
+
+    fun request(permissions: Array<String>, code: Int) {
+        askedAt = SystemClock.elapsedRealtime()
+        explainable = permissions.filter(::shouldShowRequestPermissionRationale).toSet()
+        requestPermissions(permissions, code)
+    }
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         // Empty when the question was interrupted, for example by turning the device.
         if (results.isEmpty()) return
+        // Once Android asks no more, it answers at once, without a question on the screen.
+        val silent = SystemClock.elapsedRealtime() - askedAt < SILENT_MILLIS
         permissions.forEachIndexed { i, permission ->
-            if (results[i] != PERMISSION_GRANTED) kept.edit().putBoolean("denied $permission", true).apply()
+            // A question closed without a choice is no refusal: no reason is wanted before or after it.
+            val refusal = silent || permission in explainable || shouldShowRequestPermissionRationale(permission)
+            if (results[i] != PERMISSION_GRANTED && refusal) {
+                kept.edit().putBoolean("denied $permission", true).apply()
+            }
         }
+        forgetRefusals()
         if (code == ASKED_IN_TOUR) tour.answered() else go()
     }
 
@@ -399,13 +429,14 @@ class MainActivity : Activity() {
             (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)
         set(
             R.id.text, when {
-                shut -> R.string.failed_home_network
                 stage == Stage.WAITING -> if (Call.advice != 0) Call.advice else R.string.waiting_text
                 stage == Stage.PREPARING -> R.string.preparing
                 stage == Stage.OVER -> Call.notice
                 problem != 0 -> problem
                 else -> R.string.create_text
-            }
+            },
+            // Only one possible reason among others, so the usual advice stays in front of it.
+            if (shut) R.string.failed_home_network else 0
         )
         show(R.id.first, stage != Stage.PREPARING)
         set(
@@ -538,10 +569,11 @@ class MainActivity : Activity() {
         findViewById<View>(id).visibility = if (shown) View.VISIBLE else View.GONE
     }
 
-    private fun set(id: Int, text: Int) {
+    private fun set(id: Int, text: Int, more: Int = 0) {
         val view = findViewById<TextView>(id)
+        val words = if (more == 0) getString(text) else "${getString(text)} ${getString(more)}"
         // An unchanged sentence is not read out again.
-        if (view.text.toString() != getString(text)) view.setText(text)
+        if (view.text.toString() != words) view.text = words
     }
 
     /** Gives the surface of a view to the core as long as it exists. */
