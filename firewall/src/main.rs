@@ -6,9 +6,9 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use amsel_firewall::Scope;
 use amsel_firewall::firewalld::{Firewalld, System};
 use amsel_firewall::ufw::Ufw;
+use amsel_firewall::{PORT, Scope};
 
 fn main() -> ExitCode {
     let words: Vec<_> = std::env::args_os().skip(1).take(2).collect();
@@ -30,7 +30,7 @@ fn main() -> ExitCode {
     let mut done: Vec<(&str, Result<Option<Scope>, String>)> = Vec::new();
     if ufw.active() {
         let result = match word {
-            "status" => Ok(ufw.scope(&[])),
+            "status" => Ok(ufw.scope(&[], PORT)),
             "remove" => ufw.remove().map(|()| None),
             _ => ufw.allow(word == "allow-internet").map(|()| None),
         };
@@ -38,7 +38,7 @@ fn main() -> ExitCode {
     }
     if firewalld.active() {
         let result = match word {
-            "status" => Ok(firewalld.scope(&[])),
+            "status" => Ok(firewalld.scope(&[], PORT)),
             "remove" => firewalld.remove().map(|()| None),
             _ => firewalld.allow(word == "allow-internet").map(|()| None),
         };

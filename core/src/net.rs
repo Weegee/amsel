@@ -727,9 +727,9 @@ impl Host {
         self.sockets[..self.outward].iter().map(|(_, a)| *a).collect()
     }
 
-    /// The port of this call, the same on every address.
-    pub fn port(&self) -> u16 {
-        self.sockets[0].1.port()
+    /// Whether this call has the usual port, see `PORT`.
+    pub fn is_usual(&self) -> bool {
+        self.sockets[0].1.port() == PORT
     }
 
     /// What a VPN on this device does to the call.

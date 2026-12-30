@@ -18,7 +18,7 @@ use crate::measure::{Report, Snapshot};
 use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
 };
-use crate::net::{End, Gate, Happening, Host, Inbox, PORT, Post, Quality, Reason};
+use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Echo, Speech};
 use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
@@ -550,7 +550,7 @@ pub fn run<P: Platform>(
     let audio = platform.audio();
     if settings.join.is_none() {
         let url = format!("{}#{}", settings.page, host.fragment());
-        let port_taken = settings.port == 0 && host.port() != PORT;
+        let port_taken = settings.port == 0 && !host.is_usual();
         front.event(Event::Link { url: &url, sandbox, reach: host.reach(), port_taken });
     } else if settings.ask {
         preview(&mut sender, &source, &mut camera_on, front)?;

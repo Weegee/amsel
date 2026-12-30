@@ -778,8 +778,8 @@ def behind_a_firewall(desktop, page_url):
             desktop.keys("-k", "Tab")
         return False
 
-    def opened():
-        amsel = amsel_for(desktop, page_url)
+    def opened(*extra):
+        amsel = amsel_for(desktop, page_url, extra)
         amsel.link()
         time.sleep(1)
         return amsel
@@ -817,6 +817,13 @@ def behind_a_firewall(desktop, page_url):
         desktop.shot("firewall-5-next-call")
         call.check(not press(amsel, "allowfirewall"), "the next call does not ask again")
         call.check(len(questions()) == 2, "and nobody is asked for a password")
+    finally:
+        amsel.stop()
+    (state / "firewall-later").unlink()
+    amsel = opened("--port=40000")
+    try:
+        desktop.shot("firewall-6-other-port")
+        call.check(not press(amsel, "allowfirewall"), "with another port the rule of Amsel is not offered")
     finally:
         amsel.stop()
 

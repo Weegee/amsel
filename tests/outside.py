@@ -291,8 +291,8 @@ def through_wall(net, case):
     home = tempfile.TemporaryDirectory()
     env = {**os.environ, "LC_ALL": "C.UTF-8", "XDG_CONFIG_HOME": home.name, "XDG_STATE_HOME": home.name}
 
-    def program():
-        started = net.start("host", str(TARGET / "amsel"), "call", "--page=http://localhost:8080/index.html", "--size=540",
+    def program(*extra):
+        started = net.start("host", str(TARGET / "amsel"), "call", *extra, "--page=http://localhost:8080/index.html", "--size=540",
                             "--no-window", "--software", "--json", stdout=subprocess.PIPE,
                             stderr=open(f"{home.name}/said", "w"), text=True, env=env)
         listen(started)
@@ -344,6 +344,54 @@ def through_wall(net, case):
     for words in ([], ["open"], ["allow", "40000"]):
         refused = subprocess.run(net.inside("host", str(HELPER), *words), capture_output=True, check=False)
         verdicts.append((refused.returncode == 2, f"the helper refuses {words}"))
+    # The rule of Amsel is for its usual port alone, so another one gets a command of its own.
+    other = program("--port=40000")[0]
+    said = pathlib.Path(home.name, "said").read_text()
+    other.terminate()
+    other.wait(10)
+    by_hand = next((line.split(": ")[-1] for line in said.splitlines() if "UDP port 40000" in line), "")
+    verdicts.append(("40000" in by_hand and "192.168.0.0/16" in by_hand, f"with another port: {by_hand}"))
+    net.on("host", "sh", "-ec", by_hand.replace("sudo ", ""))
+    program("--port=40000")
+    said = pathlib.Path(home.name, "said").read_text()
+    verdicts.append(("firewall" not in said, "after that command nothing is said any more"))
+    if case == "ufw":
+        verdicts += rules_of_the_user(net, env, helper, status)
+    return verdicts
+
+
+def rules_of_the_user(net, env, helper, status):
+    """What a real ufw writes for rules which look like an open door and are none."""
+    ours = ["proto", "udp", "from", "any", "to", "any", "port", str(PORT)]
+    verdicts = []
+    net.on("host", "ufw", "allow", "in", "on", "docker0", *ours)
+    verdicts.append((status() == "○ ufw keeps guests out", f"a rule for docker0 alone: {status()}"))
+    helper("allow")
+    verdicts.append((helper("status") == "ufw home", "and the rule of Amsel comes beside it"))
+    helper("remove")
+    net.on("host", "ufw", "insert", "1", "deny", "in", *ours)
+    refused = subprocess.run(net.inside("host", str(HELPER), "allow"), capture_output=True, text=True, check=False)
+    verdicts.append((refused.returncode == 1 and "a rule of your own" in refused.stderr, f"denied before: {refused.stderr.strip()}"))
+    net.on("host", "ufw", "delete", "deny", "in", *ours)
+    net.on("host", "ufw", "delete", "allow", "in", "on", "docker0", *ours)
+
+    # Where only root may read the rules, what was set once is no proof.
+    for file in ("user.rules", "user6.rules"):
+        pathlib.Path("/etc/ufw", file).chmod(0o600)
+    state = pathlib.Path(env["XDG_STATE_HOME"])
+    state.chmod(0o755)
+    kept = state / "amsel/firewall-allowed"
+    kept.parent.mkdir(exist_ok=True)
+    kept.parent.chmod(0o755)
+    for word, told in ((None, "○ ufw probably keeps guests out; only root may read its rules"),
+                       ("home", "○ ufw probably lets guests in from home networks; only root may read its rules"),
+                       ("everywhere", "○ ufw probably lets guests in from everywhere; only root may read its rules")):
+        if word:
+            kept.write_text(f"{word}\n")
+            kept.chmod(0o644)
+        said = net.on("host", "setpriv", "--reuid=65534", "--regid=65534", "--clear-groups",
+                      str(TARGET / "amsel"), "firewall", env=env).stdout.splitlines()[0]
+        verdicts.append((said == told, f"without root, set once: {word}: {said}"))
     return verdicts
 
 

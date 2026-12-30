@@ -2,13 +2,11 @@
 
 ## Unreleased
 
-- If ufw or firewalld keeps guests out, Amsel says so before the call and asks once whether it may add a rule. The rule stays and lets guests in from home networks. In the terminal: `amsel firewall`, see `docs/outside.md`.
-- Every call now uses UDP port 27843, or a free one if that is taken; `--port` works as before. If you have allowed another port in your firewall, you no longer need that rule.
+- If ufw or firewalld keeps guests out, Amsel says so before the call and asks once whether it may add a lasting rule for home networks, see `docs/outside.md` and `amsel firewall`. For this, every call now uses UDP port 27843, or a free one if that is taken.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
 - Android: new “Settings” on the start page and under “More”, with your own guest page and the help.
 - Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.
-- With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
-- Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.
+- With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port. Amsel says so if your VPN shuts off the home network, or if your network changed after the link was made. The Android app shows this too.
 - `--json`: `stats` and `ended` name in `interface` what the call runs over: `wlan`, `lan`, `mobile`, `tunnel` or `other`. The report names it as well, without addresses.
 - Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. Update the guest page for this.
 - Guest page: if the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.

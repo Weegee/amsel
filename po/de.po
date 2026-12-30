@@ -1689,21 +1689,6 @@ msgstr "Erweitert"
 msgid "View"
 msgstr "Ansicht"
 
-msgid "How the call is doing (I)"
-msgstr "Wie es dem Anruf geht (I)"
-
-msgid "The link may have expired, this network blocks calls, or the firewall of the other person keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can let you in with Amsel on a computer: “amsel firewall allow” opens the firewall, “amsel relay” adds a server which helps."
-msgstr "Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder die Firewall der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann dich die andere Person mit Amsel am Computer hereinlassen: „amsel firewall allow“ öffnet die Firewall, „amsel relay“ richtet einen Vermittler ein."
-
-msgid "No address of the link answered within 20 seconds, 30 with a server of the caller: link used up, program closed, or a firewall or router drops UDP."
-msgstr "Keine Adresse des Links hat in 20 Sekunden geantwortet, mit einem Vermittler in 30: Link verbraucht, Programm beendet, oder eine Firewall oder ein Router verwirft UDP."
-
-msgid "If your guest has tapped “Join” already, the firewall of this computer or the router probably blocks the call. “amsel firewall” shows whether guests get in. If they do, a server of your own mostly helps: “amsel relay window”."
-msgstr "Hat dein Gast schon auf „Beitreten“ getippt, sperrt wahrscheinlich die Firewall dieses Rechners oder der Router den Anruf. „amsel firewall“ zeigt, ob Gäste hereinkommen. Tun sie es, hilft meist ein eigener Vermittler: „amsel relay window“."
-
-msgid "No packet of a guest has arrived since the link was made. Answers of a router or a server do not count."
-msgstr "Seit der Link besteht, kam kein Paket eines Gastes an. Antworten von Router und Vermittler zählen nicht."
-
 msgid "The firewall of this computer ({}) keeps guests out. “amsel firewall allow” lets them in."
 msgstr "Die Firewall dieses Rechners ({}) lässt Gäste nicht herein. „amsel firewall allow“ öffnet sie für Anrufe."
 
@@ -1814,3 +1799,39 @@ msgstr "Nicht jetzt"
 
 msgid "The firewall lets guests in from home networks now."
 msgstr "Die Firewall lässt jetzt Gäste aus Heimnetzen herein."
+
+msgid "The firewall of this computer ({}) keeps guests out of UDP port {}. This lets them in: {}"
+msgstr "Die Firewall dieses Rechners ({}) lässt Gäste nicht auf den UDP-Port {}. Das ändert dieser Befehl: {}"
+
+msgid "The firewall of this computer ({}) probably keeps guests out of UDP port {}. This lets them in: {}"
+msgstr "Die Firewall dieses Rechners ({}) lässt Gäste wahrscheinlich nicht auf den UDP-Port {}. Das ändert dieser Befehl: {}"
+
+msgid "{} probably lets guests in from home networks; only root may read its rules"
+msgstr "{} lässt Gäste aus Heimnetzen wahrscheinlich herein; die Regeln darf nur root lesen"
+
+msgid "{} probably lets guests in from everywhere; only root may read its rules"
+msgstr "{} lässt Gäste von überall wahrscheinlich herein; die Regeln darf nur root lesen"
+
+msgid "Set the rule again if guests do not get in"
+msgstr "Die Regel neu setzen, falls Gäste nicht hereinkommen"
+
+msgid "The rule is there, but {} still keeps guests out."
+msgstr "Die Regel ist da, aber {} lässt Gäste weiter nicht herein."
+
+msgid "Probably a rule of your own turns them away first."
+msgstr "Wahrscheinlich weist eine eigene Regel sie vorher ab."
+
+msgid "How the call is doing (I)"
+msgstr "Wie es dem Anruf geht (I)"
+
+msgid "The link may have expired, this network blocks calls, or the firewall of the other person keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can let you in with Amsel on a computer: “amsel firewall allow” opens the firewall, “amsel relay” adds a server which helps."
+msgstr "Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder die Firewall der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann dich die andere Person mit Amsel am Computer hereinlassen: „amsel firewall allow“ öffnet die Firewall, „amsel relay“ richtet einen Vermittler ein."
+
+msgid "No address of the link answered within 20 seconds, 30 with a server of the caller: link used up, program closed, or a firewall or router drops UDP."
+msgstr "Keine Adresse des Links hat in 20 Sekunden geantwortet, mit einem Vermittler in 30: Link verbraucht, Programm beendet, oder eine Firewall oder ein Router verwirft UDP."
+
+msgid "If your guest has tapped “Join” already, the firewall of this computer or the router probably blocks the call. “amsel firewall” shows whether guests get in. If they do, a server of your own mostly helps: “amsel relay window”."
+msgstr "Hat dein Gast schon auf „Beitreten“ getippt, sperrt wahrscheinlich die Firewall dieses Rechners oder der Router den Anruf. „amsel firewall“ zeigt, ob Gäste hereinkommen. Tun sie es, hilft meist ein eigener Vermittler: „amsel relay window“."
+
+msgid "No packet of a guest has arrived since the link was made. Answers of a router or a server do not count."
+msgstr "Seit der Link besteht, kam kein Paket eines Gastes an. Antworten von Router und Vermittler zählen nicht."

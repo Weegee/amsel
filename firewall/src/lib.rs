@@ -55,6 +55,16 @@ pub fn within(ip: IpAddr, range: &str) -> bool {
     }
 }
 
+/// Whether every address of `inner` is in `outer`, both ranges or single addresses.
+fn holds(outer: &str, inner: &str) -> bool {
+    let length =
+        |range: &str| range.split_once('/').map_or(Some(128), |(_, length)| length.parse::<u32>().ok());
+    let Ok(base) = inner.split_once('/').map_or(inner, |(base, _)| base).parse::<IpAddr>() else {
+        return false;
+    };
+    within(base, outer) && matches!((length(outer), length(inner)), (Some(o), Some(i)) if o <= i)
+}
+
 /// How far calls get in, when they are let in from these ranges. With `own`, the addresses of this
 /// computer in home networks, it is enough that the networks they belong to are among them.
 fn scope<'a>(from: impl Iterator<Item = &'a str> + Clone, own: &[IpAddr]) -> Scope {

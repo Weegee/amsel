@@ -170,7 +170,7 @@ fn prepare_environment() {
 pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
     // Before the program gives up the right to start others, and with the desktop still in reach.
     let door = Door::new();
-    let gate = options.firewall.and_then(|_| firewall::Door::new());
+    let gate = options.firewall.filter(firewall::Found::is_usual).and_then(|_| firewall::Door::new());
     prepare_environment();
     let devices = video_devices();
     let listener = open_report();
@@ -248,11 +248,13 @@ fn window(
     app.door = door;
     app.timeline = options.timeline.clone();
     app.model.told = options.told.clone();
-    app.model.firewall = options.firewall.map(|found| match gate {
-        Some(_) => Firewall::Ask { sure: found.scope.is_some() },
-        None => Firewall::Tell(firewall::warning(found)),
+    app.model.firewall = options.firewall.and_then(|found| match gate {
+        Some(_) => Some(Firewall::Ask { sure: found.scope.is_some() && !found.assumed }),
+        None => (!found.assumed).then(|| Firewall::Tell(firewall::warning(found))),
     });
-    app.model.firewall_later = firewall::remembered(firewall::LATER);
+    // A rule which was set once is doubted only when nobody gets in.
+    app.model.firewall_later =
+        firewall::remembered(firewall::LATER) || options.firewall.is_some_and(|found| found.assumed);
     app.gate = gate;
     if let Some(gate) = &mut app.gate {
         let tell = tell.clone();

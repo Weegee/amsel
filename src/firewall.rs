@@ -10,15 +10,15 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 
-use amsel_core::place::Place;
+use amsel_core::Place;
 use amsel_firewall::firewalld::{Firewalld, System};
 use amsel_firewall::ufw::Ufw;
-use amsel_firewall::{PORT, Scope};
+use amsel_firewall::{PORT, RANGES, Scope, within};
 use gettextrs::gettext;
 
 use crate::{PROG, complain, fill, note, out, refused, sandbox, style, without_secret};
 
-/// The rule was set, for systems where only root may read the rules.
+/// How far the rule was set to let guests in, for systems where only root may read the rules.
 const ALLOWED: &str = "firewall-allowed";
 /// The person does not want to be asked before every call.
 pub const LATER: &str = "firewall-later";
@@ -29,31 +29,63 @@ pub struct Found {
     pub name: &'static str,
     /// None if only root can tell.
     pub scope: Option<Scope>,
+    /// The scope is what Amsel has set once. Only root can tell whether it is still so.
+    pub assumed: bool,
+    /// Of the call.
+    pub port: u16,
 }
 
-/// The firewalls which run here and which Amsel knows.
-fn look() -> Vec<Found> {
+impl Found {
+    /// Whether the rule of Amsel is for the port of this call.
+    pub fn is_usual(&self) -> bool {
+        self.port == PORT
+    }
+}
+
+/// The addresses of this computer in home networks.
+fn own() -> Vec<IpAddr> {
     let place = Place::find(&[]);
     let home = |ip: &IpAddr| matches!(ip, IpAddr::V4(ip) if ip.is_private());
-    let own: Vec<IpAddr> = place.outward.into_iter().chain(place.near).filter(home).collect();
+    place.outward.into_iter().chain(place.near).filter(home).collect()
+}
+
+/// The firewalls which run here and which Amsel knows, and how far they let calls in to this port.
+fn look(port: u16) -> Vec<Found> {
+    let own = own();
     let (ufw, firewalld) = (Ufw(Path::new("/")), Firewalld(&System));
     let mut found = Vec::new();
     if ufw.active() {
-        found.push(Found { name: "ufw", scope: ufw.scope(&own) });
+        found.push(Found { name: "ufw", scope: ufw.scope(&own, port), assumed: false, port });
     }
     if firewalld.active() {
-        found.push(Found { name: "firewalld", scope: firewalld.scope(&own) });
+        found.push(Found { name: "firewalld", scope: firewalld.scope(&own, port), assumed: false, port });
     }
-    if remembered(ALLOWED) {
-        found.iter_mut().for_each(|f| f.scope = f.scope.or(Some(Scope::Home)));
+    if port == PORT {
+        let kept = allowed();
+        found.iter_mut().for_each(|f| assume(f, kept));
     }
     found
 }
 
-/// The one which keeps guests out, or probably does.
-pub fn in_the_way() -> Option<Found> {
-    let found = look().into_iter().find(|f| f.scope.is_none_or(|scope| scope == Scope::Nowhere));
-    if let Some(f) = &found {
+/// What was set once stands in for rules which cannot be read.
+fn assume(found: &mut Found, kept: Option<Scope>) {
+    if found.scope.is_none() && kept.is_some() {
+        (found.scope, found.assumed) = (kept, true);
+    }
+}
+
+fn allowed() -> Option<Scope> {
+    let word = std::fs::read_to_string(sandbox::state_dir()?.join(ALLOWED)).ok()?;
+    [Scope::Home, Scope::Everywhere].into_iter().find(|scope| scope.word() == word.trim())
+}
+
+/// The one which keeps guests out of this port, or probably does. One which is only assumed to let
+/// them in comes back as well: if nobody gets in, it is the first to be doubted.
+pub fn in_the_way(port: u16) -> Option<Found> {
+    let port = if port == 0 { PORT } else { port };
+    let shut = |f: &Found| f.assumed || f.scope.is_none_or(|scope| scope == Scope::Nowhere);
+    let found = look(port).into_iter().filter(shut).min_by_key(|f| f.assumed);
+    if let Some(f) = found.as_ref().filter(|f| !f.assumed) {
         let scope = f.scope.map_or("unknown", Scope::word);
         tracing::warn!(target: "amsel::app", firewall = f.name, reason = scope, "firewall.found");
     }
@@ -62,6 +94,19 @@ pub fn in_the_way() -> Option<Found> {
 
 /// What a call without a window says of it: nobody is there to be asked.
 pub fn warning(found: Found) -> String {
+    if found.port != PORT {
+        // The rule of Amsel is for its usual port alone.
+        let text = match found.scope {
+            Some(_) => gettext(
+                "The firewall of this computer ({}) keeps guests out of UDP port {}. This lets them in: {}",
+            ),
+            None => gettext(
+                "The firewall of this computer ({}) probably keeps guests out of UDP port {}. This lets them in: {}",
+            ),
+        };
+        let command = by_hand(found.name, &own(), false, found.port);
+        return fill(text, &[found.name, &found.port.to_string(), &command]);
+    }
     let text = match found.scope {
         Some(_) => gettext(
             "The firewall of this computer ({}) keeps guests out. “amsel firewall allow” lets them in.",
@@ -77,11 +122,12 @@ pub fn remembered(name: &str) -> bool {
     sandbox::state_dir().is_some_and(|folder| folder.join(name).exists())
 }
 
-fn remember(name: &str, there: bool) {
+fn remember(name: &str, what: Option<&str>) {
     let Some(folder) = sandbox::state_dir() else { return };
-    let _ = match there {
-        true => std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(name), b"1\n")),
-        false => std::fs::remove_file(folder.join(name)),
+    let _ = match what {
+        Some(what) => std::fs::create_dir_all(&folder)
+            .and_then(|()| std::fs::write(folder.join(name), format!("{what}\n"))),
+        None => std::fs::remove_file(folder.join(name)),
     };
 }
 
@@ -152,7 +198,7 @@ fn help() {
 
 fn status() -> ExitCode {
     let s = style(std::io::stdout().is_terminal());
-    let found = look();
+    let found = look(PORT);
     if found.is_empty() {
         out(&format!("{}● {}{}", s.bold, gettext("Neither ufw nor firewalld is active"), s.off));
         out(&gettext("Amsel cannot see the rules of another firewall, such as your own for nftables."));
@@ -164,10 +210,19 @@ fn status() -> ExitCode {
         let (sign, text) = match f.scope {
             None => ("○", gettext("{} probably keeps guests out; only root may read its rules")),
             Some(Scope::Nowhere) => ("○", gettext("{} keeps guests out")),
+            Some(Scope::Home) if f.assumed => {
+                ("○", gettext("{} probably lets guests in from home networks; only root may read its rules"))
+            }
+            Some(Scope::Everywhere) if f.assumed => {
+                ("○", gettext("{} probably lets guests in from everywhere; only root may read its rules"))
+            }
             Some(Scope::Home) => ("●", gettext("{} lets guests in from home networks")),
             Some(Scope::Everywhere) => ("●", gettext("{} lets guests in from everywhere")),
         };
         out(&format!("{}{sign} {}{}", s.bold, fill(text, &[f.name]), s.off));
+        if f.assumed {
+            row(ALLOW, &gettext("Set the rule again if guests do not get in"));
+        }
         match f.scope {
             None | Some(Scope::Nowhere) => row(ALLOW, &gettext("Let guests in from home networks")),
             Some(Scope::Home) => {
@@ -180,29 +235,45 @@ fn status() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// What sets the rule by hand where the helper is not installed.
-fn by_hand(name: &str) -> String {
-    let command = match name {
-        "ufw" => format!("sudo ufw allow in proto udp from 192.168.0.0/16 to any port {PORT}"),
-        _ => {
-            let rule = "rule family=ipv4 source address=192.168.0.0/16 port protocol=udp";
-            format!(
-                "sudo firewall-cmd --permanent --add-rich-rule='{rule} port={PORT} accept' && sudo firewall-cmd --reload"
-            )
+/// What sets the rule by hand, for the home networks of this computer or for everybody.
+fn by_hand(name: &str, own: &[IpAddr], internet: bool, port: u16) -> String {
+    let mut home: Vec<&str> =
+        RANGES.into_iter().filter(|range| own.iter().any(|ip| within(*ip, range))).collect();
+    if home.is_empty() {
+        home.push("192.168.0.0/16");
+    }
+    if name == "ufw" {
+        let from = if internet { vec!["any"] } else { home };
+        let rule = |from: &str| format!("sudo ufw allow in proto udp from {from} to any port {port}");
+        return from.into_iter().map(rule).collect::<Vec<_>>().join(" && ");
+    }
+    let rules = match internet {
+        true => format!("--add-port={port}/udp"),
+        false => {
+            let rule = |from: &str| {
+                let rule = "rule family=ipv4 source address=";
+                format!("--add-rich-rule='{rule}{from} port port={port} protocol=udp accept'")
+            };
+            home.into_iter().map(rule).collect::<Vec<_>>().join(" ")
         }
     };
-    fill(gettext("Install Amsel as a package, or set the rule yourself: {}"), &[&command])
+    format!("sudo firewall-cmd --permanent {rules} && sudo firewall-cmd --reload")
 }
 
 fn change(action: &Action) -> ExitCode {
     let allow = matches!(action, Action::Allow { .. });
-    let found = look();
+    let found = look(PORT);
     let Some(first) = found.first() else {
         out(&gettext("Neither ufw nor firewalld is active, so nothing was changed."));
         return ExitCode::SUCCESS;
     };
     let Some(helper) = helper() else {
-        let help = if allow { by_hand(first.name) } else { String::new() };
+        let internet = matches!(action, Action::Allow { internet: true });
+        let command = by_hand(first.name, &own(), internet, PORT);
+        let help = match allow {
+            true => fill(gettext("Install Amsel as a package, or set the rule yourself: {}"), &[&command]),
+            false => String::new(),
+        };
         complain(&gettext("The part of Amsel which changes the firewall is not installed."), &help);
         return ExitCode::FAILURE;
     };
@@ -233,8 +304,19 @@ fn change(action: &Action) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    remember(ALLOWED, allow);
-    remember(LATER, !allow);
+    remember(
+        ALLOWED,
+        allow.then(|| if word == "allow" { Scope::Home.word() } else { Scope::Everywhere.word() }),
+    );
+    remember(LATER, (!allow).then_some("1"));
+    let shut = |f: &&Found| !f.assumed && f.scope == Some(Scope::Nowhere);
+    if let Some(still) = look(PORT).iter().find(shut).filter(|_| allow) {
+        complain(
+            &fill(gettext("The rule is there, but {} still keeps guests out."), &[still.name]),
+            &gettext("Probably a rule of your own turns them away first."),
+        );
+        return ExitCode::FAILURE;
+    }
     let names = found.iter().map(|f| f.name).collect::<Vec<_>>().join(", ");
     let text = match word {
         "allow" => gettext("{} now lets guests in from home networks, on UDP port {}. This stays."),
@@ -308,6 +390,36 @@ mod tests {
         for bad in [&["open"][..], &["remove", "--internet"], &["--internet"], &["allow", "40000"]] {
             assert!(parse(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn the_rule_by_hand_fits_the_network_and_the_wish() {
+        let own = |ip: &str| vec![ip.parse::<IpAddr>().unwrap()];
+        let ufw =
+            |from: &str, port: u16| format!("sudo ufw allow in proto udp from {from} to any port {port}");
+        assert_eq!(by_hand("ufw", &own("10.1.2.3"), false, PORT), ufw("10.0.0.0/8", PORT));
+        assert_eq!(by_hand("ufw", &own("172.20.0.2"), false, 40000), ufw("172.16.0.0/12", 40000));
+        assert_eq!(by_hand("ufw", &own("10.1.2.3"), true, PORT), ufw("any", PORT));
+        assert_eq!(by_hand("ufw", &[], false, PORT), ufw("192.168.0.0/16", PORT));
+        let two = [own("10.1.2.3"), own("192.168.1.2")].concat();
+        assert_eq!(by_hand("ufw", &two, false, 1).matches(" && ").count(), 1);
+        let command = by_hand("firewalld", &two, false, PORT);
+        assert!(command.contains("address=10.0.0.0/8 port port=27843 protocol=udp accept'"), "{command}");
+        assert_eq!(command.matches("--add-rich-rule=").count(), 2);
+        assert!(by_hand("firewalld", &two, true, PORT).contains(" --add-port=27843/udp "));
+    }
+
+    /// What was set once is no proof: rules can be reset, and then only root can tell.
+    #[test]
+    fn what_was_set_once_is_told_as_probable() {
+        let look = |scope, kept| {
+            let mut found = Found { name: "ufw", scope, assumed: false, port: PORT };
+            assume(&mut found, kept);
+            (found.scope, found.assumed)
+        };
+        assert_eq!(look(None, Some(Scope::Everywhere)), (Some(Scope::Everywhere), true));
+        assert_eq!(look(None, None), (None, false));
+        assert_eq!(look(Some(Scope::Nowhere), Some(Scope::Home)), (Some(Scope::Nowhere), false));
     }
 
     /// The port and the path are written in files which cannot ask the program for them.

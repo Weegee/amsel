@@ -105,5 +105,7 @@ Auf einem Mietserver sind diese Schritte noch nicht erprobt. Für einen einzelne
 |---|---|
 | Dein Router öffnet Ports, aber niemand kommt durch | Vielleicht lässt deine Firewall nur Heimnetze herein: `amsel firewall allow --internet` |
 | Du hast selbst einen Port weitergeleitet | Leite den UDP-Port 27843 weiter, den Amsel immer nimmt, oder rufe mit `--port=PORT` an; findet Amsel deine öffentliche Adresse nicht, ergänze `--address=203.0.113.7` mit der, die dein Router zeigt |
+| Gäste kommen trotz „Erlauben“ nicht herein | Vielleicht weist eine eigene Regel sie vorher ab: `sudo ufw status numbered` |
+| Du rufst mit `--port=PORT` an | Die Regel von Amsel gilt nur für den Port 27843. Für den anderen Port nennt Amsel den Befehl |
 | Amsel meldet, dass dein Vermittler nicht antwortet | Prüfe den Dienst und die Firewall des Servers |
 | Die Seite sagt, der Link stamme aus einer älteren Fassung | Aktualisiere die Seite zusammen mit Amsel |

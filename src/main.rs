@@ -113,10 +113,10 @@ const TEST: &str = "test";
 
 #[derive(Debug)]
 enum Task {
+    Firewall(firewall::Action),
     Call(Box<Options>),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
-    Firewall(firewall::Action),
     /// Print the report of the running call.
     Report,
     /// No command at all: the short help.
@@ -916,7 +916,7 @@ fn source(camera: Option<&str>) -> Source {
 fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
     let listener = open_report();
-    if let Some(found) = options.firewall {
+    if let Some(found) = options.firewall.filter(|found| !found.assumed) {
         note(&firewall::warning(found));
     }
     // Before GStreamer starts a thread, which would keep the rights it was born with.
@@ -1026,10 +1026,7 @@ fn main() -> ExitCode {
     }
     options.scout.replace(Some(Scout::start(plan)));
     let log = start_log(&options);
-    // Whoever names another port has a rule of their own for it.
-    if matches!(options.port, 0 | amsel_core::net::PORT) {
-        options.firewall = firewall::in_the_way();
-    }
+    options.firewall = firewall::in_the_way(options.port);
     let code = if options.window {
         window::run(options, signal.clone(), &log)
     } else {

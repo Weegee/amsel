@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 use std::path::Path;
 
-use crate::{PORT, RANGES, Scope, installed, scope, system};
+use crate::{PORT, RANGES, Scope, holds, installed, system};
 
 /// With these comments the rules of Amsel are told from those of the user, which stay untouched.
 const HOME: &str = "amsel";
@@ -14,12 +14,15 @@ const ANYWHERE: [&str; 2] = ["0.0.0.0/0", "::/0"];
 /// A line of user.rules which begins with “### tuple ###”.
 #[derive(Debug, PartialEq, Eq)]
 struct Rule {
+    /// Otherwise it turns away, and the rules after it do not count for these addresses.
+    lets_in: bool,
     from: String,
     comment: String,
 }
 
-/// Reads such a line if it lets our port in at all addresses of this computer.
-fn read(line: &str) -> Option<Rule> {
+/// Reads such a line if it is about this port at all addresses of this computer. A rule for a single
+/// interface is left out: calls come in by others as well, and which one that is only root may see.
+fn read(line: &str, port: u16) -> Option<Rule> {
     let mut words = line.strip_prefix("### tuple ### ")?.split_whitespace();
     let action = words.next()?;
     let [protocol, ports, to, from_port, from] = std::array::from_fn(|_| words.next().unwrap_or_default());
@@ -27,28 +30,41 @@ fn read(line: &str) -> Option<Rule> {
     for word in words {
         match word.strip_prefix("comment=") {
             Some(hex) => comment = unhex(hex)?,
-            None => inward |= word == "in" || word.starts_with("in_"),
+            None => inward |= word == "in",
         }
     }
-    let lets_in = matches!(action.split('_').next(), Some("allow" | "limit"));
-    let good = lets_in
-        && inward
+    let lets_in = match action.split('_').next()? {
+        "allow" | "limit" => true,
+        "deny" | "reject" => false,
+        _ => return None,
+    };
+    let good = inward
         && matches!(protocol, "udp" | "any")
-        && ports.split(',').any(covers)
+        && ports.split(',').any(|ports| covers(ports, port))
         && ANYWHERE.contains(&to)
         && from_port == "any";
-    good.then(|| Rule { from: from.into(), comment })
+    good.then(|| Rule { lets_in, from: from.into(), comment })
 }
 
-fn covers(ports: &str) -> bool {
+fn covers(ports: &str, port: u16) -> bool {
     match ports.split_once(':') {
         _ if ports == "any" => true,
         Some((first, last)) => {
             let ends = (first.parse::<u16>(), last.parse::<u16>());
-            matches!(ends, (Ok(first), Ok(last)) if (first..=last).contains(&PORT))
+            matches!(ends, (Ok(first), Ok(last)) if (first..=last).contains(&port))
         }
-        None => ports.parse() == Ok(PORT),
+        None => ports.parse() == Ok(port),
     }
+}
+
+/// Whether calls from all of this range get in: the first rule about it decides.
+fn open(rules: &[Rule], range: &str) -> bool {
+    let about = |rule: &&Rule| match rule.lets_in {
+        true => holds(&rule.from, range),
+        // Turning away a part of it is enough.
+        false => holds(&rule.from, range) || holds(range, &rule.from),
+    };
+    rules.iter().find(about).is_some_and(|rule| rule.lets_in)
 }
 
 fn unhex(text: &str) -> Option<String> {
@@ -80,25 +96,38 @@ impl Ufw<'_> {
     }
 
     /// None if only root may read them.
-    fn rules(&self) -> Option<Vec<Rule>> {
+    fn rules(&self, port: u16) -> Option<Vec<Rule>> {
         let mut text = std::fs::read_to_string(self.0.join("etc/ufw/user.rules")).ok()?;
         text.push('\n');
         text += &std::fs::read_to_string(self.0.join("etc/ufw/user6.rules")).unwrap_or_default();
-        Some(text.lines().filter_map(read).collect())
+        Some(text.lines().filter_map(|line| read(line, port)).collect())
     }
 
-    pub fn scope(&self, own: &[IpAddr]) -> Option<Scope> {
-        let rules = self.rules()?;
-        if rules.iter().any(|rule| rule.from == ANYWHERE[0]) {
-            return Some(Scope::Everywhere);
-        }
-        Some(scope(rules.iter().map(|rule| rule.from.as_str()), own))
+    /// How far calls get in to this port. With `own`, the addresses of this computer in home
+    /// networks, only the way from those networks counts, otherwise from all of them.
+    pub fn scope(&self, own: &[IpAddr], port: u16) -> Option<Scope> {
+        let rules = self.rules(port)?;
+        let home = match own {
+            [] => RANGES.iter().filter(|range| !range.contains(':')).all(|range| open(&rules, range)),
+            _ => own.iter().all(|ip| open(&rules, &ip.to_string())),
+        };
+        Some(match home {
+            false => Scope::Nowhere,
+            // A single address which the user shuts out leaves the internet open.
+            true if rules.iter().any(|rule| rule.lets_in && rule.from == ANYWHERE[0]) => Scope::Everywhere,
+            true => Scope::Home,
+        })
     }
 
     /// Adds what is missing. Rules of the user are neither changed nor added again.
     pub fn allow(&self, internet: bool) -> Result<(), String> {
-        let rules = self.rules().ok_or("the rules of ufw cannot be read")?;
-        let there = |from: &str| rules.iter().any(|rule| rule.from == from);
+        let rules = self.rules(PORT).ok_or("the rules of ufw cannot be read")?;
+        // A new rule comes after those which are there. Turning one of the user around is up to them.
+        let shut = |range: &str| rules.iter().any(|rule| !rule.lets_in && holds(&rule.from, range));
+        if RANGES.iter().filter(|range| !range.contains(':')).all(|range| shut(range)) {
+            return Err("a rule of your own turns calls away first: see “sudo ufw status numbered”".into());
+        }
+        let there = |from: &str| rules.iter().any(|rule| rule.lets_in && rule.from == from);
         let mut missing: Vec<(&str, &str)> = Vec::new();
         if internet {
             missing.extend(Some(("any", INTERNET)).filter(|_| !there(ANYWHERE[0])));
@@ -123,7 +152,7 @@ impl Ufw<'_> {
 
     /// Removes the rules of Amsel, and no other.
     pub fn remove(&self) -> Result<(), String> {
-        let rules = self.rules().ok_or("the rules of ufw cannot be read")?;
+        let rules = self.rules(PORT).ok_or("the rules of ufw cannot be read")?;
         for range in RANGES {
             if rules.iter().any(|rule| rule.comment == HOME && rule.from == range) {
                 delete(range)?;
@@ -178,17 +207,20 @@ mod tests {
 
     #[test]
     fn a_rule_counts_only_if_it_lets_our_port_in() {
-        assert_eq!(read(OURS), Some(Rule { from: "192.168.0.0/16".into(), comment: "amsel".into() }));
+        assert_eq!(
+            read(OURS, PORT),
+            Some(Rule { lets_in: true, from: "192.168.0.0/16".into(), comment: "amsel".into() })
+        );
         for good in [
             "### tuple ### allow any any 0.0.0.0/0 any 192.168.178.0/24 in",
-            "### tuple ### limit udp 27843 0.0.0.0/0 any 0.0.0.0/0 in_wlan0",
+            "### tuple ### limit udp 27843 0.0.0.0/0 any 0.0.0.0/0 in",
             "### tuple ### allow_log udp 5000,27000:28000 0.0.0.0/0 any 0.0.0.0/0 in",
             "### tuple ### allow udp 27843 0.0.0.0/0 any 0.0.0.0/0 Amsel - in",
         ] {
-            assert!(read(good).is_some(), "{good}");
+            assert!(read(good, PORT).is_some_and(|rule| rule.lets_in), "{good}");
         }
         for bad in [
-            "### tuple ### deny udp 27843 0.0.0.0/0 any 0.0.0.0/0 in",
+            "### tuple ### allow udp 27843 0.0.0.0/0 any 0.0.0.0/0 in_docker0",
             "### tuple ### allow tcp 27843 0.0.0.0/0 any 0.0.0.0/0 in",
             "### tuple ### allow udp 27844 0.0.0.0/0 any 0.0.0.0/0 in",
             "### tuple ### allow udp 27843 0.0.0.0/0 any 0.0.0.0/0 out",
@@ -197,8 +229,41 @@ mod tests {
             "### tuple ### allow udp 27843",
             "-A ufw-user-input -p udp --dport 27843 -j ACCEPT",
         ] {
-            assert_eq!(read(bad), None, "{bad}");
+            assert_eq!(read(bad, PORT), None, "{bad}");
         }
+    }
+
+    /// ufw goes through its rules from the top, and the first one about a call decides.
+    #[test]
+    fn the_first_rule_about_a_call_decides() {
+        let line = |action: &str, port: &str, from: &str| {
+            format!("### tuple ### {action} udp {port} 0.0.0.0/0 any {from} in\n")
+        };
+        let (any, home) = ("0.0.0.0/0", "192.168.0.0/16");
+        let ours = line("allow", "27843", home);
+        for (name, rules, port, expected) in [
+            ("deny-first", line("deny", "27843", any) + &ours, PORT, Scope::Nowhere),
+            ("reject-home", line("reject", "any", home) + &line("allow", "27843", any), PORT, Scope::Nowhere),
+            ("deny-last", ours.clone() + &line("deny", "27843", any), PORT, Scope::Home),
+            ("deny-other", line("deny", "27843", "10.0.0.0/8") + &ours, PORT, Scope::Home),
+            (
+                "deny-one",
+                line("deny", "any", "203.0.113.9") + &line("allow", "27843", any),
+                PORT,
+                Scope::Everywhere,
+            ),
+            ("other-port", ours.clone(), 40000, Scope::Nowhere),
+            ("its-port", line("allow", "40000", home), 40000, Scope::Home),
+        ] {
+            let root = folder(name, "ENABLED=yes\n", "", Some(&rules));
+            let own = ["192.168.178.20".parse().unwrap()];
+            assert_eq!(Ufw(&root).scope(&own, port), Some(expected), "{name}");
+            std::fs::remove_dir_all(root).unwrap();
+        }
+        // Nothing is added behind a rule which turns every call away.
+        let root = folder("shut", "ENABLED=yes\n", "", Some(&line("deny", "27843", any)));
+        assert!(Ufw(&root).allow(false).unwrap_err().contains("your own"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -237,7 +302,7 @@ mod tests {
         ] {
             let root = folder(name, conf, default, rules);
             assert_eq!(Ufw(&root).active(), active, "{name}");
-            assert_eq!(Ufw(&root).scope(&own), expected, "{name}");
+            assert_eq!(Ufw(&root).scope(&own, PORT), expected, "{name}");
             std::fs::remove_dir_all(root).unwrap();
         }
         assert!(!Ufw(Path::new("/nowhere")).active(), "without ufw nothing is claimed");

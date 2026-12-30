@@ -105,5 +105,7 @@ These steps are not tried on a rented server yet. For one call alone `--relay=HO
 |---|---|
 | Your router opens ports, but nobody gets through | Your firewall may let in home networks only: `amsel firewall allow --internet` |
 | You have forwarded a port yourself | Forward UDP port 27843, which Amsel always uses, or call with `--port=PORT`; if Amsel does not find your public address, add `--address=203.0.113.7` with the one your router shows |
+| Guests stay out although you have chosen “Allow” | A rule of your own may turn them away first: `sudo ufw status numbered` |
+| You call with `--port=PORT` | The rule of Amsel is for port 27843 alone. Amsel names the command for the other port |
 | Amsel says that your server does not answer | Check the service and the firewall of the server |
 | The page says the link is from an older version | Update the page together with Amsel |

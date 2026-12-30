@@ -12,7 +12,7 @@ pub mod link;
 pub mod measure;
 pub mod media;
 pub mod net;
-pub mod place;
+mod place;
 mod playout;
 pub mod push;
 pub mod rate;
@@ -23,6 +23,8 @@ pub mod trouble;
 pub mod turn;
 mod upnp;
 pub mod ways;
+
+pub use place::Place;
 
 /// Why a call could not begin or go on, for the program to say in the user's words.
 #[derive(Clone, PartialEq, Eq, Debug)]

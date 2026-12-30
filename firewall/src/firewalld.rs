@@ -43,9 +43,13 @@ impl Bus for System {
 
 /// The rule for guests of one range, as firewalld writes it itself.
 fn home(range: &str) -> String {
+    guests(range, PORT)
+}
+
+fn guests(range: &str, port: u16) -> String {
     let family = if range.contains(':') { "ipv6" } else { "ipv4" };
     format!(
-        "rule family=\"{family}\" source address=\"{range}\" port port=\"{PORT}\" protocol=\"udp\" accept"
+        "rule family=\"{family}\" source address=\"{range}\" port port=\"{port}\" protocol=\"udp\" accept"
     )
 }
 
@@ -58,24 +62,25 @@ fn strings(value: &Value) -> impl Iterator<Item = &str> {
 }
 
 /// How far a zone lets calls in.
-fn zone_scope(settings: &Value, own: &[IpAddr]) -> Scope {
+fn zone_scope(settings: &Value, own: &[IpAddr], wanted: u16) -> Scope {
     let get = |name: &str| &settings[name]["data"];
     let port = |entry: &Value| {
         let (ports, protocol) = (entry[0].as_str().unwrap_or_default(), entry[1].as_str());
         let (first, last) = ports.split_once('-').unwrap_or((ports, ports));
         let ends = (first.parse::<u16>(), last.parse::<u16>());
-        protocol == Some("udp") && matches!(ends, (Ok(first), Ok(last)) if (first..=last).contains(&PORT))
+        protocol == Some("udp") && matches!(ends, (Ok(first), Ok(last)) if (first..=last).contains(&wanted))
     };
     let open = get("target").as_str() == Some("ACCEPT")
         || get("ports").as_array().is_some_and(|ports| ports.iter().any(port))
-        || strings(get("services")).any(|service| service == "amsel")
-        || strings(get("rules_str")).any(|rule| rule == internet());
+        || wanted == PORT
+            && (strings(get("services")).any(|service| service == "amsel")
+                || strings(get("rules_str")).any(|rule| rule == internet()));
     if open {
         return Scope::Everywhere;
     }
     let from: Vec<&str> = RANGES
         .into_iter()
-        .filter(|range| strings(get("rules_str")).any(|rule| rule == home(range)))
+        .filter(|range| strings(get("rules_str")).any(|rule| rule == guests(range, wanted)))
         .collect();
     scope(from.iter().copied(), own)
 }
@@ -123,9 +128,15 @@ impl Firewalld<'_> {
     }
 
     /// None if firewalld tells only root.
-    pub fn scope(&self, own: &[IpAddr]) -> Option<Scope> {
+    pub fn scope(&self, own: &[IpAddr], port: u16) -> Option<Scope> {
         let zones = self.zones().ok()?;
-        Some(zones.iter().map(|(_, settings)| zone_scope(settings, own)).min().unwrap_or(Scope::Everywhere))
+        Some(
+            zones
+                .iter()
+                .map(|(_, settings)| zone_scope(settings, own, port))
+                .min()
+                .unwrap_or(Scope::Everywhere),
+        )
     }
 
     /// Adds what is missing in the zones a call can come in by.
@@ -133,7 +144,7 @@ impl Firewalld<'_> {
         let mut added = Vec::new();
         for (zone, settings) in self.zones()? {
             // The user has opened it already.
-            if zone_scope(&settings, &[]) == Scope::Everywhere
+            if zone_scope(&settings, &[], PORT) == Scope::Everywhere
                 && !strings(&settings["rules_str"]["data"]).any(|rule| rule == internet())
             {
                 continue;
@@ -277,17 +288,21 @@ mod tests {
         let fake = Fake::new(json!([]));
         let firewall = Firewalld(&fake);
         assert!(firewall.active());
-        assert_eq!(firewall.scope(&[]), Some(Scope::Nowhere));
+        assert_eq!(firewall.scope(&[], PORT), Some(Scope::Nowhere));
         fake.rules.borrow_mut().insert(("home".into(), true), vec!["rule of the user".into()]);
         firewall.allow(false).unwrap();
-        assert_eq!(firewall.scope(&[]), Some(Scope::Home));
+        assert_eq!(firewall.scope(&[], PORT), Some(Scope::Home));
         assert_eq!(count(&fake), 1 + 2 * 2 * RANGES.len(), "two zones, lasting and running, not docker");
         firewall.allow(false).unwrap();
         assert_eq!(count(&fake), 1 + 2 * 2 * RANGES.len(), "nothing twice");
         firewall.allow(true).unwrap();
-        assert_eq!(firewall.scope(&[]), Some(Scope::Everywhere));
+        assert_eq!(firewall.scope(&[], PORT), Some(Scope::Everywhere));
         firewall.allow(false).unwrap();
-        assert_eq!(firewall.scope(&[]), Some(Scope::Home), "the narrow rule takes the place of the wide one");
+        assert_eq!(
+            firewall.scope(&[], PORT),
+            Some(Scope::Home),
+            "the narrow rule takes the place of the wide one"
+        );
         firewall.remove().unwrap();
         assert_eq!(count(&fake), 1, "the rule of the user stays");
     }
@@ -302,11 +317,11 @@ mod tests {
     #[test]
     fn a_zone_the_user_has_opened_stays_as_it_is() {
         let fake = Fake::new(json!([["1025-65535", "udp"]]));
-        assert_eq!(Firewalld(&fake).scope(&[]), Some(Scope::Everywhere), "as in Fedora Workstation");
+        assert_eq!(Firewalld(&fake).scope(&[], PORT), Some(Scope::Everywhere), "as in Fedora Workstation");
         Firewalld(&fake).allow(false).unwrap();
         assert_eq!(count(&fake), 0);
         for other in [json!([["1025-65535", "tcp"]]), json!([["80", "udp"]])] {
-            assert_eq!(Firewalld(&Fake::new(other)).scope(&[]), Some(Scope::Nowhere));
+            assert_eq!(Firewalld(&Fake::new(other)).scope(&[], PORT), Some(Scope::Nowhere));
         }
     }
 }
