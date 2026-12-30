@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Screen readers such as Orca now find the buttons, fields and messages of the window and can press them, see `docs/screen-reader.md`. Not yet tried with Orca itself.
 - `man amsel` explains every command and option, and `amsel log --help` those of the debug log, in English and German.
 - Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.

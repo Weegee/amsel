@@ -56,6 +56,7 @@ Blockiert der Browser deines Gastes UDP, kommt kein Anruf zustande: siehe [„De
 ## Mehr
 
 - [Kontakte mit iPhone anrufen](docs/de/contacts.md)
+- [Amsel mit einem Bildschirmleser nutzen](docs/de/screen-reader.md)
 - [Debug-Log: Fehler finden](docs/de/debug-log.md)
 - [Fehler finden, Bericht sichern](docs/de/troubles.md)
 - [Sicherheit: was einen Anruf schützt und was nicht](docs/development/security.md)

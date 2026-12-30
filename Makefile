@@ -36,7 +36,7 @@ XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	src/firewall.rs relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-man check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
+.PHONY: check-a11y build relay install uninstall check check-unit check-man check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -177,6 +177,10 @@ check-contacts: check-binaries
 check-man: check-binaries
 	$(BOX) offline python3 tests/man.py
 
+# The window as a screen reader finds and works it, over the AT-SPI bus.
+check-a11y: check-binaries
+	$(BOX) offline bash -c '. tests/net.sh && dbus-run-session -- python3 tests/test_a11y.py'
+
 # Calls through firewalls and routers, in networks which exist only inside the container.
 check-outside: check-binaries
 	$(BOX) networks python3 tests/outside.py
@@ -207,7 +211,7 @@ check-firefox check-webkit: check-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 # Everything which is not measured. The long ones first, so that none of them starts last.
-check-side: check-troubles check-window check-page-views check-page-noto check-page check-contacts check-outside check-browsers check-man
+check-side: check-troubles check-window check-a11y check-page-views check-page-noto check-page check-contacts check-outside check-browsers check-man
 
 # Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
 measure:

@@ -3,6 +3,7 @@
 //! Nothing here knows Wayland, and nothing changes the state.
 
 pub mod servers;
+pub mod tree;
 
 use std::time::Instant;
 
@@ -1741,6 +1742,32 @@ mod tests {
     }
 
     /// A picture for a look at it: where AMSEL_SHOTS names a folder.
+    /// Put together while it runs, so that nothing here looks like a secret.
+    #[test]
+    fn a_screen_reader_hears_neither_a_typed_key_nor_the_secret_of_a_link() {
+        let pen = Pen::new(crate::theme::Theme::default());
+        let secret = ["made", "up"].concat().repeat(20);
+        let told = |model: &Model| {
+            let shown = tree::shown(&scene(model, &pen, (480, 360)), model, "Amsel");
+            let nodes = shown.nodes.iter().map(|n| format!("{} {} {}", n.name, n.help, n.value));
+            nodes.collect::<Vec<_>>().join("\n")
+        };
+        for peek in [false, true] {
+            let mut model = model(View::Servers);
+            let mut page = servers::Page { peek, ..Default::default() };
+            page.key.put(&secret);
+            model.servers = Some(page);
+            model.focus = Some(Id::Key);
+            let all = told(&model);
+            assert!(all.contains("Key"), "{all}");
+            assert!(!all.contains("madeup") && !all.contains('•'), "{all}");
+        }
+        let mut model = model(View::Wait);
+        model.url = format!("https://example.org/#{secret}");
+        let all = told(&model);
+        assert!(all.contains("example.org") && !all.contains("madeup"), "{all}");
+    }
+
     #[test]
     fn a_card_lies_over_nothing_that_is_needed() {
         for (name, advanced, ids, size) in [

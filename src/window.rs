@@ -24,6 +24,7 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
+use crate::a11y::{Reader, Said};
 use crate::firewall;
 use crate::health::{self, Health, Mood, Remedy, Values};
 use crate::layers::{Layer, Spread, Video};
@@ -171,6 +172,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     // Before the program gives up the right to start others, and with the desktop still in reach.
     let door = Door::new();
     let gate = options.firewall.filter(firewall::Found::is_usual).and_then(|_| firewall::Door::new());
+    let reader = Reader::start();
     prepare_environment();
     let devices = video_devices();
     let listener = open_report();
@@ -195,7 +197,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     if let Err(status) = crate::gstreamer_ready() {
         return status;
     }
-    match window(options, signal.clone(), restricted, devices, connection, (door, gate)) {
+    match window(options, signal.clone(), restricted, devices, connection, (door, gate, reader)) {
         Ok(failed) => match (signal.load(Relaxed), failed) {
             (0, false) => ExitCode::SUCCESS,
             (0, true) => ExitCode::FAILURE,
@@ -226,7 +228,7 @@ fn window(
     restricted: &'static str,
     devices: Vec<PathBuf>,
     connection: Connection,
-    (door, gate): (Door, Option<firewall::Door>),
+    (door, gate, reader): (Door, Option<firewall::Door>, Reader),
 ) -> Result<bool> {
     let (events, wayland) = open(connection, "Amsel", wayland::SIZE)?;
     let (tell, notices) = channel::<Notice>();
@@ -246,6 +248,7 @@ fn window(
     let camera = options.camera.as_deref();
     let mut app = App::new(printer, camera, wayland, Some(video), base, cameras(&devices));
     app.door = door;
+    app.listen(&events, reader)?;
     app.timeline = options.timeline.clone();
     app.model.told = options.told.clone();
     app.model.firewall = options.firewall.and_then(|found| match gate {
@@ -291,6 +294,8 @@ pub fn servers(connection: Connection) -> Result<()> {
     events.handle().insert_source(answers, hear).map_err(|e| e.error).context("answers")?;
     let base = wayland.layers.window();
     let mut app = App::new(None, None, wayland, None, base, Vec::new());
+    app.title = gettext("Your own servers");
+    app.listen(&events, Reader::start())?;
     app.model.view = View::Servers;
     // There is no call to end before it closes.
     app.finished = true;
@@ -317,6 +322,68 @@ fn show(mut events: EventLoop<'static, App>, mut app: App) -> Result<bool> {
         app.render()?;
     }
     Ok(app.failed)
+}
+
+/// The window as a screen reader hears it.
+impl App {
+    fn listen(&mut self, events: &EventLoop<'static, App>, mut reader: Reader) -> Result<()> {
+        let (tell, heard) = channel::<Said>();
+        let hear = |arrival, _: &mut (), app: &mut App| {
+            if let Arrival::Msg(said) = arrival {
+                app.asked(said);
+            }
+        };
+        events.handle().insert_source(heard, hear).map_err(|e| e.error).context("screen reader")?;
+        reader.listen(move |said| {
+            let _ = tell.send(said);
+        });
+        self.reader = reader;
+        Ok(())
+    }
+
+    fn asked(&mut self, said: Said) {
+        match said {
+            Said::On => {
+                self.reader.on = true;
+                self.reader.forget();
+                self.dirty = true;
+            }
+            Said::Off => self.reader.on = false,
+            Said::Press(number) => self.reached(number, true),
+            Said::Focus(number) => self.reached(number, false),
+        }
+    }
+
+    /// Does what a click or a key would do, for something which is there and can be used now.
+    fn reached(&mut self, number: u64, press: bool) {
+        let Some(&(_, id)) = self.told.iter().find(|(n, _)| *n == number) else { return };
+        if self.closing {
+            return;
+        }
+        self.wake();
+        self.dirty = true;
+        // A field for typing has nothing to press: the keyboard goes there.
+        if press && !matches!(id, Id::Name | Id::Key) {
+            self.act(id);
+        } else {
+            self.model.focus = Some(id);
+            self.model.focus_visible = true;
+        }
+    }
+
+    /// Says what the window shows, with the buttons also while they are out of sight.
+    fn tell(&mut self) {
+        if !self.reader.on {
+            return;
+        }
+        let chrome = std::mem::replace(&mut self.model.chrome, true);
+        let scene = view::scene(&self.model, &self.pen, self.wayland.size);
+        self.model.chrome = chrome;
+        let mut shown = view::tree::shown(&scene, &self.model, &self.title);
+        shown.focused = self.wayland.focused;
+        self.told = view::tree::reachable(&scene, &shown);
+        self.reader.show(&shown);
+    }
 }
 
 /// What the person did, for the debug log. Device names are written only with redaction off.
@@ -362,6 +429,10 @@ pub struct App {
     door: Door,
     /// Asks for the rule of the firewall, if this program may.
     gate: Option<firewall::Door>,
+    reader: Reader,
+    /// What a screen reader may press, by the number it knows.
+    told: Vec<(u64, Id)>,
+    title: String,
     /// What that window works with.
     pub desk: Option<Desk>,
     /// How high it wanted to be so far.
@@ -481,6 +552,9 @@ impl App {
             scene: Scene::default(),
             door: Door::default(),
             gate: None,
+            reader: Reader::default(),
+            told: Vec::new(),
+            title: "Amsel".into(),
             desk: None,
             liked: 0.0,
             reach: Reach::default(),
@@ -968,6 +1042,7 @@ impl App {
             }
         }
         self.scene = scene;
+        self.tell();
         let (size, scale) = (self.wayland.size, self.wayland.scale);
         let mut moved = self.wayland.shape();
         let mut own = false;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amsel: one-to-one voice and video calls by link.
 
+mod a11y;
 mod contactcmd;
 mod debuglog;
 mod firewall;
@@ -1013,11 +1014,14 @@ impl Options {
 fn main() -> ExitCode {
     translations();
     no_core_dump();
-    // The process which sends for the program, see post.rs; for people this is no command.
+    // The processes which send for the program (post.rs) and speak for its window (a11y.rs); for
+    // people these are no commands.
     let mut words = std::env::args_os().skip(1);
-    let sender = words.next().is_some_and(|word| word == post::COMMAND) && words.next().is_none();
-    if sender && !std::io::stdin().is_terminal() {
-        return post::run();
+    let word = words.next().filter(|_| words.next().is_none() && !std::io::stdin().is_terminal());
+    match word.as_ref().and_then(|word| word.to_str()) {
+        Some(post::COMMAND) => return post::run(),
+        Some(a11y::COMMAND) => return a11y::bridge(),
+        _ => {}
     }
     let mut options = match arguments(std::env::args_os().skip(1)) {
         Ok(Task::Call(options)) => *options,

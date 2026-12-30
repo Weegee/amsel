@@ -44,3 +44,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends nftables miniup
 # The two firewalls of Linux desktops, for the cases with one on the computer of the program.
 RUN apt-get update && apt-get install -y --no-install-recommends ufw firewalld iptables systemd dbus python3-nftables \
  && rm -rf /var/lib/apt/lists/*
+# The AT-SPI bus, its registry and a client, for tests/test_a11y.py.
+RUN apt-get update && apt-get install -y --no-install-recommends at-spi2-core python3-gi gir1.2-atspi-2.0 \
+ && rm -rf /var/lib/apt/lists/*

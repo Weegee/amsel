@@ -16,6 +16,7 @@ depends=('cairo' 'gcc-libs' 'glibc' 'glib2' 'gstreamer>=1.28.10' 'gst-plugins-ba
          'libxkbcommon' 'pango' 'wayland')
 optdepends=('gst-plugin-va: H.264 on the graphics chip'
             'libsecret: keep the key of an own TURN server'
+            'at-spi2-core: use the window with a screen reader'
             'curl: use an own Cloudflare account for calls from outside'
             'polkit: let guests through ufw or firewalld')
 makedepends=('cargo' 'clang' 'gettext' 'make' 'pkgconf')

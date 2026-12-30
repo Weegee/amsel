@@ -86,6 +86,8 @@ pub struct Wayland {
     pub layers: Layers,
     pub configured: bool,
     pub size: (i32, i32),
+    /// The keyboard is in this window.
+    pub focused: bool,
     pub scale: f64,
     shaped: (i32, i32),
     least: (i32, i32),
@@ -156,6 +158,7 @@ impl Wayland {
             fraction,
             seat: None,
             keyboard: None,
+            focused: false,
             pointer: None,
             touch: None,
             finger: None,
@@ -307,9 +310,14 @@ impl KeyboardHandler for App {
         _: &[Keysym],
     ) {
         self.wayland.serial = serial;
+        self.wayland.focused = true;
+        self.changed();
     }
 
-    fn leave(&mut self, _: &Connection, _: &Hand, _: &WlKeyboard, _: &WlSurface, _: u32) {}
+    fn leave(&mut self, _: &Connection, _: &Hand, _: &WlKeyboard, _: &WlSurface, _: u32) {
+        self.wayland.focused = false;
+        self.changed();
+    }
 
     fn press_key(&mut self, _: &Connection, _: &Hand, _: &WlKeyboard, serial: u32, event: KeyEvent) {
         self.wayland.serial = serial;
