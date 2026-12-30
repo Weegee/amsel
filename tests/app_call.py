@@ -871,8 +871,9 @@ def main():
     # Soon after its start Android holds pop-ups back; the checks of a waiting guest need them.
     adb("shell", "settings", "put", "system", "notification_cooldown_enabled", "0")
     with sync_playwright() as playwright:
-        for call.case_name, case in (("app-settings", app_keeps_the_page),
-                                     ("app-guest", lambda: app_is_guest(page_url)),
+        for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
+                                     # After the case which walks through the introduction of the first start.
+                                     ("app-settings", app_keeps_the_page),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
