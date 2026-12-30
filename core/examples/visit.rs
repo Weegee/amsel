@@ -2,8 +2,11 @@
 //! A guest without picture and sound of its own, for tests/outside.py: reads a link from the
 //! standard input, joins the call for some seconds and says as one line of JSON how it went. With
 //! --addresses it only lists where the link leads to; tests use it with documentation addresses.
+//! With --announce it prints the sealed name with which a guest says that it is at this address,
+//! see core/src/near.rs; the test sends it from the right and from wrong places.
 
 use std::io::Read;
+use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -40,8 +43,10 @@ fn visit(link: &Link, stay: Duration) -> anyhow::Result<String> {
 fn main() -> ExitCode {
     let what = std::env::args().nth(1).unwrap_or_default();
     let stay = what.parse().map(Duration::from_secs);
-    if what != "--addresses" && stay.is_err() {
-        eprintln!("Usage: visit SECONDS|--addresses <LINK");
+    let place = std::env::args().nth(2).and_then(|text| text.parse::<SocketAddr>().ok());
+    let announce = place.filter(|_| what == "--announce");
+    if what != "--addresses" && announce.is_none() && stay.is_err() {
+        eprintln!("Usage: visit SECONDS|--addresses|--announce ADDRESS:PORT <LINK");
         return ExitCode::from(2);
     }
     let mut text = String::new();
@@ -52,6 +57,11 @@ fn main() -> ExitCode {
     };
     if what == "--addresses" {
         link.addresses.iter().for_each(|address| println!("{}", address.ip()));
+        return ExitCode::SUCCESS;
+    }
+    if let Some(place) = announce {
+        let name: String = link.invite.announce(place).iter().map(|byte| format!("{byte:02x}")).collect();
+        println!("{name}");
         return ExitCode::SUCCESS;
     }
     match visit(&link, stay.unwrap_or_default()) {

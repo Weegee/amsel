@@ -27,7 +27,8 @@ Without a case all of them run, side by side. Every case has computers of its ow
 
 With the firewall of a Linux desktop on the computer of the program and the guest in the same network:
 no call before, one after the helper has added its rule, and none after it has removed it. That is a
-guest which cannot say where it is, like a browser; one which can gets in without any rule:
+guest which cannot say where it is, like a browser; one which can gets in without any rule, and one
+which forges that stays out:
 
   ufw       ufw as it is after “ufw enable”
   firewalld firewalld with its zone “public”
@@ -54,6 +55,7 @@ Run inside `tests/box.sh networks`. Exit: 0 all passed, 1 a failure, 2 usage, 3 
 BLOCKED. Links are secrets and are never printed or written.
 """
 
+import base64
 import json
 import os
 import pathlib
@@ -105,10 +107,31 @@ FIREWALL = """table inet wall {{
     drop
   }}
 }}"""
-# A guest which cannot say in its network where it is.
+# A guest which cannot say in its network where it is; only the announcements of SHOUT get out. What
+# the program sends to the port of its call is counted.
 MUTE = """table inet mute {
-  chain out { type filter hook output priority 0; policy accept; udp dport 5353 drop; }
+  chain out { type filter hook output priority 0; policy accept; udp dport 5353 meta mark != 7 drop; }
 }"""
+ANSWERS = """table inet answers {{
+  counter heard {{ }}
+  chain in {{ type filter hook input priority -300; policy accept; ip saddr 192.168.1.2 udp dport {port} counter name heard; }}
+}}"""
+# Announces a sealed name like core/src/near.rs, but from any port, also one which is in use:
+# SOURCE PORT NAME TIMES
+SHOUT = """
+import socket, struct, sys, time
+source, port, name, times = sys.argv[1], int(sys.argv[2]), sys.argv[3].encode(), int(sys.argv[4])
+question = struct.pack("!6H", 0, 0, 1, 0, 0, 0) + bytes([len(name)]) + name + b"\\5local\\0\\0\\1\\0\\1"
+udp = struct.pack("!4H", port, 5353, 8 + len(question), 0) + question
+ends = socket.inet_aton(source) + socket.inet_aton("224.0.0.251")
+head = struct.pack("!2B3H2BH", 0x45, 0, 0, 0, 0, 1, 17, 0) + ends
+out = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
+out.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, 7)
+out.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(source))
+for _ in range(times):
+    out.sendto(head + udp, ("224.0.0.251", 0))
+    time.sleep(0.2)
+"""
 NAT = """table ip nat {{
   chain post {{ type nat hook postrouting priority 100; oifname "{outer}" masquerade {how}; }}
 }}"""
@@ -365,7 +388,61 @@ def through_wall(net, case):
     if case == "ufw":
         verdicts += rules_of_the_user(net, env, helper, status)
     helper("remove")
+    if case == "ufw":
+        verdicts += forged(net, lambda: program()[1])
     return verdicts + announced(net, case, lambda: visit(program()[1]), rules)
+
+
+def forged(net, link):
+    """Announcements which are not true: the program sends nothing back, and there is no call."""
+    own = "192.168.1.3"
+
+    def arrives(url):
+        """A silent guest which tries to get in, and the port it does that from."""
+        guest = net.start("guest", str(VISIT), "3", stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        guest.stdin.write(url)
+        guest.stdin.close()
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            for line in net.on("guest", "ss", "-Hunap").stdout.splitlines():
+                if f"pid={guest.pid}," in line:
+                    port = int(next(word for word in line.split() if word.startswith(own)).split(":")[1])
+                    net.rules("guest", ANSWERS.format(port=port))
+                    return guest, port
+            time.sleep(0.05)
+        raise subprocess.CalledProcessError(1, ["", "", "", "", "visit"], stderr="the guest opens no port")
+
+    def shout(url, named, port):
+        """How often the program answers if the guest says from `port` that it is at `named`."""
+        name = net.on("guest", str(VISIT), "--announce", f"{own}:{named}", input=url).stdout.strip()
+        net.on("guest", "python3", "-c", SHOUT, own, str(port), name, "5")
+        told = json.loads(net.on("guest", "nft", "-j", "reset", "counter", "inet", "answers", "heard").stdout)
+        return next(o["counter"]["packets"] for o in told["nftables"] if "counter" in o)
+
+    def came(guest):
+        said = json.loads(guest.stdout.read())
+        net.on("guest", "nft", "delete", "table", "inet", "answers")
+        return said["connected_ms"] is not None
+
+    # The same link with one bit of its secret changed, which begins behind the version.
+    url = link()
+    page, _, fragment = url.partition("#")
+    secret = bytearray(base64.urlsafe_b64decode(fragment + "=" * (-len(fragment) % 4)))
+    secret[1] ^= 1
+    stranger = f"{page}#{base64.urlsafe_b64encode(secret).decode().rstrip('=')}"
+    guest, port = arrives(url)
+    verdicts = []
+    for how, answers in (("with another key", shout(stranger, port, port)),
+                         ("naming another port", shout(url, port + 1, port)),
+                         ("from another port", shout(url, port, port + 1))):
+        verdicts.append((answers == 0, f"forged, {how}: {answers} packets come back"))
+    verdicts.append((not came(guest), "forged: no guest gets in"))
+    # The same way with the truth, or the checks above would show nothing.
+    url = link()
+    guest, port = arrives(url)
+    answers = shout(url, port, port)
+    verdicts.append((came(guest) and answers > 0, "the control: the same with the right key and port gets in"))
+    return verdicts
 
 
 def announced(net, case, call, rules):
