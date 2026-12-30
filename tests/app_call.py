@@ -61,6 +61,15 @@ def written(words):
     return words in said
 
 
+def what_happened():
+    """What Android did of late with the app's windows and process, for a failure nobody watched.
+    The log of events names no extras, so no link is in it."""
+    for line in [line for line in adb("logcat", "-b", "events", "-d").splitlines()
+                 if re.search(r"wm_task_removed|(wm_(create|finish|destroy)\w*|am_(kill|proc_died|anr|crash)).*amsel",
+                              line) and "http" not in line][-20:]:
+        print("DIAG    ", line[:200], flush=True)
+
+
 class App:
     """The app in the emulator. A new trial forgets the events of the call before."""
 
@@ -77,8 +86,11 @@ class App:
         """Waits for the app's own window: `am start -W` is done with the activity which only hands over,
         and on a busy machine the window comes long after it."""
         end = time.monotonic() + timeout
-        while time.monotonic() < end and not focused_on(rf"{APP}/{APP}\.MainActivity"):
+        while time.monotonic() < end:
+            if focused_on(rf"{APP}/{APP}\.MainActivity"):
+                return
             time.sleep(0.5)
+        what_happened()
 
     def events(self, name):
         lines = adb("shell", f"run-as {APP} cat files/events").splitlines()
@@ -137,6 +149,8 @@ class App:
         end = time.monotonic() + timeout
         while time.monotonic() < end and self.told(*words) <= before:
             time.sleep(0.5)
+        if self.told(*words) <= before:
+            what_happened()
         return check(self.told(*words) > before, what)
 
     def does(self, what, action, *words):
@@ -344,6 +358,8 @@ def answers(ids):
 
 def fresh(*granted):
     """As after the installation: no introduction seen, nothing allowed or refused."""
+    # An earlier case may have left the settings open on top of the app's task.
+    adb("shell", "am", "force-stop", "com.android.settings")
     adb("shell", "pm", "clear", APP)
     for name in ("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS", "ACCESS_LOCAL_NETWORK"):
         permission = f"android.permission.{name}"
