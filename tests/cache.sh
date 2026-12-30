@@ -35,7 +35,7 @@ key=$({
     cat tests/Containerfile tests/box.sh
     # Without the versions of this project, so that a release does not start from nothing.
     grep -hv '^version = ' Cargo.toml core/Cargo.toml relay/Cargo.toml fuzz/Cargo.toml
-    grep FLAGS Makefile
+    grep -E 'FLAGS|CARGO_PROFILE' Makefile
     packages 0
 } 2>/dev/null | sha256sum | cut -c1-16)
 [[ $key =~ ^[0-9a-f]{16}$ ]] || exit 0

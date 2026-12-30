@@ -106,9 +106,11 @@ fuzz:
 		target/box/fuzz/$(FUZZ_TARGET)/release/$$name -max_total_time=$(FUZZ_SECONDS) -max_len=600 \
 			-artifact_prefix=target/fuzz/ target/fuzz/$$name; done'
 
+# The same code as in the release, but without LTO: linking every test program with it took several
+# minutes. The calls below and the package test the program with LTO.
 check-unit: cache-fill
 	$(BOX) online cargo fetch --locked
-	$(BOX) offline cargo test --release --locked --offline -j$(CARGO_JOBS) --workspace
+	$(BOX) offline env CARGO_PROFILE_RELEASE_LTO=off cargo test --release --locked --offline -j$(CARGO_JOBS) --workspace
 
 check-text: check-unit
 	$(BOX) offline python3 tools/build-troubles.py --check
