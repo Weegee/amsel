@@ -12,6 +12,8 @@ mod codec;
 mod egl;
 #[cfg_attr(all(not(target_os = "android"), not(test)), expect(dead_code, reason = "only tested here"))]
 mod opus;
+#[cfg_attr(all(not(target_os = "android"), not(test)), expect(dead_code, reason = "only tested here"))]
+mod outside;
 #[cfg(target_os = "android")]
 mod receiving;
 #[cfg(target_os = "android")]

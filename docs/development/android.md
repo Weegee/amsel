@@ -38,7 +38,7 @@ Die Werte am Gerät sind noch nicht gemessen.
 - **Im Hintergrund:** Vor dem Beitritt oder dem Hereinlassen ist die Kamera aus, solange die App nicht zu sehen ist (`Call.rest`); das Mikrofon öffnet der Kern erst mit dem Anruf. Beim Gast läuft dann auch der Dienst nicht: Android darf den Prozess beenden, dann öffnet man den Link noch einmal. Der Gastgeber behält den Dienst, sonst käme kein Gast an. Im Anruf läuft alles weiter.
 - **Aussehen:** wie gewählt, [Gastseite A und Fenster](views/).
 - **Wie auf der Gastseite:** `More` (das Blatt „Mehr“ samt Hilfe, Werten und Lautsprecher), `Tour` (Einführung) und `Pictures` (Lage, Tauschen und Ziehen der Bilder). Blatt und Einführung sind Teile des Fensters, keine Dialoge, damit Zurück sie einzeln schließt und der Emulatortest sie erreicht.
-- **Anrufe von außen:** Bevor ein Link entsteht, sammelt `Relays` Router, öffentlichen Server und eigene Vermittler als Text; `plan` in `app.rs` macht daraus den `Plan` des Kerns. Die Seite dafür (`RelayPage`) ist wie im Fenster am PC gewählt, Liste und Formular zusammen. Hilft ein eigener Vermittler nicht oder kommt vom Gast nichts an, führt ein Knopf beim Warten dorthin.
+- **Anrufe von außen:** Bevor ein Link entsteht, sammelt `Relays` Router, öffentlichen Server und eigene Vermittler als Text; `plan` in `outside.rs` macht daraus den `Plan` des Kerns. Die Seite dafür (`RelayPage`) ist wie im Fenster am PC gewählt, Liste und Formular zusammen. Hilft ein eigener Vermittler nicht oder kommt vom Gast nichts an, führt ein Knopf beim Warten dorthin.
 - **Tauschen:** Die beiden Flächen bleiben, nur ihre Größe und Reihenfolge ändern sich (`setZOrderMediaOverlay`); der Kern merkt davon nichts.
 
 ## Offen

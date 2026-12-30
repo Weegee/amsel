@@ -87,7 +87,7 @@ Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die K
 
 ## Offen
 
-- **Android:** Karte und Werte fehlen in der App. Nur `vpn-closed`, `vpn-unheard`, `link-outdated` und `network-changed` zeigt sie als Satz (`ADVICE` in `android/native/src/app.rs`).
+- **Android:** Karte und Werte fehlen in der App. Nur `vpn-closed`, `vpn-unheard`, `nobody-heard`, `link-outdated` und `network-changed` zeigt sie als Satz (`ADVICE` in `android/native/src/app.rs`).
 - **„An <Kontaktname> senden“:** Der Knopf heißt immer „An mein Gegenüber senden“, bis es Kontakte gibt und der Link einen Namen trägt.
 - **Programm:** erkennt schwarze und dunkle Bilder, einen Neustart von PipeWire und falsche Geräte nicht. Nach dem Neustart von PipeWire kann es wegen seiner eingeschränkten Rechte keine neue Verbindung öffnen.
 - **Echo und Übersteuern:** kommen mit der Sprachkette als weitere Regeln.
