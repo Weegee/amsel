@@ -3,6 +3,22 @@
 Alle Zahlen: Steam Deck (AMD), Container, je drei Läufe, Mittel ± Standardabweichung. Sie gelten nicht für luna (Intel, lüfterlos).
 Neu messen: `make measure`, vergleichen: `python3 tests/compare.py ALT.json NEU.json`.
 
+## 2026-12-30: Grafikpuffer der Vorschau in der App (Basis 28218ab)
+
+**Ergebnis:** Die Puffer hinter dem eigenen Bild belegen 13,2 statt 29,6 MiB.
+
+Emulator, Schirm auf 1008 × 2244 gestellt (er liefert 1008 × 1920), Vorschau als Gast vor „Join“, je ein Lauf von `make check-apk`. Puffer laut `dumpsys SurfaceFlinger`.
+
+| Fläche | vorher | nachher |
+|---|---|---|
+| eigenes Bild | 4 × 1008 × 1920, 29,6 MiB | 4 × 672 × 1280, 13,2 MiB |
+| Fenster der App | 3 × 1008 × 1920, 22,2 MiB | unverändert |
+| PSS der App | 52 MB | 52 MB (der Emulator zählt Grafikspeicher nicht mit) |
+
+- Am Handy gerechnet, nicht gemessen: bei 1008 × 2244 etwa 23 MiB weniger, bei 1344 × 2992 etwa 50 MiB.
+- Das Ziel von 100 MB und die 265 MB vom Gerät sind damit nicht geprüft.
+- Die Warteschlange der Kamera (5 Bilder zu 1280 × 720, etwa 7 MiB) steht nicht in dieser Liste und bleibt.
+
 ## 2026-12-29: Größe des APK (Basis 6166c92)
 
 **Ergebnis:** Das APK für das Handy hat 11,3 MB statt 12,7 MB.

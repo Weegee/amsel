@@ -698,6 +698,37 @@ def soon(true, timeout=10):
     return True
 
 
+def memory(moment):
+    """What the app holds in memory on a screen of the size of a phone's, with the buffers behind
+    its surfaces. The full answers of the system lie beside the pictures."""
+    adb("shell", "wm", "size", "1008x2244")
+    adb("shell", "wm", "density", "390")
+    time.sleep(8)
+    told = adb("shell", "dumpsys", "meminfo", APP)
+    (PICTURES / f"memory-{moment}.txt").write_text(told)
+    surfaces = adb("shell", "dumpsys", "SurfaceFlinger")
+    (PICTURES / f"surfaces-{moment}.txt").write_text(surfaces)
+    (PICTURES / f"call-{moment}-large.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True))
+    # The buffers of the app's window and of its picture: how many, how large.
+    found = {}
+    for name, layer in (("window", r"VRI\[MainActivity\]"), ("picture", rf"SurfaceView\[{APP}/")):
+        found[name] = [(int(w), int(h), float(size)) for size, w, h in
+                       re.findall(rf"name:(?:\w+ )?{layer}.*?size:([\d.]+)KiB, w/h:(\d+)x(\d+)", surfaces)]
+        sizes = ", ".join(sorted({f"{w}x{h}" for w, h, _ in found[name]}))
+        print(f"INFO     {call.case_name}: {moment}, {name}: {len(found[name])} buffers of {sizes or '?'}, "
+              f"{sum(size for *_, size in found[name]) / 1024:.1f} MiB", flush=True)
+    own = [(w, h) for w, h, _ in found["picture"]]
+    check(bool(own) and all(max(pair) <= 1280 and min(pair) <= 720 for pair in own),
+          f"the own picture has no more pixels than the camera delivers, also on a large screen: {sorted(set(own))}")
+    for name in ("TOTAL PSS", "Graphics", "Java Heap"):
+        line = re.search(rf"{name}:\s*(\d+)", told)
+        print(f"INFO     {call.case_name}: {moment}, {name} {int(line[1]) // 1024 if line else '?'} MB",
+              flush=True)
+    adb("shell", "wm", "size", "420x900")
+    adb("shell", "wm", "density", "168")
+    time.sleep(3)
+
+
 def app_looks_away(page_url):
     """Before the guest joins, another app in front stops the camera and the service."""
     amsel = Amsel(page_url, 540)
@@ -705,6 +736,7 @@ def app_looks_away(page_url):
         app = App(link=amsel.link(), films=True)
         app.need("ready", 30)
         check(soon(lambda: app.filming() and app.serving()), "the preview before joining uses the camera")
+        memory("preview")
         app.leave()
         check(soon(lambda: not app.filming() and not app.serving()),
               "on the home screen before joining, camera and service are off")

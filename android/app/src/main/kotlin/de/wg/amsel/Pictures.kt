@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import de.wg.amsel.Call.Stage
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Where the two pictures lie, and what moves with them. In a talk one is small: a tap exchanges the
@@ -151,8 +152,13 @@ class Pictures(private val activity: MainActivity) {
         var ownHeight = short * 16 / 9
         if (!upright) ownWidth = ownHeight.also { ownHeight = ownWidth }
 
-        if (talking && !swapped) put(own, ownWidth, ownHeight, corner, beside, above)
-        else put(own, width, height, Gravity.CENTER, 0, 0)
+        if (talking && !swapped) {
+            put(own, ownWidth, ownHeight, corner, beside, above)
+            limit(own, ownWidth, ownHeight)
+        } else {
+            put(own, width, height, Gravity.CENTER, 0, 0)
+            limit(own, width, height)
+        }
 
         if (Call.width > 0) {
             if (talking && swapped) {
@@ -194,6 +200,16 @@ class Pictures(private val activity: MainActivity) {
         put(sign, dp(40), dp(40), Gravity.BOTTOM or side(!taken), edge(!taken) + dp(18), bars.bottom + dp(16))
     }
 
+    /**
+     * No more pixels behind the own picture than the camera delivers (sending.rs), in the shape of
+     * the view; the display makes it as large as the view. At the size of a phone's screen each of
+     * the surface's buffers would take several times the memory, for no sharper picture.
+     */
+    private fun limit(view: SurfaceView, width: Int, height: Int) {
+        val scale = minOf(1f, CAMERA_LONG / maxOf(width, height), CAMERA_SHORT / min(width, height))
+        view.holder.setFixedSize((width * scale).roundToInt(), (height * scale).roundToInt())
+    }
+
     /** Only the small picture takes taps and the keyboard. */
     private fun tap(view: View, small: Boolean, name: Int) {
         view.isClickable = small
@@ -215,5 +231,10 @@ class Pictures(private val activity: MainActivity) {
             old.marginStart == wanted.marginStart && old.marginEnd == wanted.marginEnd &&
             old.topMargin == wanted.topMargin && old.bottomMargin == wanted.bottomMargin
         if (!same) view.layoutParams = wanted
+    }
+
+    private companion object {
+        const val CAMERA_LONG = 1280f
+        const val CAMERA_SHORT = 720f
     }
 }

@@ -31,7 +31,7 @@ Die Werte am Gerät sind noch nicht gemessen.
 ## Aufbau
 
 - **Kern:** `amsel-core`. `android/native/` ist eine Bibliothek in Rust, die `media::Platform` für Android erfüllt. `app.rs` nimmt über JNI Befehle an und meldet Ereignisse, beides als kurze Texte.
-- **Bild hinaus:** Camera2 aus dem NDK liefert Bilder im Grafikspeicher (`camera.rs`). Ein Schritt mit OpenGL ES dreht, schneidet und verkleinert sie in die Eingabefläche des Kodierers (`egl.rs`, `sending.rs`), weil die Kamera quer liegt und die Gastseite keine Drehung kennt. Kein Bild kommt in den Speicher der App.
+- **Bild hinaus:** Camera2 aus dem NDK liefert Bilder im Grafikspeicher (`camera.rs`). Ein Schritt mit OpenGL ES dreht, schneidet und verkleinert sie in die Eingabefläche des Kodierers (`egl.rs`, `sending.rs`), weil die Kamera quer liegt und die Gastseite keine Drehung kennt. Kein Bild kommt in den Speicher der App. Die Fläche für das eigene Bild hat höchstens 1280 × 720 Pixel in der Form ihrer Ansicht, das Display vergrößert sie (`Pictures.kt`): In Bildschirmgröße belegt jeder ihrer vier Puffer ein Mehrfaches an Grafikspeicher, ohne dass das Bild schärfer wird.
 - **Bild herein:** Der Dekodierer schreibt direkt in die Fläche der Anzeige (`receiving.rs`). Ist die App nicht zu sehen, nimmt eine Ersatzfläche die Bilder.
 - **Ton:** AAudio mit `VOICE_COMMUNICATION` und Opus (`sound.rs`, `opus.rs`). Ob die Echounterdrückung des Geräts daran greift, ist abgeleitet und muss gemessen werden; Rückfall ist `AudioRecord` in Kotlin. Greift sie, bleibt die im Kern aus, siehe [speech.md](speech.md).
 - **Kotlin:** `Call` hält den einen Anruf, `MainActivity` zeigt ihn, `CallService` hält ihn am Leben, während der Link in einem Messenger verschickt wird.
