@@ -32,7 +32,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/contactcmd.rs src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs src/view/tree.rs \
+	--add-comments=Translators --package-name=amsel src/contactcmd.rs src/health.rs src/logcmd.rs src/recordcmd.rs src/main.rs src/platform.rs src/relaycmd.rs src/view/tree.rs \
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	src/firewall.rs relay/src/main.rs -
 

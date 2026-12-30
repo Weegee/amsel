@@ -160,7 +160,7 @@ mod tests {
         fs::write(&first, vec![b' '; MOST as usize]).unwrap();
         fs::write(&second, "{}").unwrap();
         prune(&folder.0, &folder.0.join("new"), 1, SystemTime::now());
-        assert_eq!(list(&folder.0), [second.clone()]);
+        assert_eq!(list(&folder.0), std::slice::from_ref(&second));
         let later = SystemTime::now() + Duration::from_secs((DAYS + 1) * 24 * 60 * 60);
         prune(&folder.0, &folder.0.join("new"), 1, later);
         assert!(list(&folder.0).is_empty());
