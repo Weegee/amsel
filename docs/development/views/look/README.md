@@ -1,6 +1,12 @@
 # Gemeinsames Erscheinungsbild
 
-Stand 2026-12-30: **gewählt ist B mit runden Knöpfen** (29.12.2026); im PC-Fenster sind Rosa, runde Knöpfe und das Wort „Prüfcode“ gebaut. Das Logo steht im PC-Fenster (vor und nach dem Anruf) und in der Android-App (Start, Warten, erster Schritt der Einführung), die Schrift noch nicht.
+Stand 2026-12-30: **gewählt ist B mit runden Knöpfen** (29.12.2026); im PC-Fenster sind Rosa, runde Knöpfe und das Wort „Prüfcode“ gebaut. Das Logo steht im PC-Fenster (vor und nach dem Anruf) und in der Android-App (Start, Warten, erster Schritt der Einführung), die Schrift dort noch nicht. Die Gastseite ist ganz umgestellt.
+
+Die Schrift der Gastseite ist auf Latein (bis U+017F) und wenige Zeichen gekürzt, alles andere zeigt die Systemschrift. Quelle: `ofl/atkinsonhyperlegible` in <https://github.com/google/fonts>, SIL OFL 1.1 ohne reservierten Namen, Lizenztext in `web/atkinson-licence.txt`. Je Schnitt neu erzeugen:
+
+    pyftsubset AtkinsonHyperlegible-Regular.ttf --flavor=woff --layout-features+=tnum --name-IDs='*' \
+        --unicodes='U+0020-007E,U+00A0-017F,U+2013-2014,U+2018-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2190-2193,U+2212' \
+        --output-file=web/atkinson-400.woff
 
 In allen Varianten gleich: Logo aus `data/amsel.svg`, Atkinson Hyperlegible, die Symbole der Gastseite, dieselben Wörter und dieselbe Reihenfolge der Knöpfe, rotes Auflegen. Rosa #ff91af ist nur Fläche mit Schwarz #1c1b1f darauf, im Hellen mit schwarzem Rand, nie Textfarbe.
 

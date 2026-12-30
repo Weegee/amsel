@@ -16,6 +16,8 @@
 - The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”.
 - The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”. Its green and orange signs can now be seen on the light window too. The window before and after a call, and the Android app, show the logo beside or above the name.
 - Android: a trouble shows as a card, and “How the call is doing” has what happened, live values and buttons to share a report or a log.
+- Guest page: new look with the logo, the typeface Atkinson Hyperlegible and the main button in rose instead of blue. A copy of your own needs the new font files too.
+- Guest page: with very large text on a small screen, “Accept” and the top of the introduction no longer lie outside the screen.
 
 ## 0.6.0 (2026-12-29)
 

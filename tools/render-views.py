@@ -152,6 +152,13 @@ MEASURE = """smallest => {
 }"""
 
 
+# A phone widens its page for what does not fit, so nothing seems to stick out; a dialog higher than the
+# screen allows begins above it, out of reach.
+FITS = """width => [...(innerWidth > width ? ['wider than the screen'] : []),
+  ...[...document.querySelectorAll('dialog[open]')].filter(d => d.getBoundingClientRect().top < -0.5)
+    .map(d => `begins above the screen: ${d.id}`)]"""
+
+
 # Sample contacts in place of the object which pairing will bring, see docs/development/planned.md.
 BOOK = """window.amselContacts = {
   list: async () => [
@@ -186,7 +193,9 @@ def built(write):
 
 def launch(playwright):
     return playwright.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-                                            "--autoplay-policy=no-user-gesture-required"])
+                                            "--autoplay-policy=no-user-gesture-required",
+                                            # The page takes its font from the file beside it.
+                                            "--allow-file-access-from-files"])
 
 
 def one_view(scheme, size, scale, lang, write):
@@ -196,22 +205,27 @@ def one_view(scheme, size, scale, lang, write):
         context = browser.new_context(viewport=size, color_scheme=scheme, locale=lang,
                                       has_touch=size != DESKTOP, is_mobile=size != DESKTOP)
         context.add_init_script(SCENE)
-        for state, steps in {**BUILT, **CONTACTS}.items():
+        # "link": the page opened without a link and without contacts.
+        for state, steps in {**BUILT, "link": "", **CONTACTS}.items():
             page = context.new_page()
             if state in CONTACTS:
                 page.add_init_script(BOOK)
-            page.goto(PAGE.as_uri() + ("" if state in CONTACTS else f"#{LINK}"))
+            page.goto(PAGE.as_uri() + ("" if state == "link" or state in CONTACTS else f"#{LINK}"))
             page.evaluate("seen => seen ? localStorage.setItem('amsel-tour', '1') : localStorage.clear()",
                           state != "tour")
             page.evaluate(f"async () => {{ document.documentElement.style.fontSize = '{scale}%'; {steps} }}")
             page.wait_for_timeout(1300 if state in ("call", "details") else 400)
+            # Without its font the page would be measured with other widths than a guest sees.
+            if not page.evaluate("async () => { await document.fonts.ready; "
+                                 "return [...document.fonts].some(font => font.status === 'loaded'); }"):
+                faults.append(f"built {state} {lang} {scheme} {size['width']} {scale} %: the font did not load")
             # A state which shows another screen would be measured in vain.
             if state.startswith("waiting") and not page.evaluate(
                     "card => document.body.dataset.view === 'connecting' && !document.getElementById('card').hidden === card",
                     state == "waiting-card"):
                 faults.append(f"built {state} {lang} {scheme} {size['width']} {scale} %: not the waiting screen")
             faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
-                       for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED)]
+                       for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED) + page.evaluate(FITS, size["width"])]
             # German at the usual text size: everything in light colours, three states also in dark.
             wanted = scheme == "light" or size == PHONE and state in ("start", "ready", "details", *CONTACTS)
             if write and lang == "de" and scale == 100 and wanted:

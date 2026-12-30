@@ -7,15 +7,20 @@
 
 const CACHE = 'amsel';
 const FILES = ['./', 'manifest.webmanifest']; // Icons are kept by the phone itself.
-const PATHS = new Map(FILES.map(file => [new URL(file, registration.scope).pathname, file]));
+// Kept if they are there: a page of one's own without them still works, in the font of the system.
+const FONTS = ['atkinson-400.woff', 'atkinson-700.woff'];
+const PATHS = new Map([...FILES, ...FONTS].map(file => [new URL(file, registration.scope).pathname, file]));
 PATHS.set(new URL('index.html', registration.scope).pathname, './');
 // With a copy at hand a silent network is not waited for any longer than this.
 const PATIENCE = 3000;
 
 addEventListener('install', event => {
   // What the browser has just loaded is not fetched a second time.
-  const files = FILES.map(file => new Request(file, { cache: 'force-cache' }));
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(files)).then(() => skipWaiting()));
+  const request = file => new Request(file, { cache: 'force-cache' });
+  event.waitUntil(caches.open(CACHE).then(async cache => {
+    await cache.addAll(FILES.map(request));
+    await Promise.allSettled(FONTS.map(file => cache.add(request(file))));
+  }).then(() => skipWaiting()));
 });
 addEventListener('activate', event => event.waitUntil(clients.claim()));
 

@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-C6ZD8XCz1NQUXfZbaQT0wZFAH8hz9OZZKtY4iEbKhgQ=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-C6ZD8XCz1NQUXfZbaQT0wZFAH8hz9OZZKtY4iEbKhgQ=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-nZ3QhvhaU1hY7DDZGWweVlGy40HQXkcqF6CXA/gcTT4='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,14 +16,19 @@
   href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cstyle%3E.b%7Bfill:%23ff91af%7D.m%7Bfill:%231c1b1f;stroke:%231c1b1f%7D@media (prefers-color-scheme:dark)%7B.b%7Bfill:%231c1b1f%7D.m%7Bfill:%23ff91af;stroke:%23ff91af%7D%7D%3C/style%3E%3Crect class='b' x='21' y='21' width='66' height='66' rx='16'/%3E%3Cg transform='translate(55.8 52.5) scale(.819) translate(-56 -54)'%3E%3Cpath class='m' d='M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath class='m' d='M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle class='b' cx='57' cy='50' r='8.6'/%3E%3Ccircle fill='%231c1b1f' cx='57' cy='50' r='5.85'/%3E%3Ccircle fill='%23ff91af' cx='59.32' cy='47.42' r='2.58'/%3E%3C/g%3E%3C/svg%3E">
 <title>Amsel</title>
 <style>
-  :root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --line: #767b85;
-          --main: #0a5bc4; --on-main: #fff; --dim: #565b65; }
+  /* The font comes from beside the page. Text shows at once in the font of the system until it is there. */
+  @font-face { font-family: 'Atkinson Hyperlegible'; src: url(atkinson-400.woff) format('woff'); font-display: swap; }
+  @font-face { font-family: 'Atkinson Hyperlegible'; src: url(atkinson-700.woff) format('woff'); font-weight: 700;
+               font-display: swap; }
+  /* Rose is only a fill with ink on it, never a colour of text. On a light surface it takes a rim of ink. */
+  :root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --line: #767b85; --dim: #565b65;
+          --rose: #ff91af; --ink: #1c1b1f; --rim: var(--ink); accent-color: var(--fg); }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --main: #a9ccff; --on-main: #06213f; --dim: #b4b9c4; }
+    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --dim: #b4b9c4; --rim: var(--rose); }
   }
   * { box-sizing: border-box; margin: 0; }
   [hidden] { display: none !important; }
-  body { font: 1rem/1.35 system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100dvh;
+  body { font: 1rem/1.35 'Atkinson Hyperlegible', system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100dvh;
          overflow-wrap: anywhere; }
   /* Over a picture everything is light on dark, in both colour schemes. */
   body:is([data-view=ready], [data-view=connecting], [data-view=call]) { background: #000; color: #fff; }
@@ -91,10 +96,10 @@
 
   button, select, input { font: inherit; }
   button { cursor: pointer; touch-action: manipulation; }
-  .pill { min-height: 54px; width: min(100% - 24px, 22rem); padding: .6rem 1.25rem; border: 0; border-radius: 999px;
-          background: var(--main); color: var(--on-main); font-weight: 700; font-size: 1.0625rem; }
-  body[data-view=ready] .pill { background: #a9ccff; color: #06213f; }
-  .pill:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .pill { min-height: 54px; width: min(100% - 24px, 22rem); padding: .6rem min(1.25rem, 20px); border: 2px solid var(--rim);
+          border-radius: 999px; background: var(--rose); color: var(--ink); font-weight: 700; font-size: 1.0625rem; }
+  .pill:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  body[data-view=ready] .pill:focus-visible { outline-color: #fff; }
 
   #link, #contactLink, #newName { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
           border-radius: 999px; background: var(--soft); color: var(--fg); text-align: center; }
@@ -136,7 +141,8 @@
   #lock { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; min-height: 48px;
     margin: -12px 0 -12px -12px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: #fff;
     font-weight: 700; pointer-events: auto; }
-  #lock:has(#check:not([hidden])) { background: #1b1d22b8; }
+  /* As long as the code is not checked, this is the button which matters in a call. */
+  #lock:has(#check:not([hidden])) { border: 2px solid var(--rim); background: var(--rose); color: var(--ink); text-shadow: none; }
   #lock:focus-visible { outline: 3px solid #fff; }
   .quiet #lock { pointer-events: none; }
   /* Says for a moment how to get the buttons back, each time they go. */
@@ -163,14 +169,14 @@
 
   dialog { border: 0; padding: 0; overflow: auto; }
   h2 { font-size: 1.0625rem; }
-  #tour { width: min(330px, 100vw - 30px); max-height: calc(100dvh - 24px); margin: auto auto 20dvh;
+  #tour { width: min(330px, 100vw - 30px); max-height: calc(80dvh - 12px); margin: auto auto 20dvh;
     border-radius: 18px; background: #fff; color: #15171b; }
   #tour::backdrop { background: #000b; }
   #tour div { padding: 14px 16px; }
   #tour footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     margin-top: 12px; font-weight: 700; }
-  #tourNext { min-height: 44px; margin-left: auto; padding: .4rem 1.25rem; border: 0; border-radius: 999px;
-    background: #1d5fd0; color: #fff; font-weight: 700; }
+  #tourNext { min-height: 44px; margin-left: auto; padding: .4rem 1.25rem; border: 2px solid var(--ink);
+    border-radius: 999px; background: var(--rose); color: var(--ink); font-weight: 700; }
   #tourNext:focus-visible { outline: 3px solid #15171b; outline-offset: 2px; }
   @media (max-height: 500px) { #tour { margin: auto; } }
 
@@ -179,8 +185,9 @@
   #card h2 { font-size: 1.35rem; line-height: 1.25; }
   #card h2 span { margin-inline-end: .35em; }
   #card button { width: 100%; min-height: 48px; border: 0; border-radius: 14px; }
-  #cardDo { min-height: 56px; background: var(--main); color: var(--on-main); font-size: 1.1rem; font-weight: 600; }
-  #card .quietly, #unsolved { background: none; color: var(--main); }
+  #card #cardDo { min-height: 56px; border: 2px solid var(--rim); background: var(--rose); color: var(--ink);
+    font-size: 1.1rem; font-weight: 700; }
+  #card .quietly, #unsolved { background: none; color: inherit; text-decoration: underline; }
   #unsolved { min-height: 48px; padding: .4rem .9rem; border: 0; }
   #live { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top) + max(48px, 3.2rem)); left: 8px; width: min(100% - 16px, 24rem);
     padding: 12px; border-radius: 14px; background: #1c1c1cf0; color: #f1f2f4;
@@ -203,7 +210,6 @@
   /* On the light sheet the colours over the picture would be too pale. */
   @media (prefers-color-scheme: light) { #panel .good { color: #146c2e; } #panel .warn { color: #7a5200; } #panel .bad { color: #b3261e; } }
   #send, #share { margin-block-end: 8px; }
-  #panel #send { background: var(--main); color: var(--on-main); font-weight: 600; }
   #reportShown { max-height: 14rem; margin: .5rem 0; padding: .5rem; overflow: auto; border: 1px solid var(--line);
     border-radius: 8px; font-size: .8rem; white-space: pre-wrap; user-select: text; }
 
@@ -215,6 +221,7 @@
   #panel header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
   #panel :is(button, select) { min-height: 48px; max-width: 100%; padding: .4rem .9rem; border: 1px solid var(--line);
     border-radius: 14px; background: var(--soft); color: var(--fg); }
+  #panel #checked { border: 2px solid var(--rim); background: var(--rose); color: var(--ink); font-weight: 700; }
   #panel label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-height: 48px; }
   #panel input { width: 1.4rem; height: 1.4rem; }
   /* One sheet, three pages: everything, the check code alone, the help. */
@@ -231,11 +238,13 @@
   body:not(.book) #home { display: none !important; }
   .screen { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; padding: 16px 10px 0; }
   .screen h1 { font-size: 1.75rem; line-height: 1.2; }
+  .brand { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 1.75rem; line-height: 1.2; }
+  .brand svg { width: 88px; height: 88px; }
   :is(#contacts, #add) h1, h1 + [data-t=addText] { align-self: stretch; text-align: start; }
   #sheetName { font-size: 1.25rem; }
   :is(.screen, #sheet) .pill { flex: none; width: min(100%, 26rem); }
-  .pill.second, body[data-view] #home { background: var(--soft); color: var(--fg); }
-  .pill.danger { background: #c62828; color: #fff; }
+  .pill.second, body[data-view] #home { border-color: var(--line); background: var(--soft); color: var(--fg); }
+  .pill.danger { border-color: #c62828; background: #c62828; color: #fff; }
   .dim { color: var(--dim); font-size: .9375rem; }
   .foot { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; margin-top: auto; }
   #contactList { align-self: stretch; padding: 0; list-style: none; }
@@ -253,15 +262,15 @@
   #viewfinder::after { content: ''; position: absolute; inset: 0; margin: auto; width: min(210px, 70%); height: min(210px, 70%);
     border: 4px solid #fff; border-radius: 24px; }
   #addWrong:empty, #sheetWrong:empty { display: none; }
-  body[data-view=incoming] { background: #33244a; color: #fff; }
+  body[data-view=incoming] { background: #111318; color: #fff; }
   #incoming .face { margin-top: auto; }
   .answers { display: flex; justify-content: space-around; align-self: stretch; margin-top: auto; }
-  .answers button { display: grid; justify-items: center; gap: 8px; min-width: 6rem; border: 0; background: none; color: #fff; }
+  .answers button { display: grid; justify-items: center; gap: 8px; min-width: min(6rem, 45%); padding: 0; border: 0; background: none; color: #fff; }
   .answers i { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; }
   .answers svg { width: 34px; height: 34px; }
   .answers button:focus-visible { outline: none; }
   .answers button:focus-visible i { outline: 3px solid #fff; outline-offset: 3px; }
-  #decline i { background: #c62828; } #accept i { background: #1b7a3d; }
+  #decline i { background: #c62828; } #accept i { background: var(--rose); color: var(--ink); }
 
   #sheet { width: min(100%, 30rem); max-width: 100%; max-height: calc(100dvh - 24px); margin: auto auto 0;
     border-radius: 24px 24px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 -2px 24px #0006; }
@@ -313,6 +322,7 @@
 </section>
 <main>
   <div id="stack">
+    <h1 class="brand" data-in="start link" hidden><svg viewBox="18 18 72 72" aria-hidden="true"><rect x="21" y="21" width="66" height="66" rx="16" fill="#ff91af"/><g transform="translate(55.8 52.5) scale(.819) translate(-56 -54)"><path d="M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z" fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4" stroke-linejoin="round"/><path d="M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z" fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4" stroke-linejoin="round"/><circle cx="57" cy="50" r="8.6" fill="#ff91af"/><circle cx="57" cy="50" r="5.85" fill="#1c1b1f"/><circle cx="59.32" cy="47.42" r="2.58" fill="#ff91af"/></g></svg>Amsel</h1>
     <p id="state" role="status"></p>
     <p id="hint" data-in="start" data-t="hint" hidden></p>
     <section id="card" role="alert" hidden>
@@ -345,7 +355,7 @@
       <p id="contactsNone" data-t="contactsNone" hidden></p>
       <ul id="contactList"></ul>
       <div class="foot">
-        <button type="button" id="addOpen" class="pill second" data-t="addContact"></button>
+        <button type="button" id="addOpen" class="pill" data-t="addContact"></button>
         <button type="button" id="linkOpen" class="pill second" data-t="pasteLink"></button>
       </div>
     </section>

@@ -33,7 +33,8 @@ OLD = "This link comes from an older version of Amsel. Ask for a new link."
 OUTDATED = "This browser cannot encrypt the call from end to end."
 PASTE = "Paste the link you were sent."
 # What the page may load from beside itself, for the home screen and a start without network.
-BESIDE = ("", "sw.js", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png")
+BESIDE = ("", "sw.js", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png",
+          "atkinson-400.woff", "atkinson-700.woff")
 
 PACK = """async ([fragment]) => {
   const keys = await deriveKeys(readLink(fragment));

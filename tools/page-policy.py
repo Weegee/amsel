@@ -4,7 +4,7 @@
 
 The page may run its one script and use its one style sheet, nothing else. That script may start
 WebAssembly (ML-KEM, see build-mlkem.py), one worker out of its own text and the service worker
-web/sw.js (both through the policy “amsel”). Manifest and icons come from beside the page.
+web/sw.js (both through the policy “amsel”). Manifest, icons and font come from beside the page.
 Exit: 0 done or up to date, 1 the policy does not match, 2 wrong usage or an unexpected page.
 """
 
@@ -29,7 +29,7 @@ def checksum(page, tag):
 def policy(page):
     return (f"default-src 'none'; script-src {checksum(page, 'script')} 'wasm-unsafe-eval'; "
             f"worker-src 'self' blob:; style-src {checksum(page, 'style')}; "
-            "img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; "
+            "img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; "
             "trusted-types amsel")
 
 
