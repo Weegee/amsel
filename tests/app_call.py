@@ -890,6 +890,9 @@ def app_is_host(playwright, page_url, address, kind="chromium", tries=None):
                   f"a guest who arrives while the app is in view is not shown over it: {app.popups()}, {app.channels()}")
         app.own_picture("ringing")
         app.tap("accept")
+        # The connection is there before anybody accepts. A tap which gets lost would otherwise only
+        # show as a missing picture on both sides.
+        app.need("accepted", 10)
         code = app.need("connected", 10)[1]
         if not check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture"):
             if tries and browser_fault(page):
