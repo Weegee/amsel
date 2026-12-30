@@ -60,6 +60,7 @@
     <string name="done">Back to the start</string>
     <string name="channel_running">Running call</string>
     <string name="channel_guest">Your guest is here</string>
+    <string name="channel_guest_open">Your guest is here, Amsel open</string>
     <string name="call">Call</string>
     <string name="guest_is_here">Your guest is here</string>
     <string name="tap_to_answer">Tap to answer.</string>

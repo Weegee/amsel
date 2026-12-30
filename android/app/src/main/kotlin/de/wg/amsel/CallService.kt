@@ -19,6 +19,9 @@ import android.os.PowerManager
 class CallService : Service() {
     private var awake: PowerManager.WakeLock? = null
     private var shown = 0
+
+    /** The system may put the notification over the screen. */
+    private var popsUp = false
     private val listener: () -> Unit = ::follow
 
     override fun onBind(intent: Intent?) = null
@@ -31,6 +34,10 @@ class CallService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(GUEST, getString(R.string.channel_guest), NotificationManager.IMPORTANCE_HIGH)
         )
+        // It rings like the one above and stays off the screen.
+        manager.createNotificationChannel(
+            NotificationChannel(HERE, getString(R.string.channel_guest_open), NotificationManager.IMPORTANCE_DEFAULT)
+        )
         // A link is valid for an hour. The limit is only for the case that nobody ends the call.
         awake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "amsel:call").apply { acquire(LONGEST) }
@@ -42,6 +49,7 @@ class CallService : Service() {
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         if (checkSelfPermission(CAMERA) == PERMISSION_GRANTED) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         shown = title()
+        popsUp = mayPopUp()
         startForeground(ID, notification(), types)
         Call.listen(listener)
         return START_NOT_STICKY
@@ -57,11 +65,20 @@ class CallService : Service() {
             Call.forget(listener)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-        } else if (title() != shown) {
+        } else if (title() != shown || popsUp && Call.visible) {
+            // Only taking the pop-up back must not ring a second time.
+            val quietly = title() == shown
             shown = title()
-            getSystemService(NotificationManager::class.java).notify(ID, notification())
+            popsUp = mayPopUp()
+            getSystemService(NotificationManager::class.java).notify(ID, notification(quietly))
         }
     }
+
+    /**
+     * Only a guest who arrives while the app is not to be seen. A pop-up takes the taps on the window
+     * while it leaves the screen, also one on “Accept”.
+     */
+    private fun mayPopUp() = Call.stage == Call.Stage.RINGING && !Call.visible
 
     private fun title() = when (Call.stage) {
         Call.Stage.WAITING -> R.string.waiting
@@ -69,7 +86,7 @@ class CallService : Service() {
         else -> R.string.call
     }
 
-    private fun notification(): Notification {
+    private fun notification(quietly: Boolean = false): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE
@@ -78,7 +95,13 @@ class CallService : Service() {
             this, 0, Intent(this, CallService::class.java).setAction(HANG_UP), PendingIntent.FLAG_IMMUTABLE
         )
         val ringing = Call.stage == Call.Stage.RINGING
-        return Notification.Builder(this, if (ringing) GUEST else RUNNING)
+        val channel = when {
+            !ringing -> RUNNING
+            popsUp -> GUEST
+            else -> HERE
+        }
+        return Notification.Builder(this, channel)
+            .setOnlyAlertOnce(quietly)
             .setSmallIcon(R.drawable.ic_camera)
             .setContentTitle(getString(shown))
             .setContentText(getString(if (ringing) R.string.tap_to_answer else R.string.tap_to_open))
@@ -94,6 +117,7 @@ class CallService : Service() {
         const val ID = 1
         const val RUNNING = "running"
         const val GUEST = "guest"
+        const val HERE = "guest_open"
         const val HANG_UP = "de.wg.amsel.HANG_UP"
         const val LONGEST = 6 * 60 * 60 * 1000L
     }

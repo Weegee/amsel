@@ -163,6 +163,16 @@ class App:
     def swipe(self, start, end, milliseconds=400):
         adb("shell", "input", "swipe", *map(str, (*start, *end, milliseconds)))
 
+    def popups(self):
+        """What the system did with a notification of Amsel over the screen: “1” shown, “0” taken away."""
+        log = adb("logcat", "-b", "events", "-d", "-s", "sysui_heads_up_status")
+        return [line.rstrip(" ]").rpartition(",")[2] for line in log.splitlines() if APP in line]
+
+    def channels(self):
+        """The channels of the notifications Amsel has now."""
+        dump = adb("shell", "dumpsys", "notification", "--noredact")
+        return re.findall(rf"NotificationRecord\(.*pkg={APP} .*Notification\(channel=(\S+)", dump)
+
     def gone(self, name, timeout=12):
         end = time.monotonic() + timeout
         while time.monotonic() < end and self.place(name):
@@ -552,21 +562,33 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
         threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
     browser = getattr(playwright, kind).launch(args=call.WEBKIT if kind == "webkit" else call.CHROMIUM)
     try:
-        # As while the link is sent with a messenger.
-        # Android tells the app a moment after the key that it is hidden.
-        app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
-        check(not app.filming(), "waiting for the guest while away, no camera is open")
+        # The host of the first browser is away, as while the link is sent with a messenger. The one of
+        # the other keeps Amsel in view.
+        away = kind == "chromium"
+        if away:
+            # Android tells the app a moment after the key that it is hidden.
+            app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
+            check(not app.filming(), "waiting for the guest while away, no camera is open")
         opened = app.opened()
+        adb("logcat", "-b", "events", "-c")
         page = Guests(browser, {"browser": kind, "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
         if not app.event("ringing", 30):
             check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
             raise Stop
         time.sleep(2)
-        seen = (app.filming(), app.opened() - opened, app.serving())
-        check(seen == (False, 0, True),
-              f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
-        app.come_back()
-        check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
+        if away:
+            seen = (app.filming(), app.opened() - opened, app.serving())
+            check(seen == (False, 0, True),
+                  f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
+            check(app.popups()[:1] == ["1"] and app.channels() == ["guest"],
+                  f"a guest who arrives while the app is away is shown over the screen: {app.popups()}, {app.channels()}")
+            app.come_back()
+            check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
+            check(soon(lambda: app.popups()[-1:] == ["0"] and app.channels() == ["guest_open"]),
+                  f"opening the app takes the pop-up back and keeps the notification: {app.popups()}, {app.channels()}")
+        else:
+            check(app.popups() == [] and app.channels() == ["guest_open"],
+                  f"a guest who arrives while the app is in view is not shown over it: {app.popups()}, {app.channels()}")
         app.own_picture("ringing")
         app.tap("accept")
         code = app.need("connected", 10)[1]
@@ -610,9 +632,6 @@ def main():
     # A screen like that of a small phone, 400 × 857 dp; the default of the emulator is narrower.
     adb("shell", "wm", "size", "420x900")
     adb("shell", "wm", "density", "168")
-    # The system shows a waiting guest in a pop-up. While that leaves the screen it takes every tap,
-    # also one on “Accept” far below it.
-    adb("shell", "settings", "put", "global", "heads_up_notifications_enabled", "0")
     with sync_playwright() as playwright:
         for call.case_name, case in (("app-settings", app_keeps_the_page),
                                      ("app-guest", lambda: app_is_guest(page_url)),
