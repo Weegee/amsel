@@ -138,7 +138,7 @@ impl Stack<'_> {
         let border = match here {
             true => (2.0, theme.mark()),
             false if hover => (1.0, theme.mark()),
-            false => (1.0, theme.border),
+            false => (1.0, visible(theme.border, theme.back, theme.text, 3.0)),
         };
         self.items.push(Item::Box { at, radius: 5.0, fill: theme.base, border: Some(border) });
         let field = if id == Id::Key { &page.key } else { &page.name };
@@ -243,7 +243,11 @@ impl Stack<'_> {
         }
         let at = Rect::new(self.x, (whole.middle().1 - high / 2.0).round(), pill, high);
         let hover = self.model.hover == Some(Id::Only);
-        let edge = if page.only || hover { theme.mark() } else { mix(theme.border, theme.text, 0.3) };
+        let edge = if page.only || hover {
+            theme.mark()
+        } else {
+            visible(theme.border, theme.back, theme.text, 3.0)
+        };
         let inside =
             if page.only { mix(theme.back, theme.accent, 0.6) } else { mix(theme.back, theme.text, 0.12) };
         self.items.push(Item::Box { at, radius: high / 2.0, fill: inside, border: Some((1.0, edge)) });
