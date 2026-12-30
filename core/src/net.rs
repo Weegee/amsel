@@ -2130,19 +2130,26 @@ mod tests {
     fn a_guest_opens_a_new_connection_when_the_old_one_is_gone() {
         let mut host = host();
         let mut guest = visitor(&host);
-        for end in [&mut host, &mut guest] {
-            end.quiet = Duration::from_millis(200);
-        }
-        guest.visit.as_mut().unwrap().again = Duration::from_millis(100);
         guest.connect().unwrap();
         visit(&mut host, &mut guest, |here, there| connected(here) && connected(there));
         // The way is gone: the guest is in another network now.
         guest.sockets = bind(&[LOCAL.parse().unwrap()], 0).unwrap();
         guest.session.as_mut().unwrap().rtc.disconnect();
+        // What was still under way is read first. Then the times pass at once, instead of waits
+        // made short: on a slow computer the guest gave up each new connection for the next one
+        // before it was made.
+        host.drive().unwrap();
+        for end in [&mut host, &mut guest] {
+            end.call.as_mut().unwrap().heard -= QUIET;
+        }
+        let tried = &mut guest.visit.as_mut().unwrap().tried;
+        *tried = tried.map(|at| at - AGAIN);
         visit(&mut host, &mut guest, |here, there| {
             connected(here) && connected(there) && there.iter().any(|h| matches!(h, Happening::Resumed))
         });
         assert_eq!(host.code(), guest.code());
+        // One new connection was enough.
+        assert_eq!(host.used.len(), 2);
     }
 
     #[test]
