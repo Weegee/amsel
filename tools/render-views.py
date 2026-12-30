@@ -166,6 +166,13 @@ MEASURE = """smallest => {
     const [a, b] = [light(style.color), light(behind(e))].sort((x, y) => y - x);
     if ((a + 0.05) / (b + 0.05) < 4.5) faults.push(`contrast under 4.5: ${name}`);
     if (box.left < 0 || box.right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1) faults.push(`cut off: ${name}`);
+    // The word under a round button stays in one piece, however large the text is.
+    if (e.matches('#tools span')) for (const word of e.textContent.matchAll(/\\S+/g)) {
+      const range = document.createRange();
+      range.setStart(e.firstChild, word.index);
+      range.setEnd(e.firstChild, word.index + word[0].length);
+      if (range.getClientRects().length > 1) faults.push(`word broken: ${word[0]}`);
+    }
   }
   if (document.documentElement.scrollWidth > innerWidth) faults.push('wider than the screen');
   return faults;

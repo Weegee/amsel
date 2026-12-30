@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-szVQEJdO0smZ1ABvxcDOk5KKf8KBG0sJ3cdwRkmnwVc=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-29UrdzRNOO0LxIdUqViUYaH69i+egvOIb96cl8Ok5x8='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-szVQEJdO0smZ1ABvxcDOk5KKf8KBG0sJ3cdwRkmnwVc=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-+gkm0/Qr6G//XeWdVNn+RJXecAJWI85hSEkCDyZIX00='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -114,9 +114,11 @@
 
   #toolbox { position: relative; }
   #tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px clamp(4px, 1.5vw, 6px); }
-  #tools button { display: grid; justify-items: center; align-content: start; gap: 5px; width: 5.4em; padding: 0;
+  #tools button { display: grid; justify-items: center; align-content: start; gap: 5px; width: 5.1em; padding: 0;
     border: 0; background: none; color: #fff; font-weight: 600; font-size: .8125rem; line-height: 1.2;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* A button grows with a long word or large text instead of breaking the word. */
+  #tools button { min-width: min-content; overflow-wrap: break-word; }
   #tools i { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #1b1d22b8; }
   svg { width: 26px; height: 26px; fill: currentColor; }
   .when-off, .off .when-on { display: none; }
