@@ -89,6 +89,9 @@ class App:
 
     def __init__(self, link=None, port=0, films=False):
         adb("shell", "am", "force-stop", APP)
+        # A case which failed must not leave its large letters or its font to the next one.
+        adb("shell", "settings", "put", "system", "font_scale", "1.0")
+        adb("shell", f"run-as {APP} sed -i '/name=\"font\"/d' shared_prefs/MainActivity.xml")
         if link:
             adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/link'",
                 # Words with a "#" of their own, and a non-breaking space before the link.
@@ -147,11 +150,18 @@ class App:
         box = self.box(name)
         return box and middle(box)
 
+    def reach(self, name):
+        """Scrolls to a view as a finger would and gives its middle, if all of it can be seen then: `look`
+        does not count scrolling. Only the debug build answers, see TrialActivity.kt."""
+        said = adb("shell", "am", "broadcast", "-a", f"{APP}.SHOW", "-p", APP, "--es", "view", name)
+        box = re.search(r'data="(\d+) (\d+) (\d+) (\d+)"', said)
+        return box and middle(tuple(map(int, box.groups())))
+
     def tap(self, name, timeout=15):
         end, last = time.monotonic() + timeout, None
         while time.monotonic() < end:
             # Twice at the same place: a window which is still opening takes no taps.
-            place = self.place(name)
+            place = self.reach(name)
             if place and place == last:
                 adb("shell", "input", "tap", *map(str, place))
                 return
@@ -743,8 +753,7 @@ def in_german(app):
 
 
 def choose(app, name):
-    """Chooses a button with the keyboard, which scrolls the sheet to it. A tap would miss what
-    scrolling has moved: the place which is read here does not count it."""
+    """Chooses a button with the keyboard, which scrolls the sheet to it: so the keyboard is tried as well."""
     for _ in range(30):
         adb("shell", "input", "keyevent", "TAB")
         if name in app.focused():
@@ -1191,7 +1200,7 @@ def app_report_without_answer(page_url):
         app.press("“More” opens for the report", "more", "more", "MAIN")
         app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
         check(app.box("report_send") is not None, "as guest in a living call the app offers “Send to the other side”")
-        spot = app.place("report_send")
+        spot = app.reach("report_send")
         amsel.process.send_signal(signal.SIGSTOP)
         adb("shell", "input", "tap", *map(str, spot))
         app.ui("after 15 seconds without answer it says that the report did not arrive", "report", "unsent", timeout=20)

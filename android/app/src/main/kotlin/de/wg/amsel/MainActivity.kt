@@ -175,6 +175,14 @@ class MainActivity : Activity() {
         other.holder.addCallback(Picture(false))
         own.holder.addCallback(Picture(true))
         root.setOnApplyWindowInsetsListener { _, insets -> fit(insets) }
+        // With large letters the words above the buttons would reach the top: they end below the lock and the clock.
+        top.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, _ ->
+            val place = stack.layoutParams as FrameLayout.LayoutParams
+            if (place.topMargin != bottom) top.post {
+                place.topMargin = bottom
+                stack.layoutParams = place
+            }
+        }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             root.post {
                 pictures.place()
@@ -684,6 +692,8 @@ class MainActivity : Activity() {
         show(R.id.trouble_remedy, card?.id == "encoder-stuck" && Call.camera)
         if (card?.id.orEmpty() != carded) {
             carded = card?.id.orEmpty()
+            // A new one is read from its start.
+            findViewById<View>(R.id.words).scrollTo(0, 0)
             // It lies with the buttons, so they come back with it.
             if (card != null) showButtons(true)
             Call.seen("card\t$carded")

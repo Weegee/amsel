@@ -39,7 +39,8 @@ class Buttons(context: Context, attributes: AttributeSet?) : LinearLayout(contex
             }
         }
         orientation = if (beside) HORIZONTAL else VERTICAL
-        gravity = if (beside) Gravity.CENTER_VERTICAL else Gravity.END
+        // Centred, LinearLayout adds the upper margin of buttons once more and cuts them off below.
+        gravity = if (!beside) Gravity.END else if (alone) Gravity.TOP else Gravity.CENTER_VERTICAL
         super.onMeasure(width, height)
     }
 }
