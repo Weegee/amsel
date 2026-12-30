@@ -15,6 +15,7 @@ Emulator, Schirm auf 1008 × 2244 gestellt (er liefert 1008 × 1920), Vorschau a
 | Fenster der App | 3 × 1008 × 1920, 22,2 MiB | unverändert |
 | PSS der App | 52 MB | 52 MB (der Emulator zählt Grafikspeicher nicht mit) |
 
+- Das gilt, solange das eigene Bild groß ist: vor dem Gespräch oder mit getauschten Bildern. Im Gespräch ist es klein (28 % der kurzen Seite) und lag schon vorher unter der Grenze. Dem Ziel von 100 MB im Gespräch bringt die Änderung also sonst nichts.
 - Am Handy gerechnet, nicht gemessen: bei 1008 × 2244 etwa 23 MiB weniger, bei 1344 × 2992 etwa 50 MiB.
 - Das Ziel von 100 MB und die 265 MB vom Gerät sind damit nicht geprüft.
 - Die Warteschlange der Kamera (5 Bilder zu 1280 × 720, etwa 7 MiB) steht nicht in dieser Liste und bleibt.

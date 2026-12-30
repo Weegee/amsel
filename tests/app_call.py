@@ -698,24 +698,45 @@ def soon(true, timeout=10):
     return True
 
 
+def buffers(surfaces):
+    """Width, height and KiB of each buffer behind the app's window and behind its picture."""
+    found = {}
+    for name, layer in (("window", r"VRI\[MainActivity\]"), ("picture", rf"SurfaceView\[{APP}/")):
+        found[name] = sorted((int(w), int(h), float(size)) for size, w, h in
+                             re.findall(rf"name:(?:\w+ )?{layer}.*?size:([\d.]+)KiB, w/h:(\d+)x(\d+)", surfaces))
+    return found
+
+
 def memory(moment):
     """What the app holds in memory on a screen of the size of a phone's, with the buffers behind
     its surfaces. The full answers of the system lie beside the pictures."""
+    def read():
+        return buffers(adb("shell", "dumpsys", "SurfaceFlinger"))
+
+    def sizes(of):
+        return {name: {(w, h) for w, h, _ in found} for name, found in of.items()}
+
+    def followed():
+        """Every buffer has a new size, and two reads in a row agree."""
+        seen.append(read())
+        now, then = sizes(seen[-1]), sizes(before)
+        return seen[-2:-1] == seen[-1:] and all(now[name] and not now[name] & then[name] for name in now)
+
+    soon(lambda: all(read().values()))
+    before, seen = read(), []
     adb("shell", "wm", "size", "1008x2244")
     adb("shell", "wm", "density", "390")
-    time.sleep(8)
+    check(soon(followed, 30), "window and picture follow the larger screen")
     told = adb("shell", "dumpsys", "meminfo", APP)
     (PICTURES / f"memory-{moment}.txt").write_text(told)
     surfaces = adb("shell", "dumpsys", "SurfaceFlinger")
     (PICTURES / f"surfaces-{moment}.txt").write_text(surfaces)
     (PICTURES / f"call-{moment}-large.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True))
     # The buffers of the app's window and of its picture: how many, how large.
-    found = {}
-    for name, layer in (("window", r"VRI\[MainActivity\]"), ("picture", rf"SurfaceView\[{APP}/")):
-        found[name] = [(int(w), int(h), float(size)) for size, w, h in
-                       re.findall(rf"name:(?:\w+ )?{layer}.*?size:([\d.]+)KiB, w/h:(\d+)x(\d+)", surfaces)]
-        sizes = ", ".join(sorted({f"{w}x{h}" for w, h, _ in found[name]}))
-        print(f"INFO     {call.case_name}: {moment}, {name}: {len(found[name])} buffers of {sizes or '?'}, "
+    found = buffers(surfaces)
+    for name in found:
+        seen_sizes = ", ".join(sorted({f"{w}x{h}" for w, h, _ in found[name]}))
+        print(f"INFO     {call.case_name}: {moment}, {name}: {len(found[name])} buffers of {seen_sizes or '?'}, "
               f"{sum(size for *_, size in found[name]) / 1024:.1f} MiB", flush=True)
     own = [(w, h) for w, h, _ in found["picture"]]
     check(bool(own) and all(max(pair) <= 1280 and min(pair) <= 720 for pair in own),
@@ -726,7 +747,7 @@ def memory(moment):
               flush=True)
     adb("shell", "wm", "size", "420x900")
     adb("shell", "wm", "density", "168")
-    time.sleep(3)
+    soon(lambda: sizes(read())["window"] == sizes(before)["window"])
 
 
 def app_looks_away(page_url):
