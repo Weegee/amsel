@@ -2,7 +2,7 @@
 //! GStreamer pipelines: capture and encode, receive and decode. VA-API where it exists, software
 //! otherwise. The window gives the sinks and sources of the desktop.
 
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -321,6 +321,30 @@ struct Light {
     dim: AtomicBool,
     /// Mean of the own picture, 0 to 255; above that not known.
     brightness: AtomicU32,
+    /// What `sight` last said about the own picture.
+    sight: AtomicU8,
+}
+
+/// Whether a picture is black (1), very dark (2) or neither (0), judged like the guest page does:
+/// by 16 by 9 parts of it, each the mean of its light.
+fn sight(rgba: &[u8], width: usize) -> u8 {
+    let height = rgba.len() / 4 / width.max(1);
+    let mut parts = [(0u64, 0u64); 16 * 9];
+    for y in (0..height).step_by(2) {
+        for x in (0..width).step_by(2) {
+            let p = &rgba[(y * width + x) * 4..];
+            let light = 21 * u64::from(p[0]) + 72 * u64::from(p[1]) + 7 * u64::from(p[2]);
+            let part = &mut parts[y * 9 / height * 16 + x * 16 / width];
+            *part = (part.0 + light, part.1 + 100);
+        }
+    }
+    let light = parts.map(|(sum, count)| sum / count.max(1));
+    let mean = light.iter().sum::<u64>() / light.len() as u64;
+    match (light.iter().max(), mean) {
+        (Some(&most), _) if most < 12 => 1,
+        (_, mean) if mean < 30 => 2,
+        _ => 0,
+    }
 }
 
 /// The mean of the green values of an RGBA picture, from every 16th pixel.
@@ -394,6 +418,7 @@ struct Picture {
     feeder: Option<std::thread::JoinHandle<()>>,
     /// Whether it delivers from a camera, so that `taken` counts.
     camera: bool,
+    light: Arc<Light>,
 }
 
 /// Puts `pipeline` on the common clock.
@@ -455,6 +480,7 @@ impl Picture {
                         let (width, height) = OWN_SIZE;
                         if map.len() == (width * height * 4) as usize {
                             light.brightness.store(u32::from(brightness(&map)), Relaxed);
+                            light.sight.store(sight(&map, width as usize), Relaxed);
                             show(Own { rgba: map.to_vec(), width, height, dim: light.dim.load(Relaxed) });
                         }
                         Ok(gst::FlowSuccess::Ok)
@@ -497,7 +523,7 @@ impl Picture {
             Source::Test => test_clip((w, h), 2 * FPS as usize)?,
             _ => Vec::new(),
         };
-        Ok(Picture { pipeline, clip, stop: Arc::new(AtomicBool::new(false)), feeder: None, camera })
+        Ok(Picture { pipeline, clip, stop: Arc::new(AtomicBool::new(false)), feeder: None, camera, light })
     }
 
     fn play(&mut self) -> Result<()> {
@@ -767,6 +793,14 @@ impl Sending for Sender {
             Source::Test => (seconds * FPS as f64) as u64,
             // With the camera off the computer is not asked for much.
             Source::Black => (seconds * BLACK_FPS as f64) as u64,
+        }
+    }
+
+    fn sight(&self) -> Option<&'static str> {
+        match self.picture.light.sight.load(Relaxed) {
+            1 => Some("black"),
+            2 => Some("dark"),
+            _ => None,
         }
     }
 
@@ -1462,6 +1496,21 @@ mod tests {
         let mut watch = LowLight::new(at);
         assert_eq!(measure(&mut watch, &mut at, 10.0, 120, 30), [false, true]);
         assert!(!watch.dim);
+    }
+
+    #[test]
+    fn a_black_picture_is_told_from_a_dark_and_a_lit_one() {
+        let picture = |value: u8| [value, value, value, 255].repeat(320 * 180);
+        assert_eq!(sight(&picture(0), 320), 1);
+        assert_eq!(sight(&picture(11), 320), 1);
+        assert_eq!(sight(&picture(20), 320), 2);
+        assert_eq!(sight(&picture(80), 320), 0);
+        // One lamp in a black room is no covered camera.
+        let mut lamp = picture(0);
+        for row in 0..40 {
+            lamp[row * 320 * 4..][..40 * 4].fill(255);
+        }
+        assert_eq!(sight(&lamp, 320), 2);
     }
 
     #[test]

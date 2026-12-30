@@ -32,8 +32,11 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 | Störung | Regeln | Prüfung |
 |---|---|---|
 | Kamera verboten, belegt, fehlt | `devices-*`, `camera-blocked`, `camera-busy`, `camera-none` | Anruf (`devices`, `troubles`), `tests/test_page.py` |
-| Kamera abgezogen, steht, schwarz, dunkel | `camera-gone`, `camera-frozen`, `camera-black`, `camera-dark` | Anruf |
+| Kamera abgezogen, steht, schwarz, dunkel | `camera-gone`, `camera-frozen`, `camera-black`, `camera-dark` | Anruf (Gastseite); im Programm, nur schwarz und dunkel, Verlauf und erzeugte Bilder (`src/media.rs`) |
 | Kamera vom System abgeschaltet | `camera-stopped` | Anruf (`faults`) |
+| Gewähltes Mikrofon oder gewählter Lautsprecher weg (Programm) | `microphone-other`, `speaker-other` | Verlauf |
+| Echo, Übersteuern (Programm, Android-App) | `echo-heard`, `microphone-overdriven` | Verlauf; die Messung mit erzeugtem Ton (`core/src/speech.rs`) |
+| PipeWire neu gestartet (Programm) | `sound-lost` | Verlauf |
 | Mikrofon abgezogen, vom System abgeschaltet, stumm | `microphone-gone`, `microphone-stopped`, `microphone-silent` | Anruf (Gastseite), Verlauf (Programm) |
 | Autoplay gesperrt, Lautsprecher weg | `sound-blocked`, `speaker-gone` | Anruf |
 | Bild der Gegenseite steht, Dekodierer fällt aus | `picture-stuck`, `decoder-failed` | Anruf (`faults`): falscher Schlüssel auf der Gastseite, unmögliche Bildgröße ans Programm. Im Programm `picture-stuck` nur aus Zählern (`counters_which_stand_still_become_troubles`) |
@@ -96,6 +99,6 @@ Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die K
 
 - **Android:** Am Gerät noch nicht geprüft. Als Gast in einem lebenden Anruf hat die App den Knopf „An mein Gegenüber senden“ wie die Gastseite; als Gastgeber und ohne lebende Verbindung fehlt er.
 - **„An <Kontaktname> senden“:** Der Knopf heißt immer „An mein Gegenüber senden“, bis es Kontakte gibt und der Link einen Namen trägt.
-- **Programm:** erkennt schwarze und dunkle Bilder, einen Neustart von PipeWire und falsche Geräte nicht. Nach dem Neustart von PipeWire kann es wegen seiner eingeschränkten Rechte keine neue Verbindung öffnen.
-- **Echo und Übersteuern:** kommen mit der Sprachkette als weitere Regeln.
+- **Programm:** Schwarzes Bild, falsches Gerät, PipeWire-Neustart, Echo und Übersteuern sind an keinem echten Gerät und an keinem laufenden PipeWire geprüft. Nach einem Neustart von PipeWire hilft nur, Amsel neu zu starten: Die aufgegebenen Rechte erlauben keine neue Verbindung.
+- **Echo** heißt: Der Verlauf des Gesendeten folgt 5 Sekunden lang dem des Lautsprechers, bis 300 ms später (Korrelation ab 0,6). **Übersteuern** heißt: 10 von 500 Blöcken am Anschlag. Beide Schwellen sind gesetzt, nicht gemessen. Beides misst der gemeinsame Kern, also im Programm und in der Android-App; die Gastseite misst es nicht.
 - **iPhone:** noch auf keinem Gerät geprüft.

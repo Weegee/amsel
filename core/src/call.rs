@@ -346,6 +346,9 @@ struct Sounds {
     remove_noise: Arc<AtomicBool>,
     /// Whether the microphone has ever given anything but zeros.
     heard: Arc<AtomicBool>,
+    /// What `speech::Faults` says about the own sound.
+    echo: Arc<AtomicBool>,
+    overdriven: Arc<AtomicBool>,
 }
 
 /// Delay between a sound handed to the speaker and it being heard.
@@ -362,6 +365,8 @@ impl Sounds {
             muted: Arc::default(),
             remove_noise: Arc::default(),
             heard: Arc::default(),
+            echo: Arc::default(),
+            overdriven: Arc::default(),
         }
     }
 
@@ -390,6 +395,7 @@ impl Sounds {
         // The lock is let go before a block is worked on: the speaker must not wait.
         let played = move || heard.lock().unwrap_or_else(|e| e.into_inner()).take();
         let any = self.heard.clone();
+        let (echoes, overdriven) = (self.echo.clone(), self.overdriven.clone());
         let record: Record = Box::new(move |sound| {
             let Some(microphone) = &microphone else { return };
             if !any.load(Relaxed) && sound.iter().any(|&s| s != 0) {
@@ -400,6 +406,8 @@ impl Sounds {
                     speech.heard(&reference);
                 }
                 speech.process(block);
+                overdriven.store(speech.faults().overdriven, Relaxed);
+                echoes.store(speech.faults().echo, Relaxed);
                 if muted.load(Relaxed) {
                     block.fill(0);
                 }
@@ -484,12 +492,43 @@ struct Watch<'a> {
 impl<'a> Watch<'a> {
     fn new(timeline: &'a Mutex<Timeline>) -> Self {
         let now = Instant::now();
-        let signs = Signs::from([("path", Value::Word("unheard"))]);
+        // The program's own window never stops the camera, so its picture counts as seen.
+        let signs = Signs::from([("path", Value::Word("unheard")), ("visible", Value::Flag(true))]);
         Watch { doctor: Doctor::default(), signs, began: now, judged: now, timeline }
     }
 
     fn timeline(&self) -> std::sync::MutexGuard<'a, Timeline> {
         self.timeline.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The sound of this device: what is wrong with it and with the chosen devices.
+    fn sound(&mut self, sounds: Option<&Sounds>, audio: &dyn Audio, choice: &Choice) {
+        if audio.lost() {
+            self.set("sound_system", "lost");
+        }
+        for (name, node, microphone) in
+            [("microphone_choice", &choice.microphone, true), ("speaker_choice", &choice.speaker, false)]
+        {
+            if let Some(node) = node {
+                self.set(name, if audio.gone(node, microphone) { "gone" } else { "ok" });
+            } else {
+                self.signs.remove(name);
+            }
+        }
+        if let Some(sounds) = sounds {
+            let muted = sounds.muted.load(Relaxed);
+            // Nobody hears a muted microphone.
+            self.flag("echo", !muted && sounds.echo.load(Relaxed));
+            self.flag("overdriven", !muted && sounds.overdriven.load(Relaxed));
+        }
+    }
+
+    fn flag(&mut self, name: &'static str, on: bool) {
+        let value = Value::Flag(on);
+        // What was never wrong needs no word in the report.
+        if self.signs.insert(name, value).map_or(on, |before| before != value) {
+            self.timeline().note(&[(name, value)]);
+        }
     }
 
     /// Something happened: remember it if it is new.
@@ -830,12 +869,26 @@ pub fn run<P: Platform>(
                 let values: Vec<_> = signs.iter().map(|(name, value)| (*name, *value)).collect();
                 watch.timeline().note(&values);
                 // Values which are not known any more must not stay.
-                watch
-                    .signs
-                    .retain(|name, _| matches!(*name, "path" | "camera" | "microphone" | "vpn" | "network"));
+                watch.signs.retain(|name, _| {
+                    const KEPT: [&str; 11] = [
+                        "path",
+                        "camera",
+                        "microphone",
+                        "vpn",
+                        "network",
+                        "visible",
+                        "sound_system",
+                        "microphone_choice",
+                        "speaker_choice",
+                        "echo",
+                        "overdriven",
+                    ];
+                    KEPT.contains(name)
+                });
                 watch.signs.extend(signs);
             }
-            watch.set("camera", if camera_on { "on" } else { "off" });
+            let sight = sender.sight().unwrap_or("on");
+            watch.set("camera", if camera_on { sight } else { "off" });
             if let Some(sounds) = &sounds {
                 watch.set("microphone", sounds.microphone());
             }
@@ -843,6 +896,10 @@ pub fn run<P: Platform>(
             watch.set("path", "waiting");
         }
         if watch.due() {
+            if let Some(audio) = audio {
+                let running = sounds.as_ref().filter(|_| connected.is_some());
+                watch.sound(running, audio, &choice);
+            }
             watch.set("vpn", host.vpn().word());
             // A guest finds its way anew by itself.
             if settings.join.is_none()

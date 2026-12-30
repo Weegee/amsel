@@ -1305,6 +1305,48 @@ msgstr "Von deinem Mikrofon kommt kein Ton. Such am Mikrofon oder Headset nach e
 msgid "Every sample since the microphone was opened is zero."
 msgstr "Jeder Messwert seit dem Öffnen des Mikrofons ist null."
 
+msgid "The sound has stopped."
+msgstr "Der Ton ist ausgefallen."
+
+msgid "The sound system of this computer was restarted. End this call, then start Amsel again."
+msgstr "Das Tonsystem dieses Rechners wurde neu gestartet. Beende den Anruf und starte dann Amsel neu."
+
+msgid "The connection to PipeWire is gone, and Amsel gave up the right to open a new one before the call."
+msgstr "Die Verbindung zu PipeWire ist weg, und das Recht auf eine neue hat Amsel vor dem Anruf abgegeben."
+
+msgid "Another microphone is in use."
+msgstr "Ein anderes Mikrofon ist in Gebrauch."
+
+msgid "The one you chose is gone. Connect it again, or choose another one."
+msgstr "Das gewählte Gerät ist weg. Schließe es wieder an oder wähle ein anderes."
+
+msgid "The chosen microphone is no longer in the list, so the system uses its own choice."
+msgstr "Das gewählte Mikrofon steht nicht mehr in der Liste, also nimmt das System seine eigene Wahl."
+
+msgid "The sound comes from another speaker."
+msgstr "Der Ton kommt aus einem anderen Lautsprecher."
+
+msgid "The chosen speaker is no longer in the list, so the system uses its own choice."
+msgstr "Der gewählte Lautsprecher steht nicht mehr in der Liste, also nimmt das System seine eigene Wahl."
+
+msgid "The other side may hear itself."
+msgstr "Die Gegenseite hört sich vielleicht selbst."
+
+msgid "Use headphones, or turn your speaker down."
+msgstr "Nimm Kopfhörer oder dreh deinen Lautsprecher leiser."
+
+msgid "What is sent follows what the speaker plays, although the echo canceller has worked on it."
+msgstr "Das Gesendete folgt dem, was der Lautsprecher abspielt, trotz Echounterdrückung."
+
+msgid "Your voice is distorted."
+msgstr "Deine Stimme klingt verzerrt."
+
+msgid "Move a little further away from the microphone."
+msgstr "Geh etwas weiter weg vom Mikrofon."
+
+msgid "The signal of the microphone keeps hitting its limit."
+msgstr "Das Signal des Mikrofons stößt immer wieder an seine Grenze."
+
 msgid "You cannot hear the other side."
 msgstr "Du hörst die andere Seite nicht."
 

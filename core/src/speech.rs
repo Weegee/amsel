@@ -109,8 +109,100 @@ fn processing(config: Config) -> AudioProcessing {
     AudioProcessing::builder().config(config).capture_config(mono).render_config(mono).build()
 }
 
+/// What is wrong with the own sound, judged over every five seconds.
+#[derive(Default)]
+pub struct Faults {
+    /// Levels of what was played and has no block of the microphone yet. Sound comes in pieces of
+    /// any length, so several played blocks may arrive before the first of the microphone.
+    due: VecDeque<f32>,
+    /// The fewest which were left waiting since the last judgement.
+    spare: Option<usize>,
+    /// The level paired last, held while nothing new was played.
+    last: Option<f32>,
+    /// Levels of the last blocks in dB: what the speaker played and what is about to be sent.
+    far: Vec<f32>,
+    near: Vec<f32>,
+    /// Blocks which hit the limit of the microphone.
+    clipped: usize,
+    /// The other side hears itself.
+    pub echo: bool,
+    /// The microphone gets more than it can take.
+    pub overdriven: bool,
+}
+
+/// Blocks of one judgement: 5 s.
+const JUDGED: usize = 500;
+/// Samples at the limit which make a block count, and how many such blocks are too many.
+const AT_LIMIT: (usize, usize) = (5, 10);
+/// Quieter than this is silence, in dB below full scale.
+const QUIET: f32 = -50.0;
+/// How long an echo may come after its sound, in blocks: as long as the canceller is fed.
+const LAGS: usize = HELD;
+/// How closely what is sent has to follow what was played to be its echo.
+const FOLLOWS: f32 = 0.6;
+
+/// The level of a block in dB below full scale, silence at -90.
+fn level(block: &[i16]) -> f32 {
+    let power = block.iter().map(|&s| (f32::from(s) / 32768.0).powi(2)).sum::<f32>() / block.len() as f32;
+    (10.0 * power.max(1e-9).log10()).max(-90.0)
+}
+
+/// How alike two courses are, from -1 to 1.
+fn alike(a: &[f32], b: &[f32]) -> f32 {
+    let mean = |of: &[f32]| of.iter().sum::<f32>() / of.len() as f32;
+    let (ma, mb) = (mean(a), mean(b));
+    let (mut both, mut aa, mut bb) = (0.0, 0.0, 0.0);
+    for (x, y) in a.iter().zip(b) {
+        both += (x - ma) * (y - mb);
+        aa += (x - ma) * (x - ma);
+        bb += (y - mb) * (y - mb);
+    }
+    if aa > 0.0 && bb > 0.0 { both / (aa * bb).sqrt() } else { 0.0 }
+}
+
+impl Faults {
+    /// One block the speaker played.
+    fn played(&mut self, block: &[i16; BLOCK]) {
+        if self.due.len() == HELD {
+            self.due.pop_front();
+        }
+        self.due.push_back(level(block));
+    }
+
+    /// One block of the microphone as it came and what is sent of it: it gets the oldest level
+    /// which waits.
+    fn block(&mut self, raw: &[i16; BLOCK], sent: &[i16; BLOCK]) {
+        self.last = self.due.pop_front().or(self.last);
+        let played = self.last.unwrap_or(-90.0);
+        self.spare = Some(self.spare.map_or(self.due.len(), |least| least.min(self.due.len())));
+        let limit = raw.iter().filter(|s| s.unsigned_abs() >= 32700).count();
+        self.clipped += usize::from(limit >= AT_LIMIT.0);
+        self.far.push(played);
+        self.near.push(level(sent));
+        if self.far.len() < JUDGED {
+            return;
+        }
+        self.overdriven = self.clipped >= AT_LIMIT.1;
+        // Without a second of sound from the other side nothing can be said, and what was stays.
+        if self.far.iter().filter(|&&l| l > QUIET).count() >= JUDGED / 5 {
+            self.echo = (0..LAGS).any(|lag| {
+                let (far, near) = (&self.far[..JUDGED - lag], &self.near[lag..]);
+                let both = far.iter().zip(near).filter(|&(&f, &n)| f > QUIET && n > QUIET).count();
+                both >= JUDGED / 10 && alike(far, near) >= FOLLOWS
+            });
+        }
+        self.far.clear();
+        self.near.clear();
+        self.clipped = 0;
+        // What waited all the time is late for good, as after a speaker which started first.
+        let late = self.spare.take().unwrap_or(0).min(self.due.len());
+        self.due.drain(..late);
+    }
+}
+
 /// The chain of one call.
 pub struct Speech {
+    faults: Faults,
     echo: AudioProcessing,
     deep: Box<dfn3_rs::Denoiser>,
     light: Box<DenoiseState<'static>>,
@@ -153,6 +245,7 @@ impl Speech {
         deep.set_thresholds(-15.0, 35.0, 35.0);
         let active = if wanted.load(Relaxed) { Noise::DeepFilter } else { Noise::Off };
         Speech {
+            faults: Faults::default(),
             echo,
             deep,
             light: DenoiseState::new(),
@@ -179,9 +272,15 @@ impl Speech {
         self.active
     }
 
+    /// What is wrong with the own sound.
+    pub fn faults(&self) -> &Faults {
+        &self.faults
+    }
+
     /// Sound the speaker plays, in the order it plays it.
     pub fn heard(&mut self, block: &[i16; BLOCK]) {
         let start = Instant::now();
+        self.faults.played(block);
         let mut unchanged = [0; BLOCK];
         // Fails only for a block of the wrong size, which the type rules out.
         let _ = self.echo.process_render_i16(block, &mut unchanged);
@@ -191,11 +290,13 @@ impl Speech {
     /// Cleans one block of the microphone.
     pub fn process(&mut self, block: &mut [i16; BLOCK]) {
         let start = Instant::now();
+        let raw = *block;
         let mut out = [0; BLOCK];
         if self.echo.process_capture_i16(block, &mut out).is_ok() {
             *block = out;
         }
         self.remove_noise(block);
+        self.faults.block(&raw, block);
         if self.loudness.process_capture_i16(block, &mut out).is_ok() {
             *block = out;
         }
@@ -329,6 +430,97 @@ mod tests {
     fn steady_noise_is_removed_unless_switched_off() {
         let (removed, kept) = (noise_left(true), noise_left(false));
         assert!(removed * 20.0 < kept, "removed {removed:e}, kept {kept:e}");
+    }
+
+    /// Noise whose level changes like the syllables of a voice, different for every `seed`.
+    fn talk(seed: u64, blocks: usize) -> Vec<[i16; BLOCK]> {
+        let mut state = seed;
+        let mut next = move || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (state >> 48) as i16
+        };
+        let mut volume = 0;
+        (0..blocks)
+            .map(|i| {
+                if i % 15 == 0 {
+                    volume = [0, 1, 4, 16][(next() as u16 >> 14) as usize];
+                }
+                std::array::from_fn(|_| ((i32::from(next()) * volume) / 64) as i16)
+            })
+            .collect()
+    }
+
+    /// The verdict on an echo after `sent` went out while `played` was heard.
+    fn judged(faults: &mut Faults, played: &[[i16; BLOCK]], sent: &[[i16; BLOCK]]) -> bool {
+        for (far, near) in played.iter().zip(sent) {
+            faults.played(far);
+            faults.block(near, near);
+        }
+        faults.echo
+    }
+
+    #[test]
+    fn what_comes_back_is_an_echo_and_another_voice_is_not() {
+        let (far, other) = (talk(1, JUDGED), talk(99, JUDGED));
+        let mut late = vec![[0; BLOCK]; 12];
+        late.extend(far.iter().take(JUDGED - 12).map(|b| b.map(|s| s / 4)));
+        let mut faults = Faults::default();
+        assert!(judged(&mut faults, &far, &late));
+        // A silent other side says nothing, so the verdict stays.
+        assert!(judged(&mut faults, &[[0; BLOCK]; JUDGED], &other));
+        assert!(!judged(&mut faults, &far, &other));
+        assert!(!judged(&mut faults, &far, &[[0; BLOCK]; JUDGED]));
+    }
+
+    /// Through the whole chain, as a call feeds it: all which was played first, then the blocks of
+    /// the microphone, both in pieces of `piece` blocks. The microphone hears `echo`: noise of its
+    /// own with the level of what was played 6 blocks before, which no canceller can take out.
+    fn call(piece: usize, early: usize) -> bool {
+        let far = talk(1, 3 * JUDGED);
+        let mut state = 7u64;
+        let echo: Vec<_> = (0..far.len())
+            .map(|i| {
+                let mut block: [i16; BLOCK] = std::array::from_fn(|_| {
+                    state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    (state >> 48) as i16
+                });
+                let wanted = if i < 6 { -90.0 } else { level(&far[i - 6]) };
+                let gain = 10f32.powf((wanted - 6.0 - level(&block)) / 20.0);
+                block.iter_mut().for_each(|s| *s = (f32::from(*s) * gain) as i16);
+                block
+            })
+            .collect();
+        let mut speech = Speech::new(Arc::new(AtomicBool::new(false)));
+        // The speaker may have started before the microphone.
+        (0..early).for_each(|_| speech.heard(&[0; BLOCK]));
+        for (played, heard) in far.chunks(piece).zip(echo.chunks(piece)) {
+            played.iter().for_each(|block| speech.heard(block));
+            heard.iter().for_each(|&(mut block)| speech.process(&mut block));
+        }
+        speech.faults().echo
+    }
+
+    #[test]
+    fn an_echo_is_found_however_long_the_pieces_of_sound_are() {
+        for (piece, early) in [(1, 0), (2, 0), (4, 0), (17, 0), (2, 20)] {
+            assert!(call(piece, early), "pieces of {piece} blocks, {early} played early");
+        }
+    }
+
+    #[test]
+    fn a_microphone_at_its_limit_is_overdriven() {
+        let mut faults = Faults::default();
+        let (quiet, loud) = ([100; BLOCK], [i16::MIN; BLOCK]);
+        for i in 0..JUDGED {
+            let block = if i % 40 == 0 { &loud } else { &quiet };
+            faults.block(block, block);
+        }
+        assert!(faults.overdriven);
+        for i in 0..JUDGED {
+            let block = if i == 0 { &loud } else { &quiet };
+            faults.block(block, block);
+        }
+        assert!(!faults.overdriven);
     }
 
     #[test]

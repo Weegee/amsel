@@ -123,6 +123,10 @@ pub trait Sending {
     fn narrowed(&self) -> bool;
     /// Pictures the source has delivered in `seconds` since the call began.
     fn delivered(&self, seconds: f64) -> u64;
+    /// What the own picture shows, if it can be told and is not fine: "black" or "dark".
+    fn sight(&self) -> Option<&'static str> {
+        None
+    }
     /// The name of the video encoder, for the report.
     fn encoder(&self) -> &'static str;
     fn error(&self) -> Option<anyhow::Error>;
@@ -148,6 +152,14 @@ pub trait Audio {
     fn choose_microphone(&self, node: Option<String>);
     fn choose_speaker(&self, node: Option<String>);
     fn stop(&self);
+    /// Whether the sound system went away for good, so that nothing can be opened any more.
+    fn lost(&self) -> bool {
+        false
+    }
+    /// Whether this chosen device is not there, so that another one is in use.
+    fn gone(&self, _node: &str, _microphone: bool) -> bool {
+        false
+    }
 }
 
 /// The length of the sound in an Opus packet, from its first bytes (RFC 6716, section 3.1).

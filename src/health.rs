@@ -221,11 +221,18 @@ impl Health {
     /// Every part from the own camera to the keys: name, how it is in a word, and its numbers.
     pub fn parts(&self, camera: bool, microphone: bool) -> Vec<(String, Mood, String, String)> {
         const RULES: [&[&str]; 6] = [
-            &[],
+            &["camera-black", "camera-dark"],
             &["encoder-stuck", "device-busy", "network-narrow"],
             &["interrupted", "loss", "loss-out", "delay"],
             &["picture-stuck", "picture-small", "decoder-failed"],
-            &["microphone-silent"],
+            &[
+                "sound-lost",
+                "microphone-other",
+                "speaker-other",
+                "microphone-silent",
+                "echo-heard",
+                "microphone-overdriven",
+            ],
             &["keys-refused"],
         ];
         let v = self.values.back();
@@ -314,8 +321,12 @@ fn attempt(name: &str) -> String {
 /// The one thing which helps most, if a button can do it, and its word.
 pub fn remedy(rule: &Rule) -> Option<(Remedy, String)> {
     match rule.id.as_str() {
-        "microphone-silent" => Some((Remedy::ChooseMicrophone, gettext("Choose another microphone"))),
-        "encoder-stuck" => Some((Remedy::RestartCamera, gettext("Turn the camera off and on"))),
+        "microphone-silent" | "microphone-other" => {
+            Some((Remedy::ChooseMicrophone, gettext("Choose another microphone")))
+        }
+        "encoder-stuck" | "camera-black" => {
+            Some((Remedy::RestartCamera, gettext("Turn the camera off and on")))
+        }
         _ => None,
     }
 }

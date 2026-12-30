@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
 use pipewire as pw;
 use pw::properties::properties;
 use pw::spa;
@@ -39,10 +41,14 @@ enum Command {
     Quit,
 }
 
+/// What the server answers with once the connection to it is broken.
+const EPIPE: i32 = 32;
+
 /// The handle of the sound thread.
 pub struct Sound {
     commands: pw::channel::Sender<Command>,
     devices: Arc<Mutex<Devices>>,
+    lost: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -56,12 +62,13 @@ impl Sound {
         let devices = Arc::new(Mutex::new(Devices::default()));
         let (commands, receiver) = pw::channel::channel::<Command>();
         let (ready, connected) = mpsc::channel::<Result<()>>();
-        let shared = devices.clone();
+        let lost = Arc::new(AtomicBool::new(false));
+        let (shared, gone) = (devices.clone(), lost.clone());
         let thread = std::thread::Builder::new().name("sound".into()).spawn(move || {
-            run(receiver, shared, Box::new(changed), ready);
+            run(receiver, shared, gone, Box::new(changed), ready);
         })?;
         connected.recv_timeout(Duration::from_secs(5)).map_err(|_| anyhow!("PipeWire does not answer"))??;
-        Ok(Sound { commands, devices, thread: Some(thread) })
+        Ok(Sound { commands, devices, lost, thread: Some(thread) })
     }
 
     pub fn devices(&self) -> Devices {
@@ -85,6 +92,16 @@ impl Audio for Sound {
 
     fn stop(&self) {
         let _ = self.commands.send(Command::Stop);
+    }
+
+    fn lost(&self) -> bool {
+        self.lost.load(Relaxed)
+    }
+
+    fn gone(&self, node: &str, microphone: bool) -> bool {
+        let devices = self.devices();
+        let there = if microphone { devices.microphones } else { devices.speakers };
+        !there.iter().any(|device| device.node == node)
     }
 }
 
@@ -243,6 +260,7 @@ fn device(properties: &spa::utils::dict::DictRef) -> Option<(bool, Device)> {
 fn run(
     receiver: pw::channel::Receiver<Command>,
     devices: Arc<Mutex<Devices>>,
+    lost: Arc<AtomicBool>,
     changed: Box<dyn Fn()>,
     ready: mpsc::Sender<Result<()>>,
 ) {
@@ -319,6 +337,13 @@ fn run(
                 && let Some(ready) = done.borrow_mut().take()
             {
                 let _ = ready.send(Ok(()));
+            }
+        })
+        // The server is gone, as after a restart. The rights given up before the call do not
+        // allow a new connection, so the person is told.
+        .error(move |id, _, result, _| {
+            if id == pw::core::PW_ID_CORE && result == -EPIPE {
+                lost.store(true, Relaxed);
             }
         })
         .register();
