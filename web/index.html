@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-/dIVXZMSaCdJgGJvpFe1dn9Ui1o3peee03PFa8fFhnI=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-lCbLNS0OSb3RtI+c4M8UBpQdzxx2tOMFR4bFni8m0Ug='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-mhnN9IK1jX1DRrY/rzwQGP0hmPEvA9KU5NP4zV9EhrM=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-/eGdORwtMY7BfYFJXtmRPx18l3iqcOTma7FJur/L9G0='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,15 +20,27 @@
   @font-face { font-family: 'Atkinson Hyperlegible'; src: url(atkinson-400.woff) format('woff'); font-display: swap; }
   @font-face { font-family: 'Atkinson Hyperlegible'; src: url(atkinson-700.woff) format('woff'); font-weight: 700;
                font-display: swap; }
-  /* Rose is only a fill with ink on it, never a colour of text. On a light surface it takes a rim of ink. */
-  :root { color-scheme: light dark; --bg: #fff; --fg: #16181d; --soft: #eef0f3; --line: #767b85; --dim: #565b65;
-          --rose: #ff91af; --ink: #1c1b1f; --rim: var(--ink); accent-color: var(--fg); }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111318; --fg: #f1f2f4; --soft: #23262e; --line: #8b909b; --dim: #b4b9c4; --rim: var(--rose); }
-  }
+  /* The look of the page, once: colours, sizes of text and distances. The rules behind them, for page, app and
+     window alike, are in docs/development/design.md. Rose is only a fill with ink on it, never a colour of text. */
+  :root { color-scheme: light; --bg: #f5f2ee; --card: #fdfbf8; --hair: #e2ddd6; --chip: #ebe6e0; --sel: #ded8d0;
+          --fg: #1c1b1f; --dim: #504c54; --act: #9c2450; --line: #7d767f; --red: #b3261e;
+          --good: #146c2e; --warn: #7a5200; --bad: #b3261e;
+          --rose: #ff91af; --ink: #1c1b1f; --danger: #c62828;
+          /* Small text, text, headings of a card, title of a view. They grow with the text size of the device, but
+             never so far that a long word no longer fits a narrow screen. */
+          --t-s: min(.875rem, 7.4vw); --t-m: min(1.0625rem, 8vw); --t-l: min(1.375rem, 9vw); --t-xl: min(2rem, 10vw);
+          --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; accent-color: var(--act); }
+  /* showLook() names the look: the mode of the system or the chosen one, and pure black. */
+  :root:is([data-look=dark], [data-look=black]) { color-scheme: dark; --bg: #131215; --card: #211f24; --hair: #37343b;
+          --chip: #322f36; --sel: #3a363f; --fg: #f1eef3; --dim: #b9b4bd; --act: #ffb0c5; --line: #8f8a94;
+          --red: #ff8f86; --good: #6fdc8c; --warn: #ffd166; --bad: #ff8f86; }
+  :root[data-look=black] { --bg: #000; --card: #1a191c; --hair: #333036; }
+  /* Until the script has run. */
+  @media (prefers-color-scheme: dark) { :root:not([data-look]) { --bg: #000; } }
   * { box-sizing: border-box; margin: 0; }
   [hidden] { display: none !important; }
-  body { font: 1rem/1.35 'Atkinson Hyperlegible', system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100dvh;
+  html { background: var(--bg); }
+  body { font: var(--t-m)/1.3 'Atkinson Hyperlegible', system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100dvh;
          overflow-wrap: anywhere; }
   /* Over a picture everything is light on dark, in both colour schemes. */
   body:is([data-view=ready], [data-view=connecting], [data-view=call]) { background: #000; color: #fff; }
@@ -56,8 +68,8 @@
   [data-view=call].swapped #remote.small { z-index: 2; }
   .swapped #self { object-fit: contain; }
   #turn { display: none; }
-  [data-view=call] #turn { display: grid; place-items: center; position: absolute; right: 4px; bottom: 4px; width: 44px;
-    height: 44px; padding: 0; border: 0; border-radius: 50%; background: #1b1d22b8; color: #fff; transition: opacity .2s; }
+  [data-view=call] #turn { display: grid; place-items: center; position: absolute; right: 2px; bottom: 2px; width: 48px;
+    height: 48px; padding: 0; border: 0; border-radius: 50%; background: #1b1d22b8; color: #fff; transition: opacity .2s; }
   [data-view=call].swapped #turn { top: calc(env(safe-area-inset-top) + 16px);
     right: calc(env(safe-area-inset-right) + 16px); bottom: auto; }
   .quiet #turn { opacity: 0; pointer-events: none; }
@@ -81,28 +93,28 @@
          min-height: 100dvh; pointer-events: none;
          padding: max(12px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
                   calc(env(safe-area-inset-bottom) + 16px) max(6px, env(safe-area-inset-left)); }
-  body:not([data-view=ready], [data-view=connecting], [data-view=call]) main { justify-content: center; }
-  #stack { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 40rem;
+  #stack { display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: 100%; max-width: 40rem;
            margin: 0 auto; text-align: center; }
   #stack > * { pointer-events: auto; max-width: 100%; }
-  #state { font-weight: 700; font-size: 1.0625rem; max-width: 30rem; padding: 0 12px; }
+  #state { font-weight: 700; max-width: 30rem; padding: 0 var(--s3); }
   #state:empty { display: none; }
   #state.sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);
               white-space: nowrap; }
-  #hint { max-width: 30rem; padding: 0 12px; }
-  #tip { font-size: .9375rem; padding: 0 12px; }
+  #hint { max-width: 30rem; padding: 0 var(--s3); color: var(--dim); }
+  #tip { font-size: var(--t-s); padding: 0 var(--s3); }
   body:is([data-view=ready], [data-view=connecting], [data-view=call]) :is(#state, #tip, #top, #tools) {
     text-shadow: 0 0 4px #000, 0 0 2px #000; }
 
   button, select, input { font: inherit; }
   button { cursor: pointer; touch-action: manipulation; }
-  .pill { min-height: 54px; width: min(100% - 24px, 22rem); padding: .6rem min(1.25rem, 20px); border: 2px solid var(--rim);
-          border-radius: 999px; background: var(--rose); color: var(--ink); font-weight: 700; font-size: 1.0625rem; }
+  .pill { flex: none; min-height: 52px; width: 100%; padding: var(--s3) var(--s4); border: 0;
+          border-radius: 26px; background: var(--rose); color: var(--ink); font-weight: 700; }
+  .pill:disabled { opacity: .6; }
   .pill:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  body[data-view=ready] .pill { width: min(100% - 24px, 22rem); }
   body[data-view=ready] .pill:focus-visible { outline-color: #fff; }
-
-  #link, #contactLink, #newName, #backup input[type=password] { width: min(100% - 24px, 22rem); min-height: 54px; padding: .6rem 1.25rem; border: 1px solid var(--line);
-          border-radius: 999px; background: var(--soft); color: var(--fg); text-align: center; }
+  .pill.quiet-one, [data-view=again] #open, [data-view=again] #home, [data-view=over] #open:not([hidden]) ~ #home { background: var(--chip); color: var(--fg); }
+  .pill.danger { background: var(--danger); color: #fff; }
 
   /* Installed on the home screen nothing zooms, pulls or gets marked by accident; in a tab zooming stays. */
   .app, .app body { overscroll-behavior: none; touch-action: pan-x pan-y; }
@@ -120,31 +132,35 @@
   /* A button grows with a long word or large text instead of breaking the word. */
   #tools button { min-width: min-content; overflow-wrap: break-word; }
   #tools i { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #1b1d22b8; }
-  svg { width: 26px; height: 26px; fill: currentColor; }
+  svg { width: 24px; height: 24px; fill: currentColor; }
+  #tools svg { width: 26px; height: 26px; }
   .when-off, .off .when-on { display: none; }
   .off .when-off { display: block; }
   #tools .off i { background: #f9c6c0; color: #8a1109; }
   #tools #leave { margin-left: clamp(6px, 3.6vw, 14px); }
-  #leave i, #tools #leave i { background: #d92d20; }
+  #leave i, #tools #leave i { background: var(--danger); }
   #tools button:focus-visible { outline: none; }
   #tools button:is(:focus-visible, .held) i { outline: 3px solid #fff; outline-offset: 3px; }
   .onecamera :is(#flip, #switch, #turn) { display: none !important; }
 
   #explain { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
-    width: min(330px, 100vw - 32px); max-height: 45dvh; overflow: auto; padding: 12px 16px; border-radius: 18px;
-    background: #fff; color: #15171b; text-align: start; box-shadow: 0 4px 24px #0006; }
+    width: min(330px, 100vw - 32px); max-height: 45dvh; overflow: auto; padding: var(--s3) var(--s4); border-radius: 16px;
+    background: var(--card); color: var(--fg); text-align: start; text-shadow: none; box-shadow: 0 4px 24px #0006; }
   #explain strong { display: block; }
 
   #top { position: fixed; z-index: 2; top: calc(env(safe-area-inset-top) + 20px);
     left: calc(env(safe-area-inset-left) + 20px); display: flex; align-items: center; gap: 8px; color: #fff;
     flex-wrap: wrap; max-width: calc(100vw - clamp(96px, 27vw, 220px) - 48px);
-    font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+    font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
   #check { white-space: nowrap; }
   #lock { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; min-height: 48px;
     margin: -12px 0 -12px -12px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: #fff;
     font-weight: 700; pointer-events: auto; }
   /* As long as the code is not checked, this is the button which matters in a call. */
-  #lock:has(#check:not([hidden])) { border: 2px solid var(--rim); background: var(--rose); color: var(--ink); text-shadow: none; }
+  #lock:has(#check:not([hidden])) { background: var(--rose); color: var(--ink); text-shadow: none; }
+  /* One rose button at a time: with a trouble it is the one which helps. */
+  .told #lock:has(#check:not([hidden])) { background: #000b; color: #fff; }
+  .told #join { background: var(--chip); color: var(--fg); }
   #lock:focus-visible { outline: 3px solid #fff; }
   .quiet #lock { pointer-events: none; }
   /* Says for a moment how to get the buttons back, each time they go. */
@@ -187,34 +203,32 @@
   .quiet #stack, .quiet #stack * { pointer-events: none !important; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-  dialog { border: 0; padding: 0; overflow: auto; }
-  h2 { font-size: 1.0625rem; }
+  h2 { font-size: var(--t-m); }
   #tour { width: min(330px, 100vw - 30px); max-height: calc(80dvh - 12px); margin: auto auto 20dvh;
-    border-radius: 18px; background: #fff; color: #15171b; }
+    border-radius: 16px; background: var(--card); color: var(--fg); }
   #tour::backdrop { background: #000b; }
   /* A step at a button: what dims the rest is a shadow around that button, which stays bright. */
   #tour.spot::backdrop { background: none; }
-  .plain.spot { position: relative; z-index: 1; border-radius: 12px; background: var(--bg);
-    box-shadow: 0 0 0 3px var(--rose), 0 0 0 100vmax #000b; }
-  #tour div { padding: 14px 16px; }
+  .group.spot { position: relative; z-index: 1; border-radius: 16px; background: var(--bg); scroll-margin-top: var(--s4);
+    box-shadow: 0 0 0 var(--s2) var(--bg), 0 0 0 11px var(--rose), 0 0 0 100vmax #000b; }
+  #tour.spot { margin-bottom: calc(env(safe-area-inset-bottom) + var(--s4)); }
+  #tour div { padding: var(--s4); }
   #tour footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     margin-top: 12px; font-weight: 700; }
-  #tourNext { min-height: 44px; margin-left: auto; padding: .4rem 1.25rem; border: 2px solid var(--ink);
+  #tourNext { min-height: 48px; margin-left: auto; padding: var(--s2) var(--s5); border: 0;
     border-radius: 999px; background: var(--rose); color: var(--ink); font-weight: 700; }
-  #tourNext:focus-visible { outline: 3px solid #15171b; outline-offset: 2px; }
+  #tourNext:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
   @media (max-height: 500px) { #tour { margin: auto; } }
 
-  #card { display: flex; flex-direction: column; gap: .5rem; padding: 18px; border-radius: 20px; text-align: start;
-    background: var(--bg); color: var(--fg); box-shadow: 0 2px 24px #0006; text-shadow: none; }
-  #card h2 { font-size: 1.35rem; line-height: 1.25; }
+  #card { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); border-radius: 16px; text-align: start;
+    background: var(--card); color: var(--fg); box-shadow: 0 2px 24px #0006; text-shadow: none; }
+  #card h2 { font-size: var(--t-l); line-height: 1.25; }
   #card h2 span { margin-inline-end: .35em; }
-  #card button { width: 100%; min-height: 48px; border: 0; border-radius: 14px; }
-  #card #cardDo { min-height: 56px; border: 2px solid var(--rim); background: var(--rose); color: var(--ink);
-    font-size: 1.1rem; font-weight: 700; }
-  #card .quietly, #unsolved { background: none; color: inherit; text-decoration: underline; }
-  #unsolved { min-height: 48px; padding: .4rem .9rem; border: 0; }
+  #card button { width: 100%; }
+  #card .pill { margin-top: var(--s2); }
   #live { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top) + max(48px, 3.2rem)); left: 8px; width: min(100% - 16px, 24rem);
-    padding: 12px; border-radius: 14px; background: #1c1c1cf0; color: #f1f2f4;
+    padding: var(--s3); border-radius: 16px; background: #1c1c1cf0; color: #f1f2f4;
+    --good: #6fdc8c; --warn: #ffd166; --bad: #ff8f86;
     font-size: clamp(12px, .9rem, min(3.8vw, 1.9vh)); line-height: 1.35;
     /* It ends above the buttons; what does not fit scrolls in the card. */
     max-height: calc(100dvh - env(safe-area-inset-top) - max(48px, 3.2rem) - var(--stack, 0px)
@@ -224,102 +238,157 @@
   #live li { display: grid; grid-template-columns: 7em 1fr 5em; gap: .5em; align-items: center; }
   /* With a card the picture between both has to stay free, and with large text also all else. */
   body.told #live :is(ul, ol), body.tight :is(#pip, #top, #live) { display: none; }
-  #live :is(ul, ol), #history, #parts { padding: 0; list-style: none; }
+  #live :is(ul, ol) { padding: 0; list-style: none; }
   #live ul { margin: .4rem 0; font-variant-numeric: tabular-nums; }
   #live ol { border-top: 1px solid #fff3; padding-top: .4rem; }
-  #live ol li, #history li { display: block; }
+  #live ol li { display: block; }
   #live ol:empty { display: none; }
   body.crowded #pip { visibility: hidden; }
   #live svg { width: 5em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; }
-  .good { color: #6fdc8c; } .warn { color: #ffd166; } .bad { color: #ff8f85; }
-  #parts li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
-  #parts li:last-child { border: 0; }
-  #parts p { padding-inline-start: 1.15em; font-size: .9rem; font-variant-numeric: tabular-nums; }
-  /* On the light sheet the colours over the picture would be too pale. */
-  @media (prefers-color-scheme: light) { #panel .good { color: #146c2e; } #panel .warn { color: #7a5200; } #panel .bad { color: #b3261e; } }
-  #send, #share { margin-block-end: 8px; }
-  #reportShown { max-height: 14rem; margin: .5rem 0; padding: .5rem; overflow: auto; border: 1px solid var(--line);
-    border-radius: 8px; font-size: .8rem; white-space: pre-wrap; user-select: text; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  /* The parts every view outside the picture is made of: a bar, a title, groups of rows, one rose button. */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; align-self: stretch; min-height: 48px; margin-inline: calc(-1 * var(--s3)); }
+  #stack > .bar { max-width: none; }
+  .bar .right { margin-inline-start: auto; }
+  .text { display: inline-flex; align-items: center; justify-content: center; gap: var(--s1); min-width: 48px; min-height: 48px;
+    padding: 0 var(--s3); border: 0; border-radius: 14px; background: none; color: var(--act); font-weight: 700; }
+  .bar .text > svg:first-child { margin-inline-start: calc(-1 * var(--s2)); }
+  .title { align-self: stretch; font-size: var(--t-xl); line-height: 1.2; font-weight: 700; text-align: start; }
+  .group { display: flex; flex-direction: column; align-self: stretch; text-align: start; }
+  .group > h3 { padding: 0 var(--s4) var(--s2); color: var(--dim); font-size: var(--t-s); font-weight: 400; }
+  .group > .note { padding: var(--s2) var(--s4) 0; }
+  .note, .dim { color: var(--dim); font-size: var(--t-s); }
+  .rows { align-self: stretch; padding: 0; border-radius: 16px; overflow: hidden; background: var(--card); list-style: none; text-align: start; }
+  .rows > * { position: relative; }
+  .rows > :not([hidden]) ~ :not([hidden])::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto var(--inset, var(--s4));
+    border-top: 1px solid var(--hair); pointer-events: none; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); width: 100%; min-height: 52px; padding: var(--s3) var(--s4);
+    border: 0; background: none; color: var(--fg); text-align: start; overflow-wrap: break-word; }
+  .row > :first-child:not(svg), .row > svg + span { flex: 1; min-width: min-content; }
+  .row small { display: block; color: var(--dim); font-size: var(--t-s); }
+  /* Its arrow never stands on a line of its own; a chosen value may go below its name. */
+  :is(button, summary).row { flex-wrap: nowrap; }
+  .row > svg { flex: none; }
+  .row .value, .row > .next, .row select { color: var(--dim); }
+  .row > .next { width: 20px; height: 20px; }
+  .row.act { color: var(--act); }
+  .row.red { color: var(--red); }
+  .row:disabled { color: var(--dim); cursor: default; }
+  .row select { max-width: 100%; min-height: 48px; margin-block: calc(-1 * var(--s3)); border: 0; background: none; text-align: end; text-align-last: end; }
+  .row option { background: var(--card); color: var(--fg); }
+  @media (hover: hover) { :is(button, label, summary).row:not(:disabled):hover, #contactList button:hover { background: var(--chip); } }
+  :is(button, summary).row:not(:disabled):active, #contactList button:active { background: var(--sel); }
+  .rows :is(button, summary, select):focus-visible { outline: 3px solid var(--fg); outline-offset: -3px; border-radius: 16px; }
+  .text:focus-visible { outline: 3px solid var(--fg); outline-offset: -3px; }
+  .switch:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  .switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 52px; height: 32px; border: 2px solid var(--line);
+    border-radius: 999px; background: var(--chip); cursor: pointer; }
+  .switch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--line);
+    transition: transform .15s; }
+  .switch:checked { border-color: var(--act); background: var(--act); }
+  .switch:checked::after { transform: translateX(20px); background: var(--card); }
+  summary.row { list-style: none; cursor: pointer; }
+  summary.row::-webkit-details-marker { display: none; }
+  details[open] > summary > .next { transform: rotate(90deg); }
+  .inside { display: flex; flex-direction: column; gap: var(--s3); padding: 0 var(--s4) var(--s4); }
+  .field { width: 100%; min-height: 52px; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 14px;
+    background: var(--card); color: var(--fg); }
+  .field::placeholder { color: var(--dim); }
+  .field:focus-visible { outline: 3px solid var(--fg); outline-offset: 1px; }
 
-  #panel { width: min(100%, 30rem); max-width: 100%; max-height: min(85dvh, 40rem); margin: auto auto 0;
-    border-radius: 20px 20px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 -2px 24px #0006; }
-  #panel::backdrop { background: #0008; }
-  #panel > div { display: flex; flex-direction: column; gap: .75rem;
-    padding: 12px 16px calc(env(safe-area-inset-bottom) + 16px); }
-  #panel header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
-  #panel :is(button, select) { min-height: 48px; max-width: 100%; padding: .4rem .9rem; border: 1px solid var(--line);
-    border-radius: 14px; background: var(--soft); color: var(--fg); }
-  #panel #checked { border: 2px solid var(--rim); background: var(--rose); color: var(--ink); font-weight: 700; }
-  #panel label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-height: 48px; }
-  #panel input { width: 1.4rem; height: 1.4rem; }
-  /* One sheet, three pages: everything, the check code alone, the help. */
-  #panel[data-page=main] [data-page=help], #panel:is([data-page=code], [data-page=help]) > div > :not(header) { display: none; }
-  #panel[data-page=code] > div > [data-page~=code], #panel[data-page=help] > div > [data-page=help] { display: revert; }
-  #panel section h3 { font-size: 1.0625rem; margin-top: 1rem; }
-  #panel section h3:first-child { margin-top: 0; }
-  #panel section p { margin-top: .25rem; }
-  .strong { font-weight: 600; }
-  .strong svg { width: 1em; height: 1em; margin-inline-end: .35em; vertical-align: -.12em; }
-  /* Contacts, adding one and a call by notification fill the screen, the buttons where the thumb is. */
-  body:is([data-view=contacts], [data-view=add], [data-view=incoming]) main { justify-content: flex-start; }
-  body:is([data-view=contacts], [data-view=add], [data-view=incoming]) #stack { flex: 1; }
-  body:not(.book) #home { display: none !important; }
-  .screen { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; padding: 16px 10px 0; }
-  .screen h1 { font-size: 1.75rem; line-height: 1.2; }
-  .brand { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 1.75rem; line-height: 1.2; }
+  /* Outside the picture: the bar at the top, what matters at the bottom, where the thumb is. */
+  body:not([data-view=ready], [data-view=connecting], [data-view=call]) main { padding: max(var(--s2), env(safe-area-inset-top))
+    max(var(--s4), env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + var(--s5)) max(var(--s4), env(safe-area-inset-left)); }
+  body:not([data-view=ready], [data-view=connecting], [data-view=call]) #stack { flex: 1; gap: var(--s4); max-width: 30rem; }
+  body:not(.book) :is(#back, #home) { display: none; }
+  /* The logo stands on the first screen only: with contacts the field for a link is a page of its own. */
+  body:not(.book) #linkTitle, .book[data-view=link] .brand { display: none; }
+  .book[data-view=link] #state { align-self: stretch; padding: 0; font-weight: 400; text-align: start; }
+  .brand { display: flex; flex-direction: column; align-items: center; gap: var(--s3); margin-block: auto; font-size: var(--t-xl); line-height: 1.2; }
   .brand svg { width: 88px; height: 88px; }
-  :is(#contacts, #add) h1, h1 + [data-t=addText] { align-self: stretch; text-align: start; }
-  #sheetName { font-size: 1.25rem; }
-  :is(.screen, #sheet, #backup) .pill { flex: none; width: min(100%, 26rem); }
-  .pill.second, body[data-view] #home { border-color: var(--line); background: var(--soft); color: var(--fg); }
-  .pill.danger { border-color: #c62828; background: #c62828; color: #fff; }
-  .dim { color: var(--dim); font-size: .9375rem; }
-  .foot { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; margin-top: auto; }
-  #backupWrong, #backup p { max-width: 26rem; }
-  .row { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; }
-  .plain { min-width: 48px; min-height: 48px; padding: 0 8px; border: 0; background: none; color: inherit;
-    text-decoration: underline; }
-  #contactList { align-self: stretch; padding: 0; list-style: none; }
-  #contactList button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 8px 0;
-    border: 0; border-bottom: 1px solid var(--soft); background: none; color: inherit; text-align: start; }
-  #contactList .name { flex: 1; min-width: 0; }
-  .face { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff;
-    font-size: 1.25rem; font-weight: 600; }
-  .face.big { width: 112px; height: 112px; font-size: 2.75rem; }
-  .face[data-colour="0"] { background: #7a4b9e; } .face[data-colour="1"] { background: #2e7f78; }
-  .face[data-colour="2"] { background: #a2473f; } .face[data-colour="3"] { background: #33415f; }
-  #viewfinder { position: relative; flex: 1; align-self: stretch; min-height: 12rem; overflow: hidden; border-radius: 20px;
+  body:is([data-view=again], [data-view=over]) #state { margin-block: auto; font-size: var(--t-l); }
+  .screen { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: 100%; }
+  .screen > .group { margin-top: var(--s2); }
+  #contacts > .title + *, #add > .title + * { margin-top: calc(-1 * var(--s2)); }
+  #contactsNone { align-self: stretch; text-align: start; }
+  #contactList { --inset: 68px; }
+  #contactList li { display: flex; align-items: center; }
+  #contactList .who { flex: 1; display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: 64px; padding: var(--s2) 0 var(--s2) var(--s4);
+    border: 0; background: none; color: inherit; text-align: start; }
+  #contactList .who > :last-child { flex: 1; min-width: 0; }
+  #contactList .who small { display: block; color: var(--dim); font-size: var(--t-s); }
+  #contactList .name { display: block; }
+  #contactList .ring { flex: none; display: grid; place-items: center; align-self: stretch; width: 56px; min-height: 48px; padding: 0; border: 0;
+    background: none; color: var(--act); }
+  .face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff;
+    font-size: 1.0625rem; font-weight: 700; overflow: hidden; }
+  .face.big { width: 96px; height: 96px; font-size: 2rem; }
+  .face[data-colour="0"] { background: #7a4b9e; } .face[data-colour="1"] { background: #2c7a70; }
+  .face[data-colour="2"] { background: #a0443c; } .face[data-colour="3"] { background: #34406b; }
+  #viewfinder { position: relative; flex: 1; align-self: stretch; min-height: 12rem; overflow: hidden; border-radius: 16px;
     background: #2f333a; }
   #scan { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #viewfinder::after { content: ''; position: absolute; inset: 0; margin: auto; width: min(210px, 70%); height: min(210px, 70%);
     border: 4px solid #fff; border-radius: 24px; }
-  #addWrong:empty, #sheetWrong:empty, #backupWrong:empty { display: none; }
-  body[data-view=incoming] { background: #111318; color: #fff; }
+  #add p { align-self: stretch; text-align: start; }
+  #add label { display: flex; flex-direction: column; gap: var(--s2); align-self: stretch; text-align: start; }
+  .wrong { color: var(--red); font-weight: 700; }
+  .wrong:empty { display: none; }
+  body[data-view=incoming] { background: #131215; color: #fff; }
   #incoming .face { margin-top: auto; }
   .answers { display: flex; justify-content: space-around; align-self: stretch; margin-top: auto; }
-  .answers button { display: grid; justify-items: center; gap: 8px; min-width: min(6rem, 45%); padding: 0; border: 0; background: none; color: #fff; }
+  .answers button { display: grid; justify-items: center; gap: var(--s2); min-width: min(6rem, 45%); padding: 0; border: 0; background: none; color: #fff; }
   .answers i { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; }
   .answers svg { width: 34px; height: 34px; }
   .answers button:focus-visible { outline: none; }
   .answers button:focus-visible i { outline: 3px solid #fff; outline-offset: 3px; }
-  #decline i { background: #c62828; } #accept i { background: var(--rose); color: var(--ink); }
+  #decline i { background: var(--danger); } #accept i { background: var(--rose); color: var(--ink); }
+  /* A wide window is no phone in a hand: there everything stands together in the middle. */
+  @media (min-width: 700px) {
+    body:is([data-view=home], [data-view=start], [data-view=link], [data-view=again], [data-view=over]) #bar { flex: 1; align-items: flex-start; }
+    body:is([data-view=home], [data-view=start], [data-view=link], [data-view=again], [data-view=over]) #stack::after { content: ''; flex: 1; }
+    .brand, body:is([data-view=again], [data-view=over]) #state { margin-block: 0 var(--s2); }
+  }
 
-  :is(#sheet, #backup) { width: min(100%, 30rem); max-width: 100%; max-height: calc(100dvh - 24px); margin: auto auto 0;
-    border-radius: 24px 24px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 -2px 24px #0006; }
-  :is(#sheet, #backup)::backdrop { background: #0009; }
-  :is(#sheet, #backup) > div, :is(#sheet, #backup) [data-step] { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
-  :is(#sheet, #backup) > div { padding: 24px 16px calc(env(safe-area-inset-bottom) + 24px); }
-  :is(#sheet, #backup) [data-step] { align-self: stretch; }
-  :is(#sheet, #backup) label { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-  :is(#sheet, #backup) > div { position: relative; }
-  :is(#sheetClose, #backupClose) { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 48px; height: 48px;
-    padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); }
-  #contactLink, #newName, #backup input[type=password] { width: min(100%, 26rem); border-radius: 12px; background: var(--bg); text-align: start; }
-
-  .code { font-size: 1.75rem; font-weight: 600; letter-spacing: .05em; }
-  summary { min-height: 48px; padding: .75rem 0; font-weight: 600; cursor: pointer; }
-  dl { display: flex; flex-direction: column; gap: .25rem; }
-  dl div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; }
+  /* Sheets from below, with the same bar: back on the left, done on the right. */
+  dialog { border: 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
+  .sheet { width: min(100%, 30rem); max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - var(--s5)); margin: auto auto 0;
+    border-radius: 24px 24px 0 0; background: var(--bg); color: var(--fg); box-shadow: 0 0 0 1px var(--hair), 0 -2px 24px #0006; }
+  @media (min-width: 700px) { .sheet { margin: auto; border-radius: 24px; } }
+  .sheet::backdrop { background: #0008; }
+  .sheet > div, .sheet [data-step] { display: flex; flex-direction: column; align-items: center; gap: var(--s4); }
+  .sheet > div { padding: var(--s2) var(--s4) calc(env(safe-area-inset-bottom) + var(--s5)); }
+  .sheet [data-step] { align-self: stretch; }
+  .sheet .bar { position: sticky; z-index: 2; top: 0; margin-bottom: calc(-1 * var(--s3)); background: var(--bg); }
+  #report { scroll-margin-top: 64px; }
+  #sheet :is(h2, p) { text-align: center; }
+  #sheetName { font-size: var(--t-l); }
+  #backup p { align-self: stretch; }
+  .sheet label:not(.row) { display: flex; flex-direction: column; gap: var(--s2); width: 100%; }
+  /* “More” in a call is a sheet over the picture, the settings outside it are a page like the others. */
+  #panel > div { gap: var(--s5); }
+  #panel .title { margin-block: 0 calc(-1 * var(--s2)); }
+  #panel[data-at=call] { max-height: min(85dvh, 44rem); }
+  #panel[data-at=settings] { width: 100%; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; }
+  #panel[data-at=settings] > div { max-width: calc(30rem + 2 * var(--s4)); margin-inline: auto; padding-top: max(var(--s2), env(safe-area-inset-top)); }
+  #panel[data-at=settings] [data-call], .onecamera #devices:has(#speakerRow[hidden]) { display: none; }
+  /* One sheet, three pages: everything, the check code alone, the guide. */
+  #panel:not([data-page=main]) [data-page=main], #panel:not([data-page=code]) [data-page=code],
+  #panel:not([data-page=help]) [data-page=help] { display: none; }
+  .pad { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); }
+  .code { font-size: var(--t-xl); line-height: 1.2; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  .rows.pad > *::before { display: none; }
+  #help h3 { font-size: var(--t-m); }
+  #help p { margin-top: calc(-1 * var(--s2)); }
+  #parts, #history { padding: 0; list-style: none; }
+  #history li { display: block; }
+  #parts li { padding: var(--s2) 0; border-bottom: 1px solid var(--hair); }
+  #parts li:last-child { border: 0; }
+  #parts p { padding-inline-start: 1.15em; color: var(--dim); font-size: var(--t-s); font-variant-numeric: tabular-nums; }
+  #reportShown { max-height: 14rem; padding: var(--s2); overflow: auto; border: 1px solid var(--line);
+    border-radius: 8px; font-size: var(--t-s); white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+  dl { display: flex; flex-direction: column; gap: var(--s1); }
+  dl div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s4); }
   dd { margin-left: auto; font-variant-numeric: tabular-nums; }
 </style>
 <!-- Icons: Material Symbols Rounded, Copyright Google LLC, Apache License 2.0
@@ -335,6 +404,12 @@
 <symbol id="i-lock" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm240-200q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80Z"/></symbol>
 <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.4 5.4 8 6.8l5.2 5.2L8 17.2l1.4 1.4L16 12z"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></symbol>
+<!-- The next four are Amsel's own. -->
+<symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11ZM3 19c.4-3.4 2.8-5 6-5s5.6 1.6 6 5M16 5a3 3 0 0 1 0 5.8M17.5 14.3c2 .6 3.2 2.2 3.5 4.7"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M14.6 5.4 16 6.8 10.8 12l5.2 5.2-1.4 1.4L8 12z"/></symbol>
 </svg>
 <canvas id="backdrop" aria-hidden="true" hidden></canvas>
 <video id="remote" autoplay playsinline></video>
@@ -355,14 +430,20 @@
 </section>
 <main>
   <div id="stack">
-    <h1 class="brand" data-in="start link" hidden><svg viewBox="18 18 72 72" aria-hidden="true"><rect x="21" y="21" width="66" height="66" rx="16" fill="#ff91af"/><g transform="translate(55.8 52.5) scale(.819) translate(-56 -54)"><path d="M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z" fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4" stroke-linejoin="round"/><path d="M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z" fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4" stroke-linejoin="round"/><circle cx="57" cy="50" r="8.6" fill="#ff91af"/><circle cx="57" cy="50" r="5.85" fill="#1c1b1f"/><circle cx="59.32" cy="47.42" r="2.58" fill="#ff91af"/></g></svg>Amsel</h1>
+    <header id="bar" class="bar" data-in="home start link again over contacts add" hidden>
+      <button type="button" id="back" class="text" data-in="contacts add link" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span></span></button>
+      <button type="button" id="settings" class="text right" data-in="home start link again over" data-label="settings" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
+      <button type="button" id="addOpen" class="text right" data-in="contacts" data-label="addContact" hidden><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </header>
+    <h1 class="brand" data-in="home start link" hidden><svg viewBox="18 18 72 72" aria-hidden="true"><rect x="21" y="21" width="66" height="66" rx="16" fill="#ff91af"/><g transform="translate(55.8 52.5) scale(.819) translate(-56 -54)"><path d="M27 53A21.500 21.500 0 0 1 70 52C70 60 70.500 64 74 72C74.800 74.500 73 76 70.500 76.500C58 79 38 79 26.500 76.500C23.500 76 22 74 23 71.500C26 65 27 60 27 53Z" fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4" stroke-linejoin="round"/><path d="M77 47.500C82 48 87.500 50.500 90.500 53.500C87.500 57 82 59 77 59Z" fill="#1c1b1f" stroke="#1c1b1f" stroke-width="4" stroke-linejoin="round"/><circle cx="57" cy="50" r="8.6" fill="#ff91af"/><circle cx="57" cy="50" r="5.85" fill="#1c1b1f"/><circle cx="59.32" cy="47.42" r="2.58" fill="#ff91af"/></g></svg>Amsel</h1>
+    <h1 id="linkTitle" class="title" data-in="link" data-t="pasteLink" hidden></h1>
     <p id="state" role="status"></p>
     <p id="hint" data-in="start" data-t="hint" hidden></p>
     <section id="card" role="alert" hidden>
       <h2><span id="cardSign" aria-hidden="true"></span><span id="cardTitle"></span></h2>
       <p id="cardText"></p>
-      <button type="button" id="cardDo"></button>
-      <button type="button" id="cardNot" class="quietly" data-t="notHelped"></button>
+      <button type="button" id="cardDo" class="pill"></button>
+      <button type="button" id="cardNot" class="text" data-t="notHelped"></button>
     </section>
     <div id="toolbox" data-in="ready connecting call" hidden>
       <div id="explain" role="status" hidden><strong id="explainTitle"></strong><p id="explainText"></p></div>
@@ -375,38 +456,47 @@
       </div>
     </div>
     <p id="tip" data-in="ready" hidden></p>
-    <input type="text" inputmode="url" id="link" data-in="link" data-label="linkField" autocomplete="off"
+    <input type="text" inputmode="url" id="link" class="field" data-in="link" data-label="linkField" autocomplete="off"
       autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" hidden>
     <button type="button" id="open" class="pill" data-in="link" data-t="open" hidden></button>
     <button type="button" id="preview" class="pill" data-in="start" data-t="preview" hidden></button>
     <button type="button" id="join" class="pill" data-in="ready" data-t="join" hidden></button>
     <button type="button" id="retry" class="pill" data-in="again" data-t="retry" hidden></button>
-    <button type="button" id="unsolved" data-t="notHelped" hidden></button>
-    <button type="button" id="home" class="pill" data-in="link again over" data-t="contacts" hidden></button>
+    <button type="button" id="unsolved" class="text" data-t="notHelped" hidden></button>
+    <button type="button" id="home" class="pill" data-in="again over" data-t="toStart" hidden></button>
+    <nav class="rows" data-in="home" hidden>
+      <button type="button" id="contactsOpen" class="row"><svg aria-hidden="true"><use href="#i-people"/></svg><span data-t="contacts"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></button>
+      <button type="button" id="linkOpen" class="row"><svg aria-hidden="true"><use href="#i-link"/></svg><span data-t="pasteLink"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></button>
+    </nav>
     <section id="contacts" class="screen" data-in="contacts" hidden>
-      <h1 data-t="contacts"></h1>
+      <h1 class="title" data-t="contacts"></h1>
       <p id="contactsNone" data-t="contactsNone" hidden></p>
-      <ul id="contactList"></ul>
-      <div class="foot">
-        <button type="button" id="addOpen" class="pill" data-t="addContact"></button>
-        <button type="button" id="linkOpen" class="pill second" data-t="pasteLink"></button>
-        <div class="row">
-          <button type="button" id="backupOpen" class="plain" data-t="backup" aria-haspopup="dialog"></button>
-          <button type="button" id="contactsHelp" class="plain" data-t="help" aria-haspopup="dialog"></button>
+      <button type="button" id="addFirst" class="pill" data-t="addContact" hidden></button>
+      <ul id="contactList" class="rows"></ul>
+      <section id="backupGroup" class="group">
+        <h3 data-t="backup"></h3>
+        <div class="rows">
+          <button type="button" id="backupSave" class="row act" data-t="backupSave" aria-haspopup="dialog" disabled></button>
+          <button type="button" id="restore" class="row act" data-t="restoreFile" aria-haspopup="dialog"></button>
         </div>
-      </div>
+        <p class="note" data-t="backupWhy"></p>
+        <input type="file" id="backupFile" hidden>
+      </section>
+      <section class="group">
+        <h3 data-t="help"></h3>
+        <div class="rows">
+          <button type="button" id="contactsHelp" class="row" aria-haspopup="dialog"><span data-t="tour"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </section>
     </section>
     <section id="add" class="screen" data-in="add" hidden>
-      <h1 data-t="addContact"></h1>
+      <h1 class="title" data-t="addContact"></h1>
       <p data-t="addText"></p>
       <div id="viewfinder"><video id="scan" autoplay playsinline muted></video></div>
-      <p class="dim" data-t="noCode"></p>
-      <p id="addWrong" role="alert"></p>
-      <div class="foot">
-        <input type="text" inputmode="url" id="contactLink" data-label="linkField" autocomplete="off" autocorrect="off"
-          autocapitalize="off" spellcheck="false" enterkeyhint="go">
-        <button type="button" id="addCancel" class="pill second" data-t="cancel"></button>
-      </div>
+      <p id="addWrong" class="wrong" role="alert"></p>
+      <label><span class="note" data-t="noCode"></span>
+        <input type="text" inputmode="url" id="contactLink" class="field" data-label="linkField" autocomplete="off" autocorrect="off"
+          autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
     </section>
     <section id="incoming" class="screen" data-in="incoming" hidden>
       <div id="incomingFace" class="face big" aria-hidden="true"></div>
@@ -419,112 +509,150 @@
     </section>
   </div>
 </main>
-<dialog id="sheet" aria-labelledby="sheetName">
+<dialog id="sheet" class="sheet" aria-labelledby="sheetName">
   <div>
-    <button type="button" id="sheetClose" data-label="close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    <header class="bar">
+      <button type="button" id="sheetBack" class="text"><svg aria-hidden="true"><use href="#i-back"/></svg><span data-t="back"></span></button>
+      <button type="button" id="sheetClose" class="text right" data-t="done"></button>
+    </header>
     <div id="sheetFace" class="face big" aria-hidden="true"></div>
     <h2 id="sheetName"></h2>
-    <p id="sheetWrong" role="alert"></p>
+    <p id="sheetWrong" class="wrong" role="alert"></p>
     <div data-step="main">
       <p id="sheetLast" class="dim"></p>
       <button type="button" id="callVideo" class="pill" data-t="callNow"></button>
-      <button type="button" id="callSound" class="pill second" data-t="callSound"></button>
-      <button type="button" id="edit" class="pill second" data-t="edit"></button>
+      <div class="rows">
+        <button type="button" id="callSound" class="row act" data-t="callSound"></button>
+        <button type="button" id="edit" class="row act" data-t="edit"></button>
+      </div>
+      <div class="rows"><button type="button" id="remove" class="row red" data-t="remove"></button></div>
     </div>
     <div data-step="edit">
-      <label><span data-t="newName"></span><input type="text" id="newName" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+      <label><span class="note" data-t="newName"></span><input type="text" id="newName" class="field" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
       <button type="button" id="keepName" class="pill" data-t="keepName"></button>
-      <button type="button" id="remove" class="pill second" data-t="remove"></button>
-      <button type="button" id="editBack" class="pill second" data-t="back"></button>
     </div>
     <div data-step="remove">
       <p id="removeText"></p>
       <button type="button" id="removeNow" class="pill danger" data-t="remove"></button>
-      <button type="button" id="keep" class="pill second" data-t="cancel"></button>
+      <button type="button" id="keep" class="pill quiet-one" data-t="cancel"></button>
     </div>
   </div>
 </dialog>
-<dialog id="backup" aria-labelledby="backupTitle">
+<dialog id="backup" class="sheet" aria-labelledby="backupTitle">
   <div>
-    <button type="button" id="backupClose" data-label="close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
-    <h2 id="backupTitle" data-t="backup"></h2>
-    <p id="backupWrong" role="alert"></p>
-    <div data-step="main">
-      <p data-t="backupWhy"></p>
-      <button type="button" id="backupSave" class="pill" data-t="backupSave"></button>
-      <button type="button" id="restore" class="pill second" data-t="restoreFile"></button>
-      <input type="file" id="backupFile" hidden>
-    </div>
-    <form data-step="save" novalidate>
+    <header class="bar"><button type="button" id="backupClose" class="text right"></button></header>
+    <h2 id="backupTitle" class="title"></h2>
+    <p id="backupWrong" class="wrong" role="alert"></p>
+    <form data-step="save" novalidate hidden>
       <p data-t="passwordNew"></p>
-      <label><span data-t="password"></span><input type="password" id="passwordNew" autocomplete="new-password"></label>
-      <label><span data-t="passwordAgain"></span><input type="password" id="passwordAgain" autocomplete="new-password"></label>
+      <label><span class="note" data-t="password"></span><input type="password" id="passwordNew" class="field" autocomplete="new-password"></label>
+      <label><span class="note" data-t="passwordAgain"></span><input type="password" id="passwordAgain" class="field" autocomplete="new-password"></label>
       <button class="pill" data-t="lockBackup"></button>
     </form>
-    <div data-step="ready">
+    <div data-step="ready" hidden>
       <p data-t="backupReady"></p>
       <button type="button" id="fileSave" class="pill" data-t="fileSave"></button>
     </div>
-    <form data-step="open" novalidate>
+    <div data-step="other">
+      <button type="button" id="otherFile" class="pill" data-t="otherFile"></button>
+    </div>
+    <form data-step="open" novalidate hidden>
       <p id="fileName" class="dim"></p>
-      <label><span data-t="password"></span><input type="password" id="passwordOpen" autocomplete="current-password"></label>
+      <label><span class="note" data-t="password"></span><input type="password" id="passwordOpen" class="field" autocomplete="current-password"></label>
       <button class="pill" data-t="restore"></button>
     </form>
-    <div data-step="replace">
+    <div data-step="replace" hidden>
       <p id="replaceText"></p>
       <button type="button" id="replaceNow" class="pill danger" data-t="replace"></button>
-      <button type="button" id="replaceNot" class="pill second" data-t="cancel"></button>
+      <button type="button" id="replaceNot" class="pill quiet-one" data-t="cancel"></button>
     </div>
-    <div data-step="done">
+    <div data-step="done" hidden>
       <p id="restored" role="status"></p>
-      <button type="button" id="backupDone" class="pill" data-t="done"></button>
     </div>
   </div>
 </dialog>
-<dialog id="panel" aria-labelledby="panelTitle">
+<dialog id="panel" class="sheet" aria-labelledby="panelTitle">
   <div>
-    <header><h2 id="panelTitle"></h2><button type="button" id="close" data-t="close"></button></header>
-    <p class="strong" data-page="main"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-t="code"></span></p>
-    <p id="code" class="code" data-page="main code"></p>
-    <p data-page="main code" data-t="codeText"></p>
-    <button type="button" id="checked" data-page="main code" data-t="checked"></button>
-    <button type="button" id="helpOpen" data-t="help"></button>
-    <button type="button" id="switch" data-t="switchCamera"></button>
-    <label id="speakerRow" hidden><span data-t="speaker"></span><select id="speaker"></select></label>
-    <label><input type="checkbox" id="always"><span data-t="always"></span></label>
-    <label><input type="checkbox" id="peekOn"><span data-t="peekOn"></span></label>
-    <label><span data-t="mode"></span><select id="mode"><option value="standard" data-t="standard"></option><option value="advanced" data-t="advanced"></option></select></label>
-    <button type="button" id="again" data-t="tour"></button>
-    <p data-t="encryption"></p>
-    <details>
-    <summary data-t="values"></summary>
-    <dl>
-      <div><dt data-t="size"></dt><dd id="size"></dd></div>
-      <div><dt data-t="rate"></dt><dd id="rate"></dd></div>
-      <div><dt data-t="kbit"></dt><dd id="kbit"></dd></div>
-      <div><dt data-t="delay"></dt><dd id="delay"></dd></div>
-      <div><dt data-t="loss"></dt><dd id="loss"></dd></div>
-      <div><dt data-t="path"></dt><dd id="path"></dd></div>
-    </dl>
-    </details>
-    <section id="help" data-page="help"></section>
-    <button type="button" id="helpBack" data-page="help" data-t="back"></button>
-    <details>
-    <summary data-t="parts"></summary>
-    <ul id="parts"></ul>
-    </details>
-    <details>
-    <summary data-t="history"></summary>
-    <ol id="history"></ol>
-    </details>
-    <details id="report">
-    <summary data-t="report"></summary>
-    <p data-t="reportText"></p>
-    <pre id="reportShown" tabindex="0"></pre>
-    <button type="button" id="send" data-t="send"></button>
-    <button type="button" id="share"></button>
-    <p id="sent" role="status"></p>
-    </details>
+    <header class="bar">
+      <button type="button" id="pageBack" class="text"><svg aria-hidden="true"><use href="#i-back"/></svg><span></span></button>
+      <button type="button" id="close" class="text right" data-t="done"></button>
+    </header>
+    <h2 id="panelTitle" class="title"></h2>
+    <div class="rows" data-page="main" data-call>
+      <button type="button" id="codeOpen" class="row"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-t="code"></span><span id="codeRow" class="value"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
+    <section class="group" data-page="code">
+      <div class="rows pad">
+        <p id="code" class="code"></p>
+        <p data-t="codeText"></p>
+        <button type="button" id="checked" class="pill" data-t="checked"></button>
+      </div>
+      <p class="note" data-t="encryption"></p>
+    </section>
+    <section id="devices" class="group" data-page="main" data-call>
+      <h3 data-t="devices"></h3>
+      <div class="rows">
+        <button type="button" id="switch" class="row act" data-t="switchCamera"></button>
+        <label id="speakerRow" class="row" hidden><span data-t="speaker"></span><select id="speaker"></select></label>
+      </div>
+    </section>
+    <section class="group" data-page="main">
+      <h3 data-t="inCall"></h3>
+      <div class="rows">
+        <label class="row"><span data-t="always"></span><input type="checkbox" role="switch" class="switch" id="always"></label>
+        <label class="row"><span data-t="peekOn"></span><input type="checkbox" role="switch" class="switch" id="peekOn"></label>
+        <label class="row"><span data-t="mode"></span><select id="mode"><option value="standard" data-t="standard"></option><option value="advanced" data-t="advanced"></option></select></label>
+      </div>
+    </section>
+    <section class="group" data-page="main">
+      <h3 data-t="look"></h3>
+      <div class="rows">
+        <label class="row"><span data-t="colours"></span><select id="colours"><option value="system" data-t="asSystem"></option><option value="light" data-t="light"></option><option value="dark" data-t="dark"></option></select></label>
+        <label class="row"><span><span data-t="black"></span><small data-t="blackWhy"></small></span><input type="checkbox" role="switch" class="switch" id="black"></label>
+      </div>
+    </section>
+    <section class="group" data-page="main">
+      <h3 data-t="help"></h3>
+      <div class="rows">
+        <button type="button" id="helpOpen" class="row"><span data-t="guide"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></button>
+        <button type="button" id="again" class="row"><span data-t="tour"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></button>
+        <details id="report">
+        <summary class="row"><span data-t="report"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></summary>
+        <div class="inside">
+          <p class="note" data-t="reportText"></p>
+          <pre id="reportShown" tabindex="0"></pre>
+          <button type="button" id="send" class="pill" data-t="send"></button>
+          <button type="button" id="share" class="pill quiet-one"></button>
+          <p id="sent" role="status"></p>
+        </div>
+        </details>
+      </div>
+    </section>
+    <section class="group" data-page="main" data-call>
+      <h3 data-t="thisCall"></h3>
+      <div class="rows">
+        <details>
+        <summary class="row"><span data-t="values"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></summary>
+        <dl class="inside">
+          <div><dt data-t="size"></dt><dd id="size"></dd></div>
+          <div><dt data-t="rate"></dt><dd id="rate"></dd></div>
+          <div><dt data-t="kbit"></dt><dd id="kbit"></dd></div>
+          <div><dt data-t="delay"></dt><dd id="delay"></dd></div>
+          <div><dt data-t="loss"></dt><dd id="loss"></dd></div>
+          <div><dt data-t="path"></dt><dd id="path"></dd></div>
+        </dl>
+        </details>
+        <details>
+        <summary class="row"><span data-t="parts"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></summary>
+        <div class="inside"><ul id="parts"></ul></div>
+        </details>
+        <details>
+        <summary class="row"><span data-t="history"></span><svg class="next" aria-hidden="true"><use href="#i-next"/></svg></summary>
+        <div class="inside"><ol id="history"></ol></div>
+        </details>
+      </div>
+    </section>
+    <section id="help" class="rows pad" data-page="help"></section>
   </div>
 </dialog>
 <dialog id="tour" aria-labelledby="tourTitle" aria-describedby="tourText">
@@ -558,19 +686,23 @@ const TEXTS = {
     calls: '{name} is calling you.',
     late: '{name} called you at {time}. If nobody is there any more, ask for a new call.',
     ring: 'This notification no longer opens a call. Ask for a new call.',
-    contacts: 'Contacts', contactsNone: 'No contacts yet. Tap “Add contact”.', addContact: 'Add contact',
-    pasteLink: 'Paste invitation link', addText: 'The other person runs “amsel contact add” on their computer and gets a code. Hold the iPhone in front of it.',
+    contacts: 'Contacts', contactsNone: 'No contacts yet.', addContact: 'Add contact',
+    pasteLink: 'Paste link', addText: 'The other person runs “amsel contact add” on their computer and gets a code. Hold the iPhone in front of it.',
     noCode: 'No code to see? Have the link sent to you.', noCamera: 'The camera is off or blocked. Paste the link instead.',
     addMuted: 'Without notifications nobody can call you here. Allow them for Amsel in the settings of the phone, then try again.',
     addSilent: 'The computer does not answer. “amsel contact add” has to be running there.',
-    pairHere: 'This link adds a contact. Copy it, open Amsel from the home screen, tap “Add contact” and paste it there.',
+    pairHere: 'This link adds a contact. Copy it, open Amsel from the home screen, tap “Contacts”, then “+”, and paste it there.',
     addBroken: 'This link does not add a contact. Ask for a new one.',
     addOld: 'This link comes from another version of Amsel. Update Amsel on the computer and ask for a new one.',
     pasteContact: 'Paste link', cancel: 'Cancel', accept: 'Accept', notNow: 'Not now', isCalling: 'is calling you',
     wasCalling: 'called you at {time}. If nobody is there any more, ask for a new call.',
-    callNow: 'Call', callSound: 'Call with sound only', edit: 'Rename or remove', newName: 'Name', keepName: 'Save name',
+    callNow: 'Call', callSound: 'Call with sound only', edit: 'Rename', newName: 'Name', keepName: 'Save name',
     remove: 'Remove', removeAsk: 'Remove {name}? To call again you have to add each other anew.',
     lastIn: 'called you {when}', lastOut: 'last call {when}', lastNone: 'no call yet',
+    todayRow: 'Today, {time}', yesterdayRow: 'Yesterday, {time}', dayRow: '{date}, {time}', neverRow: 'No call yet',
+    callName: 'Call {name}', toStart: 'To the start page', settings: 'Settings', look: 'Appearance', colours: 'Mode', asSystem: 'Like the system',
+    light: 'Light', dark: 'Dark', black: 'Pure black', blackWhy: 'In dark mode, saves power on OLED screens', inCall: 'In the call', devices: 'Devices',
+    thisCall: 'This call', guide: 'Guide', otherFile: 'Choose another file',
     today: 'today at {time}', yesterday: 'yesterday at {time}', onDay: 'on {date} at {time}',
     offline: 'You are offline. Connect to the internet and call again.',
     noCall: 'The call did not start. Try again.', noChange: 'That did not work. Try again.',
@@ -621,7 +753,7 @@ const TEXTS = {
     tour3: 'At the top, next to the lock, it says “Check”. Tap it and read the digits to each other: then you know nobody listens in. Under “More” you find the help and everything else.',
     step: '{n} of {all}', next: 'Next', done: 'Done',
     tour4Title: 'Your contacts',
-    tour4: 'Tap a name to call. The iPhone may delete what a web app stores, so save a backup here now and then.',
+    tour4: 'Tap the camera next to a name to call, or the name for more. The iPhone may delete what a web app stores, so save a backup here now and then.',
     backup: 'Backup', backupWhy: 'The iPhone may delete what a web app stores. A backup brings your contacts back.',
     backupSave: 'Save a backup', restoreFile: 'Restore from a file', restore: 'Restore',
     passwordNew: 'This password locks the file. Use at least 12 characters. Without it nobody can open the file, not even you.',
@@ -649,7 +781,7 @@ const TEXTS = {
       ['No connection, or it stutters', 'Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.'],
       ['Camera or microphone blocked', 'Open the settings for this website in your browser (for that, tap the small sign next to the web address, at the top or bottom of the screen), allow camera and microphone and tap “Try again”. Close other apps that use the camera.'],
       ['Calling again', 'A link is meant for one call. For another call, ask for a new link.'],
-      ['What is stored, who knows what?', 'Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This page only remembers on your device that you saw the short introduction, and what you chose for the two boxes about the buttons.'],
+      ['What is stored, who knows what?', 'Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This page only remembers on your device that you saw the short introduction, and what you chose under “In the call” and “Appearance”.'],
     ],
   },
   de: {
@@ -670,20 +802,24 @@ const TEXTS = {
     calls: '{name} ruft dich an.',
     late: '{name} hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
     ring: 'Diese Mitteilung öffnet keinen Anruf mehr. Bitte um einen neuen Anruf.',
-    contacts: 'Kontakte', contactsNone: 'Noch keine Kontakte. Tippe auf „Kontakt hinzufügen“.', addContact: 'Kontakt hinzufügen',
-    pasteLink: 'Einladungslink einfügen', addText: 'Die andere Person startet am Rechner „amsel contact add“ und bekommt einen Code. Halte das iPhone davor.',
+    contacts: 'Kontakte', contactsNone: 'Noch keine Kontakte.', addContact: 'Kontakt hinzufügen',
+    pasteLink: 'Link einfügen', addText: 'Die andere Person startet am Rechner „amsel contact add“ und bekommt einen Code. Halte das iPhone davor.',
     noCode: 'Kein Code zu sehen? Lass dir den Link schicken.', noCamera: 'Die Kamera ist aus oder gesperrt. Füge den Link ein.',
     addMuted: 'Ohne Mitteilungen kann dich hier niemand anrufen. Erlaube sie für Amsel in den Einstellungen des Telefons und versuche es noch einmal.',
     addSilent: 'Der Rechner antwortet nicht. Dort muss „amsel contact add“ laufen.',
-    pairHere: 'Dieser Link fügt einen Kontakt hinzu. Kopiere ihn, öffne Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und füge ihn dort ein.',
+    pairHere: 'Dieser Link fügt einen Kontakt hinzu. Kopiere ihn, öffne Amsel vom Startbildschirm, tippe auf „Kontakte“, dann auf „+“, und füge ihn dort ein.',
     addBroken: 'Mit diesem Link kommt kein Kontakt dazu. Bitte um einen neuen.',
     addOld: 'Dieser Link stammt von einer anderen Version von Amsel. Aktualisiere Amsel am Rechner und bitte um einen neuen.',
     pasteContact: 'Link einfügen', cancel: 'Abbrechen', accept: 'Annehmen', notNow: 'Nicht jetzt', isCalling: 'ruft dich an',
     wasCalling: 'hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
-    callNow: 'Anrufen', callSound: 'Nur mit Ton anrufen', edit: 'Umbenennen oder entfernen', newName: 'Name',
+    callNow: 'Anrufen', callSound: 'Nur mit Ton anrufen', edit: 'Umbenennen', newName: 'Name',
     keepName: 'Namen speichern',
     remove: 'Entfernen', removeAsk: '{name} entfernen? Für neue Anrufe müsst ihr euch neu hinzufügen.',
     lastIn: 'hat dich {when} angerufen', lastOut: 'zuletzt {when}', lastNone: 'noch kein Anruf',
+    todayRow: 'Heute, {time}', yesterdayRow: 'Gestern, {time}', dayRow: '{date}, {time}', neverRow: 'Noch kein Anruf',
+    callName: '{name} anrufen', toStart: 'Zur Startseite', settings: 'Einstellungen', look: 'Aussehen', colours: 'Modus', asSystem: 'Wie das System',
+    light: 'Hell', dark: 'Dunkel', black: 'Reines Schwarz', blackWhy: 'Im dunklen Modus, spart Strom auf OLED', inCall: 'Im Anruf', devices: 'Geräte',
+    thisCall: 'Dieser Anruf', guide: 'Anleitung', otherFile: 'Andere Datei wählen',
     today: 'heute um {time}', yesterday: 'gestern um {time}', onDay: 'am {date} um {time}',
     offline: 'Du bist offline. Verbinde dich mit dem Internet und rufe noch einmal an.',
     noCall: 'Der Anruf kam nicht zustande. Versuche es noch einmal.', noChange: 'Das hat nicht geklappt. Versuche es noch einmal.',
@@ -734,7 +870,7 @@ const TEXTS = {
     tour3: 'Oben neben dem Schloss steht „Prüfen“. Tippe darauf und lest euch die Ziffern vor: Dann wisst ihr, dass niemand mithört. Unter „Mehr“ findest du die Hilfe und alles Weitere.',
     step: '{n} von {all}', next: 'Weiter', done: 'Fertig',
     tour4Title: 'Deine Kontakte',
-    tour4: 'Tippe auf einen Namen, um anzurufen. Das iPhone löscht unter Umständen, was eine Web-App speichert: Speichere hier ab und zu eine Sicherung.',
+    tour4: 'Tippe neben einem Namen auf die Kamera, um anzurufen, oder auf den Namen für mehr. Das iPhone löscht unter Umständen, was eine Web-App speichert: Speichere hier ab und zu eine Sicherung.',
     backup: 'Sicherung', backupWhy: 'Das iPhone löscht unter Umständen, was eine Web-App speichert. Eine Sicherung bringt deine Kontakte zurück.',
     backupSave: 'Sicherung speichern', restoreFile: 'Aus Datei wiederherstellen', restore: 'Wiederherstellen',
     passwordNew: 'Dieses Kennwort verschließt die Datei. Nimm mindestens 12 Zeichen. Ohne das Kennwort kann niemand die Datei öffnen, auch du nicht.',
@@ -762,7 +898,7 @@ const TEXTS = {
       ['Keine Verbindung, oder es ruckelt', 'Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.'],
       ['Kamera oder Mikrofon gesperrt', 'Öffne im Browser die Einstellungen dieser Website (tippe dafür auf das kleine Zeichen neben der Internetadresse, oben oder unten am Bildschirm), erlaube Kamera und Mikrofon und tippe auf „Noch einmal versuchen“. Beende andere Apps, die die Kamera benutzen.'],
       ['Noch einmal anrufen', 'Ein Link ist für einen Anruf gedacht. Für den nächsten bitte um einen neuen Link.'],
-      ['Was wird gespeichert, wer erfährt was?', 'Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese Seite merkt sich nur auf deinem Gerät, dass du die kurze Erklärung am Anfang gesehen hast, und was du bei „Knöpfe immer zeigen“ und beim Hinweis gewählt hast.'],
+      ['Was wird gespeichert, wer erfährt was?', 'Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese Seite merkt sich nur auf deinem Gerät, dass du die kurze Erklärung am Anfang gesehen hast, und was du unter „Im Anruf“ und „Aussehen“ gewählt hast.'],
     ],
   },
 };
@@ -835,6 +971,7 @@ function view(name) {
   }
   if ((name === 'again' || name === 'over') && $('tour').open) $('tour').close();
   if (name !== 'add') stopScan();
+  $('back').querySelector('span').textContent = name === 'add' ? T.contacts : 'Amsel';
   swap(swapped);
   hideExplain();
   showCard();
@@ -900,6 +1037,16 @@ function store(key, value) {
   }
 }
 
+// Mode and pure black, chosen in the settings; the colours themselves are in the style sheet.
+const darkSystem = matchMedia('(prefers-color-scheme: dark)');
+function showLook() {
+  const mode = stored('amsel-mode');
+  document.documentElement.dataset.look = !(mode === 'dark' || mode !== 'light' && darkSystem.matches) ? 'light'
+    : stored('amsel-black') === 'false' ? 'dark' : 'black';
+}
+darkSystem.addEventListener('change', showLook);
+showLook();
+
 // The introduction has three steps; Back goes one step back in it.
 function showStep(n) {
   const second = hover.matches ? T.tour2Hover : T.tour2;
@@ -928,7 +1075,8 @@ function showContactsStep() {
   $('tourNext').textContent = T.done;
   $('tour').dataset.step = 'contacts';
   $('tour').classList.add('spot');
-  $('backupOpen').classList.add('spot');
+  $('backupGroup').classList.add('spot');
+  $('backupGroup').scrollIntoView();
   $('tour').showModal();
 }
 
@@ -936,7 +1084,7 @@ function closeTour() {
   if ($('tour').open) $('tour').close();
   store($('tour').dataset.step === 'contacts' ? 'amsel-tour-contacts' : 'amsel-tour', '1');
   $('tour').classList.remove('spot');
-  $('backupOpen').classList.remove('spot');
+  $('backupGroup').classList.remove('spot');
   stir();
 }
 
@@ -2739,21 +2887,30 @@ function showCheck() {
 
 function showPage(page) {
   const panel = $('panel');
+  const root = panel.dataset.at === 'call' ? 'more' : 'settings', main = page === 'main';
   panel.dataset.page = page;
-  $('panelTitle').textContent = T[{ main: 'more', code: 'code', help: 'help' }[page]];
+  $('panelTitle').textContent = T[{ main: root, code: 'code', help: 'guide' }[page]];
+  // Back leads out of the settings, or from a page of the sheet to its first one.
+  $('pageBack').hidden = main ? root === 'more' : panel.dataset.first === page;
+  $('pageBack').querySelector('span').textContent = main ? 'Amsel' : T[root];
+  $('close').hidden = root === 'settings';
   panel.scrollTop = 0;
 }
 
-// “More” lies over the call as a sheet.
+// “More” lies over the call as a sheet; outside a call the same sheet is the page of the settings.
 function more(open, page = 'main') {
   const panel = $('panel');
   clearInterval(reading);
   if (open) {
+    const call = ['connecting', 'call'].includes(document.body.dataset.view);
+    Object.assign(panel.dataset, { at: call ? 'call' : 'settings', first: page });
     showPage(page);
-    readValues();
     showSteps($('history'), 100);
     showReport();
-    reading = setInterval(readValues, 1000);
+    if (call) {
+      readValues();
+      reading = setInterval(readValues, 1000);
+    }
     if (!panel.open) panel.showModal();
   } else if (panel.open) panel.close();
 }
@@ -2767,7 +2924,7 @@ function status(problem) {
   const notes = [muted && T.micOff, problem || noPicture].filter(Boolean).join(' ');
   if (ready) say(notes || T.ready);
   else {
-    $('code').textContent = pc.code;
+    $('code').textContent = $('codeRow').textContent = pc.code;
     showCheck();
     say(broken ? T.interrupted : accepted ? notes || T.connected : [notes, T.waiting].filter(Boolean).join(' '));
     // A call which is as it should be needs no words; screen readers still hear them.
@@ -3462,8 +3619,20 @@ $('checked').onclick = () => {
   showCheck();
   more(false);
 };
+$('settings').onclick = () => {
+  history.pushState({ more: true }, '');
+  more(true);
+};
+$('codeOpen').onclick = () => showPage('code');
 $('helpOpen').onclick = () => showPage('help');
-$('helpBack').onclick = () => showPage('main');
+$('pageBack').onclick = () => $('panel').dataset.page === 'main' ? more(false) : showPage('main');
+$('colours').value = ['light', 'dark'].find(mode => mode === stored('amsel-mode')) ?? 'system';
+$('black').checked = stored('amsel-black') !== 'false';
+$('colours').onchange = $('black').onchange = () => {
+  store('amsel-mode', $('colours').value);
+  store('amsel-black', $('black').checked);
+  showLook();
+};
 $('peekOn').onchange = () => {
   document.body.dataset.hint = $('peekOn').checked;
   store('amsel-hint', $('peekOn').checked);
@@ -3507,8 +3676,11 @@ window.addEventListener('popstate', () => {
   if ($('sheet').open && !state.sheet) return $('sheet').close();
   if ($('backup').open && !state.backup) return $('backup').close();
   const { view: now } = document.body.dataset;
-  // Back from adding a contact or from the link field leads to the list again.
-  if (book && location.hash.length <= 1 && !state.add && !state.link && (now === 'add' || now === 'link')) return openContacts();
+  // Back from adding a contact leads to the list, from the list and the link field to the start.
+  if (book && location.hash.length <= 1 && ['contacts', 'add', 'link'].includes(now) && !(state.add || state.link)) {
+    if (state.contacts) return now === 'contacts' || openContacts();
+    if (!Object.keys(state).length) return openHome();
+  }
   if (!state.call && (now === 'call' || now === 'connecting') && !over) {
     back = true;
     say(T.stillOn);
@@ -3592,38 +3764,48 @@ function paintFace(element, name) {
   element.dataset.colour = [...name].reduce((sum, letter) => sum + letter.codePointAt(0), 0) % 4;
 }
 
-function whenWas(time) {
+function whenWas(time, today = T.today, yesterday = T.yesterday, day = T.onDay) {
   const at = new Date(time * 1000);
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
-  return (days === 0 ? T.today : days === 1 ? T.yesterday : T.onDay)
+  return (days === 0 ? today : days === 1 ? yesterday : day)
     .replace('{date}', at.toLocaleDateString(LANG))
     .replace('{time}', at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }));
 }
 
 async function listContacts() {
   const people = await book.list();
+  const part = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   $('contactList').replaceChildren(...people.map(one => {
-    const row = document.createElement('li'), button = document.createElement('button');
-    const sign = document.createElement('span'), name = document.createElement('span');
-    const next = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    button.type = 'button';
-    sign.className = 'face';
-    sign.setAttribute('aria-hidden', 'true');
-    paintFace(sign, one.name);
-    name.className = 'name';
-    name.textContent = one.name;
-    use.setAttribute('href', '#i-next');
-    next.setAttribute('aria-hidden', 'true');
-    next.append(use);
-    button.append(sign, name, next);
-    button.onclick = () => openContact(one);
-    row.append(button);
+    const row = document.createElement('li'), who = part('button', 'who'), ring = part('button', 'ring');
+    const face = part('span', 'face'), words = document.createElement('span');
+    who.type = ring.type = 'button';
+    face.setAttribute('aria-hidden', 'true');
+    paintFace(face, one.name);
+    words.append(part('span', 'name', one.name), part('small', '', one.last
+      ? whenWas(one.last.time, T.todayRow, T.yesterdayRow, T.dayRow) : T.neverRow));
+    who.append(face, words);
+    who.onclick = () => openContact(one);
+    ring.setAttribute('aria-label', T.callName.replace('{name}', () => one.name));
+    ring.append($('camera').querySelector('.when-on').cloneNode(true));
+    ring.firstChild.removeAttribute('class');
+    // The sheet shows whom it calls and says what went wrong.
+    ring.onclick = () => {
+      openContact(one);
+      callContact(false).catch(error => console.warn(error));
+    };
+    row.append(who, ring);
     return row;
   }));
-  $('contactsNone').hidden = people.length > 0;
+  $('contactsNone').hidden = $('addFirst').hidden = people.length > 0;
+  $('contactList').hidden = $('backupSave').disabled = !people.length;
   if (people.length && !stored('amsel-tour-contacts') && document.body.dataset.view === 'contacts'
     && !document.querySelector('dialog[open]')) showContactsStep();
+}
+
+// The first screen of the app with contacts; every other one is a step from here.
+function openHome() {
+  say('');
+  view('home');
 }
 
 function openContacts() {
@@ -3638,6 +3820,8 @@ function openContacts() {
 // The sheet of one contact has three steps: call, rename, and the question before removing.
 function sheetStep(name, focus) {
   for (const part of $('sheet').querySelectorAll('[data-step]')) part.hidden = part.dataset.step !== name;
+  $('sheetBack').hidden = name !== 'edit';
+  $('sheetClose').hidden = name !== 'main';
   $('sheetWrong').textContent = '';
   if (focus) $(focus).focus();
 }
@@ -3712,6 +3896,10 @@ let backups = 0, backupMade, backupRead, backupPeople;
 
 function backupStep(name, focus) {
   for (const part of $('backup').querySelectorAll('[data-step]')) part.hidden = part.dataset.step !== name;
+  $('backupTitle').textContent = name === 'save' || name === 'ready' ? T.backup : T.restore;
+  // As long as something would be lost it says “Cancel”; the question has its own.
+  $('backupClose').textContent = name === 'save' || name === 'open' ? T.cancel : T.done;
+  $('backupClose').hidden = name === 'replace';
   $('backupWrong').textContent = '';
   if (focus) $(focus).focus();
 }
@@ -3723,17 +3911,11 @@ function forgetBackup() {
   for (const button of $('backup').querySelectorAll('button')) button.disabled = false;
 }
 
-async function showBackup() {
+function showBackup(step, focus) {
   forgetBackup();
-  backupStep('main');
   history.pushState({ backup: true }, '');
   $('backup').showModal();
-  $('backupSave').disabled = true; // Until it is known that there is something to save.
-  const asked = backups;
-  const people = await book.list();
-  if (asked !== backups) return;
-  $('backupSave').disabled = !people.length;
-  $(people.length ? 'backupSave' : 'restore').focus();
+  backupStep(step, focus);
 }
 
 // Runs one slow step: its button waits, and a failure is told. False when the sheet was closed meanwhile.
@@ -3776,7 +3958,8 @@ async function chooseBackup() {
   const file = $('backupFile').files[0];
   $('backupFile').value = ''; // The same file can be chosen again.
   if (!file) return;
-  const read = await backupWork($('restore'), async () => {
+  if (!$('backup').open) showBackup('other');
+  const read = await backupWork($('otherFile'), async () => {
     if (file.size > BACKUP_MOST) throw new Error('foreign');
     return readBackup(await file.text());
   });
@@ -3798,7 +3981,7 @@ async function unlock(event) {
   if (!opened) return;
   $('passwordOpen').value = '';
   backupPeople = opened.result.people;
-  if (!opened.result.names.length) return restore($('restore'));
+  if (!opened.result.names.length) return restore(event.submitter ?? event.target.querySelector('button'));
   $('replaceText').textContent = T.replaceAsk.replace('{names}', () => opened.result.names.join(', '));
   backupStep('replace', 'replaceNot');
 }
@@ -3807,7 +3990,7 @@ async function restore(button) {
   const people = backupPeople;
   if (!await backupWork(button, () => book.restore(people))) return;
   $('restored').textContent = T.restored.replace('{n}', people.length);
-  backupStep('done', 'backupDone');
+  backupStep('done', 'backupClose');
   await listContacts();
 }
 
@@ -3874,24 +4057,26 @@ function openAdd() {
 }
 
 $('contactLink').placeholder = T.pasteContact;
-$('backupOpen').onclick = showBackup;
 $('contactsHelp').onclick = showContactsStep;
-$('backupSave').onclick = () => backupStep('save', 'passwordNew');
+$('backupSave').onclick = () => showBackup('save', 'passwordNew');
 $('backup').querySelector('[data-step=save]').onsubmit = makeBackup;
 $('fileSave').onclick = () => handOut(backupMade);
-$('restore').onclick = () => $('backupFile').click();
+$('restore').onclick = $('otherFile').onclick = () => $('backupFile').click();
 $('backupFile').onchange = chooseBackup;
 $('backup').querySelector('[data-step=open]').onsubmit = unlock;
 $('replaceNow').onclick = () => restore($('replaceNow'));
-$('replaceNot').onclick = $('backupClose').onclick = $('backupDone').onclick = () => $('backup').close();
+$('replaceNot').onclick = $('backupClose').onclick = () => $('backup').close();
 $('backup').addEventListener('close', () => {
   // Passwords and contacts do not stay in the page.
   forgetBackup();
   if (history.state?.backup) history.back();
 });
 $('backup').addEventListener('click', event => { if (event.target === $('backup')) $('backup').close(); }); // beside it
-$('addOpen').onclick = openAdd;
-$('addCancel').onclick = () => history.back();
+$('addOpen').onclick = $('addFirst').onclick = openAdd;
+$('contactsOpen').onclick = () => {
+  history.pushState({ contacts: true }, '');
+  openContacts();
+};
 $('contactLink').addEventListener('paste', () => setTimeout(() => pair($('contactLink').value)));
 $('contactLink').addEventListener('keydown', event => { if (event.key === 'Enter') pair($('contactLink').value); });
 $('linkOpen').onclick = () => {
@@ -3899,12 +4084,13 @@ $('linkOpen').onclick = () => {
   say(T.paste);
   view('link');
 };
+// Anew, so that nothing of the call before stays behind.
 $('home').onclick = () => {
-  if (history.state?.link) return history.back();
-  // Anew, so that nothing of the call before stays behind.
   history.replaceState(null, '', location.pathname + location.search);
   location.reload();
 };
+// Without a step before, as behind a link which could not be read, the start is loaded anew.
+$('back').onclick = () => Object.keys(history.state ?? {}).length ? history.back() : $('home').onclick();
 $('sheet').addEventListener('close', () => { if (history.state?.sheet) history.back(); });
 $('sheet').addEventListener('click', event => { if (event.target === $('sheet')) $('sheet').close(); }); // beside it
 $('sheetClose').onclick = () => $('sheet').close();
@@ -3914,7 +4100,7 @@ $('edit').onclick = () => {
   $('newName').value = person.name;
   sheetStep('edit', 'newName');
 };
-$('editBack').onclick = () => sheetStep('main', 'edit');
+$('sheetBack').onclick = () => sheetStep('main', 'edit');
 const rename = () => {
   const name = $('newName').value.trim();
   if (name) changeContact(() => book.rename(person.id, name));
@@ -3926,12 +4112,12 @@ $('remove').onclick = () => {
   $('removeText').textContent = T.removeAsk.replace('{name}', () => person.name);
   sheetStep('remove', 'keep');
 };
-$('keep').onclick = () => sheetStep('edit', 'remove');
+$('keep').onclick = () => sheetStep('main', 'remove');
 $('removeNow').onclick = () => changeContact(() => book.remove(person.id));
 $('accept').onclick = () => answer(false);
 $('decline').onclick = () => {
   history.replaceState(null, '', location.pathname + location.search);
-  if (book) return openContacts();
+  if (book) return openHome();
   say(T.paste);
   view('link');
 };
@@ -3957,7 +4143,8 @@ async function begin() {
     }
     const text = location.hash;
     history.replaceState(null, '', location.pathname + location.search);
-    openContacts();
+    document.body.classList.add('book');
+    $('contactsOpen').onclick();
     openAdd();
     return pair(text);
   }
@@ -3977,7 +4164,11 @@ async function begin() {
   }
   if (!problem && !unreadable) {
     if (call) return showIncoming(call);
-    if (book && location.hash.length <= 1) return openContacts();
+    if (book && location.hash.length <= 1) {
+      if (history.state?.contacts) return openContacts(); // Loaded anew.
+      history.replaceState(null, '');
+      return openHome();
+    }
   }
   say(unreadable || (problem && halted('page', problem)) || (location.hash.length > 1 ? T.start : T.paste));
   view(problem ? 'over' : unreadable || location.hash.length <= 1 ? 'link' : 'start');

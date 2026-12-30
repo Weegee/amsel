@@ -178,7 +178,7 @@
     <string name="their_name">Their name</string>
     <string name="your_name">Your name, as they will see it</string>
     <string name="show_code">Show code</string>
-    <string name="code_text">On the phone of %1$s, open Amsel from the home screen, tap “Add contact” and scan this code, or send the link. Keep Amsel open until the contact is added: after sending, come back here. The code is valid for 60 minutes.</string>
+    <string name="code_text">On the phone of %1$s, open Amsel from the home screen, tap “Contacts”, then “+”, and scan this code, or send the link. Keep Amsel open until the contact is added: after sending, come back here. The code is valid for 60 minutes.</string>
     <string name="code_description">Code for the other phone to scan</string>
     <string name="call_contact">Call %1$s</string>
     <string name="remove_contact">Remove %1$s</string>

@@ -1983,8 +1983,8 @@ msgstr "Entfernen"
 msgid "Add one: their phone scans a code"
 msgstr "Hinzufügen: das Telefon scannt einen Code"
 
-msgid "On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code."
-msgstr "Öffne auf dem Telefon von {} Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code."
+msgid "On the phone of {}, open Amsel from the home screen, tap “Contacts”, then “+”, and scan the code."
+msgstr "Öffne auf dem Telefon von {} Amsel vom Startbildschirm, tippe auf „Kontakte“, dann auf „+“, und scanne den Code."
 
 msgid "The link does the same if you send it. It is valid for 60 minutes. Ctrl+C stops."
 msgstr "Der Link tut dasselbe, wenn du ihn verschickst. Er gilt 60 Minuten. Strg+C bricht ab."

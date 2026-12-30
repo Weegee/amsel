@@ -42,7 +42,7 @@ The report is that of the running or the last call. It is gone once Android has 
 
 ## On the guest page
 
-1. Tap “More”.
+1. Tap “More”, or after the call the gear at the top right.
 2. Open “Report a problem”. You see the whole report.
 3. Tap “Send to the other side”. The report goes through the running call, encrypted like picture and sound.
 4. If the call is over, tap “Share the report” or “Save the report” instead.

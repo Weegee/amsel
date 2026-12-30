@@ -498,8 +498,11 @@ def hint_and_check(page):
     page.click("#helpOpen")
     check(page.is_visible("#help") and page.is_hidden("#always") and page.locator("#help h3").count() == 11
           and page.evaluate(VIEW) == "call", "“Help” opens during the call")
-    page.click("#helpBack")
-    check(page.is_visible("#always") and page.is_hidden("#help"), "“Back” leads to “More” again")
+    page.click("#pageBack")
+    check(page.is_visible("#always") and page.is_hidden("#help") and page.is_hidden("#pageBack"), "“Back” leads to “More” again")
+    page.click("#codeOpen")
+    check(page.is_visible("#checked") and page.is_visible("#pageBack") and page.is_hidden("#always"), "the row of the check code opens it")
+    page.click("#pageBack")
     page.click("#close")
     comes(page, "!history.state?.more")
     for wanted in (True, False):
@@ -985,8 +988,20 @@ def contacts_view(browser, url):
     violations = []
     page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
     page.goto(url)
-    check(comes(page, f"{NAMES} === 'Anna,Ben <b>,Carla'") and page.is_hidden("#link"),
-          "the app starts with the contacts, names are plain text")
+    check(page.evaluate(VIEW) == "home" and page.is_visible(".brand") and page.is_hidden("#contacts") and page.is_hidden("#back"),
+          "the app starts with its logo and the ways to everything")
+    page.click("#settings")
+    check(page.is_visible("#colours") and page.is_hidden("#codeOpen") and page.text_content("#panelTitle") == "Settings",
+          "the settings open without a call")
+    page.click("#pageBack")
+    check(comes(page, "!$('panel').open && !history.state?.more") and page.evaluate(VIEW) == "home", "and lead back to the start")
+    page.click("#contactsOpen")
+    check(comes(page, f"{NAMES} === 'Anna,Ben <b>,Carla'") and page.is_hidden("#link") and page.is_hidden(".brand"),
+          "the contacts are one step away, names are plain text")
+    page.go_back()
+    check(comes(page, f"{VIEW} === 'home'"), "Back leads from the list to the start")
+    page.click("#contactsOpen")
+    comes(page, "$('contactList').children.length === 3")
     check(not page.evaluate("window.asked.length"), "the list asks for no camera or microphone")
     page.click("#contactList li:nth-child(1) button")
     check(page.is_visible("#callVideo") and page.text_content("#sheetLast").startswith("called you today at "),
@@ -1007,12 +1022,11 @@ def contacts_view(browser, url):
     page.press("#newName", "Enter")
     check(comes(page, f"{NAMES} === 'Anne,Ben <b>,Carla' && !$('sheet').open"), "a new name shows in the list")
     page.click("#contactList li:nth-child(2) button")
-    page.click("#edit")
     page.click("#remove")
     check(page.text_content("#removeText").startswith("Remove Ben <b>?") and page.evaluate("document.activeElement.id") == "keep",
           "removing asks first, the harmless answer has the focus")
     page.click("#keep")
-    check(page.is_visible("#keepName") and page.evaluate(NAMES).count(",") == 2, "“Cancel” keeps the contact")
+    check(page.is_visible("#callVideo") and page.evaluate(NAMES).count(",") == 2, "“Cancel” keeps the contact")
     page.click("#remove")
     page.click("#removeNow")
     check(comes(page, f"{NAMES} === 'Anne,Carla'"), "a removed contact leaves the list")
@@ -1022,8 +1036,8 @@ def contacts_view(browser, url):
     check(comes(page, f"{live} === 1 && !!window.seen", 5000) and page.is_visible("#viewfinder")
           and page.evaluate("window.asked.at(-1).video.facingMode") == "environment",
           "adding a contact opens the back camera")
-    page.click("#addCancel")
-    check(comes(page, f"{VIEW} === 'contacts' && {live} === 0"), "“Cancel” leads back and the camera is off")
+    page.click("#back")
+    check(comes(page, f"{VIEW} === 'contacts' && {live} === 0"), "“Contacts” leads back and the camera is off")
     page.click("#addOpen")
     comes(page, f"{live} === 1", 5000)
     for text, words in (("something", "This link does not add a contact."), ("an old one", "This link comes from another")):
@@ -1042,10 +1056,14 @@ def contacts_view(browser, url):
     check(comes(page, f"{VIEW} === 'contacts' && {NAMES} === 'Anne,Carla,Dora,Dora' && {live} === 0"),
           "a scanned code adds the contact")
 
+    page.click("#back")
+    comes(page, f"{VIEW} === 'home'")
     page.click("#linkOpen")
-    check(says(page, PASTE) and page.is_visible("#link") and page.is_visible("#home"), "“Paste invitation link” shows the field")
-    page.click("#home")
-    check(comes(page, f"{VIEW} === 'contacts'"), "“Contacts” leads back from the field")
+    check(says(page, PASTE) and page.is_visible("#link") and page.is_visible("#back"), "“Paste link” shows the field")
+    page.click("#back")
+    check(comes(page, f"{VIEW} === 'home'"), "“Amsel” leads back from the field")
+    page.click("#contactsOpen")
+    comes(page, "$('contactList').children.length === 4")
 
     page.click("#contactList li:nth-child(1) button")
     page.evaluate("window.offline = true")
@@ -1081,7 +1099,9 @@ def contacts_view(browser, url):
     check(comes(page, "$('state').textContent === 'The call has ended.'") and page.is_visible("#home")
           and page.is_hidden("#link"), "after a call with a contact the way back is offered")
     page.click("#home")
-    check(comes(page, f"{VIEW} === 'contacts' && location.hash === ''", 5000), "“Contacts” starts anew with the list")
+    check(comes(page, f"{VIEW} === 'home' && location.hash === ''", 5000), "“To the start page” starts anew")
+    page.click("#contactsOpen")
+    comes(page, "$('contactList').children.length > 0")
 
     # A camera which takes its time, as with the question of the browser.
     page.evaluate("""() => {
@@ -1089,8 +1109,7 @@ def contacts_view(browser, url):
       navigator.mediaDevices.getUserMedia = wanted => new Promise(done => { window.start = () => real(wanted).then(done); });
       join = async () => { window.joined = true; };
     }""")
-    page.click("#contactList li:nth-child(1) button")
-    page.click("#callVideo")
+    page.click("#contactList li:nth-child(1) .ring") # The camera beside a name calls at once.
     check(comes(page, f"{VIEW} === 'connecting' && !!window.start", 5000) and page.is_hidden("#contacts")
           and page.is_visible("#leave"), "while the camera starts no second call can be begun")
     page.click("#leave")
@@ -1123,6 +1142,32 @@ BEN = {"contact": "ffeeddccbbaa0099", "chain": list(range(32, 64)), "number": 0,
 PASSWORD = "sieben blaue Amseln"
 
 
+def look(browser, url):
+    """Mode and pure black: from the system at first, then as chosen, also after loading the page anew."""
+    colour = "getComputedStyle(document.body).backgroundColor"
+    light, dark, black = "rgb(245, 242, 238)", "rgb(19, 18, 21)", "rgb(0, 0, 0)"
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, color_scheme="dark",
+                                  service_workers="block")
+    page = context.new_page()
+    page.goto(url)
+    check(page.evaluate(colour) == black, "a dark system starts in pure black")
+    page.emulate_media(color_scheme="light")
+    check(comes(page, f"{colour} === '{light}'"), "the page follows the system")
+    page.click("#settings")
+    page.select_option("#colours", "dark")
+    check(page.evaluate(colour) == black, "“Dark” is chosen against the system")
+    page.click("#black")
+    check(page.evaluate(colour) == dark, "without pure black it is dark grey")
+    page.reload()
+    check(page.evaluate(colour) == dark and page.input_value("#colours") == "dark" and not page.is_checked("#black"),
+          "both are kept on the device")
+    page.click("#settings")
+    page.select_option("#colours", "light")
+    page.emulate_media(color_scheme="dark")
+    check(page.evaluate(colour) == light, "“Light” stays in a dark system")
+    context.close()
+
+
 def backups(browser, url):
     """The contacts in a file locked with a password, and back, with the database the page really uses."""
     context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844}, service_workers="block",
@@ -1133,30 +1178,28 @@ def backups(browser, url):
     violations = []
     page.on("console", lambda m: violations.append(m.text) if "Content Security Policy" in m.text else None)
     page.goto(url)
-    check(comes(page, f"{VIEW} === 'contacts'") and page.is_hidden("#tour"),
-          "an empty list does not start the step of the contacts")
-    page.click("#backupOpen")
+    page.click("#contactsOpen")
+    check(comes(page, "!$('addFirst').hidden") and page.is_hidden("#tour"),
+          "an empty list offers to add somebody and does not start the step of the contacts")
     check(page.is_visible("#restore") and page.is_disabled("#backupSave"), "without contacts there is nothing to save")
-    page.click("#backupClose")
     page.evaluate(KEPT, [ANNA, BEN, {"contact": "phone", "sender": "secret-of-the-phone"}])
     page.reload()
     page.locator("#tour:visible").wait_for()
     check(page.text_content("#tourTitle") == "Your contacts" and page.text_content("#tourStep") == ""
-          and page.evaluate("$('backupOpen').classList.contains('spot')"),
-          "with contacts one step points at the button of the backup")
+          and page.evaluate("$('backupGroup').classList.contains('spot')"),
+          "with contacts one step points at the backup")
     page.click("#tourNext")
-    check(comes(page, "!$('tour').open && !document.querySelector('.spot') && history.state === null"),
+    check(comes(page, "!$('tour').open && !document.querySelector('.spot') && history.state?.contacts"),
           "“Done” closes it")
     check(page.evaluate("localStorage.getItem('amsel-tour')") is None,
           "the introduction of the first call is still to come")
     page.reload()
     check(comes(page, "$('contactList').children.length === 2") and page.is_hidden("#tour"), "the step comes once")
     page.click("#contactsHelp")
-    check(page.is_visible("#tour"), "“Help” brings it back")
+    check(page.is_visible("#tour"), "“Introduction” brings it back")
     page.go_back()
     check(comes(page, "!$('tour').open && !document.querySelector('.spot')"), "and Back closes it")
 
-    page.click("#backupOpen")
     page.click("#backupSave")
     for first, second, told in [("short", "short", "at least 12"), (PASSWORD, PASSWORD + "x", "not the same")]:
         page.fill("#passwordNew", first)
@@ -1176,11 +1219,10 @@ def backups(browser, url):
     check(not any(word in saved for word in ["Anna", "Ben", ANNA["contact"], FRAGMENT[:30], "secret-of-the-phone"]),
           "nothing of the contacts can be read in it")
     page.click("#backupClose")
-    check(comes(page, "!$('backup').open && history.state === null && !$('passwordNew').value"),
+    check(comes(page, "!$('backup').open && !history.state?.backup && !$('passwordNew').value"),
           "closing forgets the passwords")
 
     def restore(text, password=None):
-        page.click("#backupOpen")
         with page.expect_file_chooser() as chooser:
             page.click("#restore")
         chooser.value.set_files([{"name": "backup.txt", "mimeType": "text/plain", "buffer": text.encode()}])
@@ -1196,7 +1238,7 @@ def backups(browser, url):
         restore(text, password)
         check(says_in(page, "#backupWrong", told) and page.evaluate(KEPT) == [BEN], f"{name} is refused")
         page.click("#backupClose")
-        comes(page, "!$('backup').open && history.state === null")
+        comes(page, "!$('backup').open && !history.state?.backup")
 
     changed = held["data"][:20] + ("B" if held["data"][20] == "A" else "A") + held["data"][21:]
     refused(saved, "Wrong password", "a wrong password", "sieben blaue Drosseln")
@@ -1215,7 +1257,8 @@ def backups(browser, url):
           "into an empty list the contacts come back without a question")
     check(page.evaluate(KEPT) == [ANNA, BEN], "every contact as it was, without the key of the phone")
     check(comes(page, f"{NAMES} === 'Anna Ünal,Ben'"), "and the list shows them")
-    page.click("#backupDone")
+    page.click("#backupClose")
+    comes(page, "!history.state?.backup")
 
     # Anna has been renamed and has heard two more rings since the backup.
     later = {**ANNA, "name": "Anne", "number": 5, "chain": [7] * 32}
@@ -1229,7 +1272,7 @@ def backups(browser, url):
     page.click("#replaceNot")
     check(comes(page, "!$('backup').open") and page.evaluate(KEPT) == [later, carla, older],
           "“Cancel” leaves the list as it was")
-    comes(page, "history.state === null")
+    comes(page, "!history.state?.backup")
     restore(saved, PASSWORD)
     page.click("#replaceNow")
     page.locator("#restored:visible").wait_for()
@@ -1523,6 +1566,7 @@ def main():
         call_view(browser, url)
         pasting(browser, url)
         standalone(browser, url)
+        look(browser, url)
         contacts_view(browser, url)
         backups(browser, url)
         lost_microphone(browser, url)

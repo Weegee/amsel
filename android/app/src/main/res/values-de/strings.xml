@@ -193,7 +193,7 @@
     <string name="their_name">Name des Kontakts</string>
     <string name="your_name">Dein Name, wie der Kontakt ihn sieht</string>
     <string name="show_code">Code zeigen</string>
-    <string name="code_text">Öffne auf dem Telefon von %1$s Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne diesen Code, oder schicke den Link. Lass Amsel offen, bis der Kontakt hinzugefügt ist: Komm nach dem Schicken hierher zurück. Der Code gilt 60 Minuten.</string>
+    <string name="code_text">Öffne auf dem Telefon von %1$s Amsel vom Startbildschirm, tippe auf „Kontakte“, dann auf „+“, und scanne diesen Code, oder schicke den Link. Lass Amsel offen, bis der Kontakt hinzugefügt ist: Komm nach dem Schicken hierher zurück. Der Code gilt 60 Minuten.</string>
     <string name="code_description">Code, den das andere Telefon scannt</string>
     <string name="call_contact">%1$s anrufen</string>
     <string name="remove_contact">%1$s entfernen</string>

@@ -13,7 +13,7 @@ Du brauchst `secret-tool` (Paket `libsecret`) und einen offenen Schlüsselbund, 
    amsel contact add Anna
    ```
 
-3. Öffne auf dem iPhone Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und erlaube Mitteilungen und Kamera.
+3. Öffne auf dem iPhone Amsel vom Startbildschirm, tippe auf „Kontakte“, dann auf „+“, und erlaube Mitteilungen und Kamera.
 4. Scanne den Code. Ist Anna woanders, schick ihr stattdessen den Link zum Einfügen.
 
 Danach steht jeder in der Liste des anderen. `--as NAME` legt fest, wie du bei Anna heißt. Der Kontakt nutzt dieselbe Gastseite wie deine Links; ändern kannst du sie wie in [eigene Gastseite](guest-page.md) beschrieben.
@@ -26,17 +26,17 @@ amsel call Anna
 
 Anna tippt auf die Mitteilung und nimmt an. Der Link im Fenster gilt weiter, falls die Mitteilung nicht ankommt.
 
-Anna kann auch dich aus ihrer Liste anrufen, aber nur, solange Amsel an deinem Rechner auf einen Gast wartet. Hat sich deine Adresse geändert, ruf Anna einmal an: Dann kennt ihr Telefon die neue.
+Anna kann auch dich anrufen: „Kontakte“, dann die Kamera neben deinem Namen. Das geht nur, solange Amsel an deinem Rechner auf einen Gast wartet. Hat sich deine Adresse geändert, ruf Anna einmal an: Dann kennt ihr Telefon die neue.
 
 ## Sichern und wiederherstellen
 
 iOS löscht unter Umständen, was eine App auf dem Home-Bildschirm gespeichert hat. Eine Sicherung bringt die Kontakte auf dem iPhone zurück.
 
-1. Tippe in Amsel auf dem iPhone unter der Liste auf „Sicherung“, dann auf „Sicherung speichern“.
+1. Tippe in Amsel auf dem iPhone auf „Kontakte“, dann unter der Liste auf „Sicherung speichern“.
 2. Gib zweimal ein Kennwort mit mindestens 12 Zeichen ein und tippe auf „Sicherung verschlüsseln“.
 3. Tippe auf „Datei speichern“ und bewahre die Datei außerhalb von Amsel auf, zum Beispiel in der App „Dateien“.
 
-Zum Wiederherstellen tippe auf „Sicherung“, „Aus Datei wiederherstellen“, wähle die Datei und gib ihr Kennwort ein. Amsel fragt, bevor es einen Kontakt ersetzt, der schon in der Liste steht; Kontakte, die nicht in der Datei sind, bleiben.
+Zum Wiederherstellen tippe an derselben Stelle auf „Aus Datei wiederherstellen“, wähle die Datei und gib ihr Kennwort ein. Amsel fragt, bevor es einen Kontakt ersetzt, der schon in der Liste steht; Kontakte, die nicht in der Datei sind, bleiben.
 
 Einen wiederhergestellten Kontakt kannst du vom Telefon aus anrufen. Wurde der Speicher der App gelöscht, kann er das Telefon nicht mehr anklingeln: Entferne ihn am Rechner und fügt euch neu hinzu.
 
@@ -46,7 +46,7 @@ Ohne das Kennwort kann niemand die Datei öffnen. Sie enthält die Schlüssel de
 
 1. Tippe auf der Startseite auf „Kontakte“, dann auf „Kontakt hinzufügen“.
 2. Gib den Namen des Kontakts und deinen ein, dann tippe auf „Code zeigen“.
-3. Öffne auf dem iPhone Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code, oder füge den geschickten Link ein. Lass Amsel offen, bis es den Kontakt meldet: Komm nach dem Schicken des Links zurück.
+3. Öffne auf dem iPhone Amsel vom Startbildschirm, tippe auf „Kontakte“, dann auf „+“, und scanne den Code, oder füge den geschickten Link ein. Lass Amsel offen, bis es den Kontakt meldet: Komm nach dem Schicken des Links zurück.
 
 „Anrufen“ zeigt die Warteseite und schickt die Mitteilung. „Entfernen“ vergisst den Kontakt.
 
