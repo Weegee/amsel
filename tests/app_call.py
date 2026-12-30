@@ -858,6 +858,11 @@ def app_is_guest(page_url):
             check(guest.get("side") == "guest" and guest.get("report") == "amsel",
                   f"the program keeps it as the report of a guest: {sorted(guest)}")
             check(allowed_report(guest), "the report the guest sent holds only what the list allows")
+        # The program answers only a report which came by itself, so this shows both directions.
+        kept = shared(app, "records_share", "amsel-call-reports.json")
+        check('"host": {' in kept, "as guest the app keeps the report of the program beside its own")
+        holds_no_secret(kept, [("the fragment of the link", link.partition("#")[2]), ("the check code", code)],
+                        "the reports the app keeps as guest")
         app.does("Back returns from it to “More”", app.back, "more", "MAIN")
         app.does("and “More” closes", app.back, "more", "closed")
         more_of_a_talk(app)
