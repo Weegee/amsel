@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- The window on the PC looks more like the phone: round buttons, and the one which matters most is rose, as is “Check” in a call. Everything else keeps the colours of your desktop. Borders and the keyboard focus are easier to see.
-- German: the window now says “Prüfcode” as the guest page and the app do, not “Prüfzahl”.
 - Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
 - Android: new “Settings” on the start page and under “More”, with your own guest page and the help.
@@ -15,6 +13,7 @@
 - Guest page: if the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
 - Android: the camera no longer stays on when you switch away before you join or let a guest in.
+- The window on the PC looks more like the phone: round buttons, the main one and “Check” in rose, borders and focus easier to see. German: “Prüfcode” instead of “Prüfzahl”.
 - Android: a touch gives the buttons of a call their four seconds again, as on the guest page. They no longer vanish just after you tapped one.
 
 ## 0.6.0 (2026-12-29)
