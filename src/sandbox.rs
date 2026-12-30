@@ -29,6 +29,9 @@ pub struct Needs {
     pub window: bool,
     /// The folder of the debug log, which is rotated in it.
     pub log: Option<PathBuf>,
+    /// The settings file, where the window may change the guest page: this file alone, which has
+    /// to exist, is read and written.
+    pub settings: Option<PathBuf>,
 }
 
 /// Limits the files this thread and every thread started by it can reach. Returns "full",
@@ -123,6 +126,7 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
         }
         writable.extend(caches.iter().chain(&["mesa_shader_cache_db"]).map(|d| cache.join(d)));
     }
+    let file = AccessFs::ReadFile | AccessFs::WriteFile | AccessFs::Truncate;
     // Paths which do not exist are left out.
     let status = Ruleset::default()
         .handle_access(all)?
@@ -132,6 +136,7 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
         .add_rules(landlock::path_beneath_rules(readable, read))?
         .add_rules(landlock::path_beneath_rules(writable, all))?
         .add_rules(landlock::path_beneath_rules(connect, AccessFs::ResolveUnix))?
+        .add_rules(landlock::path_beneath_rules(needs.settings.iter(), file))?
         .restrict_self()?;
     Ok(status.ruleset)
 }
@@ -274,7 +279,14 @@ mod tests {
         UnixStream::connect(&path).unwrap();
         let log = std::env::temp_dir().join(format!("amsel-test-log-{}", std::process::id()));
         std::fs::create_dir_all(&log).unwrap();
-        let level = files(&Needs { log: Some(log.clone()), ..Default::default() });
+        // The settings file lies in a folder where nothing else may be touched.
+        let settings = log.with_extension("conf");
+        std::fs::create_dir_all(&settings).unwrap();
+        let (file, beside) = (settings.join("amsel.conf"), settings.join("beside"));
+        std::fs::write(&file, b"").unwrap();
+        std::fs::write(&beside, b"x").unwrap();
+        let needs = Needs { log: Some(log.clone()), settings: Some(file.clone()), ..Default::default() };
+        let level = files(&needs);
         if level == "none" {
             eprintln!("BLOCKED: this kernel has no Landlock");
             return;
@@ -287,6 +299,12 @@ mod tests {
         // The debug log is written and rotated in its folder.
         std::fs::write(log.join("amsel.log"), b"x").unwrap();
         std::fs::rename(log.join("amsel.log"), log.join("amsel.log.1")).unwrap();
+        std::fs::write(&file, b"[call]\n").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"[call]\n");
+        denied(std::fs::read(&beside).unwrap_err());
+        denied(std::fs::write(&beside, b"y").unwrap_err());
+        denied(std::fs::write(settings.join("new"), b"y").unwrap_err());
+        denied(std::fs::remove_file(&file).unwrap_err());
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         socket.send_to(b"x", socket.local_addr().unwrap()).unwrap();
         if level == "full" {

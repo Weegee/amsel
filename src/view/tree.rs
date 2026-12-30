@@ -49,7 +49,7 @@ fn words(panel: &Panel) -> impl Iterator<Item = (f64, f64, &Text)> {
 /// when they are long, so its whole line counts.
 fn within(control: &Control, x: f64, y: f64) -> bool {
     let at = control.at.grown(1.0);
-    let typed = matches!(control.id, Id::Name | Id::Key);
+    let typed = control.id.typed();
     at.contains((if typed { at.x } else { x }, y))
 }
 
@@ -88,6 +88,11 @@ fn control(control: &Control, panel: &Panel, model: &Model) -> Node {
             node.value = model.servers.as_ref().map(|page| page.name.text.clone()).unwrap_or_default();
         }
         Id::Key => node.kind = Kind::Secret,
+        Id::PageAddress => {
+            node.kind = Kind::Field;
+            node.name = gettext("Address of the guest page");
+            node.value = model.guest.as_ref().map(|guest| guest.field.text.clone()).unwrap_or_default();
+        }
         _ => {
             node.name = inside.first().map_or(head, |first| first).into();
             let more = inside.iter().skip(1).copied().chain([tip]);

@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use amsel_core::call::{Command, Commands, Event, Front, Message};
+use amsel_core::link::{PAGE, page_ok};
 use amsel_core::media::Source;
 use amsel_core::net::{End, mailbox};
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
@@ -28,6 +29,7 @@ use crate::firewall;
 use crate::health::{self, Health, Mood, Remedy, Values};
 use crate::layers::{Layer, Spread, Video};
 use crate::media::{self, MissingElement, Own};
+use crate::page;
 use crate::paint::{Pen, Rect, framed, onto};
 use crate::platform::{self, Desktop};
 use crate::relaywindow::{Desk, Door};
@@ -57,6 +59,8 @@ const LOOK_AT_THEME: Duration = Duration::from_secs(3);
 /// What the call tells the window, owned so that it can change threads.
 enum Notice {
     Link(String, Reach),
+    /// From the clipboard, for the field with the guest page.
+    Pasted(String),
     /// The way the call takes.
     Path(&'static str),
     /// Nobody came while the link was valid.
@@ -179,6 +183,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     // Before any library starts a thread, which would keep the rights it was born with. The
     // connections to the desktop, to PipeWire and to the GPU are made right after.
     let restricted = sandbox::files(&sandbox::Needs {
+        settings: options.page_file.clone(),
         cameras: devices.clone(),
         translations: locale_dir(),
         window: true,
@@ -258,6 +263,9 @@ fn window(
     // A rule which was set once is doubted only when nobody gets in.
     app.model.firewall_later =
         firewall::remembered(firewall::LATER) || options.firewall.is_some_and(|found| found.assumed);
+    app.settings = options.page_file.clone();
+    app.model.guest = app.settings.is_some().then(view::Guest::default);
+    app.tell_pasted = Some(tell.clone());
     app.gate = gate;
     if let Some(gate) = &mut app.gate {
         let tell = tell.clone();
@@ -363,7 +371,7 @@ impl App {
         self.wake();
         self.dirty = true;
         // A field for typing has nothing to press: the keyboard goes there.
-        if press && !matches!(id, Id::Name | Id::Key) {
+        if press && !id.typed() {
             self.act(id);
         } else {
             self.model.focus = Some(id);
@@ -415,6 +423,9 @@ fn remember(name: &str, there: bool) {
 
 /// The window with everything it remembers.
 pub struct App {
+    /// The settings file, where the guest page may be changed here.
+    settings: Option<PathBuf>,
+    tell_pasted: Option<Sender<Notice>>,
     // First, so that the sink is gone before the connection it draws through.
     /// Only a window with a call has pictures.
     video: Option<Video>,
@@ -539,6 +550,7 @@ impl App {
             way: None,
             expired: false,
             servers: None,
+            guest: None,
             firewall: None,
             firewall_later: false,
         };
@@ -554,6 +566,8 @@ impl App {
             door: Door::default(),
             gate: None,
             desk: None,
+            settings: None,
+            tell_pasted: None,
             liked: 0.0,
             reach: Reach::default(),
             focus_printer,
@@ -657,6 +671,12 @@ impl App {
                 (self.model.url, self.reach) = (url, reach);
                 self.model.told.extend(outside(reach));
             }
+            Notice::Pasted(what) => {
+                if let Some(guest) = &mut self.model.guest {
+                    guest.field.put(&what);
+                    guest.problem = None;
+                }
+            }
             Notice::Path(path) => self.model.way = Some(way(path, self.reach)),
             Notice::Expired => self.model.expired = true,
             Notice::Firewall(true) => {
@@ -673,6 +693,10 @@ impl App {
                 self.end_tour();
                 // Help or check code would lie over “Accept” and “Decline”.
                 self.close_all();
+                // Who is asking comes before anything else.
+                if self.model.sheet == Some(Sheet::Page) {
+                    self.close_sheet();
+                }
                 self.model.view = View::Ring;
                 // Not on “Accept”: a key pressed by chance must not open the microphone.
                 self.model.focus = Some(Id::Microphone);
@@ -715,6 +739,10 @@ impl App {
                 self.fill_bars();
             }
             Notice::Finished(ended) => self.finish(ended),
+        }
+        // Whoever asks, or what went wrong, comes before the guest page.
+        if self.model.view != View::Wait && self.model.sheet == Some(Sheet::Page) {
+            self.model.sheet = None;
         }
     }
 
@@ -1246,7 +1274,7 @@ impl App {
             Id::Own => self.drag = Some(at),
             _ => self.model.focus = Some(id),
         }
-        if matches!(id, Id::Name | Id::Key) {
+        if id.typed() {
             self.put_cursor(id, at.0);
         }
         true
@@ -1278,7 +1306,14 @@ impl App {
         }
     }
 
-    fn act(&mut self, id: Id) {
+    /// Puts the clipboard into the field with the guest page.
+    pub(crate) fn paste_page(&self) {
+        if let Some(tell) = self.tell_pasted.clone() {
+            self.wayland.paste(move |what| drop(tell.send(Notice::Pasted(what))));
+        }
+    }
+
+    pub(crate) fn act(&mut self, id: Id) {
         self.dirty = true;
         match id {
             Id::Copy => self.copy(self.model.url.clone()),
@@ -1290,6 +1325,24 @@ impl App {
             Id::More if self.model.menu => self.close_menu(),
             Id::More => self.open_menu(),
             Id::Lock => self.open_sheet(Sheet::Code),
+            Id::ChangePage => {
+                if let Some(guest) = &mut self.model.guest {
+                    guest.field = Default::default();
+                    guest.field.put(self.model.url.split_once('#').map_or("", |(page, _)| page));
+                    guest.field.select_all();
+                    guest.problem = None;
+                    self.open_sheet(Sheet::Page);
+                }
+            }
+            Id::PageDefault => {
+                if let Some(guest) = &mut self.model.guest {
+                    guest.field.select_all();
+                    guest.field.put(PAGE);
+                    guest.problem = None;
+                    self.model.focus = Some(Id::PageSave);
+                }
+            }
+            Id::PageSave => self.save_page(),
             Id::Own => self.swap(),
             Id::MenuCamera | Id::MenuMicrophone | Id::MenuSpeaker | Id::MenuView | Id::Kind => {
                 self.model.list = Some(id);
@@ -1416,11 +1469,37 @@ impl App {
         }
     }
 
+    /// Keeps the typed guest page for good, and puts it in front of the link which is shown.
+    fn save_page(&mut self) {
+        let (Some(guest), Some(file)) = (&mut self.model.guest, &self.settings) else { return };
+        let page = guest.field.text.trim().to_string();
+        if !page_ok(&page) {
+            let what = gettext("The address needs to begin with https:// and have no “#” or spaces.");
+            guest.problem = Some(what);
+        } else if let Err(e) = page::save(file, &page) {
+            let kind = e.kind().to_string();
+            tracing::warn!(target: "amsel::window", error = kind.as_str(), "settings.unsaved");
+            let what = gettext("Amsel could not write {}.");
+            guest.problem = Some(crate::fill(what, &[&file.display().to_string()]));
+        } else {
+            if let Some((_, secret)) = self.model.url.split_once('#') {
+                self.model.url = format!("{page}#{secret}");
+            }
+            self.model.copied = false;
+            return self.close_sheet();
+        }
+        self.model.focus = Some(Id::PageAddress);
+    }
+
     fn open_sheet(&mut self, sheet: Sheet) {
         self.close_menu();
         self.model.sheet = Some(sheet);
         self.model.scroll = [0.0; 2];
-        self.model.focus = Some(if sheet == Sheet::Code { Id::Checked } else { Id::CloseSheet });
+        self.model.focus = Some(match sheet {
+            Sheet::Code => Id::Checked,
+            Sheet::Page => Id::PageAddress,
+            Sheet::Help | Sheet::State => Id::CloseSheet,
+        });
         self.wake();
         self.dirty = true;
     }
@@ -1430,9 +1509,11 @@ impl App {
             let call = self.model.view == View::Call;
             self.model.focus_visible &= !call;
             self.model.focus = match sheet {
+                Sheet::Page if self.model.view == View::Wait => Some(Id::ChangePage),
                 _ if !call => self.first_focus(),
                 Sheet::Code => Some(Id::Lock),
                 Sheet::Help | Sheet::State => Some(Id::More),
+                Sheet::Page => self.first_focus(),
             };
             self.dirty = true;
         }
@@ -1489,7 +1570,7 @@ impl App {
         }
         let now = list.iter().position(|id| self.model.focus == Some(*id));
         // The first time the ring only shows where the keyboard is.
-        let typing = matches!(self.model.focus, Some(Id::Name | Id::Key));
+        let typing = self.model.focus.is_some_and(Id::typed);
         if let Some(now) = now.filter(|_| self.model.focus_visible || typing) {
             let next = if back { now + list.len() - 1 } else { now + 1 };
             self.model.focus = Some(list[next % list.len()]);

@@ -2021,3 +2021,30 @@ msgstr "Falls dein Gast schon auf „Beitreten“ getippt hat, sperrt vermutlich
 
 msgid "Start the call again."
 msgstr "Starte den Anruf neu."
+
+msgid "Guest page…"
+msgstr "Gastseite …"
+
+msgid "Which page the link opens for your guest"
+msgstr "Welche Seite der Link bei deinem Gast öffnet"
+
+msgid "Guest page"
+msgstr "Gastseite"
+
+msgid "Your guest's browser opens this page from the link. Change it only if you put a copy of the page on a server of your own."
+msgstr "Diese Seite öffnet der Link im Browser deines Gasts. Ändere sie nur, wenn du eine Kopie der Seite auf einen eigenen Server gelegt hast."
+
+msgid "Restore default"
+msgstr "Vorgabe wiederherstellen"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "The address needs to begin with https:// and have no “#” or spaces."
+msgstr "Die Adresse muss mit https:// beginnen und darf weder „#“ noch Leerzeichen enthalten."
+
+msgid "Amsel could not write {}."
+msgstr "Amsel konnte {} nicht schreiben."
+
+msgid "Address of the guest page"
+msgstr "Adresse der Gastseite"

@@ -88,8 +88,27 @@ pub enum Id {
     Peek,
     Add,
     Only,
+    /// Opens the sheet with the guest page, its field, and its two buttons.
+    ChangePage,
+    PageAddress,
+    PageDefault,
+    PageSave,
     /// The step to show next; 0 ends the introduction.
     Step(usize, Go),
+}
+
+impl Id {
+    /// A field for typing.
+    pub fn typed(self) -> bool {
+        matches!(self, Id::Name | Id::Key | Id::PageAddress)
+    }
+}
+
+/// The guest page where it may be changed: what is typed, and why it was not kept.
+#[derive(Default)]
+pub struct Guest {
+    pub field: servers::Field,
+    pub problem: Option<String>,
 }
 
 /// Which button of the introduction, since two of them may lead to the same step.
@@ -105,6 +124,8 @@ pub enum Sheet {
     Code,
     State,
     Help,
+    /// The guest page, before a call.
+    Page,
 }
 
 /// How far it is with the firewall of this computer, which keeps guests out.
@@ -188,9 +209,26 @@ pub struct Model {
     /// Nobody came while the link was valid.
     pub expired: bool,
     pub servers: Option<servers::Page>,
+    /// None where the guest page cannot be changed here.
+    pub guest: Option<Guest>,
     pub firewall: Option<Firewall>,
     /// The person has put the question about it away; it comes back once nothing arrives.
     pub firewall_later: bool,
+}
+
+impl Model {
+    /// What is typed into this field.
+    pub fn field(&mut self, id: Id) -> Option<&mut servers::Field> {
+        match id {
+            Id::PageAddress => self.guest.as_mut().map(|guest| &mut guest.field),
+            _ => self.servers.as_mut()?.field(Some(id)),
+        }
+    }
+
+    /// Whether the field shows dots.
+    pub fn masked(&self, id: Id) -> bool {
+        id == Id::Key && !self.servers.as_ref().is_some_and(|page| page.peek)
+    }
 }
 
 /// The parts of the window, each on a surface of its own, from below to above.
@@ -621,6 +659,12 @@ pub fn scene(model: &Model, pen: &Pen, (width, height): (i32, i32)) -> Scene {
         View::Servers => servers::servers(model, pen, window, &mut scene),
         _ => page(model, pen, window, &mut scene),
     }
+    // Behind the sheet with the guest page nothing can be pressed, and it looks so.
+    if model.sheet == Some(Sheet::Page) {
+        let mut dim = panel(Part::Dim, window, Vec::new(), Vec::new());
+        dim.flat = Some(faint(BLACK, 0.55));
+        scene.panels.push(dim);
+    }
     if model.step > 0 {
         if model.view != View::Wait {
             let mut dim = panel(Part::Dim, window, Vec::new(), Vec::new());
@@ -665,10 +709,14 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
             stack.space(20.0);
             let copy = if model.copied { gettext("Copied") } else { gettext("Copy link") };
             let end = gettext("End without a call (Ctrl+W)");
-            let buttons = vec![
+            let mut buttons = vec![
                 (Id::Copy, copy, Look::Suggested, String::new()),
                 (Id::Cancel, gettext("Cancel"), Look::Plain, end),
             ];
+            if model.guest.is_some() && !model.url.is_empty() {
+                let tip = gettext("Which page the link opens for your guest");
+                buttons.push((Id::ChangePage, gettext("Guest page…"), Look::Plain, tip));
+            }
             stack.buttons(buttons, 20.0, Align::Middle);
             firewall(model, pen, &mut stack, &words);
             for (n, told) in model.told.iter().enumerate() {
@@ -1329,6 +1377,35 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
     let wide = (pen.letter * 48.0).max(440.0).min(window.w - 64.0);
     let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
     let (top, tall) = match which {
+        Sheet::Page => {
+            let Some(guest) = &model.guest else { return };
+            stack.text(stack.title(gettext("Guest page")), Align::Start);
+            stack.space(12.0);
+            let how = gettext(
+                "Your guest's browser opens this page from the link. Change it only if you put a copy of the page on a server of your own.",
+            );
+            stack.text(stack.plain(how), Align::Start);
+            stack.space(12.0);
+            stack.entry(Id::PageAddress, &guest.field);
+            if let Some(problem) = &guest.problem {
+                stack.space(8.0);
+                let mut words = stack.plain(problem.clone());
+                words.colour = pen.theme.error;
+                stack.text(words, Align::Start);
+            }
+            stack.space(16.0);
+            let buttons = vec![
+                (Id::PageDefault, gettext("Restore default"), Look::Plain, String::new()),
+                (Id::CloseSheet, gettext("Cancel"), Look::Plain, String::new()),
+                (Id::PageSave, gettext("Save"), Look::Suggested, String::new()),
+            ];
+            stack.buttons(buttons, 8.0, Align::End);
+            let tall = stack.y;
+            let top = ((window.h - tall) / 2.0).round().max(24.0);
+            scene.needs.1 = scene.needs.1.max(tall + 48.0);
+            stack.shift(0.0, top);
+            (top, tall)
+        }
         Sheet::Code => {
             stack.text(stack.title(gettext("Check code")), Align::Start);
             stack.space(12.0);
@@ -1597,6 +1674,7 @@ mod tests {
             way: None,
             expired: false,
             servers: None,
+            guest: None,
             firewall: None,
             firewall_later: false,
         }
@@ -1786,6 +1864,43 @@ mod tests {
         model.url = format!("https://example.org/#{secret}");
         let all = told(&model);
         assert!(all.contains("example.org") && !all.contains("madeup"), "{all}");
+    }
+
+    /// The guest page is changed in a sheet of the waiting window, where nothing else decides it.
+    #[test]
+    fn the_guest_page_is_changed_before_a_call() {
+        use amsel_core::link::PAGE;
+        for dark in [false, true] {
+            let pen = Pen::new(Theme::breeze(dark));
+            let shot = |model: &Model, name: &str, size: (i32, i32)| {
+                if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                    let side = if dark { "dark" } else { "light" };
+                    let path = std::path::Path::new(&folder).join(format!("page-{name}-{side}.png"));
+                    crate::paint::picture(&pen, &scene(model, &pen, size).panels, size, &path);
+                }
+            };
+            let mut model = model(View::Wait);
+            model.url = format!("{PAGE}#x");
+            assert!(scene(&model, &pen, (960, 640)).control(Id::ChangePage).is_none(), "given otherwise");
+            model.guest = Some(Guest::default());
+            assert!(scene(&model, &pen, (480, 360)).reachable().contains(&Id::ChangePage));
+            shot(&model, "wait", (960, 640));
+            model.sheet = Some(Sheet::Page);
+            model.focus = Some(Id::PageAddress);
+            model.guest.as_mut().unwrap().field.put(PAGE);
+            let small = scene(&model, &pen, (480, 360));
+            assert_eq!(small.reachable(), [Id::PageAddress, Id::PageDefault, Id::CloseSheet, Id::PageSave]);
+            assert!(small.needs.1 <= 360.0, "{}", small.needs.1);
+            shot(&model, "sheet", (960, 640));
+            shot(&model, "sheet-small", (480, 360));
+            let guest = model.guest.as_mut().unwrap();
+            guest.field = Default::default();
+            guest.field.put("example.org");
+            guest.problem =
+                Some("The address needs to begin with https:// and have no “#” or spaces.".into());
+            shot(&model, "sheet-wrong", (480, 360));
+            assert!(scene(&model, &pen, (480, 360)).needs.1 <= 360.0, "with the reason as well");
+        }
     }
 
     /// A picture for a look at it: where AMSEL_SHOTS names a folder.

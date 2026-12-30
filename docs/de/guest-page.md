@@ -10,7 +10,9 @@ Kopiere die Dateien aus `web/` (ohne die Ordner `mlkem/` und `moved/`) auf einen
 
 ## Am Rechner
 
-Trag in `~/.config/amsel/amsel.conf` ein:
+Während das Fenster auf deinen Gast wartet, klick auf „Gastseite …“, trag die Adresse ein und klick auf „Speichern“. Der gezeigte Link ändert sich sofort; kopiere ihn erneut, wenn du den alten schon geschickt hast. „Vorgabe wiederherstellen“ und „Speichern“ führen zur Seite oben zurück. Der Knopf fehlt beim Anruf eines Kontakts und wenn `--page` oder `AMSEL_PAGE` die Seite nennt.
+
+Oder trag in `~/.config/amsel/amsel.conf` ein:
 
 ```ini
 [call]

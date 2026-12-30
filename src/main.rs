@@ -102,6 +102,9 @@ struct Options {
     scout: RefCell<Option<Scout>>,
     /// Why a server of the user cannot help this call, for the window as well.
     told: Vec<String>,
+    /// The settings file in which the window may change the guest page; None where `--page`, the
+    /// variable or a contact decides it.
+    page_file: Option<PathBuf>,
     /// The firewall of this computer which keeps guests out.
     firewall: Option<firewall::Found>,
     size: i32,
@@ -183,6 +186,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         relay: None,
         scout: RefCell::new(None),
         told: Vec::new(),
+        page_file: None,
         firewall: None,
         size: 720,
         camera: None,
@@ -965,6 +969,7 @@ fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) 
     }
     // Before GStreamer starts a thread, which would keep the rights it was born with.
     let restricted = sandbox::files(&sandbox::Needs {
+        settings: None,
         cameras: camera.map(PathBuf::from).into_iter().collect(),
         translations: locale_dir(),
         window: false,
@@ -1052,6 +1057,9 @@ fn main() -> ExitCode {
     };
     // The phone of a contact opens the page it was added with.
     if options.contact.is_none() {
+        if options.window {
+            options.page_file = page::changeable(&options.page, |name| std::env::var_os(name));
+        }
         match page::choose(&options.page, |name| std::env::var_os(name)) {
             Ok(page) => options.page = page,
             Err(wrong) => {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Window: while you wait for your guest, “Guest page…” changes the page your links open, and keeps it in `amsel.conf`.
 - Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this. Also new: screen readers such as Orca now find and press the buttons of the window, see `docs/screen-reader.md` (not yet tried with Orca).
 - `man amsel` explains every command and option, and `amsel log --help` those of the debug log, in English and German.
 - `amsel call` works without `--page`: links open <https://amsel-app.github.io/>, the new address of the guest page. Old links keep working; on Android, allow the new address once in the settings of the app. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.

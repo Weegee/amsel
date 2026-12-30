@@ -306,21 +306,21 @@ impl App {
 
     /// Puts the cursor where a field was pressed.
     pub fn put_cursor(&mut self, id: Id, x: f64) {
-        let (Some(control), Some(page)) = (self.scene.control(id), &mut self.model.servers) else { return };
-        let to = nearest(&self.pen, page, id, control.at, x);
-        if let Some(field) = page.field(Some(id)) {
+        let Some(control) = self.scene.control(id) else { return };
+        let masked = self.model.masked(id);
+        let Some(field) = self.model.field(id) else { return };
+        let to = nearest(&self.pen, field, masked, id, control.at, x);
+        if let Some(field) = self.model.field(id) {
             field.go(to, false);
         }
     }
 
     /// Whether a field took the key.
     pub fn typed(&mut self, key: Keysym, (ctrl, shift, alt): (bool, bool, bool), text: Option<&str>) -> bool {
-        let focus = self.model.focus;
-        let Some(field) = self.model.servers.as_mut().and_then(|page| page.field(focus)) else {
-            return false;
-        };
-        let Some(id) = focus else { return false };
+        let Some(id) = self.model.focus else { return false };
+        let Some(field) = self.model.field(id) else { return false };
         match key {
+            Keysym::Return | Keysym::KP_Enter if id == Id::PageAddress => self.act(Id::PageSave),
             Keysym::Return | Keysym::KP_Enter => self.serve(Id::Add),
             Keysym::Left if !shift && !field.selection().is_empty() => {
                 field.go(field.selection().start, false)
@@ -335,13 +335,14 @@ impl App {
             Keysym::BackSpace => field.erase(true),
             Keysym::Delete => field.erase(false),
             Keysym::a if ctrl => field.select_all(),
+            Keysym::v if ctrl && id == Id::PageAddress => self.paste_page(),
             Keysym::v if ctrl => {
                 if let Some(tell) = self.desk.as_ref().map(|desk| desk.tell.clone()) {
                     self.wayland.paste(move |what| drop(tell.send(Answer::Pasted(id, what))));
                 }
             }
             // A key which nobody can read is not copied either.
-            Keysym::c | Keysym::x if ctrl && id == Id::Name => {
+            Keysym::c | Keysym::x if ctrl && id != Id::Key => {
                 let what = field.text[field.selection()].to_string();
                 if key == Keysym::x {
                     field.put("");

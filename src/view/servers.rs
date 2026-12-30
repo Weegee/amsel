@@ -96,19 +96,18 @@ impl Page {
 }
 
 /// The words as they are seen.
-fn seen(id: Id, page: &Page, words: &str) -> String {
-    match id == Id::Key && !page.peek {
+fn seen(masked: bool, words: &str) -> String {
+    match masked {
         true => "•".repeat(words.chars().count()),
         false => words.into(),
     }
 }
 
 /// The room for the words within a field, how far they are moved to the left, and their cursor.
-fn room(pen: &Pen, page: &Page, id: Id, at: Rect) -> (Rect, f64, f64) {
-    let field = if id == Id::Key { &page.key } else { &page.name };
+fn room(pen: &Pen, field: &Field, masked: bool, id: Id, at: Rect) -> (Rect, f64, f64) {
     let eye = if id == Id::Key { at.h } else { 0.0 };
     let room = Rect::new(at.x + 9.0, at.y, at.w - 18.0 - eye, at.h);
-    let cursor = width(pen, &seen(id, page, &field.text[..field.at]));
+    let cursor = width(pen, &seen(masked, &field.text[..field.at]));
     (room, (cursor - room.w + 2.0).max(0.0), cursor)
 }
 
@@ -117,11 +116,11 @@ fn width(pen: &Pen, words: &str) -> f64 {
 }
 
 /// The place in the words of a field which is next to this one on the screen.
-pub fn nearest(pen: &Pen, page: &Page, id: Id, at: Rect, x: f64) -> usize {
-    let (room, moved, _) = room(pen, page, id, at);
-    let text = if id == Id::Key { &page.key.text } else { &page.name.text };
+pub fn nearest(pen: &Pen, field: &Field, masked: bool, id: Id, at: Rect, x: f64) -> usize {
+    let (room, moved, _) = room(pen, field, masked, id, at);
+    let text = &field.text;
     let ends = text.char_indices().map(|(n, _)| n).chain([text.len()]);
-    let far = |n: &usize| (room.x - moved + width(pen, &seen(id, page, &text[..*n])) - x).abs();
+    let far = |n: &usize| (room.x - moved + width(pen, &seen(masked, &text[..*n])) - x).abs();
     ends.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
 }
 
@@ -131,7 +130,8 @@ impl Stack<'_> {
         self.text(text, Align::Start);
     }
 
-    fn entry(&mut self, id: Id, page: &Page) {
+    pub(super) fn entry(&mut self, id: Id, field: &Field) {
+        let masked = self.model.masked(id);
         let at = Rect::new(self.x, self.y, self.w, self.button_size("X").1);
         let theme = &self.pen.theme;
         let (here, hover) = (self.model.focus == Some(id), self.model.hover == Some(id));
@@ -141,8 +141,7 @@ impl Stack<'_> {
             false => (1.0, visible(theme.border, theme.back, theme.text, 3.0)),
         };
         self.items.push(Item::Box { at, radius: 5.0, fill: theme.base, border: Some(border) });
-        let field = if id == Id::Key { &page.key } else { &page.name };
-        let (room, moved, cursor) = room(self.pen, page, id, at);
+        let (room, moved, cursor) = room(self.pen, field, masked, id, at);
         let tall = self.pen.measure(&self.plain("X")).1;
         let (x, y) = (room.x - moved, (at.middle().1 - tall / 2.0).round());
         self.items.push(Item::Clip(room.grown(2.0)));
@@ -152,19 +151,19 @@ impl Stack<'_> {
         };
         let marked = field.selection();
         if here && !marked.is_empty() {
-            let from = width(self.pen, &seen(id, page, &field.text[..marked.start]));
-            let to = width(self.pen, &seen(id, page, &field.text[..marked.end]));
+            let from = width(self.pen, &seen(masked, &field.text[..marked.start]));
+            let to = width(self.pen, &seen(masked, &field.text[..marked.end]));
             self.items.push(bar(x + from, to - from, mix(theme.base, theme.accent, 0.4)));
         }
         if !field.text.is_empty() {
-            self.items.push(Item::Text { x, y, text: self.plain(seen(id, page, &field.text)) });
+            self.items.push(Item::Text { x, y, text: self.plain(seen(masked, &field.text)) });
         }
         if here {
             self.items.push(bar(x + cursor, 1.5, theme.text));
         }
         self.items.push(Item::Unclip);
         self.control(id, at, true, String::new());
-        if id == Id::Key {
+        if let (Id::Key, Some(page)) = (id, &self.model.servers) {
             let eye = Rect::new(at.x + at.w - at.h, at.y, at.h, at.h).grown(-3.0);
             if self.model.focus_visible && self.model.focus == Some(Id::Peek) {
                 let ring = Some((2.0, theme.mark()));
@@ -324,12 +323,12 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
         false => gettext("Address, for example turn.example.org"),
     });
     stack.space(8.0);
-    stack.entry(Id::Name, page);
+    stack.entry(Id::Name, &page.name);
     if kind.secret() {
         stack.space(12.0);
         stack.words(if account { gettext("API token") } else { gettext("Key") });
         stack.space(8.0);
-        stack.entry(Id::Key, page);
+        stack.entry(Id::Key, &page.key);
         stack.space(8.0);
         stack.words(match account {
             true => gettext(
