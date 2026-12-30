@@ -533,6 +533,8 @@ class MainActivity : Activity() {
         show(R.id.trouble_remedy, card?.id == "encoder-stuck" && Call.camera)
         if (card?.id.orEmpty() != carded) {
             carded = card?.id.orEmpty()
+            // It lies with the buttons, so they come back with it.
+            if (card != null) showButtons(true)
             Call.seen("card\t$carded")
         }
         drawValues(talking)
