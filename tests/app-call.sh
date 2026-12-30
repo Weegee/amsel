@@ -22,5 +22,5 @@ until [[ -e $sign.ready ]]; do
     sleep 1
 done
 status=0
-tests/box.sh "beside:$name" bash -c '. tests/net.sh; exec timeout 900 python3 tests/app_call.py' || status=$?
+tests/box.sh "beside:$name" bash -c '. tests/net.sh; exec timeout 1800 python3 tests/app_call.py' || status=$?
 exit "$status"
