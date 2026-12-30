@@ -172,6 +172,13 @@ MEASURE = """smallest => {
 }"""
 
 
+SQUEEZED = """() => {
+  const live = document.getElementById('live');
+  return live.checkVisibility({ visibilityProperty: true }) && live.clientHeight < Math.min(48, live.scrollHeight)
+    ? ['the card of values is a cut strip'] : [];
+}"""
+
+
 # A phone widens its page for what does not fit, so nothing seems to stick out; a dialog higher than the
 # screen allows begins above it, out of reach.
 FITS = """width => [...(innerWidth > width ? ['wider than the screen'] : []),
@@ -260,6 +267,12 @@ def one_view(scheme, size, scale, lang, write):
             if write and lang == "de" and scale == 100 and wanted:
                 name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
                 page.screenshot(path=BUILT_VIEWS / name)
+            # Turned on its side, a small phone may leave the values no room: then they are gone, not cut.
+            if state == "advanced" and size == SMALL:
+                page.set_viewport_size({"width": size["height"], "height": size["width"]})
+                page.wait_for_timeout(400)
+                faults += [f"built {state} {lang} {scheme} landscape {scale} %: {f}" for f in page.evaluate(SQUEEZED)]
+                page.set_viewport_size(size)
             if state == "details":
                 # The pictures show the list closed; its values are only measured when it is open.
                 page.evaluate("document.querySelector('#panel details').open = true")
