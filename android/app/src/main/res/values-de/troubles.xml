@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/build-troubles.py from core/troubles.json; “make page” after a change. -->
+<resources>
+    <string name="trouble_keys_refused_title">Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen.</string>
+    <string name="trouble_keys_refused_text">Bitte um einen neuen Link.</string>
+    <string name="trouble_keys_refused_technical">Die Schlüsselvereinbarung ist gescheitert: anderer Link, veränderte Nachricht oder jemand dazwischen. Das wird nie übergangen.</string>
+    <string name="trouble_call_lost_title">Die Verbindung ist abgerissen.</string>
+    <string name="trouble_call_lost_text">Für einen neuen Anruf brauchst du einen neuen Link.</string>
+    <string name="trouble_call_lost_technical">30 Sekunden lang kam nichts an.</string>
+    <string name="trouble_network_changed_title">Dein Netz hat gewechselt, deshalb ist die Verbindung abgerissen.</string>
+    <string name="trouble_network_changed_text">Hast du gerade ein VPN ein- oder ausgeschaltet, mach das innerhalb von 30 Sekunden rückgängig. Sonst starte einen neuen Anruf.</string>
+    <string name="trouble_network_changed_technical">Die Adresse im Link gibt es nicht mehr, oder ein VPN kam oder ging seitdem. Der Gast kennt keine andere Adresse.</string>
+    <string name="trouble_interrupted_title">Die Verbindung ist unterbrochen.</string>
+    <string name="trouble_interrupted_text">Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.</string>
+    <string name="trouble_interrupted_technical">Von der anderen Seite kommt nichts an. Die Gastseite öffnet eine zweite Verbindung; nach 30 Sekunden endet der Anruf.</string>
+    <string name="trouble_microphone_silent_title">Man hört dich nicht.</string>
+    <string name="trouble_microphone_silent_text">Von deinem Mikrofon kommt kein Ton. Such am Mikrofon oder Headset nach einem Stummschalter oder wähle ein anderes Mikrofon.</string>
+    <string name="trouble_microphone_silent_technical">Jeder Messwert seit dem Öffnen des Mikrofons ist null.</string>
+    <string name="trouble_picture_stuck_title">Das Bild der anderen Seite steht still.</string>
+    <string name="trouble_picture_stuck_text">Der Ton läuft weiter. Hilft Warten nicht, leg auf und ruf noch einmal an.</string>
+    <string name="trouble_picture_stuck_technical">Pakete des Bildes kommen an, aber der Dekodierer zeigt nichts Neues.</string>
+    <string name="trouble_decoder_failed_title">Das Bild des Gastes lässt sich nicht dekodieren.</string>
+    <string name="trouble_decoder_failed_text">Starte den Anruf neu.</string>
+    <string name="trouble_decoder_failed_technical">Der Dekodierer ist nach fünf Neustarts in einer Minute wieder ausgefallen.</string>
+    <string name="trouble_encoder_stuck_title">Man sieht dich nicht.</string>
+    <string name="trouble_encoder_stuck_text">Schalte die Kamera aus und wieder ein.</string>
+    <string name="trouble_encoder_stuck_technical">Die Kamera liefert Bilder, aber aus dem Kodierer kommt nichts.</string>
+    <string name="trouble_loss_title">Die Verbindung ist schlecht.</string>
+    <string name="trouble_loss_text">Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.</string>
+    <string name="trouble_loss_technical">Mehr als 8 % der Pakete von der anderen Seite gehen verloren.</string>
+    <string name="trouble_loss_out_title">Man hört und sieht dich schlecht.</string>
+    <string name="trouble_loss_out_text">Geh näher an den WLAN-Router oder wechsle zwischen WLAN und Mobilfunk.</string>
+    <string name="trouble_loss_out_technical">Mehr als 8 % der Pakete zur anderen Seite gehen verloren.</string>
+    <string name="trouble_delay_title">Antworten kommen verspätet an.</string>
+    <string name="trouble_delay_text">Lasst euch ausreden. Ein Download im selben Netz kann der Grund sein.</string>
+    <string name="trouble_delay_technical">Hin und zurück dauert es mehr als 500 ms.</string>
+    <string name="trouble_network_narrow_title">Das Netz ist langsam, deshalb ist das Bild weniger scharf.</string>
+    <string name="trouble_network_narrow_text">Näher am WLAN-Router kann helfen.</string>
+    <string name="trouble_network_narrow_technical">Das Netz lässt weniger zu, als das gewählte Bild braucht. Amsel hat Datenrate und Größe gesenkt.</string>
+    <string name="trouble_device_busy_title">Dieses Gerät ist für ein flüssiges Bild zu beschäftigt.</string>
+    <string name="trouble_device_busy_text">Schließe andere Programme und lass es abkühlen.</string>
+    <string name="trouble_device_busy_technical">Aus dem Kodierer kommen weniger Bilder, als die Kamera liefert: Last, Hitze oder Energiesparen.</string>
+    <string name="trouble_picture_small_title">Das Bild der anderen Seite ist klein.</string>
+    <string name="trouble_picture_small_text">Das Netz dort ist langsam.</string>
+    <string name="trouble_picture_small_technical">Das ankommende Bild ist weniger als 200 Zeilen hoch.</string>
+    <string name="trouble_link_outdated_title">Dein Netz hat gewechselt, seit der Link entstand.</string>
+    <string name="trouble_link_outdated_text">Vielleicht geht der Link nicht mehr. Starte den Anruf neu und schick den neuen Link.</string>
+    <string name="trouble_link_outdated_technical">Die Adresse im Link gibt es nicht mehr, oder ein VPN kam oder ging seitdem.</string>
+    <string name="trouble_vpn_closed_title">Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch.</string>
+    <string name="trouble_vpn_closed_text">Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz, bei Mullvad „Teilen im lokalen Netzwerk“. Starte dann den Anruf neu.</string>
+    <string name="trouble_vpn_closed_technical">Der Tunnel nimmt auch, was ins Heimnetz geht, oder das VPN sperrt es. Dann hilft nur ein Vermittler.</string>
+    <string name="trouble_vpn_unheard_title">Von deinem Gast ist noch nichts angekommen.</string>
+    <string name="trouble_vpn_unheard_text">Hat dein Gast schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf. Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann starte den Anruf neu.</string>
+    <string name="trouble_vpn_unheard_technical">Seit der Link entstand, kam kein Paket eines Gastes an, und ein VPN trägt, was ins Internet geht.</string>
+    <string name="trouble_nobody_heard_title">Von deinem Gast ist noch nichts angekommen.</string>
+    <string name="trouble_nobody_heard_text">Falls dein Gast schon auf „Beitreten“ getippt hat, sperrt vermutlich dieses Netz den Anruf. Wechsle zwischen WLAN und Mobilfunk, starte dann den Anruf neu und schicke den neuen Link.</string>
+    <string name="trouble_nobody_heard_technical">Seit der Link besteht, kam kein Paket eines Gastes an. Antworten von Router und Vermittler zählen nicht.</string>
+</resources>

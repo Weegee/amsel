@@ -32,6 +32,14 @@ amsel report > bericht.json
 
 Mit Amsel ist auch der Bericht weg.
 
+## In der Android-App
+
+1. Tippe im Anruf auf „Mehr“, dann auf „Wie es dem Anruf geht“. Vor oder nach einem Anruf: „Einstellungen“ auf der Startseite, dann derselbe Knopf.
+2. Tippe auf „Bericht teilen“ und wähle, wohin er gehen soll.
+
+„Erweitert“ auf dieser Seite zeigt die Live-Werte über dem Bild.
+Der Bericht ist der des laufenden oder des letzten Anrufs. Er ist weg, sobald Android Amsel beendet hat.
+
 ## Auf der Gastseite
 
 1. Tippe auf „Mehr“.

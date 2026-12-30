@@ -16,4 +16,7 @@
     <color name="hang_up">#d92d20</color>
     <!-- Around the one pink button of a view, seen on a light background only. -->
     <color name="key_edge">#1c1b1f</color>
+    <color name="good">#1b6e3a</color>
+    <color name="warn">#8a4b00</color>
+    <color name="bad">#b3261e</color>
 </resources>

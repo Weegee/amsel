@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package de.wg.amsel
 
+import android.app.AlertDialog
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.text.SpannableString
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -20,7 +25,7 @@ import java.text.NumberFormat
 /** “More” of a talk, as on the guest page: one sheet with its pages. Before a call it holds the settings. */
 class More(private val activity: MainActivity) {
     enum class Page(val title: Int) {
-        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings)
+        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings), HEALTH(R.string.health)
     }
 
     private val sheet: View = activity.findViewById(R.id.sheet)
@@ -28,6 +33,7 @@ class More(private val activity: MainActivity) {
     private val values: LinearLayout = activity.findViewById(R.id.values)
     private var page = Page.MAIN
     private var helpFrom = Page.MAIN
+    private var healthFrom = Page.MAIN
     private val address: EditText = activity.findViewById(R.id.page_address)
     private val names = listOf(
         R.string.value_size, R.string.value_rate, R.string.value_kbit,
@@ -64,6 +70,21 @@ class More(private val activity: MainActivity) {
         on(R.id.settings_help) { help(Page.SETTINGS) }
         on(R.id.help_back) { back() }
         on(R.id.settings_open) { show(Page.SETTINGS) }
+        on(R.id.health_open) { health(Page.MAIN) }
+        on(R.id.settings_health) { health(Page.SETTINGS) }
+        on(R.id.health_back) { back() }
+        on(R.id.report_share) { shareReport() }
+        on(R.id.log_share) {
+            val log = Journal.all(activity)
+            if (log.isEmpty()) said(R.string.log_empty) else Shared.send(activity, Shared.LOG, log)
+        }
+        on(R.id.log_delete) { askToDelete() }
+        on(R.id.trouble_hide) { Call.hideCard() }
+        on(R.id.trouble_remedy) {
+            Call.switchCamera()
+            Call.switchCamera()
+        }
+        box(R.id.advanced, activity::advanced) { activity.advanced = it }
         on(R.id.page_save) { save(address.text.toString().trim().ifEmpty { Core.defaultPage() }) }
         on(R.id.page_default) { save(Core.defaultPage()) }
         address.setOnEditorActionListener { _, _, _ ->
@@ -126,6 +147,7 @@ class More(private val activity: MainActivity) {
         shown(R.id.sheet_main, page == Page.MAIN)
         shown(R.id.sheet_settings, page == Page.SETTINGS)
         shown(R.id.sheet_help, page == Page.HELP)
+        shown(R.id.sheet_health, page == Page.HEALTH)
         panel.scrollTo(0, 0)
         refresh()
         activity.overlays()
@@ -137,10 +159,72 @@ class More(private val activity: MainActivity) {
         show(Page.HELP)
     }
 
+    private fun health(from: Page) {
+        healthFrom = from
+        shown(R.id.health_said, false)
+        show(Page.HEALTH)
+    }
+
+    private fun said(words: Int) {
+        activity.findViewById<TextView>(R.id.health_said).setText(words)
+        shown(R.id.health_said, true)
+    }
+
+    private fun shareReport() {
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        val report = Core.report(version) ?: return said(R.string.report_none)
+        Shared.send(activity, Shared.REPORT, report)
+    }
+
+    private fun askToDelete() {
+        AlertDialog.Builder(activity)
+            .setMessage(R.string.delete_log_question)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                Journal.delete(activity)
+                said(R.string.log_deleted)
+                Call.seen("log\tdeleted")
+            }
+            .show()
+    }
+
+    /** How the call is doing, or did: what is wrong, every part, and what happened. */
+    private fun drawHealth() {
+        val health = Call.health
+        fun words(id: Int, words: CharSequence) = activity.findViewById<TextView>(id).run {
+            text = words
+            visibility = if (words.isEmpty()) View.GONE else View.VISIBLE
+        }
+        fun marked(mood: Mood, words: String) = SpannableString("${mood.sign} $words").apply {
+            setSpan(ForegroundColorSpan(activity.getColor(mood.colour)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val running = Call.stage.running
+        val (mood, title) = health.title(activity)
+        words(R.id.health_title, if (running) marked(mood, title) else activity.getText(R.string.no_call))
+        words(R.id.health_text, health.told?.takeIf { running }?.let { activity.getText(it.text) } ?: "")
+        val parts = SpannableStringBuilder()
+        if (running) {
+            for ((name, state, word) in health.parts(activity, Call.camera, Call.microphone)) {
+                if (parts.isNotEmpty()) parts.append('\n')
+                parts.append(marked(state, "${activity.getString(name)}: $word"))
+            }
+        }
+        words(R.id.health_parts, parts)
+        val lines = SpannableStringBuilder()
+        for (line in health.lines.asReversed()) {
+            lines.append('\n')
+            val end = if (line.end != 0) " · ${activity.getString(line.end)}" else ""
+            lines.append(marked(line.mood, "${line.clock} ${activity.getString(line.words)}$end"))
+        }
+        if (lines.isEmpty()) lines.append('\n').append(activity.getText(R.string.nothing_yet))
+        words(R.id.health_lines, SpannableStringBuilder(activity.getText(R.string.history)).append(lines))
+    }
+
     /** One step back: from a page to the one before, from the first of them to what lies behind. */
     fun back() {
         when {
             page == Page.HELP -> show(helpFrom)
+            page == Page.HEALTH -> show(healthFrom)
             // Outside a talk there is no “More” behind the settings.
             page == Page.SETTINGS && Call.stage == Call.Stage.TALKING -> show(Page.MAIN)
             else -> close()
@@ -180,6 +264,8 @@ class More(private val activity: MainActivity) {
     /** What changes while the sheet is open. */
     fun refresh() {
         if (!open) return
+        if (page == Page.HEALTH) drawHealth()
+        activity.findViewById<TextView>(R.id.report_note).setText(R.string.report_note)
         activity.findViewById<TextView>(R.id.digits).text = Call.code
         shown(R.id.switch_camera, Call.cameras.size > 1)
         if (values.visibility != View.VISIBLE) return

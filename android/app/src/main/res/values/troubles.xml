@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/build-troubles.py from core/troubles.json; “make page” after a change. -->
+<resources>
+    <string name="trouble_keys_refused_title">The encryption could not be confirmed, so the call did not start.</string>
+    <string name="trouble_keys_refused_text">Ask for a new link.</string>
+    <string name="trouble_keys_refused_technical">The key agreement failed: another link, a changed message, or someone in between. This is never skipped.</string>
+    <string name="trouble_call_lost_title">The connection was lost.</string>
+    <string name="trouble_call_lost_text">For another call, ask for a new link.</string>
+    <string name="trouble_call_lost_technical">Nothing arrived for 30 seconds.</string>
+    <string name="trouble_network_changed_title">Your network has changed, so the connection broke.</string>
+    <string name="trouble_network_changed_text">If you have just turned a VPN on or off, undo that within 30 seconds. Otherwise start a new call.</string>
+    <string name="trouble_network_changed_technical">The address the link names has gone, or a VPN has come or gone since. The guest knows no other address.</string>
+    <string name="trouble_interrupted_title">The connection is interrupted.</string>
+    <string name="trouble_interrupted_text">Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.</string>
+    <string name="trouble_interrupted_technical">Nothing arrives from the other side. The guest page opens a second connection; the call ends after 30 seconds.</string>
+    <string name="trouble_microphone_silent_title">The other side cannot hear you.</string>
+    <string name="trouble_microphone_silent_text">Not a sound comes from your microphone. Look for a mute switch on the microphone or headset, or choose another microphone.</string>
+    <string name="trouble_microphone_silent_technical">Every sample since the microphone was opened is zero.</string>
+    <string name="trouble_picture_stuck_title">The picture of the other side stands still.</string>
+    <string name="trouble_picture_stuck_text">The sound goes on. Hang up and call again if it does not help to wait.</string>
+    <string name="trouble_picture_stuck_technical">Packets of the picture arrive, but the decoder shows nothing new.</string>
+    <string name="trouble_decoder_failed_title">The picture of the guest cannot be decoded.</string>
+    <string name="trouble_decoder_failed_text">Start the call again.</string>
+    <string name="trouble_decoder_failed_technical">The decoder has failed again after five new starts within a minute.</string>
+    <string name="trouble_encoder_stuck_title">The other side cannot see you.</string>
+    <string name="trouble_encoder_stuck_text">Turn the camera off and on again.</string>
+    <string name="trouble_encoder_stuck_technical">The camera delivers pictures, but nothing comes out of the encoder.</string>
+    <string name="trouble_loss_title">The connection is bad.</string>
+    <string name="trouble_loss_text">Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.</string>
+    <string name="trouble_loss_technical">More than 8 % of the packets from the other side are lost.</string>
+    <string name="trouble_loss_out_title">The other side hears and sees you badly.</string>
+    <string name="trouble_loss_out_text">Move closer to the Wi-Fi router, or switch between Wi-Fi and mobile data.</string>
+    <string name="trouble_loss_out_technical">More than 8 % of the packets to the other side are lost.</string>
+    <string name="trouble_delay_title">Answers arrive late.</string>
+    <string name="trouble_delay_text">Let each other finish. A download on the same network can be the cause.</string>
+    <string name="trouble_delay_technical">The way there and back takes more than 500 ms.</string>
+    <string name="trouble_network_narrow_title">The network is slow, so the picture is less sharp.</string>
+    <string name="trouble_network_narrow_text">Moving closer to the Wi-Fi router can help.</string>
+    <string name="trouble_network_narrow_technical">The network allows less than the chosen picture needs. Amsel has lowered rate and size.</string>
+    <string name="trouble_device_busy_title">This device is too busy for a smooth picture.</string>
+    <string name="trouble_device_busy_text">Close other programs and let it cool down.</string>
+    <string name="trouble_device_busy_technical">Fewer pictures leave the encoder than the camera delivers: load, heat or saving power.</string>
+    <string name="trouble_picture_small_title">The picture of the other side is small.</string>
+    <string name="trouble_picture_small_text">The network over there is slow.</string>
+    <string name="trouble_picture_small_technical">The picture which arrives is less than 200 lines high.</string>
+    <string name="trouble_link_outdated_title">Your network has changed since the link was made.</string>
+    <string name="trouble_link_outdated_text">The link may not work any more. Start the call again and send the new one.</string>
+    <string name="trouble_link_outdated_technical">The address the link names has gone, or a VPN has come or gone since.</string>
+    <string name="trouble_vpn_closed_title">Your VPN shuts off your home network, so a guest beside you may not get through.</string>
+    <string name="trouble_vpn_closed_text">Allow access to the local network in the settings of the VPN, in Mullvad “Local network sharing”. Then start the call again.</string>
+    <string name="trouble_vpn_closed_technical">The tunnel takes what goes to the home network as well, or the VPN blocks it. Only a relay helps then.</string>
+    <string name="trouble_vpn_unheard_title">Nothing has arrived from your guest yet.</string>
+    <string name="trouble_vpn_unheard_text">If your guest has tapped “Join” already, your VPN may block the call. Allow access to the local network in its settings or turn it off, then start the call again.</string>
+    <string name="trouble_vpn_unheard_technical">No packet of a guest has arrived since the link was made, and a VPN carries what goes to the internet.</string>
+    <string name="trouble_nobody_heard_title">Nothing has arrived from your guest yet.</string>
+    <string name="trouble_nobody_heard_text">If your guest has tapped “Join” already, this network probably blocks the call. Switch between Wi-Fi and mobile data, then start the call again and send the new link.</string>
+    <string name="trouble_nobody_heard_technical">No packet of a guest has arrived since the link was made. Answers of a router or a server do not count.</string>
+</resources>

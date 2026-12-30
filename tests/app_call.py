@@ -15,6 +15,7 @@ import json
 import os
 import re
 import select
+import signal
 import socket
 import struct
 import subprocess
@@ -785,6 +786,71 @@ def app_is_guest(page_url):
         amsel.stop()
 
 
+def holds_no_secret(words, secrets, what):
+    """No link, address or check code: the promise of the report and the log of the app."""
+    found = [name for name, pattern in (("a link", r"https?:|://|#"), ("an address", r"\b\d+\.\d+\.\d+\.\d+\b|::|[0-9a-f]{1,4}(:[0-9a-f]{1,4}){3}"))
+             if re.search(pattern, re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+Z", "", words))]
+    found += [name for name, secret in secrets if secret and secret in words]
+    check(bool(words) and not found, f"{what} holds no link, address or check code: {found}")
+
+
+def shared(app, button, name):
+    """Taps a button which opens “Share”, takes what would be sent and closes the chooser again."""
+    app.does(f"“Share” offers {name}", lambda: app.tap(button), "shared", name)
+    words = [event[3] for event in app.events("ui") if event[1:3] == ["shared", name]]
+    time.sleep(2)
+    app.back()
+    check(soon(lambda: focused_on(APP)), "and Back returns to Amsel")
+    return words[-1] if words else ""
+
+
+def app_is_troubled(page_url):
+    """The other side stands still: the app shows the card, the history and the report of it, and
+    its log. Neither the report nor the log holds the link, an address or the check code."""
+    amsel = Amsel(page_url, 540)
+    try:
+        link = amsel.link()
+        app = App(link=link)
+        app.need("ready", 30)
+        app.tap("accept")
+        code = app.need("connected", 30)[1]
+        app.need("picture", 30)
+        time.sleep(6)
+        amsel.process.send_signal(signal.SIGSTOP)
+        try:
+            # After the wait of the rule, and before the call counts as lost after 30 seconds.
+            app.ui("a card says that the connection is interrupted", "card", "interrupted", timeout=28)
+            app.picture("trouble")
+        finally:
+            amsel.process.send_signal(signal.SIGCONT)
+        app.ui("and it goes once the other side is back", "card", "", timeout=30)
+        app.press("“More” opens", "more", "more", "MAIN")
+        app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+        app.picture("health")
+        secrets = [("the fragment of the link", link.partition("#")[2]), ("the check code", code)]
+        report = shared(app, "report_share", "amsel-report.json")
+        holds_no_secret(report, secrets, "the report of a guest")
+        check('"side":"guest"' in report and '"trouble":"interrupted"' in report,
+              "it is the report of a guest and tells of the trouble")
+        log = shared(app, "log_share", "amsel-log.jsonl")
+        holds_no_secret(log, secrets, "the log")
+        check('"trouble":"interrupted"' in log and '"event":"stats"' in log, "the log tells of the trouble and the values")
+        app.tap("advanced")
+        app.does("“More” closes", app.back, "more", "closed")
+        check(soon(lambda: app.place("live") is not None), "“Advanced” shows the values over the picture")
+        app.picture("live")
+        app.press("“More” opens once more", "more", "more", "MAIN")
+        app.does("and “How the call is doing”", lambda: app.tap("health_open"), "more", "HEALTH")
+        app.tap("advanced")
+        app.tap("log_delete")
+        check(soon(lambda: written("Delete the log?")), "“Delete log” asks first")
+        app.does("and then deletes", lambda: dialog("button1"), "log", "deleted")
+        kept = adb("shell", f"run-as {APP} sh -c 'cat files/log/*.jsonl 2>/dev/null'")
+        check('"trouble"' not in kept, "nothing of before is left in the log")
+    finally:
+        amsel.stop()
+
+
 def app_is_host(playwright, page_url, address, kind="chromium"):
     """The app makes the link, a browser opens it on the guest page. WebKit for Linux stands in
     for Safari, which only a real iPhone can show."""
@@ -845,6 +911,13 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
               f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
         only_resent(frames, entries)
         check(page.evaluate("pc.code") == code, "both sides show the same check code")
+        if kind == "chromium":
+            app.press("“More” opens for the report", "more", "more", "MAIN")
+            app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+            report = shared(app, "report_share", "amsel-report.json")
+            holds_no_secret(report, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
+                            "the report of the host")
+            check('"side":"host"' in report, "it is the report of the host")
         call.press(page, "#leave")
         app.judge(kind)
     finally:
@@ -874,6 +947,7 @@ def main():
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
                                      # After the case which walks through the introduction of the first start.
                                      ("app-settings", app_keeps_the_page),
+                                     ("app-trouble", lambda: app_is_troubled(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
