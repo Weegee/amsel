@@ -211,16 +211,23 @@ impl Stack<'_> {
         let told = self.pen.measure(&state).0;
         let left = self.x + self.w - M - wide - M - told;
         let mut about = Stack::new(self.pen, self.model, self.x + M, left - self.x - 2.0 * M);
+        // With large letters the state and the button go below, so that no name is broken.
+        let below = about.w < self.pen.letter * 28.0;
+        if below {
+            about.w = self.w - 2.0 * M;
+        }
         about.y = self.y + M;
         about.text(about.plain(row.name.clone()).sized(1.0, 700), Align::Start);
         about.words(row.kind.clone());
         if !row.detail.is_empty() {
             about.words(row.detail.clone());
         }
-        let bottom = about.y + M;
+        let (bottom, middle) = match below {
+            true => (about.y + S + high + M, about.y + S + high / 2.0),
+            false => (about.y + M, (self.y + about.y + M) / 2.0),
+        };
         self.items.append(&mut about.items);
-        let middle = (self.y + bottom) / 2.0;
-        self.line(left, middle, state);
+        self.line(if below { self.x + M } else { left }, middle, state);
         let tip = fill(gettext("Remove {}"), &[&row.name]);
         self.ending(Id::Take(n), self.x + self.w - M, middle - high / 2.0, word, Look::Destructive, tip);
         self.y = bottom;
