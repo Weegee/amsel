@@ -580,8 +580,9 @@ def by_hand(desktop, browser, page_url):
             raise call.Stop
         return [side / scale for side in middle_of(points)]
 
-    back, accent, error = "#eff0f1", "#3daee9", "#da4453"
-    suggested, off = mix(back, accent, 0.2), mix("#ffffff", error, 0.3)
+    error = "#da4453"
+    # The one button which matters is rose whatever the desktop.
+    suggested, off = rgb("#ff91af"), mix("#ffffff", error, 0.3)
     buttons = {"microphone": 331, "camera": 433, "more": 535, "hang up": 669}
     low = 640 - 71
     amsel = amsel_for(desktop, page_url)
