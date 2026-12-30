@@ -102,10 +102,11 @@
     <string name="unknown">unknown</string>
     <string name="path_local">direct, same network</string>
     <string name="path_internet">direct, internet</string>
-    <string name="path_relay">through a relay, which sees both IP addresses</string>
+    <string name="path_relay">over a relay</string>
     <string name="seen_guest">Only your guest sees your IP address.</string>
     <string name="seen_own">Your guest and your own relay see your IP address.</string>
     <string name="seen_public">Your guest and %1$s see your IP address.</string>
+    <string name="seen_relay">The other person and the relay see your IP address.</string>
     <string name="seen_both">Your guest, your own relay and %1$s see your IP address.</string>
 
     <!-- “Settings” -->

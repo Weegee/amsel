@@ -99,10 +99,11 @@
     <string name="unknown">unbekannt</string>
     <string name="path_local">direkt, im selben Netz</string>
     <string name="path_internet">direkt, übers Internet</string>
-    <string name="path_relay">über einen Vermittler, der beide IP-Adressen sieht</string>
+    <string name="path_relay">über einen Vermittler</string>
     <string name="seen_guest">Nur dein Gast sieht deine IP-Adresse.</string>
     <string name="seen_own">Dein Gast und dein eigener Vermittler sehen deine IP-Adresse.</string>
     <string name="seen_public">Dein Gast und %1$s sehen deine IP-Adresse.</string>
+    <string name="seen_relay">Die andere Person und der Vermittler sehen deine IP-Adresse.</string>
     <string name="seen_both">Dein Gast, dein eigener Vermittler und %1$s sehen deine IP-Adresse.</string>
 
     <string name="ask_camera_title">Kamera und Mikrofon</string>

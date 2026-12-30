@@ -209,8 +209,9 @@ class More(private val activity: MainActivity) {
         )
         told.forEachIndexed { i, view -> view.text = now[i] ?: activity.getString(R.string.unknown) }
         val seen = activity.findViewById<TextView>(R.id.seen_by)
-        // A relay sees it as well, which its line says.
         seen.text = when {
+            // A guest takes the relay from the link.
+            Call.seenBy.isEmpty() && stats.getOrNull(8) == "relay" -> activity.getString(R.string.seen_relay)
             Call.seenBy.isEmpty() -> ""
             Call.seenBy == "own" -> activity.getString(R.string.seen_own)
             Call.seenBy == "public" -> activity.getString(R.string.seen_public, Core.publicServer())
