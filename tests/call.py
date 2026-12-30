@@ -147,7 +147,8 @@ class Amsel:
 
     def __init__(self, page, size, port=None, plain=False, window=False, extra=()):
         self.plain = plain
-        args = [PROGRAM, "call", f"--page={page}", f"--size={size}", *extra]
+        # Without a page the program takes the one of the settings, which the window may then change.
+        args = [PROGRAM, "call", *([f"--page={page}"] if page else []), f"--size={size}", *extra]
         # With a window the test picture stands for the camera and the window asks before the call.
         args += ["--camera=test"] if window else ["--no-window"]
         args += [] if plain else ["--json", "--stats"]

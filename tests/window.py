@@ -65,7 +65,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
-THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble", "firewall")
+THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble", "firewall", "page")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
@@ -872,6 +872,54 @@ def behind_a_firewall(desktop, page_url):
         amsel.stop()
 
 
+def guest_page(desktop):
+    """The guest page is changed in the waiting window: written under the sandbox and put into the link."""
+    file = desktop.config / "amsel/amsel.conf"
+    shutil.rmtree(file.parent, ignore_errors=True)
+    desktop.env.pop("AMSEL_PAGE", None)
+    amsel = amsel_for(desktop, None)
+    at = lambda: (amsel.seen("focus") or [{}])[-1].get("widget")
+
+    def press(widget):
+        for _ in range(12):
+            if at() == widget:
+                desktop.keys("-k", "space")
+                return True
+            desktop.keys("-k", "Tab")
+        return False
+
+    try:
+        url = amsel.link()
+        time.sleep(1.5)
+        desktop.keys("-k", "Escape")
+        desktop.shot("page-1-waiting")
+        call.check(press("changepage"), "the waiting window has the button for the guest page")
+        wait_for("the keyboard goes to the address", lambda: at() == "pageaddress")
+        desktop.keys("example.org", "-k", "Return")
+        time.sleep(0.5)
+        desktop.shot("page-2-wrong")
+        call.check(file.read_text() == "" and at() == "pageaddress", "an address without https is not kept")
+        own = "https://own.example.org/amsel/"
+        # It stays behind to hand out what was copied, so nothing may wait for its output.
+        subprocess.run(["wl-copy", own], env=desktop.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       check=True, timeout=20)
+        desktop.keys("-M", "ctrl", "a", "v", "-m", "ctrl")
+        time.sleep(0.5)
+        desktop.keys("-k", "Return")
+        wait_for("a pasted address is saved", lambda: file.read_text() == f"[call]\npage={own}\n")
+        desktop.shot("page-3-saved")
+        call.check(press("copy"), "the keyboard is back in the waiting window")
+        time.sleep(0.5)
+        call.check(desktop.clipboard() == f"{own}#{url.split('#')[1]}", "the copied link opens the new page")
+        call.check(press("changepage") and press("pagedefault") and press("pagesave"), "the default can be restored")
+        wait_for("the settings no longer name a page", lambda: "page=" not in file.read_text())
+        press("copy")
+        time.sleep(0.5)
+        call.check(desktop.clipboard() == url, "and the link is the first one again")
+    finally:
+        amsel.stop()
+
+
 def failure(desktop, page_url, theme):
     """A port which is taken shows the view for errors."""
     taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1018,6 +1066,8 @@ def main(arguments):
                     by_hand(desktop, browser, page_url)
                 elif theme == "trouble":
                     in_trouble(desktop, browser, page_url)
+                elif theme == "page":
+                    guest_page(desktop)
                 elif theme == "firewall":
                     behind_a_firewall(desktop, page_url)
                 else:
