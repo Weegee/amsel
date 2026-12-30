@@ -300,7 +300,11 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
 /// The report of this call, or of the last one: numbers, flags and words of the list in
 /// core/troubles.json, never a link, key, address or name. Null before the first call.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_de_wg_amsel_Core_report(mut env: JNIEnv, _: JObject, version: JString) -> jstring {
+pub extern "system" fn Java_de_wg_amsel_Core_report(
+    mut env: JNIEnv,
+    _: JObject,
+    version: JString,
+) -> jstring {
     let version = text(&mut env, &version);
     let report = current().map(|current| held(&current.timeline).report(&version).to_string());
     report.and_then(|report| env.new_string(report).ok()).map_or(std::ptr::null_mut(), JString::into_raw)
