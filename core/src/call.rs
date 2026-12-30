@@ -36,6 +36,8 @@ const SWAP_FIRST: Duration = Duration::from_secs(5);
 const SWAP_EVERY: Duration = Duration::from_secs(30);
 /// How long the last report may hold back hanging up.
 const LAST_REPORT: Duration = Duration::from_millis(500);
+/// How long the connection stays open after its last part, so that this can leave.
+const LAST_LINGER: Duration = Duration::from_millis(200);
 
 /// What the person wants.
 #[derive(Debug, Clone)]
@@ -147,7 +149,7 @@ pub struct Settings {
     /// keeps nothing by itself.
     pub exchange: bool,
     /// The version of the program or app, named in its reports.
-    pub version: &'static str,
+    pub version: String,
 }
 
 /// Values of the running call, every five seconds.
@@ -497,14 +499,13 @@ fn ways(reach: Reach) -> Vec<(&'static str, Value)> {
     known
 }
 
-/// Watches a call: what is known now, what follows from it and what is remembered of it.
 /// The exchange of reports of one call, see `records`.
 struct Swap<'a> {
     folder: Option<&'a Path>,
     on: bool,
     /// Picture and sound have gone out, so there is a call to keep.
     begun: bool,
-    version: &'static str,
+    version: &'a str,
     record: Option<records::Record>,
     due: Option<Instant>,
     /// The other side takes part: as a guest because it has said so, as the host because a report
@@ -520,7 +521,7 @@ impl<'a> Swap<'a> {
             folder: settings.records.as_deref(),
             on: settings.exchange,
             begun: false,
-            version: settings.version,
+            version: &settings.version,
             record: None,
             due: None,
             partner: false,
@@ -582,12 +583,27 @@ impl<'a> Swap<'a> {
         Some(due.saturating_duration_since(Instant::now()))
     }
 
-    /// The last report before this side hangs up; it gets a moment to leave.
+    /// The last report before this side hangs up: without the pauses between its parts, and with a
+    /// moment to leave.
     fn last(&self, host: &mut Host, timeline: &Mutex<Timeline>, inbox: &Mail) -> Result<()> {
-        self.send(host, timeline);
+        if !self.takes_part() || !self.partner {
+            return Ok(());
+        }
         let until = Instant::now() + LAST_REPORT;
+        // One still on its way goes first, or the newest would be refused.
+        host.hurry_report();
         host.drive()?;
         while host.report_waits() && Instant::now() < until {
+            host.wait(inbox, Duration::from_millis(20))?;
+            host.drive()?;
+        }
+        self.send(host, timeline);
+        host.hurry_report();
+        host.drive()?;
+        let mut left = None;
+        while Instant::now() < until
+            && (host.report_waits() || left.get_or_insert_with(Instant::now).elapsed() < LAST_LINGER)
+        {
             host.wait(inbox, Duration::from_millis(20))?;
             host.drive()?;
         }
@@ -595,6 +611,7 @@ impl<'a> Swap<'a> {
     }
 }
 
+/// Watches a call: what is known now, what follows from it and what is remembered of it.
 struct Watch<'a> {
     doctor: Doctor,
     signs: Signs,

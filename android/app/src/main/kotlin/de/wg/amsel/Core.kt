@@ -28,7 +28,7 @@ object Core {
      * Runs the prepared call on this thread until it is over, and returns the last event. `ways` says
      * how a guest from outside may get in, see [Relays.ways].
      */
-    external fun run(link: String, page: String, camera: String, test: Boolean, port: Int, ways: String, records: String, exchange: Boolean): String?
+    external fun run(link: String, page: String, camera: String, test: Boolean, port: Int, ways: String, records: String, exchange: Boolean, version: String): String?
 
     /** Whether a server of this kind can have this name. */
     external fun serverOk(kind: String, name: String): Boolean

@@ -192,6 +192,8 @@ struct Wish {
     /// Where the reports of both sides are kept, and whether they are exchanged.
     records: String,
     exchange: bool,
+    /// The version of the app, which its reports name; the native crate has none.
+    version: String,
 }
 
 fn run(wish: &Wish) -> Result<String> {
@@ -226,7 +228,7 @@ fn run(wish: &Wish) -> Result<String> {
         timeline: current.timeline.clone(),
         records: (!wish.records.is_empty()).then(|| wish.records.clone().into()),
         exchange: wish.exchange,
-        version: env!("CARGO_PKG_VERSION"),
+        version: wish.version.clone(),
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,
@@ -372,6 +374,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
     ways: JString,
     records: JString,
     exchange: jboolean,
+    version: JString,
 ) -> jstring {
     let wish = Wish {
         link: text(&mut env, &link),
@@ -382,6 +385,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         ways: text(&mut env, &ways),
         records: text(&mut env, &records),
         exchange: exchange != 0,
+        version: text(&mut env, &version),
     };
     let last = run(&wish).unwrap_or_else(|e| {
         // The cause is for the tests alone: it may name an address, so the app neither shows nor logs it.

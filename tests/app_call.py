@@ -13,6 +13,7 @@ import functools
 import http.server
 import json
 import os
+import pathlib
 import re
 import select
 import signal
@@ -861,6 +862,9 @@ def app_is_guest(page_url):
         # The program answers only a report which came by itself, so this shows both directions.
         kept = shared(app, "records_share", "amsel-call-reports.json")
         check('"host": {' in kept, "as guest the app keeps the report of the program beside its own")
+        own = re.search(r'^version = "([^"]+)"', (pathlib.Path(__file__).parent.parent / "Cargo.toml").read_text(), re.M)[1]
+        check(len(re.findall(rf'"version": ?"{re.escape(own)}"', kept)) >= 2 and '"0.0.0"' not in kept,
+              "both reports of the call name the version of app and program")
         holds_no_secret(kept, [("the fragment of the link", link.partition("#")[2]), ("the check code", code)],
                         "the reports the app keeps as guest")
         app.does("Back returns from it to “More”", app.back, "more", "MAIN")

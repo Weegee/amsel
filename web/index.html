@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-j0++xEjMWPNTdRok8FKDOjgYPfWq/4JqGrT873BitIk=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-uPmQDQtz17KgMl3DGrhhSrglTKSypteEl3Dy50CQfFM='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-26HERNaNEJXYsdQUTVMR0TWhz/T+UHxp0wU0IuQoNNs=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-uPmQDQtz17KgMl3DGrhhSrglTKSypteEl3Dy50CQfFM='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1381,14 +1381,25 @@ function showMode() {
 
 // Tells the program something after the agreement. The first byte says what: 0 the last part of a
 // report, 1 an earlier one, 2 that a new connection follows although this one is alive.
-async function tell({ worker, channel }, parts) {
+async function tell(peer, parts, paced) {
+  const { worker, channel } = peer;
   const sealed = await new Promise(done => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = ({ data }) => done(data);
     worker.postMessage({ parts }, [port2]);
   });
   if (!sealed.length) throw new Error('nothing sealed');
-  for (const part of sealed) channel.send(part);
+  for (const [at, part] of sealed.entries()) {
+    // Picture and sound go first; the last report of a call does not wait, see end().
+    if (at && paced && !peer.hurry) await new Promise(done => setTimeout(done, 50));
+    channel.send(part);
+  }
+}
+
+// Reports go one after the other: the parts of two must not mix.
+function tellReport(peer, parts, paced) {
+  peer.told = Promise.resolve(peer.told).catch(() => {}).then(() => tell(peer, parts, paced));
+  return peer.told;
 }
 
 // The parts of a report for the data channel. buildAnswer allows messages of 4096 bytes. The first
@@ -1409,7 +1420,7 @@ async function sendReport(shown) {
     peer.arrived = done;
     setTimeout(done, 15000, false);
   });
-  await tell(peer, split(utf8(shown), 0));
+  await tellReport(peer, split(utf8(shown), 0));
   return arrived;
 }
 
@@ -1417,7 +1428,7 @@ async function sendReport(shown) {
 // now and then and on hanging up, and the program answers each with its own.
 async function sendOwn(peer) {
   if (!exchange || !peer.collects || !peer.confirmed || over) return;
-  await tell(peer, split(utf8(JSON.stringify(makeReport(false))), 3)).catch(error => console.warn(error));
+  await tellReport(peer, split(utf8(JSON.stringify(makeReport(false))), 3), true).catch(error => console.warn(error));
 }
 
 function swapReports(peer, wait) {
@@ -2620,6 +2631,7 @@ function end(text, again) {
   if (over) return;
   // The last report gets a moment to leave before its connection goes.
   const last = exchange && pc?.collects ? pc : null;
+  if (last) last.hurry = true;
   if (last) Promise.race([sendOwn(last), new Promise(done => setTimeout(done, 500))])
     .then(() => new Promise(done => setTimeout(done, 100))).finally(() => close(last));
   over = true;

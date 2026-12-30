@@ -1786,6 +1786,12 @@ impl Host {
         true
     }
 
+    /// Sends what still waits of the own report without pauses: this side is about to hang up.
+    pub fn hurry_report(&mut self) {
+        self.part_due = None;
+        self.next = Instant::now();
+    }
+
     /// Puts waiting parts of the own report into the data channel as far as it has room.
     fn flush_report(&mut self) {
         loop {
@@ -2296,6 +2302,13 @@ mod tests {
             got.is_some()
         });
         assert_eq!(got.as_deref(), Some(&text[..]));
+        assert!(!host.report_waits());
+        // Parts of a report which goes by itself keep a distance, the last one of a call does not.
+        assert!(host.send_report(&text[..20_000], true));
+        host.drive().unwrap();
+        assert!(host.report_waits());
+        host.hurry_report();
+        host.drive().unwrap();
         assert!(!host.report_waits());
     }
 

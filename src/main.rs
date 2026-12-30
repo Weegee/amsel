@@ -999,7 +999,7 @@ fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) 
     let listener = open_report();
     if options.exchange {
         // There is no window which could say it.
-        note(&gettext("Both sides keep a technical report of this call; --no-reports turns that off."));
+        note(&gettext("Both sides exchange technical reports of this call; --no-reports turns that off."));
     }
     if let Some(found) = options.firewall.filter(|found| !found.assumed) {
         note(&firewall::warning(found));
@@ -1051,7 +1051,7 @@ impl Options {
             timeline: self.timeline.clone(),
             records: records_folder(),
             exchange: self.exchange,
-            version: env!("CARGO_PKG_VERSION"),
+            version: env!("CARGO_PKG_VERSION").into(),
         }
     }
 
