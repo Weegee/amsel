@@ -134,6 +134,27 @@ colours() {
     adb shell cmd uimode night no >/dev/null
 }
 
+# Pictures of the start of the app with large text, light and dark, where the logo takes its room
+# too. With a third word it is tapped and what comes then is kept as well.
+large() {
+    local shown=$1 name=$2 button=${3:-} night
+    adb shell settings put system font_scale 2.0
+    for night in no yes; do
+        adb shell cmd uimode night "$night" >/dev/null
+        adb shell am force-stop de.wg.amsel
+        adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+        shows "$shown" "$name-large-$night"
+        if [[ -n $button ]]; then
+            taps "$button"
+            shows "Waiting for your guest" "waiting-large-$night"
+        fi
+    done
+    adb shell cmd uimode night no >/dev/null
+    adb shell settings put system font_scale 1.0
+    adb shell am force-stop de.wg.amsel
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+}
+
 run_test() {
     local release=$out/app/outputs/apk/release/app-x86_64-release-unsigned.apk signed=$out/amsel-test.apk
     [[ -e $release ]] || {
@@ -178,10 +199,14 @@ run_test() {
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
     shows "Camera and microphone" tour-en
     colours "Camera and microphone" tour
+    large "Camera and microphone" tour
     shows "Camera and microphone" tour-en
     taps Skip
     shows "Create link" screen-en
     colours "Create link" start
+    adb shell pm grant de.wg.amsel android.permission.CAMERA
+    adb shell pm grant de.wg.amsel android.permission.RECORD_AUDIO
+    large "Create link" start "Create link"
     # Cold starts until the window is drawn. The emulator draws in software, so this says how one
     # build compares with another, not what a phone needs.
     local times=() run

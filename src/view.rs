@@ -736,6 +736,9 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     if model.view != View::Ring {
         scene.needs.1 = stack.y + 2.0 * MARGIN;
     }
+    if matches!(model.view, View::Wait | View::Ended | View::Error) {
+        brand(pen, &mut stack, window.h - 2.0 * MARGIN);
+    }
     let top = ((window.h - stack.y) / 2.0).round().max(8.0);
     stack.shift(0.0, top);
     if let Some(own) = &mut own {
@@ -753,6 +756,24 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     if let Some(own) = own {
         scene.panels.push(own_panel(model, pen, own, false));
     }
+}
+
+/// The logo with the name beside it, above what a page says before and after a call. On a window
+/// too low for both it gives way, so it never pushes a button out.
+fn brand(pen: &Pen, stack: &mut Stack, room: f64) {
+    let size = (pen.em * 4.0).round();
+    let (gap, below) = ((pen.em * 0.8).round(), 20.0);
+    if stack.y + size + below > room {
+        return;
+    }
+    // The name of the program, the same in every language.
+    let name = stack.plain("Amsel").sized(1.9, 700);
+    let (wide, tall) = pen.measure(&name);
+    let x = (stack.x + (stack.w - size - gap - wide) / 2.0).round();
+    stack.shift(0.0, size + below);
+    stack.items.push(Item::Logo(Rect::new(x, 0.0, size, size)));
+    let y = ((size - tall) / 2.0).round();
+    stack.items.push(Item::Text { x: x + size + gap, y, text: name });
 }
 
 /// The firewall keeps guests out: one question with two answers, in the form of the other hints.
@@ -1840,6 +1861,26 @@ mod tests {
             for mood in [Mood::Good, Mood::Warn, Mood::Bad] {
                 assert!(seen.contains(&shade(&pen.theme, mood)), "{mood:?} dark={dark}: not measured");
             }
+        }
+    }
+
+    #[test]
+    fn the_logo_stands_before_and_after_a_call_and_gives_way_on_a_low_window() {
+        let pen = Pen::new(Theme::breeze(false));
+        let logos = |model: &Model, high| {
+            let scene = scene(model, &pen, (960, high));
+            let items = scene.panels.iter().flat_map(|p| &p.items);
+            (items.filter(|i| matches!(i, Item::Logo(_))).count(), scene.needs.1)
+        };
+        for view in [View::Wait, View::Ended, View::Error] {
+            let model = model(view);
+            let (shown, needs) = logos(&model, 640);
+            assert_eq!(shown, 1, "{view:?}");
+            // What the window has to have stays the page without the logo.
+            assert_eq!(logos(&model, needs as i32), (0, needs), "{view:?}");
+        }
+        for view in [View::Ring, View::Call] {
+            assert_eq!(logos(&model(view), 640).0, 0, "{view:?}");
         }
     }
 

@@ -1,6 +1,6 @@
 # Gemeinsames Erscheinungsbild
 
-Stand 2026-12-30: **gewählt ist B mit runden Knöpfen** (29.12.2026); im PC-Fenster sind Rosa, runde Knöpfe und das Wort „Prüfcode“ gebaut, Logo und Schrift noch nicht.
+Stand 2026-12-30: **gewählt ist B mit runden Knöpfen** (29.12.2026); im PC-Fenster sind Rosa, runde Knöpfe und das Wort „Prüfcode“ gebaut. Das Logo steht im PC-Fenster (vor und nach dem Anruf) und in der Android-App (Start, Warten, erster Schritt der Einführung), die Schrift noch nicht.
 
 In allen Varianten gleich: Logo aus `data/amsel.svg`, Atkinson Hyperlegible, die Symbole der Gastseite, dieselben Wörter und dieselbe Reihenfolge der Knöpfe, rotes Auflegen. Rosa #ff91af ist nur Fläche mit Schwarz #1c1b1f darauf, im Hellen mit schwarzem Rand, nie Textfarbe.
 
