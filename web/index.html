@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-p3BizOsDYF8colV2N/tqfD7/KGBCVFy3bMnq4ieGvYY=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-ZqCL37sEtlKTi+zp9WMJW1P+L2bxuAwCYsr79m+zKFA=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2244,13 +2244,16 @@ function end(text, again) {
 // Rates are means since the last call of this function. What a browser does not say is null.
 let counted = {}, latest, quiet = {};
 // Whether this microphone gives nothing but zeros, or nothing at all. The browser goes on counting
-// when another one takes over, so what was there at the first look does not count.
-function silence({ totalAudioEnergy: energy }) {
+// when another one takes over, so what was there at the first look does not count. A new connection
+// counts from the beginning again, and what is known of the microphone stays.
+function silence({ totalAudioEnergy: energy }, peer) {
   const [track] = media.getAudioTracks();
-  if (!track?.enabled || typeof energy !== 'number') return false;
-  const first = quiet.track !== track;
-  if (first) quiet = { track, energy };
-  return !first && energy === quiet.energy;
+  if (!track?.enabled) return false;
+  if (typeof energy !== 'number') return quiet.track === track && quiet.silent;
+  if (quiet.track !== track) quiet = { track, peer, energy, silent: false };
+  else if (quiet.peer !== peer) Object.assign(quiet, { peer, energy });
+  else quiet.silent = energy === quiet.energy;
+  return quiet.silent;
 }
 // Whoever asks within half a second gets the same values: two rates out of one moment would be wrong.
 function technical() {
@@ -2258,8 +2261,9 @@ function technical() {
   return latest.values;
 }
 async function measure() {
-  if (!pc) return null;
-  const all = [...(await pc.getStats()).values()];
+  const peer = pc;
+  if (!peer) return null;
+  const all = [...(await peer.getStats()).values()];
   const find = (type, kind) => all.find(x => x.type === type && (!kind || x.kind === kind)) || {};
   const transport = find('transport');
   const pair = all.find(x => x.id === transport.selectedCandidatePairId) ||
@@ -2271,7 +2275,7 @@ async function measure() {
   const rates = { out: kbit(sent, counted.sent), in: kbit(got, counted.got) };
   const heard = find('inbound-rtp', 'audio'), camera = find('media-source', 'video'), microphone = find('media-source', 'audio');
   const sums = {
-    peer: pc, lost: (back.packetsLost ?? 0) + (heard.packetsLost ?? 0), came: (back.packetsReceived ?? 0) + (heard.packetsReceived ?? 0),
+    peer, lost: (back.packetsLost ?? 0) + (heard.packetsLost ?? 0), came: (back.packetsReceived ?? 0) + (heard.packetsReceived ?? 0),
     pictures: back.packetsReceived, decoded: back.framesDecoded, taken: camera.frames,
     made: (heard.concealedSamples ?? NaN) - (heard.silentConcealedSamples ?? 0), samples: heard.totalSamplesReceived,
   };
@@ -2281,7 +2285,7 @@ async function measure() {
   const lately = {
     loss: known(since('lost') / (Math.max(since('lost'), 0) + since('came'))), gaps: known(since('made') / since('samples')),
     stuck: since('pictures') > 5 && since('decoded') === 0, frozen: since('taken') === 0,
-    silent: silence(microphone),
+    silent: silence(microphone, peer),
     // A browser names the network already while it is still trying how much gets through.
     smaller: out.frameHeight < camera.height * .9 || pair.availableOutgoingBitrate < 400000,
   };
