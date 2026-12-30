@@ -57,7 +57,7 @@ Browser wählen ihre Adressen selbst, die Gastseite kann daran nichts ändern (g
 Grenzen:
 
 - Als Tunnel gilt eine Punkt-zu-Punkt-Schnittstelle oder ein üblicher Name (`tun`, `wg` und ähnliche). Ein VPN als Netzwerkkarte mit eigenem Namen erkennt Amsel nicht.
-- Die App als Anrufer fragt weder STUN noch Vermittler; mit VPN ist sie nur im selben Netz erreichbar.
+- Die App als Anrufer fragt STUN und eigene Vermittler wie der PC, mit VPN also durch den Tunnel. Geprüft ist das im Emulator nur ohne VPN.
 - Mit echtem Mullvad auf einem Handy ist es noch nicht gemessen.
 
 ## Prüfen
