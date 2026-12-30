@@ -62,7 +62,12 @@ class MainActivity : Activity() {
     private var catching = false
     private lateinit var field: EditText
     private val listener: () -> Unit = ::draw
-    private val hide = Runnable { showButtons(false) }
+    private val hide = Runnable {
+        showButtons(false)
+        // For the tests: how long after the last touch or key the buttons went.
+        if (stack.visibility != View.VISIBLE) Call.seen("buttons\tgone\t${SystemClock.uptimeMillis() - touched}")
+    }
+    private var touched = 0L
     private val tick = object : Runnable {
         override fun run() {
             val seconds = (SystemClock.elapsedRealtime() - Call.since) / 1000
@@ -178,13 +183,25 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) unexplain()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            unexplain()
+            stir()
+        }
         return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE) unexplain()
+        stir()
         return super.dispatchKeyEvent(event)
+    }
+
+    /** A touch or a key gives buttons which are about to go their whole time again, as on the guest page. */
+    private fun stir() {
+        touched = SystemClock.uptimeMillis()
+        if (root.handler?.hasCallbacks(hide) != true) return
+        root.removeCallbacks(hide)
+        root.postDelayed(hide, QUIET_AFTER)
     }
 
     /** Holding a button says what it does; it never switches anything. */
@@ -431,9 +448,11 @@ class MainActivity : Activity() {
         val were = stack.visibility == View.VISIBLE
         stack.visibility = if (stay || !talking) View.VISIBLE else View.INVISIBLE
         top.visibility = if (talking && stay) View.VISIBLE else View.INVISIBLE
+        // For the tests: from now on a tap reaches them.
+        if (!were && stack.visibility == View.VISIBLE) Call.seen("buttons\tback")
         if (stay || !talking) hint(false) else if (were && hinting) hint(true)
         root.removeCallbacks(hide)
-        if (talking && stay && !reader) root.postDelayed(hide, 4000)
+        if (talking && stay && !reader) root.postDelayed(hide, QUIET_AFTER)
         pictures.place()
     }
 
@@ -506,6 +525,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val QUIET_AFTER = 4000L
         const val LIGHT_BARS = APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS
     }
 }

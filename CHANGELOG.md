@@ -13,6 +13,7 @@
 - Guest page: if the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
 - Android: the camera no longer stays on when you switch away before you join or let a guest in.
+- Android: a touch gives the buttons of a call their four seconds again, as on the guest page. They no longer vanish just after you tapped one.
 
 ## 0.6.0 (2026-12-29)
 
