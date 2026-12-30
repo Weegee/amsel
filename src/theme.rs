@@ -98,7 +98,7 @@ impl Theme {
             action: pick(0x9c2450, 0xffb0c5),
             error: pick(0xb3261e, 0xff8f86),
             success: pick(0x1a6e3e, 0x5fd68b),
-            warn: pick(0x9a5b00, 0xffc94d),
+            warn: pick(0x8a5100, 0xffc94d),
             font: "Sans 10".into(),
             dpi: 96.0,
         }
