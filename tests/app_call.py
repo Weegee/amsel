@@ -970,6 +970,8 @@ def app_is_troubled(page_url):
         app.does("and then deletes", lambda: dialog("button1"), "log", "deleted")
         kept = adb("shell", f"run-as {APP} sh -c 'cat files/log/*.jsonl 2>/dev/null'")
         check('"trouble"' not in kept, "nothing of before is left in the log")
+        copies = adb("shell", f"run-as {APP} ls cache/share")
+        check("amsel-report.json" in copies and "amsel-log.jsonl" not in copies, "nor is the copy made to share the log")
     finally:
         amsel.process.send_signal(signal.SIGCONT)
         amsel.stop()

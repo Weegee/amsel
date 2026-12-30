@@ -32,6 +32,8 @@ object Journal {
     /** Takes away what is older than two weeks, and notes which app runs on which Android. */
     fun start(context: Context) {
         val oldest = now().minus(DAYS, ChronoUnit.DAYS)
+        // A copy made for “Share” is no older than the log itself.
+        copies(context).filter { it.lastModified() < oldest.toEpochMilli() }.forEach { it.delete() }
         for (file in files(context).filter { it.exists() }) {
             val kept = file.readLines().filter { line ->
                 runCatching { !Instant.parse(JSONObject(line).getString("at")).isBefore(oldest) }.getOrDefault(false)
@@ -79,5 +81,11 @@ object Journal {
     /** All of it, oldest first; empty if there is none. */
     fun all(context: Context) = files(context).filter { it.exists() }.joinToString("") { it.readText() }
 
-    fun delete(context: Context) = files(context).forEach { it.delete() }
+    private fun copies(context: Context) = File(context.cacheDir, "share").listFiles().orEmpty()
+
+    /** The log, and the copy of it which was made for “Share”. */
+    fun delete(context: Context) {
+        files(context).forEach { it.delete() }
+        copies(context).filter { it.name == Shared.LOG }.forEach { it.delete() }
+    }
 }
