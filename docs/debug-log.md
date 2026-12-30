@@ -29,6 +29,14 @@ amsel log show > amsel-debug.jsonl
 
 Redaction finds known patterns, so read a log before you pass it on.
 
+## The Android app
+
+The app writes a log of its own, inside its private storage, at most 2 files of 1 MiB. Entries older than 14 days are deleted at start.
+It holds what happened in calls, the values every five seconds and troubles; never a link, check code, address or name of a device.
+
+To pass it on or delete it: “More” or “Settings”, then “How the call is doing”, then “Share log” or “Delete log”.
+There is no switch to turn it off.
+
 ## Switch it off or change it
 
 In `~/.config/amsel/amsel.conf`:

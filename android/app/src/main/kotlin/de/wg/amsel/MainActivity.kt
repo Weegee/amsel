@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package de.wg.amsel
 
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.Manifest.permission.CAMERA
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
@@ -117,8 +120,20 @@ class MainActivity : Activity() {
             apply()
         }
 
+    /** The values over the picture, for whoever wants them. */
+    var advanced
+        get() = kept.getBoolean("advanced", false)
+        set(value) {
+            kept.edit().putBoolean("advanced", value).apply()
+            draw()
+        }
+
+    /** The card which was last there, for the tests. */
+    private var carded = ""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Journal.start(this)
         setContentView(R.layout.main)
         root = findViewById(R.id.root)
         other = findViewById(R.id.other)
@@ -454,17 +469,26 @@ class MainActivity : Activity() {
         // Without this permission a call in the same Wi-Fi finds no way.
         val shut = stage == Stage.OVER && Ask.HOME in Ask.here() && lacking(Ask.HOME).isNotEmpty() &&
             (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)
-        set(
-            R.id.text, when {
-                stage == Stage.WAITING -> if (Call.advice != 0) Call.advice else R.string.waiting_text
-                stage == Stage.PREPARING -> R.string.preparing
-                stage == Stage.OVER -> Call.notice
-                problem != 0 -> problem
-                else -> R.string.create_text
-            },
-            // Only one possible reason among others, so the usual advice stays in front of it.
-            if (shut) R.string.failed_home_network else 0
-        )
+        // What to know before anybody is there, also that a guest was turned away for its keys.
+        val told = Call.health.told?.takeIf { stage == Stage.WAITING }
+        if (told != null) {
+            val words = if (told.id == "keys-refused") getString(R.string.keys_refused_waiting)
+            else "${getString(told.title)} ${getString(told.text)}"
+            val view = findViewById<TextView>(R.id.text)
+            if (view.text.toString() != words) view.text = words
+        } else {
+            set(
+                R.id.text, when {
+                    stage == Stage.WAITING -> R.string.waiting_text
+                    stage == Stage.PREPARING -> R.string.preparing
+                    stage == Stage.OVER -> Call.notice
+                    problem != 0 -> problem
+                    else -> R.string.create_text
+                },
+                // Only one possible reason among others, so the usual advice stays in front of it.
+                if (shut) R.string.failed_home_network else 0
+            )
+        }
         show(R.id.first, stage != Stage.PREPARING)
         set(
             R.id.first, when (stage) {
@@ -484,9 +508,13 @@ class MainActivity : Activity() {
     private fun drawCall(stage: Stage) {
         val talking = stage == Stage.TALKING
         val ringing = stage == Stage.RINGING
+        val card = Call.health.card
+        val hint = Call.health.told?.takeIf { it.level == Level.HINT }
         val state = when {
             ringing -> R.string.accept_question
-            Call.advice != 0 -> Call.advice
+            hint != null && card == null -> hint.title
+            // The card says it, and what helps.
+            card?.id == "interrupted" && Call.notice == R.string.interrupted -> 0
             Call.notice != 0 -> Call.notice
             stage == Stage.CONNECTING -> R.string.connecting
             stage == Stage.READY -> if (Call.camera) R.string.ready else R.string.ready_no_camera
@@ -497,6 +525,17 @@ class MainActivity : Activity() {
         }
         show(R.id.state, state != 0)
         if (state != 0) set(R.id.state, state)
+        show(R.id.trouble, card != null)
+        if (card != null) {
+            findViewById<TextView>(R.id.trouble_title).text = "${Mood.BAD.sign} ${getText(card.title)}"
+            set(R.id.trouble_text, card.text)
+        }
+        show(R.id.trouble_remedy, card?.id == "encoder-stuck" && Call.camera)
+        if (card?.id.orEmpty() != carded) {
+            carded = card?.id.orEmpty()
+            Call.seen("card\t$carded")
+        }
+        drawValues(talking)
         show(R.id.explain, ringing)
         show(R.id.tip, stage == Stage.READY)
         show(R.id.accept, ringing || stage == Stage.READY)
@@ -527,11 +566,29 @@ class MainActivity : Activity() {
         check.contentDescription = getText(if (Call.checked) R.string.encrypted else R.string.check)
     }
 
+    /** The values over the picture, each with a sign, a colour and its course of the last minute. */
+    private fun drawValues(talking: Boolean) {
+        val rows = if (advanced && talking) Call.health.rows(this) else emptyList()
+        show(R.id.live, rows.isNotEmpty())
+        if (rows.isEmpty()) return
+        val said = SpannableStringBuilder()
+        for (row in rows) {
+            if (said.isNotEmpty()) said.append('\n')
+            val from = said.length
+            said.append(row.mood.sign)
+            said.setSpan(ForegroundColorSpan(row.mood.overPicture), from, said.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            said.append(" ${getString(row.name)} ${row.value}  ${row.course}")
+        }
+        val live = findViewById<TextView>(R.id.live)
+        live.text = said
+        live.contentDescription = rows.joinToString { "${getString(it.name)} ${it.value}" }
+    }
+
     /** The buttons of a talk go after a while, unless someone or something needs them. */
     fun showButtons(shown: Boolean) {
         val talking = Call.stage == Stage.TALKING
         val reader = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
-        val stay = shown || reader || Call.notice != 0 || Call.width == 0 ||
+        val stay = shown || reader || Call.notice != 0 || Call.width == 0 || Call.health.card != null ||
             always || more.open || tour.open || holding != null
         val were = stack.visibility == View.VISIBLE
         stack.visibility = if (stay || !talking) View.VISIBLE else View.INVISIBLE
@@ -587,6 +644,10 @@ class MainActivity : Activity() {
             setMargins(bars.left + dp(8), bars.top + dp(8), bars.right + dp(8), 0)
         }
         top.requestLayout()
+        findViewById<View>(R.id.live).let {
+            (it.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left + dp(8), bars.top + dp(64), bars.right + dp(8), 0)
+            it.requestLayout()
+        }
         // The sheet reaches under the lower bar, its content stays above it.
         findViewById<View>(R.id.sheet).setPadding(bars.left, bars.top + dp(24), bars.right, 0)
         findViewById<View>(R.id.panel).setPadding(0, 0, 0, bars.bottom)

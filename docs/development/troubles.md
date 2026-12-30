@@ -63,6 +63,13 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 - `router`, `stun` und `server` nennen die Wege für einen Gast von außen: ob der Router den Port geöffnet hat (`pcp`, `upnp`, `none`), ob ein STUN-Server geantwortet hat und ob ein eigener Vermittler antwortet (`up`, `silent`). `way` ist der benutzte Weg, `relay` der über TURN.
 - `interface` nennt die Art der Schnittstelle, über die der Anruf läuft (`wlan`, `lan`, `mobile`, `tunnel`, `other`), `vpn` den Zustand des VPN (`off`, `on`, `closed`) und `network`, ob das Netz noch das des Links ist (`same`, `changed`). Adressen und Namen von Schnittstellen stehen nicht darin.
 
+## In der Android-App
+
+- `android/native/src/app.rs` meldet jeden Schritt als Ereignis `trouble`; `Health.kt` merkt sich Störungen, Verlauf und Werte wie `src/health.rs`.
+- `make page` schreibt die Regeln des Programms nach `Rules.kt` und `values*/troubles.xml`. Nennt ein Text einen Befehl des Rechners, hat die Regel unter `app` einen eigenen.
+- Karte über den Knöpfen; „Wie es dem Anruf geht“ unter „Mehr“ und „Einstellungen“ zeigt Teile, Verlauf, „Bericht teilen“, „Protokoll teilen“ und „Erweitert“ (Live-Werte über dem Bild).
+- Geteilt wird über `Shared.kt`: nur diese zwei Dateien, nur an die gewählte App.
+
 ## Nachrichten nach der Schlüsselvereinbarung
 
 Der Gast darf im Datenkanal weitersprechen. Jede Nachricht ist wie ein Tonrahmen verschlüsselt, mit eigenem Schlüssel (`EXPORTER-amsel guest report`, Nummer 4). Das erste Byte sagt, was folgt:
@@ -87,7 +94,7 @@ Ein Leser ohne Vorwissen (Modell, 2026-12-28) sah sechs Bilder. Geändert: Die K
 
 ## Offen
 
-- **Android:** Karte und Werte fehlen in der App. Nur `vpn-closed`, `vpn-unheard`, `link-outdated` und `network-changed` zeigt sie als Satz (`ADVICE` in `android/native/src/app.rs`).
+- **Android:** Am Gerät noch nicht geprüft. Die App kennt keinen Knopf „An mein Gegenüber senden“: Als Gast gibt man den Bericht über „Teilen“ weiter.
 - **„An <Kontaktname> senden“:** Der Knopf heißt immer „An mein Gegenüber senden“, bis es Kontakte gibt und der Link einen Namen trägt.
 - **Programm:** erkennt schwarze und dunkle Bilder, einen Neustart von PipeWire und falsche Geräte nicht. Nach dem Neustart von PipeWire kann es wegen seiner eingeschränkten Rechte keine neue Verbindung öffnen.
 - **Echo und Übersteuern:** kommen mit der Sprachkette als weitere Regeln.

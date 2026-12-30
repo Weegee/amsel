@@ -287,6 +287,8 @@ pub struct Timeline {
     entries: VecDeque<(Instant, Vec<(&'static str, Value)>)>,
     /// The report the guest has sent, cut down to what a report may hold.
     guest: Option<Json>,
+    /// This side has opened a link, so its report is the one of a guest.
+    joined: bool,
 }
 
 impl Timeline {
@@ -300,6 +302,11 @@ impl Timeline {
             self.calls.push(name.to_owned());
         }
         self.note(&[("path", Value::Word("connected"))]);
+    }
+
+    /// This side has opened the link of the other one.
+    pub fn join(&mut self) {
+        self.joined = true;
     }
 
     /// Remembers these values, as far as a report may hold them.
@@ -380,7 +387,7 @@ impl Timeline {
             .collect();
         let made = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let mut report = json!({
-            "report": "amsel", "format": 1, "side": "host", "version": version,
+            "report": "amsel", "format": 1, "side": if self.joined { "guest" } else { "host" }, "version": version,
             "calls": self.calls, "made": made, "timeline": timeline,
         });
         if let Some(guest) = &self.guest {

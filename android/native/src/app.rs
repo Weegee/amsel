@@ -11,11 +11,11 @@ use std::sync::mpsc::{Receiver as Inlet, Sender as Outlet, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use amsel_core::Trouble;
-use amsel_core::call::{self, Command, Commands, Event, Front, Mail, Message, Outcome, Settings};
+use amsel_core::call::{self, Cause, Command, Commands, Event, Front, Mail, Message, Outcome, Settings};
 use amsel_core::link::{Invite, Link, PAGE, Refusal, Unreadable, VERSION, page_ok};
 use amsel_core::media::{Audio, Deliver, Hear, Platform, Source, Voice};
 use amsel_core::net::mailbox;
-use amsel_core::trouble::Step;
+use amsel_core::trouble::{Step, Timeline};
 use anyhow::{Context, Result, ensure};
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -49,6 +49,8 @@ struct Current {
     mail: Mutex<Option<Mail>>,
     teller: Mutex<Option<Outlet<String>>>,
     events: Mutex<Inlet<String>>,
+    /// The last minutes of the call, for a report. It stays until the next call is prepared.
+    timeline: Arc<Mutex<Timeline>>,
 }
 
 static CURRENT: Mutex<Option<Arc<Current>>> = Mutex::new(None);
@@ -91,20 +93,17 @@ impl Platform for Phone {
 
 struct Teller(Outlet<String>);
 
-/// Troubles the app has a sentence for.
-const ADVICE: [&str; 4] = ["vpn-closed", "vpn-unheard", "link-outdated", "network-changed"];
-
 impl Front for Teller {
     fn event(&mut self, event: Event<'_>) {
         let text = match event {
             Event::Link { url, .. } => format!("link\t{url}"),
-            // Only these: the app has no place for the other troubles and for reports yet.
-            Event::Trouble { rule, step } if ADVICE.contains(&rule.id.as_str()) => match step {
-                Step::Advise => format!("advice\t{}", rule.id),
-                Step::Over { told: true, .. } => "advice\t".into(),
-                _ => return,
-            },
-            Event::Refused(_) | Event::Trouble { .. } | Event::GuestReport => return,
+            Event::Trouble { rule, step } => {
+                let (name, attempt) = step.words();
+                let told = matches!(step, Step::Over { told: true, .. });
+                format!("trouble\t{}\t{name}\t{}\t{told}", rule.id, attempt.unwrap_or(""))
+            }
+            Event::GuestReport => "report".into(),
+            Event::Refused(_) => return,
             Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
             Event::Ready => "ready".into(),
             Event::Ringing { .. } => "ringing".into(),
@@ -115,7 +114,7 @@ impl Front for Teller {
             Event::CameraFailed(_) => "camera-failed".into(),
             Event::Expired => "expired".into(),
             Event::Stats(s) => format!(
-                "stats\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "stats\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 s.height_in,
                 s.fps_in,
                 s.kbit_in,
@@ -130,6 +129,8 @@ impl Front for Teller {
                 s.quality.transport.map_or("", |t| t.version),
                 s.quality.transport.map_or("", |t| t.group),
                 s.quality.transport.map_or("", |t| t.cipher),
+                s.quality.loss_out.map_or(-1.0, |v| v * 100.0),
+                s.cause != Cause::None,
                 s.quality.why.map_or(String::new(), |(kind, step)| format!("{kind:?}: {step}")),
             ),
         };
@@ -198,7 +199,7 @@ fn run(wish: &Wish) -> Result<String> {
         // The app says nowhere yet who would see the address, and Android hides the router.
         scout: RefCell::new(None),
         contacts: Default::default(),
-        timeline: Default::default(),
+        timeline: current.timeline.clone(),
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,
@@ -267,6 +268,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_prepare(_: JNIEnv, _: JObject) -> j
         mail: Mutex::new(Some(mail)),
         teller: Mutex::new(Some(teller)),
         events: Mutex::new(events),
+        timeline: Default::default(),
     }));
     1
 }
@@ -294,6 +296,15 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         format!("failed\t{}\t{}", failure(&e), format!("{e:#}").replace(['\t', '\n'], " "))
     });
     env.new_string(last).map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+/// The report of this call, or of the last one: numbers, flags and words of the list in
+/// core/troubles.json, never a link, key, address or name. Null before the first call.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_wg_amsel_Core_report(mut env: JNIEnv, _: JObject, version: JString) -> jstring {
+    let version = text(&mut env, &version);
+    let report = current().map(|current| held(&current.timeline).report(&version).to_string());
+    report.and_then(|report| env.new_string(report).ok()).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
 /// Waits for the next event of the call; null once there will be none.

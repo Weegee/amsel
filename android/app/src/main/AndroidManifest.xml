@@ -49,6 +49,12 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Only the report and the log, only to the app chosen under “Share”. -->
+        <provider
+            android:name=".Shared"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name=".CallService"
             android:exported="false"

@@ -51,10 +51,6 @@
     <string name="failed_left">Your guest left before the call began. Create a new link.</string>
     <string name="failed_no_answer">No connection. The link may have expired, this network blocks calls, or a firewall on the other person’s computer keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can open the firewall there: “amsel firewall allow”.</string>
     <string name="failed_no_answer_vpn">No connection. Your VPN may block it: allow local network sharing in its settings or turn it off, then try again. The link may also have expired.</string>
-    <string name="vpn_closed">Your VPN shuts off your home network, so a guest beside you may not get through. Allow local network sharing in the settings of the VPN, then create a new link.</string>
-    <string name="vpn_unheard">Nothing has arrived from your guest yet. If they have tapped “Join” already, your VPN may block the call: allow local network sharing in its settings or turn it off, then create a new link.</string>
-    <string name="link_outdated">Your network has changed since the link was made, so it may not work any more. Create a new link.</string>
-    <string name="network_changed">Your network has changed. If you have just turned a VPN on or off, undo that. Otherwise start a new call.</string>
     <string name="failed_unconfirmed">The encryption could not be confirmed, so the call did not start. Ask for a new link.</string>
     <string name="failed_other">Something went wrong. Start the call again.</string>
     <string name="done">Back to the start</string>
@@ -159,4 +155,48 @@
         <item>The links you create open a page in the browser. “Settings” on the start page shows its address; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: paste the link on the start page or share it to Amsel.</item>
         <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the two boxes about the buttons, and the address of your guest page if you changed it.</item>
     </string-array>
+    <string name="hide">Hide</string>
+    <string name="restart_camera">Camera off and on</string>
+    <string name="health">How the call is doing</string>
+    <string name="advanced">Advanced: values over the picture</string>
+    <string name="all_well">All is well</string>
+    <string name="no_call">No call is running. The report is that of the last one.</string>
+    <string name="history">What happened</string>
+    <string name="nothing_yet">Nothing so far.</string>
+    <string name="trying">trying</string>
+    <string name="no_help">no help</string>
+    <string name="helps">helps</string>
+    <string name="over">over</string>
+    <string name="try_wait">wait for the other side</string>
+    <string name="try_keyframe">send a full picture</string>
+    <string name="try_ask_keyframe">ask for a full picture</string>
+    <string name="try_camera">open the camera anew</string>
+    <string name="try_picture">start the picture anew</string>
+    <string name="try_other">repair</string>
+    <string name="part_encoder">Encoder</string>
+    <string name="part_network">Network</string>
+    <string name="part_other">Other side</string>
+    <string name="part_sound">Sound</string>
+    <string name="part_keys">Keys</string>
+    <string name="part_trouble">trouble</string>
+    <string name="part_repaired">being repaired</string>
+    <string name="part_off">off</string>
+    <string name="part_fine">fine</string>
+    <string name="row_sending">Sending</string>
+    <string name="row_receiving">Receiving</string>
+    <string name="row_loss_out">Loss out</string>
+    <string name="row_loss_in">Loss in</string>
+    <string name="row_picture_out">Picture out</string>
+    <string name="row_picture_in">Picture in</string>
+    <string name="guest_report_arrived">Your guest has sent a report</string>
+    <string name="keys_refused_waiting">The encryption with a guest could not be confirmed, so the call did not start. Cancel, and send a new link.</string>
+    <string name="share_report">Share report</string>
+    <string name="report_none">There has been no call since Amsel started.</string>
+    <string name="report_note">Report and log hold numbers and words about calls: no link, key or address, nothing said or shown. They leave the phone only where you send them.</string>
+    <string name="share_log">Share log</string>
+    <string name="delete_log">Delete log</string>
+    <string name="delete_log_question">Delete the log?</string>
+    <string name="delete">Delete</string>
+    <string name="log_deleted">The log is deleted.</string>
+    <string name="log_empty">The log is empty.</string>
 </resources>

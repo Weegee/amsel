@@ -2015,3 +2015,9 @@ msgstr "„amsel contact“ fügt Leute hinzu, deren Telefon klingelt, wenn du a
 
 msgid "{} is calling. Accept in the window."
 msgstr "{} ruft an. Nimm im Fenster an."
+
+msgid "If your guest has tapped “Join” already, this network probably blocks the call. Switch between Wi-Fi and mobile data, then start the call again and send the new link."
+msgstr "Falls dein Gast schon auf „Beitreten“ getippt hat, sperrt vermutlich dieses Netz den Anruf. Wechsle zwischen WLAN und Mobilfunk, starte dann den Anruf neu und schicke den neuen Link."
+
+msgid "Start the call again."
+msgstr "Starte den Anruf neu."

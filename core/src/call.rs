@@ -568,6 +568,7 @@ pub fn run<P: Platform>(
     let mut watch = Watch::new(&settings.timeline);
     watch.timeline().note(&ways(host.reach()));
     if settings.join.is_some() {
+        watch.timeline().join();
         // A guest does not wait for one.
         watch.set("path", "waiting");
     }

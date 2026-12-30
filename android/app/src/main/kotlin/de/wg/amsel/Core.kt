@@ -32,6 +32,9 @@ object Core {
 
     external fun command(command: String)
 
+    /** The report of the running or the last call as JSON; null before the first one. */
+    external fun report(version: String): String?
+
     /** Shows the own picture or the other one here. The old surface is free when this returns. */
     external fun show(own: Boolean, surface: Surface?)
 

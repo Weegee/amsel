@@ -192,13 +192,33 @@
                     android:textColor="@color/ink"
                     android:textSize="15sp" />
 
-                <Button
-                    android:id="@+id/values_open"
-                    style="@style/Pill.Wide"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:background="@drawable/pill_soft"
-                    android:text="@string/values"
-                    android:textColor="@color/ink" />
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/values_open"
+                        style="@style/Pill.Wide"
+                        android:layout_weight="1"
+                        android:background="@drawable/pill_soft"
+                        android:minWidth="0dp"
+                        android:text="@string/values"
+                        android:textColor="@color/ink" />
+
+                    <Button
+                        android:id="@+id/health_open"
+                        style="@style/Pill.Wide"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/pill_soft"
+                        android:minWidth="0dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/health"
+                        android:textColor="@color/ink" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/values"
@@ -273,12 +293,134 @@
                     android:text="@string/restore_default"
                     android:textColor="@color/ink" />
 
-                <Button
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
                     android:id="@+id/settings_help"
                     style="@style/Pill.Wide"
-                    android:layout_width="match_parent"
+                        android:layout_weight="1"
+                        android:minWidth="0dp"
                     android:background="@drawable/pill_soft"
                     android:text="@string/help"
+                    android:textColor="@color/ink" />
+
+                    <Button
+                    android:id="@+id/settings_health"
+                    style="@style/Pill.Wide"
+                        android:layout_weight="1"
+                        android:minWidth="0dp"
+                        android:layout_marginStart="8dp"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/health"
+                    android:textColor="@color/ink" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/sheet_health"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/health_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:textStyle="bold"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/health_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/ink"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/report_share"
+                    style="@style/Pill.Wide"
+                    android:background="@drawable/pill_main"
+                    android:text="@string/share_report"
+                    android:textColor="@color/icon_ink" />
+
+                <TextView
+                    android:id="@+id/report_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/ink"
+                    android:textSize="14sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                    android:id="@+id/log_share"
+                    style="@style/Pill.Wide"
+                        android:layout_weight="1"
+                        android:minWidth="0dp"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/share_log"
+                    android:textColor="@color/ink" />
+
+                    <Button
+                    android:id="@+id/log_delete"
+                    style="@style/Pill.Wide"
+                        android:layout_weight="1"
+                        android:minWidth="0dp"
+                        android:layout_marginStart="8dp"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/delete_log"
+                    android:textColor="@color/ink" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/health_said"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite" android:textStyle="bold"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+
+                <CheckBox
+                    android:id="@+id/advanced"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/advanced"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/health_parts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/ink"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/health_lines"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/health_back"
+                    style="@style/Pill.Wide"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/back"
                     android:textColor="@color/ink" />
             </LinearLayout>
 

@@ -102,7 +102,7 @@
    "title": "The picture of the other side stands still.", "text": "The sound goes on. Hang up and call again if it does not help to wait.", "button": null,
    "technical": "Packets of the picture arrive, but the decoder shows nothing new."},
   {"id": "decoder-failed", "sides": ["host"], "level": "stop", "when": [["decoder", "=", "failed"]], "hold": 0, "clear": 0, "try": [],
-   "title": "The picture of the guest cannot be decoded.", "text": "Try again with --software.", "button": null,
+   "title": "The picture of the guest cannot be decoded.", "text": "Try again with --software.", "app": {"text": "Start the call again."}, "button": null,
    "technical": "The decoder has failed again after five new starts within a minute."},
   {"id": "encoder-stuck", "sides": ["host"], "level": "card", "when": [["picture_out", "=", "stuck"]], "hold": 5, "clear": 0,
    "try": [{"do": "keyframe", "wait": 5, "most": 1}, {"do": "reopen-camera", "wait": 5, "most": 2}],
@@ -145,7 +145,7 @@
    "title": "Nothing has arrived from your guest yet.", "text": "If your guest has tapped “Join” already, your VPN may block the call. Allow access to the local network in its settings or turn it off, then start the call again.", "button": null,
    "technical": "No packet of a guest has arrived since the link was made, and a VPN carries what goes to the internet."},
   {"id": "nobody-heard", "sides": ["host"], "level": "hint", "when": [["path", "=", "unheard"], ["vpn", "=", "off"]], "hold": 120, "clear": 0, "try": [],
-   "title": "Nothing has arrived from your guest yet.", "text": "If your guest has tapped “Join” already, the firewall of this computer or the router probably blocks the call. “amsel firewall” shows whether guests get in. If they do, a server of your own mostly helps: “amsel relay window”.", "button": null,
+   "title": "Nothing has arrived from your guest yet.", "text": "If your guest has tapped “Join” already, the firewall of this computer or the router probably blocks the call. “amsel firewall” shows whether guests get in. If they do, a server of your own mostly helps: “amsel relay window”.", "app": {"text": "If your guest has tapped “Join” already, this network probably blocks the call. Switch between Wi-Fi and mobile data, then start the call again and send the new link."}, "button": null,
    "technical": "No packet of a guest has arrived since the link was made. Answers of a router or a server do not count."}
  ],
  "words": ["ok", "on", "off", "moving", "none", "up", "waiting", "local", "internet-v4", "internet-v6", "relay", "wlan", "lan", "mobile", "tunnel", "closed", "same", "changed", "pcp", "upnp", "guest", "host",

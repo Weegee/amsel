@@ -50,10 +50,6 @@
     <string name="failed_left">Dein Gast ging, bevor der Anruf begann. Erzeuge einen neuen Link.</string>
     <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder eine Firewall am Computer der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person die Firewall dort öffnen: „amsel firewall allow“.</string>
     <string name="failed_no_answer_vpn">Keine Verbindung. Vielleicht sperrt dein VPN sie: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann versuche es noch einmal. Der Link kann auch abgelaufen sein.</string>
-    <string name="vpn_closed">Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch. Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz und erzeuge dann einen neuen Link.</string>
-    <string name="vpn_unheard">Von deinem Gast ist noch nichts angekommen. Hat er schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann erzeuge einen neuen Link.</string>
-    <string name="link_outdated">Dein Netz hat gewechselt, seit der Link entstand. Vielleicht geht er nicht mehr. Erzeuge einen neuen Link.</string>
-    <string name="network_changed">Dein Netz hat gewechselt. Hast du gerade ein VPN ein- oder ausgeschaltet, mach das rückgängig. Sonst starte einen neuen Anruf.</string>
     <string name="failed_unconfirmed">Die Verschlüsselung ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen. Bitte um einen neuen Link.</string>
     <string name="failed_other">Etwas ist schiefgegangen. Starte den Anruf noch einmal.</string>
     <string name="done">Zurück zum Anfang</string>
@@ -155,4 +151,48 @@
         <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
         <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den zwei Häkchen zu den Knöpfen gewählt hast und die Adresse deiner Gastseite, falls du sie geändert hast.</item>
     </string-array>
+    <string name="hide">Ausblenden</string>
+    <string name="restart_camera">Kamera aus und an</string>
+    <string name="health">Wie es dem Anruf geht</string>
+    <string name="advanced">Erweitert: Werte über dem Bild</string>
+    <string name="all_well">Alles in Ordnung</string>
+    <string name="no_call">Gerade läuft kein Anruf. Der Bericht ist der vom letzten.</string>
+    <string name="history">Verlauf</string>
+    <string name="nothing_yet">Bisher nichts.</string>
+    <string name="trying">wird versucht</string>
+    <string name="no_help">hilft nicht</string>
+    <string name="helps">hilft</string>
+    <string name="over">vorbei</string>
+    <string name="try_wait">auf die andere Seite warten</string>
+    <string name="try_keyframe">ein volles Bild senden</string>
+    <string name="try_ask_keyframe">ein volles Bild anfordern</string>
+    <string name="try_camera">die Kamera neu öffnen</string>
+    <string name="try_picture">das Bild neu starten</string>
+    <string name="try_other">reparieren</string>
+    <string name="part_encoder">Encoder</string>
+    <string name="part_network">Netz</string>
+    <string name="part_other">Gegenseite</string>
+    <string name="part_sound">Ton</string>
+    <string name="part_keys">Schlüssel</string>
+    <string name="part_trouble">Störung</string>
+    <string name="part_repaired">wird repariert</string>
+    <string name="part_off">aus</string>
+    <string name="part_fine">in Ordnung</string>
+    <string name="row_sending">Senden</string>
+    <string name="row_receiving">Empfangen</string>
+    <string name="row_loss_out">Verlust hin</string>
+    <string name="row_loss_in">Verlust her</string>
+    <string name="row_picture_out">Bild hin</string>
+    <string name="row_picture_in">Bild her</string>
+    <string name="guest_report_arrived">Dein Gast hat einen Bericht geschickt</string>
+    <string name="keys_refused_waiting">Die Verschlüsselung mit einem Gast ließ sich nicht bestätigen, deshalb hat der Anruf nicht begonnen. Brich ab und schicke einen neuen Link.</string>
+    <string name="share_report">Bericht teilen</string>
+    <string name="report_none">Seit dem Start von Amsel gab es keinen Anruf.</string>
+    <string name="report_note">Bericht und Protokoll enthalten Zahlen und Stichworte zu Anrufen: keinen Link, Schlüssel und keine Adresse, nichts Gesagtes oder Gezeigtes. Sie verlassen das Handy nur dorthin, wohin du sie schickst.</string>
+    <string name="share_log">Protokoll teilen</string>
+    <string name="delete_log">Protokoll löschen</string>
+    <string name="delete_log_question">Das Protokoll löschen?</string>
+    <string name="delete">Löschen</string>
+    <string name="log_deleted">Das Protokoll ist gelöscht.</string>
+    <string name="log_empty">Das Protokoll ist leer.</string>
 </resources>

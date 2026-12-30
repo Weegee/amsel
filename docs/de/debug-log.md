@@ -29,6 +29,14 @@ amsel log show > amsel-debug.jsonl
 
 Die Schwärzung findet bekannte Muster. Lies ein Log, bevor du es weitergibst.
 
+## Die Android-App
+
+Die App schreibt ein eigenes Log in ihren privaten Speicher, höchstens 2 Dateien zu 1 MiB. Einträge, die älter als 14 Tage sind, löscht sie beim Start.
+Darin stehen der Ablauf der Anrufe, alle fünf Sekunden die Werte und die Störungen; nie ein Link, Prüfcode, eine Adresse oder ein Gerätename.
+
+Weitergeben oder löschen: „Mehr“ oder „Einstellungen“, dann „Wie es dem Anruf geht“, dann „Protokoll teilen“ oder „Protokoll löschen“.
+Abschalten lässt es sich nicht.
+
 ## Abschalten oder ändern
 
 In `~/.config/amsel/amsel.conf`:

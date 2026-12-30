@@ -49,8 +49,8 @@ object Call {
     var notice = 0
         private set
 
-    /** What the person should do about their network, 0 if there is nothing. */
-    var advice = 0
+    /** Troubles, what was tried against them, and the values of this call or the last one. */
+    var health = Health()
         private set
 
     /** The shape of the other picture; 0 before the first one. */
@@ -143,7 +143,7 @@ object Call {
         checked = false
         cancelled = false
         notice = 0
-        advice = 0
+        health = Health()
         width = 0
         height = 0
         stats = emptyList()
@@ -231,6 +231,7 @@ object Call {
     private fun heard(app: Context, event: String) {
         trial?.witness?.invoke(event)
         val said = event.split('\t')
+        Journal.event(app, said)
         when (said[0]) {
             "link" -> {
                 link = said[1]
@@ -243,14 +244,18 @@ object Call {
                 if (guest) talk()
             }
             "accepted" -> talk()
-            "advice" -> advice = advice(said[1])
+            "trouble" -> health.step(said[1], said[2], said[3])
+            "report" -> health.reported()
             "interrupted" -> notice = R.string.interrupted
             "resumed" -> notice = 0
             "size" -> {
                 width = said[1].toInt()
                 height = said[2].toInt()
             }
-            "stats" -> stats = said.drop(1)
+            "stats" -> {
+                stats = said.drop(1)
+                health.measured(stats)
+            }
             "camera-failed" -> {
                 camera = false
                 notice = R.string.camera_failed
@@ -277,12 +282,9 @@ object Call {
         since = SystemClock.elapsedRealtime()
     }
 
-    private fun advice(trouble: String) = when (trouble) {
-        "vpn-closed" -> R.string.vpn_closed
-        "vpn-unheard" -> R.string.vpn_unheard
-        "link-outdated" -> R.string.link_outdated
-        "network-changed" -> R.string.network_changed
-        else -> 0
+    fun hideCard() {
+        health.hideCard()
+        tell()
     }
 
     private fun sentence(reason: String) = when (reason) {
