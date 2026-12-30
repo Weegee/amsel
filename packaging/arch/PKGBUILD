@@ -14,9 +14,9 @@ license=('GPL-3.0-or-later')
 depends=('cairo' 'gcc-libs' 'glibc' 'glib2' 'gstreamer>=1.28.10' 'gst-plugins-base' 'gst-plugins-base-libs' 'gst-plugins-good'
          'gst-plugins-bad' 'gst-plugins-ugly' 'gst-libav' 'hicolor-icon-theme' 'libpipewire'
          'libxkbcommon' 'pango' 'wayland')
-optdepends=('gst-plugin-va: H.264 on the graphics chip'
+optdepends=('at-spi2-core: use the window with a screen reader'
+            'gst-plugin-va: H.264 on the graphics chip'
             'libsecret: keep the key of an own TURN server'
-            'at-spi2-core: use the window with a screen reader'
             'curl: use an own Cloudflare account for calls from outside'
             'polkit: let guests through ufw or firewalld')
 makedepends=('cargo' 'clang' 'gettext' 'make' 'pkgconf')

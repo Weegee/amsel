@@ -24,7 +24,6 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
-use crate::a11y::{Reader, Said};
 use crate::firewall;
 use crate::health::{self, Health, Mood, Remedy, Values};
 use crate::layers::{Layer, Spread, Video};
@@ -38,7 +37,7 @@ use crate::theme::Files;
 use crate::view::{self, Firewall, Go, Id, Model, PARTS, Panel, Part, Scene, Sheet, View, minutes};
 use crate::wayland::{self, Wayland};
 use crate::{
-    Options, Printer, TEST, complain, debuglog, fill, guest_report, locale_dir, open_report, outside, report,
+    Options, Printer, TEST, a11y, complain, debuglog, fill, guest_report, locale_dir, open_report, outside, report,
     sandbox, told, way,
 };
 
@@ -169,10 +168,10 @@ fn prepare_environment() {
 }
 
 pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
+    a11y::start_early();
     // Before the program gives up the right to start others, and with the desktop still in reach.
     let door = Door::new();
     let gate = options.firewall.filter(firewall::Found::is_usual).and_then(|_| firewall::Door::new());
-    let reader = Reader::start();
     prepare_environment();
     let devices = video_devices();
     let listener = open_report();
@@ -197,7 +196,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     if let Err(status) = crate::gstreamer_ready() {
         return status;
     }
-    match window(options, signal.clone(), restricted, devices, connection, (door, gate, reader)) {
+    match window(options, signal.clone(), restricted, devices, connection, (door, gate)) {
         Ok(failed) => match (signal.load(Relaxed), failed) {
             (0, false) => ExitCode::SUCCESS,
             (0, true) => ExitCode::FAILURE,
@@ -228,7 +227,7 @@ fn window(
     restricted: &'static str,
     devices: Vec<PathBuf>,
     connection: Connection,
-    (door, gate, reader): (Door, Option<firewall::Door>, Reader),
+    (door, gate): (Door, Option<firewall::Door>),
 ) -> Result<bool> {
     let (events, wayland) = open(connection, "Amsel", wayland::SIZE)?;
     let (tell, notices) = channel::<Notice>();
@@ -248,7 +247,7 @@ fn window(
     let camera = options.camera.as_deref();
     let mut app = App::new(printer, camera, wayland, Some(video), base, cameras(&devices));
     app.door = door;
-    app.listen(&events, reader)?;
+    app.listen(&events, a11y::early())?;
     app.timeline = options.timeline.clone();
     app.model.told = options.told.clone();
     app.model.firewall = options.firewall.and_then(|found| match gate {
@@ -295,7 +294,7 @@ pub fn servers(connection: Connection) -> Result<()> {
     let base = wayland.layers.window();
     let mut app = App::new(None, None, wayland, None, base, Vec::new());
     app.title = gettext("Your own servers");
-    app.listen(&events, Reader::start())?;
+    app.listen(&events, a11y::Reader::start())?;
     app.model.view = View::Servers;
     // There is no call to end before it closes.
     app.finished = true;
@@ -326,8 +325,8 @@ fn show(mut events: EventLoop<'static, App>, mut app: App) -> Result<bool> {
 
 /// The window as a screen reader hears it.
 impl App {
-    fn listen(&mut self, events: &EventLoop<'static, App>, mut reader: Reader) -> Result<()> {
-        let (tell, heard) = channel::<Said>();
+    fn listen(&mut self, events: &EventLoop<'static, App>, mut reader: a11y::Reader) -> Result<()> {
+        let (tell, heard) = channel::<a11y::Said>();
         let hear = |arrival, _: &mut (), app: &mut App| {
             if let Arrival::Msg(said) = arrival {
                 app.asked(said);
@@ -341,16 +340,16 @@ impl App {
         Ok(())
     }
 
-    fn asked(&mut self, said: Said) {
+    fn asked(&mut self, said: a11y::Said) {
         match said {
-            Said::On => {
+            a11y::Said::On => {
                 self.reader.on = true;
                 self.reader.forget();
                 self.dirty = true;
             }
-            Said::Off => self.reader.on = false,
-            Said::Press(number) => self.reached(number, true),
-            Said::Focus(number) => self.reached(number, false),
+            a11y::Said::Off => self.reader.on = false,
+            a11y::Said::Press(number) => self.reached(number, true),
+            a11y::Said::Focus(number) => self.reached(number, false),
         }
     }
 
@@ -429,10 +428,6 @@ pub struct App {
     door: Door,
     /// Asks for the rule of the firewall, if this program may.
     gate: Option<firewall::Door>,
-    reader: Reader,
-    /// What a screen reader may press, by the number it knows.
-    told: Vec<(u64, Id)>,
-    title: String,
     /// What that window works with.
     pub desk: Option<Desk>,
     /// How high it wanted to be so far.
@@ -469,6 +464,10 @@ pub struct App {
     done: bool,
     /// What went wrong on the way to the compositor; it ends the window.
     trouble: Option<anyhow::Error>,
+    reader: a11y::Reader,
+    /// What a screen reader may press, by the number it knows.
+    told: Vec<(u64, Id)>,
+    title: String,
 }
 
 /// What the call says, and what the person wants of it.
@@ -552,9 +551,6 @@ impl App {
             scene: Scene::default(),
             door: Door::default(),
             gate: None,
-            reader: Reader::default(),
-            told: Vec::new(),
-            title: "Amsel".into(),
             desk: None,
             liked: 0.0,
             reach: Reach::default(),
@@ -581,6 +577,9 @@ impl App {
             failed: false,
             done: false,
             trouble: None,
+            reader: a11y::Reader::default(),
+            told: Vec::new(),
+            title: "Amsel".into(),
         }
     }
 

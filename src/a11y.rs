@@ -164,6 +164,20 @@ impl Reader {
     }
 }
 
+/// The process started before the window gave up its rights, until the window takes it.
+static EARLY: Mutex<Option<Reader>> = Mutex::new(None);
+
+pub fn start_early() {
+    if let Ok(mut early) = EARLY.lock() {
+        *early = Some(Reader::start());
+    }
+}
+
+/// What `start_early` started; a second call gets a window nobody can read.
+pub fn early() -> Reader {
+    EARLY.lock().ok().and_then(|mut early| early.take()).unwrap_or_default()
+}
+
 /// The whole tree for AccessKit.
 fn update(shown: &Shown) -> TreeUpdate {
     let mut window = Plain::new(Role::Window);
