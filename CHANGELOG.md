@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- If ufw or firewalld keeps guests out, Amsel says so before the call and asks once whether it may add a rule. The rule stays and lets guests in from home networks. In the terminal: `amsel firewall`, see `docs/outside.md`.
+- Every call now uses UDP port 27843, or a free one if that is taken; `--port` works as before. If you have allowed another port in your firewall, you no longer need that rule.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
 - Android: new “Settings” on the start page and under “More”, with your own guest page and the help.
 - Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own.

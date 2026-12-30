@@ -320,6 +320,7 @@ fn secrets_never_reach_the_file() {
         run(config, |log| {
             let mut printer = Printer { json: false, stats: false, shape: None };
             printer.event(Event::Link {
+                port_taken: false,
                 url: &link,
                 sandbox: "full",
                 reach: amsel_core::ways::Reach::default(),

@@ -49,7 +49,7 @@
     <string name="failed_network">No network. Switch on Wi-Fi or mobile data and try again.</string>
     <string name="failed_expired">The link has expired. Create a new one.</string>
     <string name="failed_left">Your guest left before the call began. Create a new link.</string>
-    <string name="failed_no_answer">No connection. The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data.</string>
+    <string name="failed_no_answer">No connection. The link may have expired, this network blocks calls, or a firewall on the other person’s computer keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can open the firewall there: “amsel firewall allow”.</string>
     <string name="failed_no_answer_vpn">No connection. Your VPN may block it: allow local network sharing in its settings or turn it off, then try again. The link may also have expired.</string>
     <string name="vpn_closed">Your VPN shuts off your home network, so a guest beside you may not get through. Allow local network sharing in the settings of the VPN, then create a new link.</string>
     <string name="vpn_unheard">Nothing has arrived from your guest yet. If they have tapped “Join” already, your VPN may block the call: allow local network sharing in its settings or turn it off, then create a new link.</string>

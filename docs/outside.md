@@ -6,11 +6,29 @@ Start the call as always: `amsel call`. The link opens the [guest page](guest-pa
 
 Amsel tries every way by itself: your home network, IPv6, and your router, which it asks to open the port. If the router does not, Amsel asks a public server of Cloudflare from where the internet sees you, also if your guest turns out to be at home with you. That server learns your IP address and nothing else.
 
+## Let guests through your firewall
+
+If ufw or firewalld runs on your computer, it probably keeps guests out, also in your own Wi-Fi. Amsel notices this before the call:
+
+1. Choose “Allow” in the window and type your password.
+
+That is needed once. The rule stays, opens UDP port 27843 alone and lets guests in from home networks only. Nothing changes without your password.
+
+| In the terminal | Does |
+|---|---|
+| `amsel firewall` | shows whether guests get in |
+| `amsel firewall allow` | the same as “Allow” |
+| `amsel firewall allow --internet` | lets guests in from the internet as well; needed if they reach you through a port your router opens |
+| `amsel firewall remove` | removes the rule again; do this before you uninstall Amsel |
+
+Amsel changes no other firewall, such as your own rules for nftables. There a server of your own helps, see below. If Amsel is not installed as a package, `amsel firewall allow` names the command which sets the rule by hand.
+
 ## If your guest sees “No connection”
 
-1. Open the settings page of your router and look for “port forwarding” or “UPnP”. If there is a switch which lets a device open ports by itself, turn it on for your computer.
-2. Call again with a new link.
-3. If that does not help, set up a server of your own. One of these is enough:
+1. Run `amsel firewall`. If guests do not get in, let them in as described above.
+2. Open the settings page of your router and look for “port forwarding” or “UPnP”. If there is a switch which lets a device open ports by itself, turn it on for your computer.
+3. Call again with a new link.
+4. If that does not help, set up a server of your own. One of these is enough:
 
 | Server | Helps | You need |
 |---|---|---|
@@ -85,7 +103,7 @@ These steps are not tried on a rented server yet. For one call alone `--relay=HO
 
 | If | Then |
 |---|---|
-| Your router opens ports, but nobody gets through | A firewall on your own computer may be in the way. Open one port there and call with it. With ufw: `sudo ufw allow 40000/udp`, then `amsel call --port=40000` |
-| You have forwarded a port yourself | Call with `--port=PORT`; if Amsel does not find your public address, add `--address=203.0.113.7` with the one your router shows |
+| Your router opens ports, but nobody gets through | Your firewall may let in home networks only: `amsel firewall allow --internet` |
+| You have forwarded a port yourself | Forward UDP port 27843, which Amsel always uses, or call with `--port=PORT`; if Amsel does not find your public address, add `--address=203.0.113.7` with the one your router shows |
 | Amsel says that your server does not answer | Check the service and the firewall of the server |
 | The page says the link is from an older version | Update the page together with Amsel |

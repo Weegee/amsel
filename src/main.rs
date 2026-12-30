@@ -113,7 +113,7 @@ const TEST: &str = "test";
 
 #[derive(Debug)]
 enum Task {
-    Call(Options),
+    Call(Box<Options>),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
     Firewall(firewall::Action),
@@ -283,7 +283,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     if !call {
         return Ok(Task::Nothing);
     }
-    Ok(Task::Call(o))
+    Ok(Task::Call(Box::new(o)))
 }
 
 fn usage(s: &Style) -> String {
@@ -978,7 +978,7 @@ fn main() -> ExitCode {
         return post::run();
     }
     let mut options = match arguments(std::env::args_os().skip(1)) {
-        Ok(Task::Call(options)) => options,
+        Ok(Task::Call(options)) => *options,
         Ok(Task::Report) => return print_report(),
         Ok(Task::Help) => {
             help();

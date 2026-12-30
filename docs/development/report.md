@@ -50,22 +50,22 @@ Laptop mit Arch oder CachyOS. Diese Schritte hat niemand ausgeführt (nicht gepr
    make build
    ```
 3. Lege `web/index.html` an einen eigenen Ort mit HTTPS, zum Beispiel GitHub Pages. `SEITE` steht unten für seine Adresse, `https://…`.
-4. **Stufe 1, iPhone im selben WLAN, im Router nichts öffnen.** Nur wenn ufw läuft: `sudo ufw allow 40000/udp`.
+4. **Stufe 1, iPhone im selben WLAN, im Router nichts öffnen.** Läuft eine Firewall, frage `amsel firewall` und erlaube Gäste mit `amsel firewall allow`.
 5. Starte den Anruf:
    ```bash
-   target/release/amsel call --page=SEITE --port=40000
+   target/release/amsel call --page=SEITE
    ```
 6. Schicke den Link an das iPhone und öffne ihn in Safari.
 7. Tippe auf **Beitreten** und erlaube Kamera und Mikrofon.
 8. Achte darauf: bewegtes Testbild und Ticken auf dem iPhone; am Laptop `Connected.`. Tippe nach 30 s auf **Auflegen**; die Zusammenfassung zeigt dekodierte Bilder und eine Tonspitze über 0 %.
 9. Öffne den Link noch einmal. Er darf nicht mehr verbinden.
-10. **Stufe 2, iPhone im Mobilfunk:** Gib im Router UDP 40000 für den Laptop frei (bei IPv6 für seine feste Adresse) und wiederhole 5 bis 9. Nur mit IPv4 ergänzt du `--address=ÖFFENTLICHE_IPV4`.
-11. Lösche danach die Freigabe und, falls gesetzt, die Regel: `sudo ufw delete allow 40000/udp`.
+10. **Stufe 2, iPhone im Mobilfunk:** Gib im Router UDP 27843 für den Laptop frei (bei IPv6 für seine feste Adresse) und wiederhole 5 bis 9. Nur mit IPv4 ergänzt du `--address=ÖFFENTLICHE_IPV4`.
+11. Lösche danach die Freigabe und, falls gesetzt, die Regel: `amsel firewall remove`.
 
 | Wenn | Dann |
 | --- | --- |
 | **Beitreten** ist grau | Link ganz kopieren; die Seite muss `https://` haben. |
-| Keine Verbindung in Stufe 1 | Selbes WLAN, kein Gastnetz; ufw-Regel prüfen. |
+| Keine Verbindung in Stufe 1 | Selbes WLAN, kein Gastnetz; `amsel firewall` prüfen. |
 | Keine Verbindung nur in Stufe 2 | Freigabe und Adresse prüfen; bei DS-Lite geht nur IPv6. |
 | Bild ohne Ton | Stummschalter und Lautstärke am iPhone prüfen. |
 

@@ -184,7 +184,12 @@ fn status() -> ExitCode {
 fn by_hand(name: &str) -> String {
     let command = match name {
         "ufw" => format!("sudo ufw allow in proto udp from 192.168.0.0/16 to any port {PORT}"),
-        _ => format!("sudo firewall-cmd --permanent --add-port={PORT}/udp && sudo firewall-cmd --reload"),
+        _ => {
+            let rule = "rule family=ipv4 source address=192.168.0.0/16 port protocol=udp";
+            format!(
+                "sudo firewall-cmd --permanent --add-rich-rule='{rule} port={PORT} accept' && sudo firewall-cmd --reload"
+            )
+        }
     };
     fill(gettext("Install Amsel as a package, or set the rule yourself: {}"), &[&command])
 }

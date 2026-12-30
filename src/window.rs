@@ -583,10 +583,9 @@ impl App {
             Notice::Path(path) => self.model.way = Some(way(path, self.reach)),
             Notice::Expired => self.model.expired = true,
             Notice::Firewall(true) => {
-                self.model.firewall = None;
+                self.model.firewall = Some(Firewall::Done);
                 self.model.focus =
                     Some(Id::Copy).filter(|_| self.model.view == View::Wait).or(self.model.focus);
-                self.toast(Some(Mood::Good), gettext("The firewall lets guests in from home networks now."));
             }
             Notice::Firewall(false) => self.model.firewall = Some(Firewall::Failed),
             Notice::Code(code) => {

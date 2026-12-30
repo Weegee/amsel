@@ -116,6 +116,8 @@ pub enum Firewall {
     /// The system asks for the password.
     Asked,
     Failed,
+    /// The rule is there.
+    Done,
     /// Amsel cannot set the rule here, so it only says what helps.
     Tell(String),
 }
@@ -752,12 +754,17 @@ fn firewall(model: &Model, pen: &Pen, stack: &mut Stack, words: &dyn Fn(&Stack, 
         Firewall::Failed => gettext(
             "The firewall was not changed, so it still keeps guests out. “amsel firewall allow” in a terminal says why.",
         ),
+        Firewall::Done => gettext("The firewall lets guests in from home networks now."),
         Firewall::Tell(text) => text.clone(),
     };
     stack.space(20.0);
     let size = (pen.em * 1.5).round();
     let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
-    stack.items.push(Item::Icon { at, path: sign(Mood::Warn), colour: rgb(0xe08a00) });
+    let (mood, colour) = match state {
+        Firewall::Done => (Mood::Good, rgb(0x27ae60)),
+        _ => (Mood::Warn, rgb(0xe08a00)),
+    };
+    stack.items.push(Item::Icon { at, path: sign(mood), colour });
     stack.space(size + 6.0);
     stack.text(words(stack, text), Align::Middle);
     let again = matches!(state, Firewall::Failed);
@@ -1603,6 +1610,7 @@ mod tests {
             (Firewall::Ask { sure: false }, (true, true)),
             (Firewall::Asked, (false, false)),
             (Firewall::Failed, (true, false)),
+            (Firewall::Done, (false, false)),
             (Firewall::Tell("“amsel firewall allow” lets them in.".into()), (false, false)),
         ] {
             model.firewall = Some(state.clone());

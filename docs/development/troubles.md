@@ -40,7 +40,7 @@ Antworten von Router, STUN-Server und Vermittler zählen nicht als Zeichen eines
 | Kodierer liefert nichts | `encoder-stuck` | Aus Zählern (`counters_which_stand_still_become_troubles`); im Anruf nicht auslösbar, ohne einen Schalter dafür ins Programm zu bauen |
 | Netz weg oder gewechselt | `interrupted`, `offline`, `call-lost` | Anruf (`interrupted`, `faults`) |
 | Netz verliert Pakete, langsam, schmal | `loss`, `loss-out`, `sound-gaps`, `delay`, `network-narrow` | Anruf (`troubles`, `devices`, `faults`) |
-| Gegenseite nicht da, Router oder Firewall sperrt | `no-answer`, `nobody-heard` | Anruf (`unheard`) |
+| Gegenseite nicht da, Router oder Firewall sperrt | `no-answer`, `nobody-heard`; die Firewall des Rechners erkennt Amsel schon vor dem Anruf (`src/firewall.rs`) | Anruf (`unheard`, `tests/outside.py ufw firewalld`) |
 | VPN sperrt das Heimnetz | `vpn-closed` | Anruf (`tests/outside.py vpn-closed`) |
 | Mit VPN kommt nichts vom Gast | `vpn-unheard` statt `nobody-heard` | Verlauf |
 | Netz oder VPN des Anrufers wechselt | im Anruf `network-changed`, davor `link-outdated` | Anruf (`tests/outside.py vpn-late`), Verlauf (`link-outdated`) |

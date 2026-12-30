@@ -60,9 +60,9 @@ fn unhex(text: &str) -> Option<String> {
 /// A value of a file of the form NAME=value, with or without quotes.
 fn value(file: &Path, name: &str) -> Option<String> {
     let text = std::fs::read_to_string(file).ok()?;
-    let found =
+    let mut found =
         text.lines().filter_map(|line| line.trim().strip_prefix(name)?.trim_start().strip_prefix('='));
-    Some(found.last()?.trim().trim_matches(['"', '\'']).to_lowercase())
+    Some(found.next_back()?.trim().trim_matches(['"', '\'']).to_lowercase())
 }
 
 /// ufw as it is set up below this folder, “/” but in tests.

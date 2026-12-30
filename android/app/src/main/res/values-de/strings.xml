@@ -48,7 +48,7 @@
     <string name="failed_network">Kein Netz. Schalte WLAN oder Mobilfunk ein und versuche es noch einmal.</string>
     <string name="failed_expired">Der Link ist abgelaufen. Erzeuge einen neuen.</string>
     <string name="failed_left">Dein Gast ging, bevor der Anruf begann. Erzeuge einen neuen Link.</string>
-    <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, oder dieses Netz sperrt Anrufe. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk.</string>
+    <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder eine Firewall am Computer der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person die Firewall dort öffnen: „amsel firewall allow“.</string>
     <string name="failed_no_answer_vpn">Keine Verbindung. Vielleicht sperrt dein VPN sie: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann versuche es noch einmal. Der Link kann auch abgelaufen sein.</string>
     <string name="vpn_closed">Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch. Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz und erzeuge dann einen neuen Link.</string>
     <string name="vpn_unheard">Von deinem Gast ist noch nichts angekommen. Hat er schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann erzeuge einen neuen Link.</string>

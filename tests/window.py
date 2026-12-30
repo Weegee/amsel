@@ -61,7 +61,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
-THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble")
+THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble", "firewall")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
@@ -741,6 +741,86 @@ def in_trouble(desktop, browser, page_url):
         amsel.stop()
 
 
+PKEXEC = """#!/bin/sh
+echo "$@" >>"RUN/asked"
+exit $(cat "RUN/answer")
+"""
+
+
+def behind_a_firewall(desktop, page_url):
+    """ufw is on, as far as its files say: the question, both answers, and that it is asked once.
+
+    A stand-in for pkexec notes what it was to start and answers as the person would. What the helper
+    does to a real ufw is up to tests/outside.py.
+    """
+    helper = pathlib.Path("/usr/lib/amsel/amsel-firewall")
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(pathlib.Path(call.PROGRAM).parent / "amsel-firewall", helper)
+    helper.chmod(0o755)
+    pathlib.Path("/etc/ufw/ufw.conf").write_text("ENABLED=yes\n")
+    programs = RUN / "bin"
+    programs.mkdir(exist_ok=True)
+    (programs / "pkexec").write_text(PKEXEC.replace("RUN", str(RUN)))
+    (programs / "pkexec").chmod(0o755)
+    desktop.env["PATH"] = f"{programs}:{desktop.env['PATH']}"
+    asked, state = RUN / "asked", RUN / "state-firewall/amsel"
+    asked.unlink(missing_ok=True)
+
+    def questions():
+        return asked.read_text().splitlines() if asked.exists() else []
+
+    def press(amsel, widget):
+        """Tab goes to this widget, if it is there, and Space presses it."""
+        for _ in range(12):
+            if (amsel.seen("focus") or [{}])[-1].get("widget") == widget:
+                desktop.keys("-k", "space")
+                return True
+            desktop.keys("-k", "Tab")
+        return False
+
+    def opened():
+        amsel = amsel_for(desktop, page_url)
+        amsel.link()
+        time.sleep(1)
+        return amsel
+
+    amsel = opened()
+    try:
+        desktop.keys("-k", "Escape")
+        desktop.shot("firewall-1-question")
+        call.check(not questions(), "nobody is asked for a password before a button is pressed")
+        (RUN / "answer").write_text("126")
+        call.check(press(amsel, "allowfirewall"), "the window has the button to allow guests")
+        wait_for("the system is asked", questions)
+        time.sleep(1)
+        desktop.shot("firewall-2-refused")
+        call.check(questions() == [f"{helper} allow"], "the system is to start the helper with one word")
+        call.check(not (state / "firewall-allowed").exists(), "a closed question for the password changes nothing")
+        (RUN / "answer").write_text("0")
+        call.check(press(amsel, "allowfirewall"), "the window lets the person try again")
+        wait_for("the rule is noted", (state / "firewall-allowed").exists)
+        time.sleep(1)
+        desktop.shot("firewall-3-allowed")
+        call.check(len(questions()) == 2, "each press asks once")
+    finally:
+        amsel.stop()
+    (state / "firewall-allowed").unlink(missing_ok=True)
+    amsel = opened()
+    try:
+        call.check(press(amsel, "notnow"), "the window has the button for “Not now”")
+        wait_for("the answer is noted", (state / "firewall-later").exists)
+        desktop.shot("firewall-4-later")
+    finally:
+        amsel.stop()
+    amsel = opened()
+    try:
+        desktop.shot("firewall-5-next-call")
+        call.check(not press(amsel, "allowfirewall"), "the next call does not ask again")
+        call.check(len(questions()) == 2, "and nobody is asked for a password")
+    finally:
+        amsel.stop()
+
+
 def failure(desktop, page_url, theme):
     """A port which is taken shows the view for errors."""
     taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -887,6 +967,8 @@ def main(arguments):
                     by_hand(desktop, browser, page_url)
                 elif theme == "trouble":
                     in_trouble(desktop, browser, page_url)
+                elif theme == "firewall":
+                    behind_a_firewall(desktop, page_url)
                 else:
                     whole_call(desktop, browser, page_url, theme, measure)
                     if not measure:

@@ -243,6 +243,21 @@ mod tests {
         thread.join().unwrap();
     }
 
+    /// Two computers at home which both run Amsel have the same port, but one router.
+    #[test]
+    fn a_port_which_another_device_has_is_replaced() {
+        let external = "<NewExternalIPAddress>203.0.113.9</NewExternalIPAddress>";
+        let taken = "<errorCode>718</errorCode>";
+        let (address, thread) =
+            router(vec![(200, external.into()), (500, taken.into()), (200, String::new())]);
+        let control = Control { address, path: "/x".into(), service: "s".into() };
+        let opened = control.open("192.0.2.5:27843".parse().unwrap(), soon()).unwrap();
+        assert!(*opened.ip() == Ipv4Addr::new(203, 0, 113, 9) && opened.port() >= 40000, "{opened}");
+        let asked = thread.join().unwrap();
+        assert!(asked[2].contains(&format!("<NewExternalPort>{}<", opened.port())), "{}", asked[2]);
+        assert!(asked[2].contains("<NewInternalPort>27843<"), "{}", asked[2]);
+    }
+
     #[test]
     fn only_the_router_is_believed() {
         assert!(url("http://192.0.2.1:49000/igd.xml", "192.0.2.1".parse().unwrap()).is_some());

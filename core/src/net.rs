@@ -1725,6 +1725,19 @@ mod tests {
     }
 
     #[test]
+    fn a_taken_usual_port_gives_way_to_a_free_one() {
+        let here = IpAddr::from([127, 0, 0, 1]);
+        let mut place = Place::find(&[]);
+        (place.outward, place.near) = (vec![here], Vec::new());
+        // Whatever is free now stands for the usual port.
+        let usual = UdpSocket::bind((here, 0)).unwrap().local_addr().unwrap().port();
+        let (sockets, _) = settle_usual(&mut place, usual).unwrap();
+        assert!(sockets.iter().all(|(_, at)| at.port() == usual), "the usual port is free");
+        let (others, _) = settle_usual(&mut place, usual).unwrap();
+        assert!(others.iter().all(|(_, at)| at.port() != usual && at.port() != 0), "it is taken");
+    }
+
+    #[test]
     fn an_invited_guest_exchanges_media() {
         let mut host = host();
         let mut guest = TestGuest::new(&host, "abcd", None);
