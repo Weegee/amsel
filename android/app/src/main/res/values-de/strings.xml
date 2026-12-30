@@ -186,6 +186,41 @@
     <string name="next">Weiter</string>
     <string name="tour_done">Fertig</string>
 
+    <!-- Contacts -->
+    <string name="contacts">Kontakte</string>
+    <string name="contacts_about">Rufst du einen Kontakt an, zeigt sein Telefon eine Mitteilung, du verschickst also keinen Link. Er erreicht dich nur, solange Amsel auf einen Gast wartet: „Link erstellen“ antippen.</string>
+    <string name="add_contact">Kontakt hinzufügen</string>
+    <string name="their_name">Name des Kontakts</string>
+    <string name="your_name">Dein Name, wie der Kontakt ihn sieht</string>
+    <string name="show_code">Code zeigen</string>
+    <string name="code_text">Öffne auf dem Telefon von %1$s Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne diesen Code, oder schicke den Link. Lass Amsel offen, bis der Kontakt hinzugefügt ist: Komm nach dem Schicken hierher zurück. Der Code gilt 60 Minuten.</string>
+    <string name="code_description">Code, den das andere Telefon scannt</string>
+    <string name="call_contact">%1$s anrufen</string>
+    <string name="remove_contact">%1$s entfernen</string>
+    <string name="remove_question">%1$s entfernen? Um wieder anzurufen, müsst ihr euch neu hinzufügen.</string>
+    <string name="name_needed">Gib beide Namen ein, je höchstens 60 Zeichen.</string>
+    <string name="name_taken">Du hast schon einen Kontakt %1$s.</string>
+    <string name="contact_added">%1$s hinzugefügt.</string>
+    <string name="contact_expired">Niemand hat den Link geöffnet. Füge %1$s neu hinzu, dann gibt es einen neuen Code.</string>
+    <string name="contact_left">Das Telefon war weg, bevor der Kontakt gespeichert war. Füge %1$s neu hinzu.</string>
+    <string name="contact_port">Ein anderer Anruf belegt den Port deiner Kontakte. Beende ihn und versuche es erneut.</string>
+    <string name="contact_failed">%1$s wurde nicht hinzugefügt. Versuche es erneut.</string>
+    <string name="contacts_unreadable">Die Schlüssel deiner Kontakte lassen sich nicht lesen. Lösche die Daten von Amsel in den Android-Einstellungen und füge sie neu hinzu.</string>
+    <string name="contacts_unwritten">Das ließ sich nicht speichern.</string>
+    <string name="ring_sending">%1$s wird angerufen …</string>
+    <string name="ring_sent">Eine Mitteilung ist unterwegs zu %1$s.</string>
+    <string name="ring_gone">Das Telefon von %1$s nimmt keine Mitteilungen mehr an. Entferne den Kontakt und füge ihn neu hinzu.</string>
+    <string name="ring_refused">Die Mitteilung an %1$s wurde abgelehnt. Schicke stattdessen den Link.</string>
+    <string name="ring_silent">Die Mitteilung an %1$s ließ sich nicht senden. Prüfe deine Verbindung oder schicke den Link.</string>
+    <string name="ring_keys">Die Schlüssel von %1$s lassen sich nicht lesen oder schreiben. Schicke stattdessen den Link.</string>
+    <string name="ring_body">Eingehender Anruf. Zum Öffnen tippen.</string>
+    <string name="contacts_can_call">Deine Kontakte können dich anrufen, solange Amsel hier wartet.</string>
+    <string name="contacts_blocked">Eine andere App belegt den Port deiner Kontakte, sie können dich gerade nicht anrufen.</string>
+    <string name="contact_explain">Bis du annimmst, sieht und hört der Kontakt nichts.</string>
+    <string name="contact_calls">%1$s ruft an</string>
+    <string name="tour_contacts_title">Kontakte</string>
+    <string name="tour_contacts">Füge jemanden hinzu, der die Amsel-Webseite auf dem Startbildschirm hat. Rufst du an, zeigt sein Telefon eine Mitteilung.</string>
+
     <string-array name="help_titles">
         <item>Was ist das?</item>
         <item>So fängst du an</item>
@@ -211,10 +246,10 @@
         <item>Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, tippe darauf. Ist keiner rot, stell dein Gerät lauter und bitte die andere Seite, auch nachzusehen. Unter „Mehr“ kannst du den Lautsprecher wählen.</item>
         <item>Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.</item>
         <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
-        <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum.</item>
+        <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum. Oder füge die andere Person auf der Startseite unter „Kontakte“ hinzu: Rufst du an, zeigt ihr Telefon dann eine Mitteilung.</item>
         <item>Im selben WLAN ist nichts nötig. Für einen Gast anderswo bittet Amsel deinen Router, einen Weg zu öffnen. Viele Router verbieten das: Suche in seinen Einstellungen nach „Portfreigabe“ oder „UPnP“. Im Mobilfunk gibt es oft gar keinen Weg. Dann hilft ein eigener Vermittler, den du unter „Einstellungen“, „Manuell: eigene Vermittler“ einrichtest: ein TURN-Server oder ein Konto bei Cloudflare in fast jedem Netz. Dein Gast muss nichts einrichten.</item>
         <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
-        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den Häkchen zu den Knöpfen und zu „Erweitert“ gewählt hast, die Adresse deiner Gastseite, falls du sie geändert hast, deine eigenen Vermittler mit ihren verschlüsselten Schlüsseln und ein Protokoll deiner Anrufe der letzten 14 Tage. Das Protokoll enthält Zahlen und Stichworte, keinen Link, Schlüssel und keine Adresse. Zum Löschen öffne unter „Mehr“ oder in den „Einstellungen“ „Wie es dem Anruf geht“ und tippe auf „Protokoll löschen“. Wenn du einen Link erzeugst, fragt Amsel vielleicht deinen Router und einen öffentlichen Server von Cloudflare nach einem Weg; der Server sieht dann deine IP-Adresse. Unter „Einstellungen“ gibt es einen Schalter dagegen.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den Häkchen zu den Knöpfen und zu „Erweitert“ gewählt hast, die Adresse deiner Gastseite, falls du sie geändert hast, deine eigenen Vermittler mit ihren verschlüsselten Schlüsseln und ein Protokoll deiner Anrufe der letzten 14 Tage. Das Protokoll enthält Zahlen und Stichworte, keinen Link, Schlüssel und keine Adresse. Zum Löschen öffne unter „Mehr“ oder in den „Einstellungen“ „Wie es dem Anruf geht“ und tippe auf „Protokoll löschen“. Gespeichert sind auch deine Kontakte: Ihre Schlüssel sind mit dem Android Keystore versiegelt und in keiner Sicherung. Ein Anruf bei einem Kontakt schickt eine Mitteilung über den Push-Dienst seines Telefons; der sieht deine IP-Adresse, kann den Link aber nicht lesen. Wenn du einen Link erzeugst, fragt Amsel vielleicht deinen Router und einen öffentlichen Server von Cloudflare nach einem Weg; der Server sieht dann deine IP-Adresse. Unter „Einstellungen“ gibt es einen Schalter dagegen.</item>
     </string-array>
     <string name="hide">Ausblenden</string>
     <string name="restart_camera">Kamera aus und an</string>

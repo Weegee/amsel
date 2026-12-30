@@ -42,6 +42,16 @@ Einen wiederhergestellten Kontakt kannst du vom Telefon aus anrufen. Wurde der S
 
 Ohne das Kennwort kann niemand die Datei öffnen. Sie enthält die Schlüssel deiner Kontakte, gib sie also niemandem.
 
+## Mit der Android-App
+
+1. Tippe auf der Startseite auf „Kontakte“, dann auf „Kontakt hinzufügen“.
+2. Gib den Namen des Kontakts und deinen ein, dann tippe auf „Code zeigen“.
+3. Öffne auf dem iPhone Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code, oder füge den geschickten Link ein. Lass Amsel offen, bis es den Kontakt meldet: Komm nach dem Schicken des Links zurück.
+
+„Anrufen“ zeigt die Warteseite und schickt die Mitteilung. „Entfernen“ vergisst den Kontakt.
+
+Ein Kontakt erreicht dich nur, solange Amsel auf deinem Telefon auf einen Gast wartet. Die Schlüssel bleiben auf dem Telefon, mit dem Android Keystore versiegelt, und sind in keiner Sicherung.
+
 ## Anzeigen und entfernen
 
 ```sh

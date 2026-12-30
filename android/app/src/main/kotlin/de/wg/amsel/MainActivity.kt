@@ -105,6 +105,9 @@ class MainActivity : Activity() {
     var explained: Boolean
         get() = kept.getBoolean("explained", false)
         set(value) = kept.edit().putBoolean("explained", value).apply()
+    var metContacts: Boolean
+        get() = kept.getBoolean("met_contacts", false)
+        set(value) = kept.edit().putBoolean("met_contacts", value).apply()
     var always: Boolean
         get() = kept.getBoolean("always", false)
         set(value) = kept.edit().putBoolean("always", value).apply()
@@ -127,6 +130,9 @@ class MainActivity : Activity() {
             kept.edit().putBoolean("advanced", value).apply()
             draw()
         }
+
+    /** The contact to be rung by the call which is being prepared. */
+    private var ringing: String? = null
 
     /** The card which was last there, for the tests. */
     private var carded = ""
@@ -170,6 +176,10 @@ class MainActivity : Activity() {
         on(R.id.third) { Call.hangUp() }
         on(R.id.settings) { more.show(More.Page.SETTINGS) }
         on(R.id.set_up) { more.show(More.Page.RELAYS) }
+        on(R.id.contacts_open) {
+            more.show(More.Page.CONTACTS)
+            tour.contacts()
+        }
         on(R.id.open) { join(field.text.toString()) }
         field.setOnEditorActionListener { _, _, _ ->
             join(field.text.toString())
@@ -204,6 +214,12 @@ class MainActivity : Activity() {
         unexplain()
         if (!isChangingConfigurations) Call.look(this, false)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        // Nobody sees the code any more, and what waits for the phone holds the port.
+        if (isFinishing) more.contacts.leave()
+        super.onDestroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -322,9 +338,23 @@ class MainActivity : Activity() {
                 startActivity(Intent.createChooser(send, null))
             }
             Stage.OVER -> Call.close()
-            Stage.START -> begin("")
+            Stage.START -> {
+                ringing = null
+                begin("")
+            }
             else -> {}
         }
+    }
+
+    /** A call to a contact: a link as for a guest, which their phone gets in a notification. */
+    fun callContact(name: String) {
+        more.close()
+        ringing = name
+        begin("")
+    }
+
+    fun hideKeyboard() {
+        currentFocus?.windowInsetsController?.hide(WindowInsets.Type.ime())
     }
 
     private fun begin(link: String) {
@@ -422,7 +452,11 @@ class MainActivity : Activity() {
             return draw()
         }
         field.setText("")
-        Call.start(this, link, may(CAMERA), guestPage)
+        val contact = ringing?.takeIf { link.isEmpty() }
+        ringing = null
+        // The contact has the guest page which was in use when they were added.
+        val theirs = contact?.let { name -> Book.load(this)?.all?.get(name)?.let { Core.contactPage(name, it) } }
+        Call.start(this, link, may(CAMERA), theirs ?: guestPage, contact)
     }
 
     private fun settings() {
@@ -477,8 +511,9 @@ class MainActivity : Activity() {
         // What to know before anybody is there, also that a guest was turned away for its keys.
         val told = Call.health.hint?.takeIf { stage == Stage.WAITING }
         val relay = if (stage == Stage.WAITING && told == null) Call.relay else 0
-        if (told != null) {
-            val words = when (told.id) {
+        val others = if (told == null) contactWords(stage) else null
+        if (told != null || others != null) {
+            val words = others ?: when (told!!.id) {
                 "keys-refused" -> getString(R.string.keys_refused_waiting)
                 "nobody-heard" -> getString(R.string.nobody_heard)
                 else -> "${getString(told.title)} ${getString(told.text)}"
@@ -513,7 +548,20 @@ class MainActivity : Activity() {
         set(R.id.second, if (blocked || shut) R.string.open_settings else R.string.copy_link)
         show(R.id.third, stage == Stage.WAITING || stage == Stage.PREPARING)
         show(R.id.paste, start)
+        show(R.id.contacts_open, start)
         show(R.id.will_ask, lacking(Ask.CALL).isNotEmpty())
+    }
+
+    /** The words of the waiting page when contacts play a part; null without. */
+    private fun contactWords(stage: Stage): String? {
+        if (stage != Stage.WAITING) return null
+        val contact = Call.ringing
+        return when {
+            contact != null -> getString(Call.rung.takeIf { it != 0 } ?: R.string.ring_sending, contact)
+            Call.reachable -> getString(R.string.waiting_text) + "\n\n" + getString(R.string.contacts_can_call)
+            Call.blocked -> getString(R.string.waiting_text) + "\n\n" + getString(R.string.contacts_blocked)
+            else -> null
+        }
     }
 
     private fun drawCall(stage: Stage) {
@@ -535,7 +583,14 @@ class MainActivity : Activity() {
             else -> 0
         }
         show(R.id.state, state != 0)
-        if (state != 0) set(R.id.state, state)
+        val caller = Call.caller
+        if (ringing && caller != null) {
+            val view = findViewById<TextView>(R.id.state)
+            val words = getString(R.string.contact_calls, caller)
+            if (view.text.toString() != words) view.text = words
+        } else if (state != 0) {
+            set(R.id.state, state)
+        }
         show(R.id.trouble, card != null)
         if (card != null) {
             findViewById<TextView>(R.id.trouble_title).text = getString(R.string.trouble_mark, getString(card.title))
@@ -550,6 +605,7 @@ class MainActivity : Activity() {
         }
         drawValues(talking)
         show(R.id.explain, ringing)
+        set(R.id.explain, if (Call.caller == null) R.string.accept_text else R.string.contact_explain)
         show(R.id.tip, stage == Stage.READY)
         show(R.id.accept, ringing || stage == Stage.READY)
         set(R.id.accept, if (ringing) R.string.accept else R.string.join)

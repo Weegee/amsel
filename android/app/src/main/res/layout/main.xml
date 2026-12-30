@@ -388,6 +388,13 @@
                 android:text="@string/cancel"
                 android:textColor="@color/ink" />
 
+            <Button
+                android:id="@+id/contacts_open"
+                style="@style/Pill.Wide"
+                android:background="@drawable/pill_soft"
+                android:text="@string/contacts"
+                android:textColor="@color/ink" />
+
             <LinearLayout
                 android:id="@+id/paste"
                 android:layout_width="match_parent"

@@ -8,6 +8,10 @@ mod app;
 mod camera;
 #[cfg(target_os = "android")]
 mod codec;
+#[cfg_attr(all(not(target_os = "android"), not(test)), expect(dead_code, reason = "only tested here"))]
+mod contacts;
+#[cfg(target_os = "android")]
+mod contactsjni;
 #[cfg(target_os = "android")]
 mod egl;
 #[cfg_attr(all(not(target_os = "android"), not(test)), expect(dead_code, reason = "only tested here"))]

@@ -28,7 +28,7 @@ object Core {
      * Runs the prepared call on this thread until it is over, and returns the last event. `ways` says
      * how a guest from outside may get in, see [Relays.ways].
      */
-    external fun run(link: String, page: String, camera: String, test: Boolean, port: Int, ways: String): String?
+    external fun run(link: String, page: String, camera: String, test: Boolean, port: Int, ways: String, contacts: String): String?
 
     /** Whether a server of this kind can have this name. */
     external fun serverOk(kind: String, name: String): Boolean
@@ -42,10 +42,28 @@ object Core {
     /** The public servers a call may ask, as the person reads them. */
     external fun publicServer(): String
 
+    /** Waits for a phone to become a contact; 0 once it is one, see android/native/src/contacts.rs. */
+    external fun addContact(page: String, me: String, name: String, port: Int, pairing: Pairing): Int
+
+    /** Stops `addContact`, or clears that wish before the next one. */
+    external fun stopAdding(stop: Boolean)
+
+    /** The notification of a call to a contact as lines; null if the keys are of no use. */
+    external fun ringContact(name: String, keys: String, link: String, body: String): String?
+
+    /** The guest page this contact has. */
+    external fun contactPage(name: String, keys: String): String?
+
+    /** The QR code of a link, a line of 0 and 1 for each row. */
+    external fun code(link: String): String?
+
     /** Waits for the next event; null once there will be none. */
     external fun next(): String?
 
     external fun command(command: String)
+
+    /** Whether this can be the name of a contact. */
+    external fun nameFits(name: String): Boolean
 
     /** The report of the running or the last call as JSON; null before the first one. */
     external fun report(version: String): String?

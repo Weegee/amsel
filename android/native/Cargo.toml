@@ -17,8 +17,10 @@ crate-type = ["cdylib"]
 [dependencies]
 amsel-core = { path = "../../core" }
 anyhow = "1"
+base64 = "0.22"
 jni = { version = "0.21", default-features = false }
 libc = "0.2"
+qrcodegen = "1.8"
 
 # The parts of Android, so that the codec of the sound can be tested on any computer.
 [target.'cfg(target_os = "android")'.dependencies]

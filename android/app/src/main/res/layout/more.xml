@@ -355,6 +355,147 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/sheet_contacts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/contacts_said"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:id="@+id/contacts_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/contacts_about"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp"
+                    android:text="@string/contacts_about" />
+                <LinearLayout
+                    android:id="@+id/contacts_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                </LinearLayout>
+                <Button
+                    android:id="@+id/contact_add"
+                    style="@style/Pill.Wide"
+                    android:layout_width="match_parent"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/add_contact"
+                    android:textColor="@color/ink" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/contacts_new"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:labelFor="@+id/contact_name"
+                    android:text="@string/their_name"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+
+                <EditText
+                    android:id="@+id/contact_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/field"
+                    android:imeOptions="actionNext|flagNoPersonalizedLearning"
+                    android:importantForAutofill="no"
+                    android:inputType="textPersonName|textCapWords"
+                    android:maxLength="60"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:labelFor="@+id/contact_me"
+                    android:text="@string/your_name"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+
+                <EditText
+                    android:id="@+id/contact_me"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/field"
+                    android:imeOptions="actionDone|flagNoPersonalizedLearning"
+                    android:importantForAutofill="no"
+                    android:inputType="textPersonName|textCapWords"
+                    android:maxLength="60"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="@color/ink"
+                    android:textSize="17sp" />
+                <Button
+                    android:id="@+id/contact_show"
+                    style="@style/Pill.Wide"
+                    android:layout_width="match_parent"
+                    android:background="@drawable/pill_main"
+                    android:text="@string/show_code"
+                    android:textColor="@color/icon_ink" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/contacts_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/contact_code_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+                <ImageView
+                    android:id="@+id/contact_code"
+                    android:layout_width="240dp"
+                    android:layout_height="240dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:contentDescription="@string/code_description" />
+                <Button
+                    android:id="@+id/contact_share"
+                    style="@style/Pill.Wide"
+                    android:layout_width="match_parent"
+                    android:background="@drawable/pill_main"
+                    android:text="@string/share_link"
+                    android:textColor="@color/icon_ink" />
+                <Button
+                    android:id="@+id/contact_cancel"
+                    style="@style/Pill.Wide"
+                    android:layout_width="match_parent"
+                    android:background="@drawable/pill_soft"
+                    android:text="@string/cancel"
+                    android:textColor="@color/ink" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/sheet_health"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

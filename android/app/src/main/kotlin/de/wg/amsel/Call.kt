@@ -109,6 +109,24 @@ object Call {
     enum class ReportState { NONE, SENDING, SENT, UNSENT }
     var reportState = ReportState.NONE
         private set
+
+    /** The contact this call rings, and what became of the notification: a sentence, 0 before. */
+    var ringing: String? = null
+        private set
+    var rung = 0
+        private set
+
+    /** Contacts can call while this call waits. */
+    var reachable = false
+        private set
+
+    /** Another app has their port, so they cannot. */
+    var blocked = false
+        private set
+
+    /** The contact who is calling; null for a guest with the link of this call. */
+    var caller: String? = null
+        private set
     private var focus: AudioFocusRequest? = null
 
     /** False while no window of the app is to be seen. */
@@ -168,7 +186,7 @@ object Call {
      * Begins a call: as the guest of a link, or without one as the host with a new link to the
      * guest page `page`. A link is that address and a fragment, which no server ever sees.
      */
-    fun start(context: Context, joined: String, mayFilm: Boolean, page: String) {
+    fun start(context: Context, joined: String, mayFilm: Boolean, page: String, contact: String? = null) {
         if (stage.running) return
         val app = context.applicationContext
         val trial = trial
@@ -191,6 +209,15 @@ object Call {
         guest = joined.isNotEmpty()
         linked = false
         reportState = ReportState.NONE
+        ringing = contact
+        rung = 0
+        caller = null
+        // A guest is nobody a contact could call.
+        val book = if (guest) null else Book.load(app)
+        val contacts = book?.lines().orEmpty()
+        val port = trial?.port ?: book?.port ?: 0
+        reachable = contacts.isNotEmpty()
+        blocked = false
         rested = false
         cameras = if (mayFilm && trial?.films != false) camerasOf(app) else emptyList()
         chosen = 0
@@ -213,7 +240,7 @@ object Call {
             // Sound and pictures leave from this thread.
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val ways = if (joined.isEmpty()) Relays(app).ways() else Relays(app).public()
-            val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0, ways)
+            val last = Core.run(joined, page, first, trial != null, port, ways, contacts)
             // The next call has events of its own; this one has to have read all of its.
             events.join()
             main.post { heard(app, last ?: "failed\tother") }
@@ -294,9 +321,17 @@ object Call {
                 seenBy = said[4]
                 seenNames = said.getOrElse(6) { "" }
                 stage = Stage.WAITING
+                ringing?.let { ring(app, it, said[1]) }
+            }
+            "contacts-blocked" -> {
+                reachable = false
+                blocked = true
             }
             "ready" -> stage = Stage.READY
-            "ringing" -> stage = Stage.RINGING
+            "ringing" -> {
+                caller = said.getOrNull(1)?.takeIf(String::isNotEmpty)
+                stage = Stage.RINGING
+            }
             "connected" -> {
                 code = said[1]
                 // A new connection says it anew.
@@ -360,6 +395,18 @@ object Call {
             else -> return
         }
         tell()
+    }
+
+    private fun ring(app: Context, contact: String, url: String) {
+        thread(name = "ring") {
+            val became = Ring.send(app, contact, url)
+            main.post {
+                if (link != url) return@post
+                rung = became
+                seen("rung")
+                tell()
+            }
+        }
     }
 
     private fun talk() {

@@ -26,6 +26,7 @@ use jni::sys::{jboolean, jint, jstring};
 use ndk::native_window::NativeWindow;
 
 use crate::codec::held;
+use crate::contacts;
 use crate::outside::{plan, server, told};
 use crate::receiving::{Receiver, Screen};
 use crate::sending::{Own, Sender};
@@ -124,7 +125,7 @@ impl Front for Teller {
                 format!("connected\t{code}\t{first}\t{}", reach.seen_by())
             }
             Event::Ready => "ready".into(),
-            Event::Ringing { .. } => "ringing".into(),
+            Event::Ringing { caller } => format!("ringing\t{}", caller.unwrap_or("")),
             Event::Accepted => "accepted".into(),
             Event::FirstFrame { .. } => "picture".into(),
             Event::Interrupted => "interrupted".into(),
@@ -190,6 +191,8 @@ struct Wish {
     port: u16,
     /// How a guest from outside may get in, see `outside::plan`.
     ways: String,
+    /// One line per contact: name, tab, what `contact::Saved::text` gave.
+    contacts: String,
 }
 
 fn run(wish: &Wish) -> Result<String> {
@@ -209,10 +212,14 @@ fn run(wish: &Wish) -> Result<String> {
     let (plan, without) = plan(&wish.ways);
     let meet = if plan.public.is_empty() { None } else { Line::threads().ok() };
     let scout = join.is_none().then(|| Scout::start(plan));
+    let (callers, port, blocked) = contacts::waiting(&wish.contacts, wish.port);
+    if blocked {
+        let _ = teller.send("contacts-blocked".into());
+    }
     let settings = Settings {
         page: wish.page.clone(),
         addresses: Vec::new(),
-        port: wish.port,
+        port,
         size: SIZE,
         source,
         join,
@@ -220,7 +227,7 @@ fn run(wish: &Wish) -> Result<String> {
         remove_noise: true,
         scout: RefCell::new(scout),
         meet: RefCell::new(meet),
-        contacts: Default::default(),
+        contacts: RefCell::new(callers),
         timeline: current.timeline.clone(),
     };
     let mut phone = Phone {
@@ -365,6 +372,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
     test: jboolean,
     port: jint,
     ways: JString,
+    contacts: JString,
 ) -> jstring {
     let wish = Wish {
         link: text(&mut env, &link),
@@ -373,6 +381,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         test: test != 0,
         port: u16::try_from(port).unwrap_or(0),
         ways: text(&mut env, &ways),
+        contacts: text(&mut env, &contacts),
     };
     let last = run(&wish).unwrap_or_else(|e| {
         // The cause is for the tests alone: it may name an address, so the app neither shows nor logs it.

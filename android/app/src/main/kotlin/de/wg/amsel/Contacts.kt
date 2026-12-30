@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package de.wg.amsel
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.concurrent.thread
+
+/** The page “Contacts” of the sheet: the list, a name for a new one, and the code its phone scans. */
+class Contacts(private val activity: MainActivity) {
+    private enum class Step { LIST, NAME, CODE }
+
+    private var view = Step.LIST
+    private var link = ""
+    private var said = ""
+
+    /** The number of the pairing on screen; what an older one still tells is dropped. */
+    private var turn = 0
+    private var adding: Thread? = null
+
+    private val list: LinearLayout = find(R.id.contacts_rows)
+    private val name: EditText = find(R.id.contact_name)
+    private val me: EditText = find(R.id.contact_me)
+
+    init {
+        on(R.id.contact_add) {
+            said = ""
+            name.setText("")
+            me.setText(Book.load(activity)?.me.orEmpty())
+            go(Step.NAME)
+            name.requestFocus()
+        }
+        on(R.id.contact_show) { add(name.text.toString().trim(), me.text.toString().trim()) }
+        on(R.id.contact_share) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+            activity.startActivity(Intent.createChooser(send, null))
+        }
+        on(R.id.contact_cancel) { back() }
+        me.setOnEditorActionListener { _, _, event ->
+            // A key of a keyboard comes twice, going down and up.
+            if (event == null || event.action == KeyEvent.ACTION_DOWN) find<View>(R.id.contact_show).performClick()
+            true
+        }
+    }
+
+    private fun <T : View> find(id: Int): T = activity.findViewById(id)
+
+    private fun on(id: Int, action: () -> Unit) = find<View>(id).setOnClickListener { action() }
+
+    private fun shown(id: Int, shown: Boolean) {
+        find<View>(id).visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
+    /** True if there was a step to go back from. */
+    fun back(): Boolean {
+        if (view == Step.LIST) return false
+        leave()
+        said = ""
+        draw()
+        return true
+    }
+
+    /** Stops what waits for a phone. */
+    fun leave() {
+        if (adding != null) Core.stopAdding(true)
+        turn++
+        link = ""
+        view = Step.LIST
+    }
+
+    private fun go(wanted: Step) {
+        view = wanted
+        draw()
+    }
+
+    fun draw() {
+        val book = Book.load(activity)
+        shown(R.id.contacts_list, view == Step.LIST)
+        shown(R.id.contacts_new, view == Step.NAME)
+        shown(R.id.contacts_code, view == Step.CODE)
+        // The other phone needs a moment to scan it.
+        find<View>(R.id.contacts_code).keepScreenOn = view == Step.CODE
+        find<TextView>(R.id.contacts_said).text = if (book == null) activity.getString(R.string.contacts_unreadable) else said
+        shown(R.id.contacts_said, book == null || said.isNotEmpty())
+        shown(R.id.contact_add, book != null)
+        list.removeAllViews()
+        for (contact in book?.all?.keys?.sortedBy { it.lowercase() }.orEmpty()) list.addView(row(contact))
+    }
+
+    private fun row(contact: String): View {
+        val row = activity.layoutInflater.inflate(R.layout.contact, list, false)
+        row.findViewById<TextView>(R.id.contact_row_name).text = contact
+        row.findViewById<Button>(R.id.contact_call).run {
+            contentDescription = activity.getString(R.string.call_contact, contact)
+            setOnClickListener { activity.callContact(contact) }
+        }
+        row.findViewById<Button>(R.id.contact_remove).run {
+            contentDescription = activity.getString(R.string.remove_contact, contact)
+            setOnClickListener { askToRemove(contact) }
+        }
+        return row
+    }
+
+    private fun askToRemove(contact: String) {
+        AlertDialog.Builder(activity)
+            .setMessage(activity.getString(R.string.remove_question, contact))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.remove) { _, _ ->
+                val gone = Book.change(activity) { Book.Contacts(it.port, it.me, it.all - contact) }
+                said = if (gone) "" else activity.getString(R.string.contacts_unwritten)
+                draw()
+                Call.seen("contact\tremoved")
+            }
+            .show()
+    }
+
+    private fun add(contact: String, own: String) {
+        val book = Book.load(activity)
+        said = when {
+            book == null -> ""
+            !Core.nameFits(contact) || !Core.nameFits(own) -> activity.getString(R.string.name_needed)
+            contact in book.all -> activity.getString(R.string.name_taken, contact)
+            // One at a time: the one before may still hold the port.
+            adding?.isAlive == true -> activity.getString(R.string.preparing)
+            else -> ""
+        }
+        if (book == null || said.isNotEmpty()) return draw()
+        Book.change(activity) { Book.Contacts(it.port, own, it.all) }
+        val mine = ++turn
+        val app = activity.applicationContext
+        val port = Call.trial?.port?.takeIf { it != 0 } ?: book.port
+        val page = activity.guestPage
+        val pairing = object : Pairing {
+            private var held = "" to 0
+
+            override fun link(url: String) {
+                activity.runOnUiThread { if (mine == turn) code(url, contact) }
+            }
+
+            override fun hold(keys: String, port: Int): Boolean {
+                held = keys to port
+                // A trial write: if the keys cannot be kept, the phone is not told that they are.
+                return Book.change(app) { it }
+            }
+
+            override fun keep() = Book.change(app) {
+                Book.Contacts(held.second, own, it.all + (contact to held.first))
+            }
+        }
+        Core.stopAdding(false)
+        adding = thread(name = "contact") {
+            val end = Core.addContact(page, own, contact, port, pairing)
+            activity.runOnUiThread { if (mine == turn) ended(end, contact) }
+        }
+        activity.hideKeyboard()
+    }
+
+    private fun code(url: String, contact: String) {
+        link = url
+        said = ""
+        find<TextView>(R.id.contact_code_text).text = activity.getString(R.string.code_text, contact)
+        find<ImageView>(R.id.contact_code).setImageBitmap(Core.code(url)?.let(::picture))
+        go(Step.CODE)
+        Call.seen("pair\t$url")
+    }
+
+    private fun ended(end: Int, contact: String) {
+        link = ""
+        said = activity.getString(
+            when (end) {
+                0 -> R.string.contact_added
+                2 -> R.string.contact_expired
+                3 -> R.string.contact_left
+                4 -> R.string.failed_network
+                5 -> R.string.contact_port
+                else -> R.string.contact_failed
+            }, contact
+        )
+        go(Step.LIST)
+        Call.seen("contact\t$end")
+    }
+
+    /** One pixel for each module, with the quiet margin; scaled up without smoothing. */
+    private fun picture(code: String): Bitmap {
+        val rows = code.split('\n')
+        val edge = 4
+        val side = rows.size + 2 * edge
+        val pixels = IntArray(side * side) { Color.WHITE }
+        rows.forEachIndexed { y, row ->
+            row.forEachIndexed { x, c -> if (c == '1') pixels[(y + edge) * side + x + edge] = Color.BLACK }
+        }
+        val small = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+        val scale = 8
+        return Bitmap.createScaledBitmap(small, side * scale, side * scale, false)
+    }
+}

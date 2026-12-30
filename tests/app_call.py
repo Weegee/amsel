@@ -27,6 +27,7 @@ import time
 from playwright.sync_api import Error, sync_playwright
 
 import call
+import contacts
 import outside
 from call import Amsel, Guests, Stop, check, frame_counts, mark, only_resent, private, rtp, stats, until
 
@@ -335,6 +336,67 @@ class App:
         # too, with the program and with Chromium. WebKit does not offer that yet.
         agreed = dict(zip(("version", "key_exchange", "cipher"), told[-1][12:])) if told and told[-1][12] else None
         call.transport(browser, [], agreed)
+
+
+def app_has_contacts(playwright, page_url, address):
+    """A browser with the guest page on its home screen becomes a contact of the app, calls it and
+    is removed again. The push service is out of reach, which the app has to say."""
+    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en-US")
+    app = App(port=call.PORT)
+    app.tap("contacts_open")
+    app.ui("the first visit of the contacts brings their step", "tour", "1")
+    app.picture("contacts-step")
+    app.does("“Done” closes it", lambda: app.tap("tour_next"), "tour", "closed")
+    app.tap("contact_add")
+    app.tap("contact_name")
+    # The first Enter is “Next” and moves on, the second one shows the code.
+    for name in ("Mia", "Ben"):
+        adb("shell", "input", "text", name)
+        adb("shell", "input", "keyevent", "66")
+    shown = lambda: [line[2] for line in app.events("ui") if line[1] == "pair"]
+    if not check(soon(shown), "the app shows the code of a link for the phone"):
+        raise Stop
+    time.sleep(1)
+    app.picture("contact-code")
+    check(not app.box("contacts_said"), "nothing else is said above the code, also after a key of a keyboard")
+    subprocess.run(["ip", "addr", "replace", f"{address}/32", "dev", "lo"], check=True)
+    if not any(thread.name == "relay" for thread in threading.enumerate()):
+        threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
+    browser = playwright.chromium.launch(args=call.CHROMIUM)
+    try:
+        context = browser.new_context()
+        context.add_init_script(contacts.PHONE)
+        phone = context.new_page()
+        phone.goto(page_url)
+        phone.wait_for_function("document.body.dataset.view === 'contacts'")
+        added = phone.evaluate("text => book.add(text).then(() => 'added', error => error.message)", shown()[0])
+        check(added == "added", f"the page takes the link of the app: {added}")
+        app.ui("and the app says that it has the contact", "contact", "0")
+        app.picture("contacts")
+        stored = adb("shell", f"run-as {APP} sh -c 'cat no_backup/contacts | grep -a -c -e Mia -e card'")
+        check(stored.strip() == "0", "the file of the contacts is sealed and outside the backup")
+        app.tap("contact_call")
+        app.need("link", 30)
+        app.ui("the app says what became of the notification", "rung", timeout=40)
+        app.picture("contact-ringing")
+        kept = phone.evaluate("async () => book.link((await book.list())[0].id)")
+        guest = Guests(browser, {"browser": "chromium", "size": 540})
+        guest.open(f"{page_url}#{kept}")
+        caller = app.event("ringing", 30)
+        check(caller is not None and caller[1:] == ["Mia"], f"the contact calls while the app waits: {caller}")
+        time.sleep(1)
+        app.picture("contact-calls")
+        app.tap("decline")
+        app.need("ended", 20)
+    finally:
+        browser.close()
+    app = App()
+    app.tap("contacts_open")
+    app.tap("contact_remove")
+    check(dialog("button1"), "removing a contact asks first")
+    app.ui("and then forgets it", "contact", "removed")
+    app.back()
+    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "de-DE")
 
 
 def relay(address, port):
@@ -1406,6 +1468,7 @@ def main():
                                      ("app-host-webkit",
                                       lambda: Tries().run(lambda tries: app_is_host(
                                           playwright, page_url, address, "webkit", tries))),
+                                     ("app-contacts", lambda: app_has_contacts(playwright, page_url, address)),
                                      # Last: they forget what the app has kept.
                                      ("app-allows", lambda: app_allows(page_url)),
                                      ("app-refuses", app_refuses),

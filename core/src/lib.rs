@@ -5,6 +5,7 @@
 //! `call::Event` and `Trouble`.
 
 pub mod call;
+pub mod contact;
 mod cover;
 pub mod dtls;
 mod keys;

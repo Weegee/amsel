@@ -63,6 +63,7 @@ Die Werte am Gerät sind noch nicht gemessen.
 - **Hintergrund:** Mikrofon und Kamera gehen nur, wenn der Dienst startet, solange die App sichtbar ist. Er braucht ab Android 14 seine Arten im Manifest ([Android](https://developer.android.com/develop/background-work/services/fgs/service-types)).
 - **Zeit:** Der Anruf läuft in einem eigenen Thread mit hoher Priorität. `measure` zählt bisher den ersten Thread des Prozesses als Netz, das stimmt in einer App nicht.
 - **Router:** Android gibt ihn nicht über `/proc/net` heraus. Er kommt aus `LinkProperties`, dafür steht `ACCESS_NETWORK_STATE` im Manifest. Ohne die Erlaubnis für das Heimnetz fragt die App ihn nicht.
+- **Kontakte:** Die App ist die Seite des Programms (`android/native/src/contacts.rs`, Speicherform in `core/src/contact.rs`). `Book.kt` legt alles in eine Datei in `noBackupFilesDir`, mit einem Schlüssel des Keystore versiegelt; `Ring.kt` schickt die Mitteilung an den Push-Dienst. Die Einführung bleibt bei fünf Schritten, der sechste zu Kontakten kommt beim ersten Öffnen ihrer Seite. Varianten: [Ansicht](views/android-contacts/README.md).
 - **Rechte:** Landlock und seccomp des Linux-Programms gelten hier nicht. Ersatz ist die Sandbox von Android; ein eigener Prozess für die Dekodierer wäre ein weiterer Schritt.
 
 ## Braucht den Nutzer

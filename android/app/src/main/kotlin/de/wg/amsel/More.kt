@@ -30,7 +30,7 @@ import java.text.NumberFormat
 class More(private val activity: MainActivity) {
     enum class Page(val title: Int) {
         MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings),
-        RELAYS(R.string.relays), HEALTH(R.string.health)
+        RELAYS(R.string.relays), HEALTH(R.string.health), CONTACTS(R.string.contacts)
     }
 
     private val sheet: View = activity.findViewById(R.id.sheet)
@@ -51,6 +51,8 @@ class More(private val activity: MainActivity) {
     private val told: List<TextView>
 
     val open get() = sheet.visibility == View.VISIBLE
+
+    val contacts = Contacts(activity)
 
     init {
         told = names.map { name ->
@@ -168,6 +170,8 @@ class More(private val activity: MainActivity) {
         if (relays != null) shown(R.id.sheet_relays, page == Page.RELAYS)
         shown(R.id.sheet_help, page == Page.HELP)
         shown(R.id.sheet_health, page == Page.HEALTH)
+        shown(R.id.sheet_contacts, page == Page.CONTACTS)
+        if (page == Page.CONTACTS) contacts.draw()
         panel.scrollTo(0, 0)
         refresh()
         activity.overlays()
@@ -287,6 +291,7 @@ class More(private val activity: MainActivity) {
     /** One step back: from a page to the one before, from the first of them to what lies behind. */
     fun back() {
         when {
+            page == Page.CONTACTS && contacts.back() -> {}
             page == Page.HELP -> show(helpFrom)
             page == Page.RELAYS -> show(Page.SETTINGS)
             page == Page.HEALTH -> show(healthFrom)
@@ -317,6 +322,7 @@ class More(private val activity: MainActivity) {
 
     fun close() {
         if (!open) return
+        contacts.leave()
         keyboardAway()
         sheet.visibility = View.GONE
         activity.overlays()

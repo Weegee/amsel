@@ -79,6 +79,19 @@ class Tour(private val activity: MainActivity) {
         return false
     }
 
+    /**
+     * The step about contacts, on their page at the first visit. The introduction at the start stays
+     * at five steps.
+     */
+    fun contacts() {
+        if (open || activity.metContacts) return
+        activity.metContacts = true
+        steps = listOf(Step(R.string.tour_contacts_title, R.string.tour_contacts))
+        tour.visibility = View.VISIBLE
+        show(0)
+        activity.overlays()
+    }
+
     /** With `again` the person wants to see it once more, all of it. */
     fun open(again: Boolean = false) {
         if (open) return
@@ -97,7 +110,8 @@ class Tour(private val activity: MainActivity) {
         activity.findViewById<View>(R.id.tour_brand).visibility = if (step == 0) View.VISIBLE else View.GONE
         activity.findViewById<TextView>(R.id.tour_title).setText(now.title)
         activity.findViewById<TextView>(R.id.tour_text).setText(now.words)
-        activity.findViewById<TextView>(R.id.tour_step).text = activity.getString(R.string.step, step + 1, steps.size)
+        activity.findViewById<TextView>(R.id.tour_step).text =
+            if (steps.size == 1) "" else activity.getString(R.string.step, step + 1, steps.size)
         activity.findViewById<TextView>(R.id.tour_next).setText(if (last) R.string.tour_done else R.string.next)
         activity.findViewById<View>(R.id.tour_skip).visibility = if (last) View.INVISIBLE else View.VISIBLE
         Call.seen("tour\t${step + 1}")

@@ -171,6 +171,41 @@
     <string name="relay_one_silent">One of your relays does not help right now. A guest outside your network can still get through without it.</string>
     <string name="relay_all_silent">Your relay does not help right now. A guest outside your network may not get through.</string>
 
+    <!-- Contacts -->
+    <string name="contacts">Contacts</string>
+    <string name="contacts_about">A contact’s phone shows a notification when you call, so you send no link. They can call you only while Amsel waits for a guest: tap “Create link”.</string>
+    <string name="add_contact">Add contact</string>
+    <string name="their_name">Their name</string>
+    <string name="your_name">Your name, as they will see it</string>
+    <string name="show_code">Show code</string>
+    <string name="code_text">On the phone of %1$s, open Amsel from the home screen, tap “Add contact” and scan this code, or send the link. Keep Amsel open until the contact is added: after sending, come back here. The code is valid for 60 minutes.</string>
+    <string name="code_description">Code for the other phone to scan</string>
+    <string name="call_contact">Call %1$s</string>
+    <string name="remove_contact">Remove %1$s</string>
+    <string name="remove_question">Remove %1$s? To call again you both have to add each other anew.</string>
+    <string name="name_needed">Enter both names, each at most 60 letters.</string>
+    <string name="name_taken">You already have a contact %1$s.</string>
+    <string name="contact_added">Added %1$s.</string>
+    <string name="contact_expired">Nobody opened the link. Add %1$s again for a new code.</string>
+    <string name="contact_left">The phone left before the contact was stored. Add %1$s again.</string>
+    <string name="contact_port">Another call has the port of your contacts. End it and try again.</string>
+    <string name="contact_failed">%1$s was not added. Try again.</string>
+    <string name="contacts_unreadable">The keys of your contacts cannot be read. Delete the data of Amsel in the settings of Android and add them again.</string>
+    <string name="contacts_unwritten">That could not be saved.</string>
+    <string name="ring_sending">Calling %1$s …</string>
+    <string name="ring_sent">A notification is on its way to %1$s.</string>
+    <string name="ring_gone">The phone of %1$s takes no notifications any more. Remove this contact and add it again.</string>
+    <string name="ring_refused">The notification to %1$s was refused. Send the link instead.</string>
+    <string name="ring_silent">The notification to %1$s could not be sent. Check your connection, or send the link instead.</string>
+    <string name="ring_keys">The keys of %1$s cannot be read or written. Send the link instead.</string>
+    <string name="ring_body">Incoming call. Tap to open it.</string>
+    <string name="contacts_can_call">Your contacts can call you while Amsel waits here.</string>
+    <string name="contacts_blocked">Another app is using the port of your contacts, so they cannot call you now.</string>
+    <string name="contact_explain">Until you accept, they see and hear nothing.</string>
+    <string name="contact_calls">%1$s is calling</string>
+    <string name="tour_contacts_title">Contacts</string>
+    <string name="tour_contacts">Add someone who has the Amsel web page on their home screen. When you call them, their phone shows a notification.</string>
+
     <!-- Introduction -->
     <string name="ask_camera_title">Camera and microphone</string>
     <string name="ask_camera">For your picture and your voice. The other side sees and hears you only after you agree, and you can switch both off at any time.</string>
@@ -215,10 +250,10 @@
         <item>Look at the buttons: a red button is switched off, tap it. If none is red, turn up the volume of your device and ask the other person to look too. “More” lets you choose the speaker.</item>
         <item>Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.</item>
         <item>Open the settings of this app in Android, allow camera and microphone and start again. Close other apps that use the camera.</item>
-        <item>A link is meant for one call. For another call, create or ask for a new link.</item>
+        <item>A link is meant for one call. For another call, create or ask for a new link. Or add the other person under “Contacts” on the start page: their phone then shows a notification when you call.</item>
         <item>In the same Wi-Fi nothing is needed. For a guest elsewhere, Amsel asks your router to open a way, which many forbid: look for “port sharing” or “UPnP” in its settings. In a mobile network there often is no way at all. A relay of your own then helps, which you set up under “Settings”, “Manual: own relays”: a TURN server or an account at Cloudflare in almost every network. Your guest has to set up nothing.</item>
         <item>The links you create open a page in the browser. “Settings” on the start page shows its address; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: paste the link on the start page or share it to Amsel.</item>
-        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the boxes about the buttons and “Advanced”, the address of your guest page if you changed it, your own relays with their keys, which are encrypted, and a log of your calls of the last 14 days. The log holds numbers and words, no link, key or address. To delete it, open “How the call is doing” under “More” or in “Settings” and tap “Delete log”. When you create a link, your router and a public server of Cloudflare may be asked for a way in; the server then sees your IP address. “Settings” has a switch against it.</item>
+        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the boxes about the buttons and “Advanced”, the address of your guest page if you changed it, your own relays with their keys, which are encrypted, a log of your calls of the last 14 days, and your contacts. Their keys are sealed with the Android Keystore and are not in any backup. A call to a contact sends a notification through the push service of their phone, which sees your IP address but cannot read the link. The log holds numbers and words, no link, key or address. To delete it, open “How the call is doing” under “More” or in “Settings” and tap “Delete log”. When you create a link, your router and a public server of Cloudflare may be asked for a way in; the server then sees your IP address. “Settings” has a switch against it.</item>
     </string-array>
     <string name="hide">Hide</string>
     <string name="restart_camera">Camera off and on</string>

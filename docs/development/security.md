@@ -38,6 +38,7 @@ Stand 2026-12-28.
 | Schlüssel der Kontakte im Browser auslesen | Speicher des Browsers, für andere Adressen gesperrt | `web/sw.js`, `contacts` | Andere Seiten derselben Adresse (bei github.io alle Seiten des Kontos) können sie lesen; Abhilfe: die Gastseite zieht unter eine eigene Adresse, bevor es Kontakte gibt ([planned.md](planned.md#schnittstelle-zwischen-ansichten-und-kontakten)) |
 | Sicherungsdatei der Kontakte fällt in fremde Hände | AES-256-GCM, Schlüssel aus dem Kennwort (PBKDF2-HMAC-SHA-256, 600 000 Runden, mindestens 12 Zeichen); der Schlüssel des Telefons ist nicht darin | `web/index.html`, `sealBackup`; `tests/test_page.py`, `backups` | Ein erratbares Kennwort lässt sich ohne Grenze durchprobieren; Verfahren und Runden stehen mit der Fassung 1 fest |
 | Schlüssel der Kontakte am Rechner auslesen | Nur im Schlüsselbund, in der Datei `contacts.conf` stehen Namen, Port und Seite | `src/contactcmd.rs`, `Secret`; `tests/contacts.py`, „keys are in the keyring only“ | Jedes Programm der Sitzung kann einen offenen Schlüsselbund lesen |
+| Schlüssel der Kontakte am Android-Handy auslesen | Datei außerhalb der Sicherung, versiegelt mit einem Schlüssel des Android Keystore | `android/app/src/main/kotlin/de/wg/amsel/Book.kt`; `tests/app_call.py`, „the file of the contacts is sealed and outside the backup“ | Wer Code in der App oder mit ihren Rechten ausführt (Root, ein übernommener App-Prozess), liest sie; der Keystore-Schlüssel verlangt keine Entsperrung |
 | Fremder scannt den Code zum Koppeln zuerst | Er gilt einmal und 60 Minuten; das Programm nennt, wen es hinzugefügt hat, das eigene Telefon meldet dann einen Fehler | `core/src/pair.rs`; `tests/contacts.py`, „the link works once“ | Der Fremde ist dann Kontakt, bis er mit `amsel contact remove` entfernt ist |
 | Übernommenes Telefon greift beim Koppeln an | Nur drei Nachrichten mit fester Reihenfolge und Größe; angenommen wird ein Anruf auch von Kontakten nur von Hand | `core/src/pair.rs` | `amsel contact add` läuft ohne die Sperren des Anrufs, weil es am Ende `secret-tool` startet |
 | Kontakt nennt eine fremde Adresse für Mitteilungen | Nur die Dienste von Apple, Google und Mozilla sind erlaubt | `core/src/push.rs`, `SERVICES`; Test `only_push_services_are_addresses` | keines bekannt |
@@ -73,7 +74,8 @@ Restrisiko: Wer den Prozess übernimmt, spricht mit PipeWire wie jedes Programm 
 
 Am Code geprüft, nicht am Gerät:
 
-- Die App speichert weder Links noch Kontakte, schreibt kein Log und ist von Sicherung und Geräteumzug ausgenommen.
+- Die App speichert keine Links und ist von Sicherung und Geräteumzug ausgenommen. Ihr Log der Anrufe hält Zahlen und Wörter, keinen Link, Schlüssel, Namen und keine Adresse (`Journal.kt`).
+- Kontakte liegen samt Schlüsseln in einer Datei in `noBackupFilesDir`, mit AES-256-GCM und einem Schlüssel versiegelt, der den Android Keystore nicht verlässt (`Book.kt`). Die Mitteilung an den Push-Dienst schickt die App selbst, nur an die Dienste aus `core/src/push.rs` und ohne Umleitungen (`Ring.kt`).
 - Schlüssel eigener Vermittler liegen mit AES-GCM verschlüsselt in den privaten Einstellungen der App, gebunden an ihren Server. Der Schlüssel dafür verlässt den Android-Keystore nicht (`Relays.kt`). In den Link kommt nur der Zugang für einen Tag.
 - Mit VPN bittet die App keinen Router um einen Port, wie am PC (`Scout::start` in `core/src/ways.rs`).
 - Die Mitteilung zum laufenden Anruf enthält keinen Link. Ein kopierter Link ist als vertraulich markiert.

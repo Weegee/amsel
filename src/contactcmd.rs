@@ -15,25 +15,20 @@ use std::sync::atomic::AtomicUsize;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use amsel_core::Trouble;
+use amsel_core::contact::{self, Saved, name_fits};
 use amsel_core::net::Host;
 use amsel_core::pair::{self, Standing};
-use amsel_core::push::{self, Address};
+use amsel_core::push::Address;
 use amsel_core::ring::{Once, Ring};
 use amsel_core::ways::Scout;
 use anyhow::{Context, Result, ensure};
 use gettextrs::gettext;
 use qrcodegen::{QrCode, QrCodeEcc};
-use serde_json::{Value, json};
 
 use crate::firewall;
 use crate::post::{Post, Sent};
 use crate::relaycmd::{self, feed};
 use crate::{complain, fill, note, out, page_refused, refused, style, without_secret};
-
-/// A longer name fits into no list.
-const NAME_MAX: usize = 60;
-/// As long as the link in it is valid.
-const LIFETIME: u32 = 3600;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
@@ -83,57 +78,23 @@ fn file() -> Option<PathBuf> {
     relaycmd::folder().map(|folder| folder.join("contacts.conf"))
 }
 
-fn name_fits(name: &str) -> bool {
-    let length = name.chars().count();
-    (1..=NAME_MAX).contains(&length) && name.trim() == name && !name.chars().any(char::is_control)
-}
-
 pub fn page_fits(page: &str) -> bool {
     let web = page.starts_with("http://") || page.starts_with("https://");
     web && !page.contains('#') && !page.contains(char::is_whitespace)
 }
 
-/// Everything about one contact which nobody else may know.
-struct Secret {
-    ring: Ring,
-    card: String,
-    page: String,
-    standing: Standing,
-}
+/// The keyring entry of one contact: everything about them which nobody else may know.
+struct Secret(Saved);
 
 impl Secret {
-    fn text(&self) -> String {
-        let (contact, chain, number) = self.ring.state();
-        let (secret, certificate, private) = self.standing.secrets();
-        json!({ "contact": hex(&contact), "chain": hex(&chain), "number": number, "card": self.card,
-            "page": self.page, "secret": hex(secret), "certificate": hex(certificate),
-            "private": hex(private) })
-        .to_string()
-    }
-
-    fn read(name: &str, text: &str) -> Result<Secret> {
-        let value: Value = serde_json::from_str(text)?;
-        let text = |key: &str| value[key].as_str().context("entry");
-        let bytes = |key: &str| unhex(text(key)?).context("entry");
-        let array = |key: &str| <[u8; 32]>::try_from(bytes(key)?).ok().context("entry");
-        let contact = bytes("contact")?.try_into().ok().context("entry")?;
-        let number = value["number"].as_u64().and_then(|n| n.try_into().ok()).context("entry")?;
-        Ok(Secret {
-            ring: Ring::resume(contact, array("chain")?, number),
-            card: text("card")?.into(),
-            page: text("page")?.into(),
-            standing: Standing::stored(name, array("secret")?, bytes("certificate")?, bytes("private")?)?,
-        })
-    }
-
     fn load(name: &str) -> Result<Secret> {
         let told = tool(&["lookup"], name).stdout(Stdio::piped()).output()?;
         ensure!(told.status.success(), "keyring");
-        Secret::read(name, String::from_utf8(told.stdout)?.trim_end())
+        Ok(Secret(Saved::read(name, String::from_utf8(told.stdout)?.trim_end())?))
     }
 
     fn save(&self, name: &str) -> Result<()> {
-        store(name, &self.text())
+        store(name, &self.0.text())
     }
 }
 
@@ -162,14 +123,6 @@ fn tool(action: &[&str], name: &str) -> Command {
     tool
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok()).collect()
-}
-
 /// Everything a call needs to know about the contacts, taken before the program locks itself.
 #[derive(Default)]
 pub struct Known {
@@ -195,7 +148,7 @@ pub fn known() -> Known {
     known.port = book.port;
     for name in &book.names {
         match Secret::load(name) {
-            Ok(secret) => known.standing.push(secret.standing),
+            Ok(secret) => known.standing.push(secret.0.standing),
             Err(_) => known.said.push(fill(
                 gettext("The keyring does not give out the keys of {}, who cannot call you now."),
                 &[name],
@@ -231,10 +184,10 @@ impl Bell {
             ));
         }
         let taken = Secret::load(name).and_then(|mut secret| {
-            let (once, address) = (secret.ring.once()?, Address::read(&secret.card)?);
+            let (once, address) = (secret.0.ring.once()?, Address::read(&secret.0.card)?);
             // Stored before the message leaves: no key is used twice, even if this call fails.
             secret.save(name)?;
-            Ok(Bell { name: name.into(), page: secret.page, once, address, post: Post::start()? })
+            Ok(Bell { name: name.into(), page: secret.0.page, once, address, post: Post::start()? })
         });
         taken.map_err(|_| (fill(gettext("The keys of {} cannot be read or written."), &[name]), no_keyring()))
     }
@@ -261,18 +214,10 @@ impl Bell {
 
     fn send(&mut self, url: &str) -> Result<Sent> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-        let (page, fragment) = url.split_once('#').context("link")?;
         let once = std::mem::replace(&mut self.once, Ring::new(&[0; 32]).once()?);
-        let ring = once.seal(fragment, now.try_into()?)?;
-        let message = push::call(page, &ring, "Amsel", &gettext("Incoming call. Tap to open it."));
-        Ok(self.post.send(&self.address.request(&message, origin(page), now, LIFETIME)?))
+        let body = gettext("Incoming call. Tap to open it.");
+        Ok(self.post.send(&contact::request(once, &self.address, url, &body, now)?))
     }
-}
-
-/// The part of an address which names the site.
-fn origin(page: &str) -> &str {
-    let host = page.find("://").map_or(0, |at| at + 3);
-    page[host..].find('/').map_or(page, |end| &page[..host + end])
 }
 
 pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
@@ -430,7 +375,8 @@ fn show(name: &str, page: &str, me: &str, addresses: &[IpAddr], signal: &AtomicU
         // Made again from what is stored, since the invitation itself is still in use.
         let (secret, certificate, private) = standing.secrets();
         let standing = Standing::stored(name, *secret, certificate.into(), private.into())?;
-        Secret { ring: Ring::new(&agreed.root), card: agreed.card, page: page.into(), standing }.save(name)
+        Secret(Saved { ring: Ring::new(&agreed.root), card: agreed.card, page: page.into(), standing })
+            .save(name)
     };
     pair::meet(&mut host, me, &standing, signal, hold, || {
         book.names.push(name.into());
@@ -579,28 +525,6 @@ mod tests {
         let book = Book { names: vec!["Anna".into(), "Ben = B".into()], port: 40000 };
         assert_eq!(Book::parse(&book.text()), book);
         assert_eq!(Book::parse("port=80\nwhat=x\ncontact=\n\nwhat"), Book::default());
-    }
-
-    #[test]
-    fn the_secrets_come_back_as_they_were_and_the_ring_goes_on() {
-        let standing = Standing::new("Anna").unwrap();
-        let mut secret = Secret {
-            ring: Ring::new(&[7; 32]),
-            card: "{}".into(),
-            page: "https://example.org/".into(),
-            standing,
-        };
-        secret.ring.once().unwrap();
-        let again = Secret::read("Anna", &secret.text()).unwrap();
-        assert_eq!(again.text(), secret.text());
-        assert_eq!(again.ring.state().2, 1);
-        assert!(Secret::read("Anna", "{}").is_err());
-    }
-
-    #[test]
-    fn a_site_is_named_without_its_path() {
-        assert_eq!(origin("https://example.org/amsel/"), "https://example.org");
-        assert_eq!(origin("http://127.0.0.1:8000"), "http://127.0.0.1:8000");
     }
 
     #[test]
