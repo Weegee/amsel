@@ -69,6 +69,7 @@ PHONE = """(() => {
       toJSON: () => ({ endpoint: 'https://web.push.apple.com/' + url(bytes(24)), keys: { p256dh: url(key), auth: url(auth) } }) };
   };
   localStorage.setItem('amsel-tour', '1');
+  localStorage.setItem('amsel-tour-contacts', '1'); // The step would cover the list.
 })()"""
 
 # Draws the modules as a camera may see them: turned a little, grey, with some noise.
