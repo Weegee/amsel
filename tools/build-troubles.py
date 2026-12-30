@@ -94,12 +94,14 @@ def app_files():
         return word
 
     files = {}
+    # Without the check for typos: it takes the German “seit dem <noun>” for one.
     for folder, say in (("values", lambda w: w), ("values-de", lambda w: translated[w] if w else "")):
         lines = [f'    <string name="trouble_{r["id"].replace("-", "_")}_{part}">{resource(say(word))}</string>'
                  for r in host for part, word in zip(("title", "text", "technical"), app_words(r))]
         files[STRINGS / folder / "troubles.xml"] = "\n".join(
             ['<?xml version="1.0" encoding="utf-8"?>', "<!-- SPDX-License-Identifier: GPL-3.0-or-later -->",
-             f"<!-- {made} -->", "<resources>", *lines, "</resources>", ""])
+             f"<!-- {made} -->",
+             '<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="Typos">', *lines, "</resources>", ""])
     rows = []
     for rank, rule in enumerate(host):
         name = rule["id"].replace("-", "_")
