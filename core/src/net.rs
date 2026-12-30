@@ -177,6 +177,8 @@ pub struct Quality {
     pub sealed: u64,
     pub opened: u64,
     pub refused: u64,
+    /// Which check the last refused one failed, never a byte of it.
+    pub why: Option<(Kind, &'static str)>,
     /// How the packets below them are protected, once the handshake is done.
     pub transport: Option<Transport>,
 }
@@ -1375,12 +1377,17 @@ impl Host {
                         } else {
                             lanes.audio_in.sound(&m.data)
                         };
-                        let Ok(data) = opened else {
-                            self.quality.refused += 1;
-                            if video {
-                                out.push(Happening::Damaged);
+                        let data = match opened {
+                            Ok(data) => data,
+                            Err(error) => {
+                                self.quality.refused += 1;
+                                let kind = if video { Kind::Video } else { Kind::Audio };
+                                self.quality.why = Some((kind, sframe::step(&error)));
+                                if video {
+                                    out.push(Happening::Damaged);
+                                }
+                                continue;
                             }
-                            continue;
                         };
                         self.quality.opened += 1;
                         let (kind, rate) = if m.mid == mids().0 {
@@ -2166,6 +2173,7 @@ mod tests {
         let seen = run(&mut host, &mut [&mut guest], Duration::from_secs(1), |_, _| false);
         assert!(!seen.iter().any(|h| matches!(h, Happening::Media { .. } | Happening::Closed(_))));
         assert!(host.quality().refused >= 8, "{}", host.quality().refused);
+        assert!(host.quality().why.is_some());
         // The call goes on.
         for n in 5..15 {
             guest.send(audio, 111, MediaTime::new(n * 960, Frequency::FORTY_EIGHT_KHZ), &SOUND);

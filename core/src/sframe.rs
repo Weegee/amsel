@@ -166,7 +166,8 @@ impl Opener {
         let (kid, counter, len) = read_header(sealed).context("header")?;
         ensure!(kid == self.kid, "another key");
         let age = self.next.checked_sub(1).and_then(|newest| newest.checked_sub(counter));
-        ensure!(age.is_none_or(|a| a < WINDOW && self.seen >> a & 1 == 0), "repeated or too old");
+        ensure!(age.is_none_or(|a| a < WINDOW), "too old");
+        ensure!(age.is_none_or(|a| self.seen >> a & 1 == 0), "repeated");
         let (told, body) = sealed.split_at(len);
         let mut body = body.to_vec();
         let aad = Aad::from([told, metadata].concat());
@@ -202,6 +203,12 @@ impl Opener {
         let (clear, sealed) = body.split_at_checked(CLEAR - 1).context("length")?;
         self.open(&[&unit[..1], clear].concat(), sealed)
     }
+}
+
+/// Which check a frame has failed, in words which hold nothing of the frame.
+pub fn step(error: &anyhow::Error) -> &'static str {
+    // The cipher does not say more than that the frame is not what the other side has sealed.
+    error.downcast_ref::<&'static str>().copied().unwrap_or("changed")
 }
 
 fn is_slice(unit: &&[u8]) -> bool {

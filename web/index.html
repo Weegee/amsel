@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-z3mEg5Nc4r8GmGSYelaCjY63F2mGDQXKukroz56lXmk=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-C6ZD8XCz1NQUXfZbaQT0wZFAH8hz9OZZKtY4iEbKhgQ=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-A3kD6HcO45ctO+fA/IicQ+/xwj9VVN7DzwGUsC32PTc='; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1587,9 +1587,11 @@ function frames() {
     }
     if (data === 'keyframe') return pictures?.sendKeyFrameRequest?.()?.catch(() => {});
     for (const lane of data) lanes[lane.kid] = { ...lane, next: 0, seen: new Set() };
+    ports[0]?.postMessage('kept');
   };
   let pictures, heard = false;
   self.onrtctransform = ({ transformer }) => {
+    self.postMessage('begun');
     if (transformer.options.video && !transformer.options.out) pictures = transformer;
     transformer.readable.pipeThrough(new TransformStream({
       async transform(frame, controller) {
@@ -2746,6 +2748,18 @@ function close(peer) {
 const wire = peer => Promise.all([peer.senders[0].replaceTrack(media.getAudioTracks()[0]),
   peer.senders[1].replaceTrack(media.getVideoTracks()[0] ?? null)]);
 
+// Until its worker works on a stream, WebKit lets the frames of that stream pass as they are. On a
+// busy phone that takes a while. So nothing may flow before all four streams have begun there and
+// the keys, which are sent after that, have arrived.
+async function handOver(peer, lanes) {
+  await peer.begun;
+  await new Promise(done => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = done;
+    peer.worker.postMessage(lanes, [port2]);
+  });
+}
+
 // The key agreement, see src/keys.rs. Camera and microphone reach the connection only at its end.
 function agree(peer, hello, prints) {
   const channel = peer.createDataChannel('keys', { negotiated: true, id: 0 });
@@ -2756,7 +2770,10 @@ function agree(peer, hello, prints) {
     channel.onmessage = null;
     try {
       const { lanes, done, code, name } = await finishHello(hello, new Uint8Array(data), keys.psk, prints());
-      peer.worker.postMessage(lanes);
+      await handOver(peer, lanes);
+      // Closed or replaced meanwhile: whoever did that has said so.
+      if (channel.readyState !== 'open') return;
+      // The program sends nothing before this either.
       channel.send(done);
       // From here on a camera which is switched on or off reaches this connection too.
       peer.confirmed = true;
@@ -2778,7 +2795,13 @@ async function connect(relayed = false) {
   const peer = new RTCPeerConnection({ iceServers: relayed ? turnServers(link.turn) : [], bundlePolicy: 'max-bundle', certificates: [certificate] });
   peer.stream = new MediaStream();
   peer.worker = startWorker();
-  peer.worker.addEventListener('message', ({ data }) => { if (data === 'heard') answered(); });
+  peer.begun = new Promise(resolve => {
+    let left = 4; // Picture and sound, in both directions.
+    peer.worker.addEventListener('message', ({ data }) => {
+      if (data === 'heard') answered();
+      if (data === 'begun' && --left === 0) resolve();
+    });
+  });
   peer.ontrack = ({ receiver, track }) => {
     const video = track.kind === 'video';
     receiver.transform = new RTCRtpScriptTransform(peer.worker, { kid: video ? 3 : 2, video, out: false });

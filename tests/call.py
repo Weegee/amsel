@@ -419,6 +419,24 @@ def caller_hangs_up(guests, url_page, size):
         amsel.stop()
 
 
+def late_worker(guests, page_url, size):
+    """The worker of the page starts seconds after the connection. Not one frame may leave without it."""
+    amsel = Amsel(page_url, size)
+    try:
+        page = guests.open(amsel.link(), LATE)
+        check(until(page, mark(page, "connected"), 20) is not None and page.evaluate("window.late"),
+              "with a worker which starts late the call begins")
+        check(until(page, mark(page, "first-frame"), 10) is not None, "and shows a picture")
+        amsel.event("stats", 15)
+        told = amsel.seen("stats")
+        check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
+              "and nothing has left the page before it was encrypted: "
+              + (f"{told[-1]['opened']} decrypted, {told[-1]['refused']} refused {told[-1]['refused_why'] or ''}" if told else "no report"))
+        page.context.close()
+    finally:
+        amsel.stop()
+
+
 def network(command):
     """net_out or net_back of tests/net.sh, which exports them to this process."""
     subprocess.run(["bash", "-c", command], check=True)
@@ -549,6 +567,15 @@ window.Blob = class extends Blob {
 };
 window.junk = () => pc.worker.postMessage({ junk: JUNK });
 window.spoil = (worker, kid) => worker.postMessage([{ ...worker.lanes[kid], key: worker.lanes[kid ^ 1].key }]);"""
+# A worker which starts late, as on a busy phone, and is held up once more at its first stream.
+LATE = """window.Blob = class extends Blob {
+  constructor(parts, options) {
+    const wait = ms => `for (const t = Date.now(); Date.now() - t < ${ms};);`;
+    super(parts.map(p => typeof p !== 'string' ? p : p.replace('self.onrtctransform =', `${wait(2000)} let late = true;\\n$&`)
+      .replace("self.postMessage('begun');", `$& if (late) { late = false; ${wait(1000)} }`)), options);
+    window.late = parts.some(p => typeof p === 'string' && p.includes("self.postMessage('begun');"));
+  }
+};"""
 STOP = """kind => {
   const track = media.getTracks().find(t => t.kind === kind);
   Object.defineProperty(track, 'muted', { value: true });
@@ -991,7 +1018,8 @@ def conversation(guests, case, url, amsel):
           + str(page.evaluate("found => found ? timeline.filter(e => e.limited_by === 'network').map(e => [e.at, e.kbit_out, e.estimate_kbit, e.height_out]).slice(-6) : ''", bool(found))))
     told = amsel.seen("stats")
     check(bool(told) and told[-1]["opened"] > 0 and told[-1]["refused"] == 0,
-          f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, none refused")
+          f"the program accepts only encrypted frames: {told[-1]['opened'] if told else 0} decrypted, "
+          f"{told[-1]['refused'] if told else 0} refused {told[-1]['refused_why'] or '' if told else ''}")
     code = amsel.seen("code")
     check(len(code) == 1 and re.fullmatch(r"\d{3} \d{3}", code[0]["code"]) and code[0]["code"] == shown,
           "page and program show the same check code")
@@ -1174,6 +1202,7 @@ def run(playwright, name, page_url, runs=1, plain=False):
         else:
             caller_hangs_up(guests, page_url, case["size"])
             if kind == "webkit":
+                late_worker(guests, page_url, case["size"])
                 without_encryption(playwright, page_url)
     except Stop:
         pass

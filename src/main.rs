@@ -630,6 +630,7 @@ impl Printer {
                 "loss_out": quality.loss_out, "loss_in": quality.loss_in,
                 "estimate_kbit": quality.estimate_kbit,
                 "sealed": quality.sealed, "opened": quality.opened, "refused": quality.refused,
+                "refused_why": quality.why.map(|(kind, step)| format!("{kind:?}: {step}")),
                 "nacks": quality.nacks, "keyframes_asked": quality.keyframes_asked,
                 "path": quality.path,
                 "interface": quality.interface,

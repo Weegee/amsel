@@ -324,7 +324,7 @@ class App:
               f"the app hears {audio_ms} ms of sound, peak {peak}")
         told = self.events("stats")
         check(bool(told) and int(told[-1][10]) > 0 and int(told[-1][11]) == 0,
-              f"the app decrypts what arrives and refuses nothing: {told[-1][10:12] if told else 'no report'}")
+              f"the app decrypts what arrives and refuses nothing: {told[-1][10:12] + told[-1][15:] if told else 'no report'}")
         # The encryption below the one from end to end has to be safe against a quantum computer
         # too, with the program and with Chromium. WebKit does not offer that yet.
         agreed = dict(zip(("version", "key_exchange", "cipher"), told[-1][12:])) if told and told[-1][12] else None

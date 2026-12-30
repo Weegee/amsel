@@ -35,6 +35,7 @@ Der Ablauf ist der Schlüsselplan von TLS 1.3 (RFC 8446, 7.1) mit vereinbartem S
 - Ton: der ganze Opus-Rahmen.
 - Bild: Das ganze Bild steckt verschlüsselt in einer NAL-Einheit. Lesbar bleiben Kopien von SPS und PPS (Auflösung, Profil) und drei Byte Kopf, weil die Browser daran Pakete schneiden. Der Empfänger benutzt nur, was in der geprüften Hülle steckt.
 - Im Browser arbeitet ein Worker mit `RTCRtpScriptTransform`. Ohne Schlüssel lässt er nichts durch.
+- WebKit reicht Bild und Ton unverschlüsselt weiter, solange der Worker noch nicht läuft (beobachtet mit WebKit für Linux am 2026-12-30; für Safari angenommen, nicht geprüft). Die Gegenseite verwirft solche Rahmen. Deshalb schließt die Seite die Schlüsselvereinbarung erst ab, wenn der Worker alle vier Ströme übernommen und die Schlüssel bestätigt hat. Prüfung: `late_worker` in `tests/call.py`.
 
 ## Transport
 
