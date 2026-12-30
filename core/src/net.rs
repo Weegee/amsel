@@ -36,7 +36,7 @@ use crate::link::{ANNOUNCED, Guest, Invite, Link, Refusal};
 use crate::media::{Frame, Kind};
 use crate::near::{self, Ear, OPENER};
 use crate::pair::{Standing, Talk};
-use crate::place::{Kind as Interface, Place, Segment, Vpn, is_near};
+use crate::place::{Kind as Interface, Place, Segment, Turned, Vpn, is_near};
 use crate::sframe::{self, Opener, Sealer};
 use crate::turn::Access;
 use crate::ways::{Heard, PATIENCE, Plan, Reach, Scout, Ways};
@@ -565,7 +565,7 @@ struct Visit {
     tried: Option<Instant>,
     /// Take the own addresses anew for each connection: a phone moves from one network to another.
     roaming: bool,
-    /// `ANSWER`, `AGAIN` and `DETOUR`, shorter only in tests.
+    /// `ANSWER`, `AGAIN` and `DETOUR`. Tests shorten the first and the last.
     answer: Duration,
     again: Duration,
     detour: Duration,
@@ -599,6 +599,7 @@ pub struct Host {
     place: Place,
     /// Whether the person has named the addresses.
     named: bool,
+    turned: Turned,
     /// What else leads to these sockets.
     ways: Ways,
     /// Where a guest in the own network can say where it is, and which places were named.
@@ -710,6 +711,7 @@ impl Host {
             outward,
             place,
             named,
+            turned: Turned::default(),
             ways: Ways::default(),
             ears,
             places: HashSet::new(),
@@ -896,6 +898,7 @@ impl Host {
             if !away && !place.same(&self.place) {
                 (self.sockets, self.outward) = settle(&mut place, 0)?;
                 self.place = place;
+                self.turned = Turned::default();
                 // The place on the TURN server belonged to the old sockets.
                 self.ways = Ways::default();
                 visit.asked = false;
@@ -1172,6 +1175,11 @@ impl Host {
                     Ok((n, source)) => {
                         let destination = self.sockets[i].1;
                         if !self.place.allows(destination.ip(), source.ip()) {
+                            continue;
+                        }
+                        // After a VPN has come or gone, what cannot be answered is not heard.
+                        let (own, other) = (destination.ip(), source.ip());
+                        if !self.named && !self.turned.answers(&self.place, own, other, Instant::now()) {
                             continue;
                         }
                         // It has done its work in the firewall, and is no sign of the other side.

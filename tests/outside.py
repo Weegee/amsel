@@ -197,6 +197,10 @@ class Net:
             run("ip", "netns", "add", self.name(node))
             self.names.append(node)
             self.on(node, "ip", "link", "set", "lo", "up")
+            # As systemd sets it: a packet may come in over another way than the one back. A
+            # computer whose VPN has just come on then still hears what it can no longer answer.
+            # The strict check of some systems would hide that, so it is not left to the computer.
+            self.on(node, "sysctl", "-qw", "net.ipv4.conf.all.rp_filter=2", "net.ipv4.conf.default.rp_filter=2")
 
     def inside(self, node, *command):
         return ["nsenter", f"--net=/run/netns/{self.name(node)}", "--", *command]
