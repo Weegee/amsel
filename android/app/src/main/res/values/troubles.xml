@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Written by tools/build-troubles.py from core/troubles.json; “make page” after a change. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="Typos">
     <string name="trouble_keys_refused_title">The encryption could not be confirmed, so the call did not start.</string>
     <string name="trouble_keys_refused_text">Ask for a new link.</string>
     <string name="trouble_keys_refused_technical">The key agreement failed: another link, a changed message, or someone in between. This is never skipped.</string>
