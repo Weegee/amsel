@@ -38,7 +38,7 @@
    "technical": "The browser offered no address of its own and nothing answered. Probably its policy “Disable non-proxied UDP” or an extension; a policy which only hides the address looks the same with an expired link."},
   {"id": "no-answer", "sides": ["guest"], "level": "stop", "when": [["path", "=", "never"]], "hold": 0, "clear": 0, "try": [],
    "title": "No connection.", "text": "The link may have expired, or this network blocks calls. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can set up a server which helps: in Amsel, under “amsel relay”.", "button": {"do": "retry", "label": "Try again"},
-   "technical": "No address of the link answered within 20 seconds, 30 with a server of the caller: link used up, program closed, or a firewall or router drops UDP."},
+   "technical": "No address of the link answered in time (20 seconds, 30 with a server of the caller, longer while the browser may ask about the local network): link used up, program closed, or a firewall or router drops UDP."},
   {"id": "call-lost", "sides": ["host", "guest"], "level": "stop", "when": [["path", "=", "lost"]], "hold": 0, "clear": 0, "try": [],
    "title": "The connection was lost.", "text": "For another call, ask for a new link.", "button": null,
    "technical": "Nothing arrived for 30 seconds."},
