@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-mhnN9IK1jX1DRrY/rzwQGP0hmPEvA9KU5NP4zV9EhrM=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-/eGdORwtMY7BfYFJXtmRPx18l3iqcOTma7FJur/L9G0='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-5MKxJF2MAmPQZ/Jp5JjnDV/B2EHnNPOIHPCkofqo2Ws=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-4hMnsgD3z0AWNamNm3osOkIroA3BlF/rh2hKcbf8SEs='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -306,7 +306,7 @@
   .book[data-view=link] #state { align-self: stretch; padding: 0; font-weight: 400; text-align: start; }
   .brand { display: flex; flex-direction: column; align-items: center; gap: var(--s3); margin-block: auto; font-size: var(--t-xl); line-height: 1.2; }
   .brand svg { width: 88px; height: 88px; }
-  body:is([data-view=again], [data-view=over]) #state { margin-block: auto; font-size: var(--t-l); }
+  body:is([data-view=again], [data-view=over]) #state { margin-block: auto; font-size: var(--t-l); white-space: pre-line; }
   .screen { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: 100%; }
   .screen > .group { margin-top: var(--s2); }
   #contacts > .title + *, #add > .title + * { margin-top: calc(-1 * var(--s2)); }
@@ -687,7 +687,7 @@ const TEXTS = {
     late: '{name} called you at {time}. If nobody is there any more, ask for a new call.',
     ring: 'This notification no longer opens a call. Ask for a new call.',
     contacts: 'Contacts', contactsNone: 'No contacts yet.', addContact: 'Add contact',
-    pasteLink: 'Paste link', addText: 'The other person runs “amsel contact add” on their computer and gets a code. Hold the iPhone in front of it.',
+    pasteLink: 'Paste link', addText: 'The other person runs “amsel contact add” on their computer, or taps “Add contact” in the Android app, and gets a code. Hold the iPhone in front of it.',
     noCode: 'No code to see? Have the link sent to you.', noCamera: 'The camera is off or blocked. Paste the link instead.',
     addMuted: 'Without notifications nobody can call you here. Allow them for Amsel in the settings of the phone, then try again.',
     addSilent: 'The computer does not answer. “amsel contact add” has to be running there.',
@@ -803,7 +803,7 @@ const TEXTS = {
     late: '{name} hat dich um {time} angerufen. Ist niemand mehr da, bitte um einen neuen Anruf.',
     ring: 'Diese Mitteilung öffnet keinen Anruf mehr. Bitte um einen neuen Anruf.',
     contacts: 'Kontakte', contactsNone: 'Noch keine Kontakte.', addContact: 'Kontakt hinzufügen',
-    pasteLink: 'Link einfügen', addText: 'Die andere Person startet am Rechner „amsel contact add“ und bekommt einen Code. Halte das iPhone davor.',
+    pasteLink: 'Link einfügen', addText: 'Die andere Person startet am Rechner „amsel contact add“ oder tippt in der Android-App auf „Kontakt hinzufügen“ und bekommt einen Code. Halte das iPhone davor.',
     noCode: 'Kein Code zu sehen? Lass dir den Link schicken.', noCamera: 'Die Kamera ist aus oder gesperrt. Füge den Link ein.',
     addMuted: 'Ohne Mitteilungen kann dich hier niemand anrufen. Erlaube sie für Amsel in den Einstellungen des Telefons und versuche es noch einmal.',
     addSilent: 'Der Rechner antwortet nicht. Dort muss „amsel contact add“ laufen.',
@@ -3211,7 +3211,7 @@ function unreached() {
 function reason(error) {
   console.warn(error);
   const devices = { NotAllowedError: 'blocked', NotFoundError: 'none', OverconstrainedError: 'none', NotReadableError: 'busy', AbortError: 'busy' }[error.name];
-  if (devices) return halted('devices', devices) + (devices === 'blocked' && apple() ? ` ${app ? T.blockedApp : T.blockedApple}` : '');
+  if (devices) return halted('devices', devices) + (devices === 'blocked' && apple() ? `\n\n${app ? T.blockedApp : T.blockedApple}` : '');
   const [name, value] = { link: ['link', 'broken'], old: ['link', 'old'], outdated: ['page', 'outdated'],
     unconfirmed: ['keys', 'refused'] }[error.message] ?? [];
   return name ? halted(name, value) : T[error.message] || T.other;

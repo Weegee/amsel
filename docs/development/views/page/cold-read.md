@@ -32,3 +32,21 @@ nichts
 - Text über dem Gesicht war schwer zu lesen: dunklerer Verlauf.
 - Die Liste unter „Mehr“ war unten abgeschnitten: durch die eingeklappten Werte kürzer.
 - Ohne Kamera fehlt das eigene Bild: Absicht, der Satz „Deine Kamera ist aus.“ steht da.
+
+# Kaltlesung der neuen Optik, 2026-12-31
+
+Ein Leser ohne Vorwissen bekam neun deutsche Handybilder (390 px) und neun Aufgaben: mit Video und nur mit Ton anrufen, Kontakt hinzufügen, sichern und löschen, dunkel ohne reines Schwarz, einem Link folgen, mithören prüfen, gesperrte Kamera. Alle neun waren lösbar, die meisten in zwei bis drei Schritten.
+
+## Blockiert
+
+nichts
+
+## Bremst
+
+- Dass hinter dem Namen eines Kontakts mehr steckt, sagt die Zeile nicht. Bleibt: Die gewählte Vorlage hat rechts nur die Kamera, die Einführung erklärt beides.
+- „Link einfügen“ auf dem Start sagt nicht, wofür. Bleibt: Das Wort steht so in der gewählten Vorlage, die Seite dahinter erklärt es.
+
+## Umgesetzt
+
+- Gesperrte Kamera: zwei Absätze statt eines Textblocks.
+- „Kontakt hinzufügen“ nennt auch die Android-App als Gegenstelle.

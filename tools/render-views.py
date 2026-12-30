@@ -107,7 +107,7 @@ BUILT = {
     "advanced": call(720, 1280) + ADVANCED, "advanced-card": call(720, 1280) + ADVANCED + "sign({ camera: 'black' }); " + JUDGED,
     "report": call(720, 1280) + "sign({ camera: 'busy' }); " + JUDGED + "$('cardNot').click();",
     "interrupted": call(720, 1280) + "broken = true; status();",
-    "blocked": "end(`${halted('devices', 'blocked')} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
+    "blocked": "end(`${halted('devices', 'blocked')}\\n\\n${T.blockedApple}`, true);", "ended": "end(T.ended);",
     "outdated": "say(halted('page', 'outdated')); view('over');",
 }
 
