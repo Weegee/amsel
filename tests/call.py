@@ -658,8 +658,13 @@ def troubles(guests, page_url):
         # Three at once: the first of the list is told, the timeline knows them all.
         page.evaluate("() => { failing.video = 'black'; failing.audio = 'silent'; }")
         page.evaluate("() => { ATTEMPTS['reopen-microphone'](); ATTEMPTS['reopen-camera'](); }")
+        # A stuck picture opens a new connection, under load at any moment, and its counters begin anew.
+        check(bool(until(page, "signs.microphone === 'silent'", 20)), "the microphone is found to be silent")
+        page.evaluate("() => { window.before = pc; window.anew = performance.now(); ATTEMPTS['restart-picture'](); }")
+        check(bool(until(page, "pc !== before && !broken", 15)), "a new connection is opened for the picture")
         network(f"net_limit {PORT} down delay 20ms loss 25%")
         check(bool(card(page, "The other side cannot hear you.", 45)), f"a silent microphone is told {steps(page)[-6:]}")
+        check(not page.evaluate("timeline.some(e => e.at > anew && e.microphone === 'on')"), "the new connection does not take it for a working one")
         until(page, "['camera-black', 'loss'].every(id => timeline.some(e => e.trouble === id && e.step === 'advise'))", 20)
         said = steps(page)
         check("camera-black try reopen-camera" in said and "camera-black advise" in said, "a black picture: the camera is tried once, then it is told")

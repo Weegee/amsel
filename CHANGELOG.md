@@ -9,6 +9,7 @@
 - Fixed: with a VPN such as Mullvad, on your side or your guest's, no call came about in the same Wi-Fi. The VPN has to allow the local network, see `docs/outside.md`. A guest in Firefox with a VPN still needs a server of your own. With a VPN, Amsel never tells a guest or a server the public address the VPN hides, and does not ask your router to open a port.
 - `--json`: `stats` and `ended` name in `interface` what the call runs over: `wlan`, `lan`, `mobile`, `tunnel` or `other`. The report names it as well, without addresses.
 - Guest page: until you accept the call, your guest is told to wait, and the clock starts only then. If you decline, the page says that the call was not accepted. Update the guest page for this.
+- Fixed, guest page: a microphone which gives no sound is also told after the page had to connect anew, for example for a stuck picture. Update the guest page for this.
 - Guest page: if the browser offers no address of its own and nothing answers (probably the case in Vanadium on GrapheneOS), it names the setting “WebRTC IP handling policy”.
 - Your own TURN server: Amsel speaks DTLS to it if the server has a certificate with an ECDSA key, so the network no longer sees what it asks. `amsel relay check` tells if it cannot, and `--json` names it as `turn_dtls` in `link`.
 - Android: the camera no longer stays on when you switch away before you join or let a guest in. With Amsel open, a waiting guest is no longer a pop-up which could swallow your tap on “Accept”.
