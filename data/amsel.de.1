@@ -202,20 +202,38 @@ Die Hilfe anzeigen.
 Die Version anzeigen.
 .SH TASTEN IM ANRUFFENSTER
 .TP
+.B Strg+Enter
+Den wartenden Gast annehmen.
+.TP
 .BR M ", " C
 Mikrofon, Kamera.
 .TP
-.BR F ", " V
-Vollbild; die beiden Bilder tauschen.
+.BR F ", " F11
+Vollbild.
+.TP
+.BR V ", " P
+Die beiden Bilder tauschen; das kleine in die nächste Ecke setzen.
 .TP
 .BR H ", " F2 ", " I
 Hilfe, Prüfcode, wie der Anruf läuft.
 .TP
+.B F1
+Die Einführung zeigen.
+.TP
+.BR F10 ", " Menütaste
+„Mehr“ öffnen.
+.TP
+.BR Tab ", " Pfeiltasten ", " Enter ", " Leertaste
+Zu einem Knopf wechseln und ihn drücken.
+.TP
+.B Esc
+Das offene Menü oder die Seite schließen, oder die Einführung beenden.
+.TP
 .B Strg+C
 Die Meldung kopieren, wenn etwas schiefging.
 .TP
-.B Strg+W
-Auflegen.
+.BR Strg+W ", " Strg+Q
+Auflegen und schließen.
 .SH EXIT\-STATUS
 .TP
 .B 0
@@ -246,6 +264,14 @@ Stufe des Debug\-Logs, wie bei
 .B AMSEL_LOG_FILE
 Datei des Debug\-Logs, wie bei
 .BR \-\-log\-file .
+.TP
+.B NO_COLOR
+Gesetzt und nicht leer: Ausgabe ohne Farbe.
+.TP
+.B FORCE_COLOR
+Gesetzt und nicht leer: Ausgabe mit Farbe auch ohne Terminal;
+.B NO_COLOR
+geht vor.
 .SH DATEIEN
 Die Ordner richten sich nach
 .B XDG_CONFIG_HOME

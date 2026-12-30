@@ -202,20 +202,38 @@ Show the help.
 Show the version.
 .SH KEYS IN THE CALL WINDOW
 .TP
+.B Ctrl+Enter
+Accept the waiting guest.
+.TP
 .BR M ", " C
 Microphone, camera.
 .TP
-.BR F ", " V
-Full screen; exchange the two pictures.
+.BR F ", " F11
+Full screen.
+.TP
+.BR V ", " P
+Exchange the two pictures; move the small one to the next corner.
 .TP
 .BR H ", " F2 ", " I
 Help, check code, how the call is doing.
 .TP
+.B F1
+Show the introduction.
+.TP
+.BR F10 ", " "Menu key"
+Open \(lqMore\(rq.
+.TP
+.BR Tab ", " "arrow keys" ", " Enter ", " Space
+Move to a button and press it.
+.TP
+.B Esc
+Close the open menu or page, or end the introduction.
+.TP
 .B Ctrl+C
 Copy the message if something failed.
 .TP
-.B Ctrl+W
-Hang up.
+.BR Ctrl+W ", " Ctrl+Q
+Hang up and close.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -246,6 +264,14 @@ Level of the debug log, as for
 .B AMSEL_LOG_FILE
 File of the debug log, as for
 .BR \-\-log\-file .
+.TP
+.B NO_COLOR
+If set and not empty, the output has no colour.
+.TP
+.B FORCE_COLOR
+If set and not empty, the output has colour even without a terminal;
+.B NO_COLOR
+comes first.
 .SH FILES
 The folders follow
 .B XDG_CONFIG_HOME

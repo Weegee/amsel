@@ -46,14 +46,32 @@ def plain(source):
     return "\n".join(lines)
 
 
+def of_log(source):
+    """The options of “amsel log” belong into its own section. Its help does not name them, so they are read
+    where the program takes them."""
+    code = (ROOT / "src/logcmd.rs").read_text(encoding="utf-8")
+    taken = re.findall(r"(?:Short\('(\w)'\) \| )?Long\(\"([a-z-]+)\"\)", code)
+    options = [o for short, long in taken if long != "help" for o in ([f"-{short}"] if short else []) + [f"--{long}"]]
+    if len(options) < 3:
+        sys.exit("man: error: no options found in src/logcmd.rs, is it read right?")
+    section = re.search(r"^\.SS (?:For|Für) amsel log\n(.*?)^\.S[SH] ", source, re.MULTILINE | re.DOTALL)
+    text = plain(section[1]) if section else ""
+    return [f"{o} of amsel log" for o in options if not has(text, o)]
+
+
+def has(text, word):
+    return re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", text)
+
+
 def main():
     wanted = set().union(*(named(ask(words)) for words in HELPS))
     if len(wanted) < 30:
         sys.exit(f"man: error: the help names only {len(wanted)} commands and options, is it read right?")
     failed = False
     for page in PAGES:
-        text = plain((ROOT / page).read_text(encoding="utf-8"))
-        missing = sorted(w for w in wanted if not re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text))
+        source = (ROOT / page).read_text(encoding="utf-8")
+        text = plain(source)
+        missing = sorted(w for w in wanted if not has(text, w)) + of_log(source)
         if missing:
             failed = True
             print(f"man: error: {page} does not name: {', '.join(missing)}", file=sys.stderr)
