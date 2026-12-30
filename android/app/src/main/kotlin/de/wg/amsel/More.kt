@@ -3,12 +3,14 @@ package de.wg.amsel
 
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Typeface
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -217,7 +219,9 @@ class More(private val activity: MainActivity) {
             lines.append(marked(line.mood, "${line.clock} ${activity.getString(line.words)}$end"))
         }
         if (lines.isEmpty()) lines.append('\n').append(activity.getText(R.string.nothing_yet))
-        words(R.id.health_lines, SpannableStringBuilder(activity.getText(R.string.history)).append(lines))
+        val history = SpannableStringBuilder(activity.getText(R.string.history))
+        history.setSpan(StyleSpan(Typeface.BOLD), 0, history.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        words(R.id.health_lines, history.append(lines))
     }
 
     /** One step back: from a page to the one before, from the first of them to what lies behind. */
