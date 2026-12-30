@@ -131,6 +131,8 @@ class Desktop:
         catalogue.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["msgfmt", "-o", str(catalogue), str(call.ROOT / "po/de.po")], check=True)
         self.env["TEXTDOMAINDIR"] = str(RUN / "locale")
+        # The noise removal stays at DeepFilterNet, which the check of its switch relies on.
+        self.env["AMSEL_NOISE_TEST"] = "1"
         self.processes = []
         sway = RUN / "sway.conf"
         sway.write_text(f"output HEADLESS-1 resolution {SIZE[0]}x{SIZE[1]}\n"
@@ -237,6 +239,16 @@ def gain(page, kind, field, seconds=1.5):
     return inbound(page, kind, field) - before
 
 
+def settled(page):
+    """The sound energy of 1.5 s, once it no longer doubles or halves from one such time to the next."""
+    energy = gain(page, "audio", "totalAudioEnergy")
+    for _ in range(6):
+        before, energy = energy, gain(page, "audio", "totalAudioEnergy")
+        if max(before, energy) <= max(2 * min(before, energy), 0.002):
+            break
+    return energy
+
+
 def amsel_for(desktop, page_url, extra=()):
     """Starts the program on this desktop, in its language."""
     old = os.environ.copy()
@@ -299,8 +311,9 @@ def whole_call(desktop, browser, page_url, theme, measure):
         call.check(0 < sum(bar) < 300, f"the bars beside it are filled with a dark picture ({bar})")
         frames = gain(page, "video", "framesDecoded", 2)
         call.check(frames > 30, f"the program's picture arrives at the guest ({frames} pictures in 2 s)")
-        # To the noise removal a steady tone is noise, so the tone shows both states of the setting.
-        removed = gain(page, "audio", "totalAudioEnergy")
+        # To the noise removal a steady tone is noise, so the tone shows both states of the setting. Only
+        # DeepFilterNet takes it out, so AMSEL_NOISE_TEST keeps a slow machine from stepping down.
+        removed = settled(page)
         def focus():
             return (amsel.seen("focus") or [{}])[-1]
 
@@ -324,7 +337,7 @@ def whole_call(desktop, browser, page_url, theme, measure):
         desktop.keys("-k", "Escape")
         page.wait_for_timeout(1000)
         call.check(not menu_open(), "Escape closes the menu")
-        loud = gain(page, "audio", "totalAudioEnergy")
+        loud = settled(page)
         call.check(loud > 0.01, f"with the noise removal off the microphone tone arrives at the browser (energy {loud:.4f})")
         call.check(removed < loud / 5, f"before, the noise removal took the tone out (energy {removed:.4f})")
         peak = desktop.heard()
