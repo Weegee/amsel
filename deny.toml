@@ -8,6 +8,8 @@ yanked = "deny"
 
 [licenses]
 allow = ["Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "GPL-3.0-or-later"]
+# The zlib licence, free and fit for the GPL, for one crate which AccessKit brings in.
+exceptions = [{ crate = "foldhash", allow = ["Zlib"] }]
 
 [bans]
 multiple-versions = "allow"
