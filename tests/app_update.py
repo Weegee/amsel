@@ -54,6 +54,18 @@ class Answer(http.server.BaseHTTPRequestHandler):
             self.forward(f"/releases/tag/v{version}")
         elif self.path == f"{files}.sha256" and wrong != "no-sum":
             self.forward("/kept/sum")
+        elif self.path == "/kept/sum" and wrong == "trickle":
+            # Each byte comes within the time limit of one read, the whole only after minutes.
+            self.send_response(200)
+            self.send_header("Content-Length", "200")
+            self.end_headers()
+            try:
+                for _ in range(200):
+                    self.wfile.write(b" ")
+                    self.wfile.flush()
+                    time.sleep(2)
+            except OSError:
+                pass
         elif self.path == "/kept/sum":
             told = "0" * 64 if wrong == "sum" else hashlib.sha256(apk).hexdigest()
             self.give(f"{told}  {name}\n".encode())
@@ -162,6 +174,10 @@ def picture(name):
 
 def start():
     adb("shell", "am", "force-stop", APP)
+    launch()
+
+
+def launch():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity",
         "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
 
@@ -209,6 +225,7 @@ def refused(releases, words, what, apk="newer", wrong=""):
     # For a downgrade Android asks first, and refuses afterwards.
     answered(words)
     shows(words, f"{what}: the app says so")
+    check("release page" not in screen(), f"{what}: and sends nobody to get the file by hand")
     check(version() == before, f"{what}: the old version stays")
     check(not sessions(), f"{what}: nothing is left behind")
     shows("Create link", f"{what}: and it can still call")
@@ -219,10 +236,14 @@ def app_updates_itself():
     threading.Thread(target=releases.serve_forever, daemon=True).start()
     port = releases.server_address[1]
     fresh("CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS", "ACCESS_LOCAL_NETWORK")
-    kept("introduced")
     adb("reverse", f"tcp:{port}", f"tcp:{port}")
     adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/update-source'", text=f"http://127.0.0.1:{port}")
     own = version()
+
+    start()
+    time.sleep(5)
+    check(not releases.asked, "during the introduction nothing is asked")
+    kept("introduced")
 
     releases.version = own
     nothing(releases, "the same version")
@@ -252,11 +273,13 @@ def app_updates_itself():
     taps("Later")
     time.sleep(1)
     check("Version 99" not in screen(), "“Later” takes the notice away")
+    releases.asked.clear()
     adb("shell", "input", "keyevent", "HOME")
     time.sleep(2)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     time.sleep(3)
     check("Version 99" not in screen(), "and it stays away when the app comes back")
+    check(not releases.asked, "and nothing is asked again")
 
     releases.asked.clear()
     adb("shell", "am", "force-stop", APP)
@@ -266,13 +289,38 @@ def app_updates_itself():
     check(not releases.asked, "opened by a link: nothing is asked")
     start()
     shows("Version 99.99.99 is there", "opened from the launcher again: the notice is back")
+
+    releases.asked.clear()
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(3)
+    adb("shell", "am", "kill", APP)
+    check(not adb("shell", "pidof", APP).strip(), "Android has ended the app in the background")
+    launch()
+    shows("Version 99.99.99 is there", "brought back as it was, it looks again")
+    check(bool(releases.asked), "and has asked anew for that")
     cramped()
 
     refused(releases, "damaged", "a wrong sum", wrong="sum")
     refused(releases, "could not be loaded", "a download cut off", wrong="cut")
     refused(releases, "could not be loaded", "forwarded away from where releases are", wrong="elsewhere")
-    refused(releases, "Android refused", "signed with another key", apk="foreign")
+    refused(releases, "not from Amsel", "signed with another key", apk="foreign")
     refused(releases, "Android refused", "an older APK", apk="older")
+
+    releases.version, releases.apk, releases.wrong = "99.99.98", "newer", "sum"
+    start()
+    taps("Update")
+    shows("damaged", "a release which will be replaced: its sum is wrong")
+    releases.version, releases.wrong = "99.99.99", "cut"
+    releases.asked.clear()
+    taps("Try again")
+    shows("could not be loaded", "“Try again” loads once more")
+    check(any(path == "/releases/latest" for path, _ in releases.asked), "after asking for the release anew")
+    shows("Version 99.99.99 is there", "with the version of now")
+    releases.version = own
+    taps("Try again")
+    time.sleep(3)
+    check("Version " not in screen(), "a release taken back is not tried again")
+    releases.version = "99.99.99"
 
     releases.apk, releases.wrong = "newer", "slow"
     start()
@@ -325,6 +373,9 @@ def app_updates_itself():
     releases.version, releases.wrong = "99.99.99", "no-sum"
     taps("Check now")
     shows("A newer version is not ready yet", "“Check now” says so while the sum is missing")
+    releases.wrong = "trickle"
+    taps("Check now")
+    shows("No answer from GitHub", "an answer which only trickles is given up", timeout=60)
     releases.wrong = ""
     releases.version = "99.99.99"
     taps("Check now")

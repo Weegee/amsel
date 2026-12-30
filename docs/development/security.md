@@ -1,6 +1,6 @@
 # Sicherheit: Wer angreifen könnte und was schützt
 
-Stand 2026-12-28.
+Stand 2026-12-31.
 
 **Ergebnis:** Bild und Ton sind von Ende zu Ende quantensicher verschlüsselt, in jedem Browser und ohne Schalter. Der Transport darunter ist es in Chromium und Firefox auch, in Safari noch nicht. Ohne das Geheimnis des Links kommt niemand in einen Anruf. Die größten Lücken bleiben ein abgefangener Link und eine ausgetauschte Gastseite.
 
@@ -58,6 +58,8 @@ Stand 2026-12-28.
 | Gefälschte oder wiederholte Meldung eines Gastes im WLAN | Versiegelt mit Schlüsseln aus dem Link; sie muss von der Adresse kommen, die sie nennt, und aus dem eigenen Netz. Die Antwort ist ein Byte, höchstens 32 Adressen je Link, 50 Prüfungen je Quelle und Sekunde | `core/src/near.rs`, `core/src/net.rs`, `listen`; Tests `only_who_has_the_link_reads_an_announcement`, `only_a_guest_in_the_own_network_is_let_in` | Wer eine Meldung mitliest und mit gefälschter Absenderadresse wiederholt, löst ein Byte an den Gast aus. Im Netz sieht man, dass ein Gerät nach einem zufälligen Namen fragt |
 | Falscher Router im Heimnetz antwortet auf UPnP | Nur die Adresse des Standardwegs zählt, Antworten sind in Länge und Zeit begrenzt; UPnP endet, bevor der Link bekannt ist | `core/src/upnp.rs`; Test `only_the_router_is_believed` | Wer den Router fälscht, sieht ohnehin allen Verkehr |
 | IP-Adresse ablesen | keiner, so gewollt | `core/src/link.rs`, `fragment` | Beide Seiten und jeder mit dem Link sehen die Adresse |
+| Ausgetauschte Update-Datei der Android-App | Android installiert sie nur, wenn sie mit dem Schlüssel der installierten App signiert und nicht älter ist | `Updates.kt`; `tests/app_update.py`, „signed with another key“ | Die Prüfsumme kommt aus derselben Quelle und schützt nur vor Übertragungsfehlern. Wer GitHub sperrt, hält die App auf ihrem Stand |
+| GitHub-Konto übernommen | keiner, wenn der Angreifer Code und Workflows ändern darf: der Signaturschlüssel der App liegt als Geheimnis im Repository | `.github/workflows/release.yml` | Er kann den Schlüssel auslesen und ein echt signiertes Update anbieten, das nach einem Tipp installiert wird |
 | Lücke in einer Abhängigkeit | `make check` prüft bekannte Lücken, Lizenzen und Quellen; `make fuzz` testet fremde Eingaben | `tests/deps.sh`, `deny.toml`, `fuzz/first_packet.rs` | Unbekannte Lücken; GStreamer und Systembibliotheken prüft das nicht |
 
 ## Rechte mit Fenster
@@ -81,6 +83,8 @@ Am Code geprüft, nicht am Gerät:
 - Die Mitteilung zum laufenden Anruf enthält keinen Link. Ein kopierter Link ist als vertraulich markiert.
 - Tastatur und Ausfüllhilfe sollen den eingefügten Link nicht speichern.
 - Jede andere App kann Amsel einen Link geben. Amsel verbindet sich dann, sendet aber vor dem Antippen weder Bild noch Ton. Wer den Link erzeugt hat, sieht dabei die Adresse des Handys.
+- Die App aktualisiert sich selbst (`Updates.kt`). Sie fragt github.com nach dem neuesten Release: beim Start nach der Einführung, einmal je Prozess, und bei „Jetzt suchen“. Geladen wird erst nach einem Tipp, nur per HTTPS von github.com und `*.githubusercontent.com`. Die Signatur prüft Android beim Installieren, nicht die App. Abschalten: in den Einstellungen den Haken bei „Beim Start nach Updates suchen“ entfernen; dann fragt sie nur noch auf Tippen.
+- Restrisiko: Beginnt ein Anruf in den Sekunden nach der Übergabe des Updates an Android, kann die Installation die App mitten im Anruf beenden (abgeleitet).
 
 ## Quantensicherheit
 
@@ -94,7 +98,7 @@ Am Code geprüft, nicht am Gerät:
 | Link | 256 Bit Geheimnis, Weg über den Messenger | hängt vom Messenger ab | `core/src/link.rs` | Wer den Link liest, solange er gilt, kommt vor dem Gast hinein. Ein später gelesener Link öffnet keinen aufgezeichneten Anruf (abgeleitet: ML-KEM und X25519 sind je Anruf neu) |
 | Link in einer Mitteilung | AES-256-GCM, Schlüssel aus der Kette des Kontakts; darunter Web Push mit P-256 | ja, der Link; nein, die Hülle | `core/src/ring.rs`; `tests/vectors/ring.json` | Das Koppeln, aus dem die Kette kommt, ist noch nicht gebaut |
 | Gastseite | HTTPS des Webspeichers; GitHub Pages handelt X25519MLKEM768 aus | Schlüsseltausch ja, Signaturen nein | `openssl s_client`, 2026-12-26 | Zertifikate sind klassisch signiert; das wird erst mit einem Quantenrechner während der Übertragung angreifbar |
-| Aktualisierungen | Amsel lädt selbst nichts nach; das Paket für Arch Linux prüft pacman mit GnuPG | nein, klassisch signiert (abgeleitet) | `packaging/arch/PKGBUILD` | Wer die Signatur mit einem Quantenrechner fälscht, kann ein verändertes Programm unterschieben. Vergangene Anrufe legt das nicht offen. Auslöser: pacman kann quantensichere Signaturen prüfen |
+| Aktualisierungen | Die Android-App lädt neue Fassungen von GitHub, Android prüft die Signatur; am PC lädt Amsel selbst nichts nach, das Paket für Arch Linux prüft pacman mit GnuPG | nein, klassisch signiert (abgeleitet) | `Updates.kt`, `packaging/arch/PKGBUILD` | Wer die Signatur mit einem Quantenrechner fälscht, kann ein verändertes Programm unterschieben. Vergangene Anrufe legt das nicht offen. Auslöser: pacman und Android können quantensichere Signaturen prüfen |
 | Vermittler `amsel-relay` | reicht das versiegelte erste Paket weiter | Inhalt ja (abgeleitet) | `core/src/link.rs`, `seal`; `relay/src/lib.rs` | Er erfährt beide Adressen und den Zeitpunkt; die Nachrichten zwischen Programm und Vermittler sind sonst nicht verschlüsselt |
 
 ## Prüfcode

@@ -328,5 +328,6 @@
     <string name="update_not_loaded">The update could not be loaded. Check the network and the free space. Your version stays.</string>
     <string name="update_damaged">The loaded file is damaged and was thrown away. Your version stays.</string>
     <string name="update_no_room">There is not enough free space for the update. Your version stays.</string>
-    <string name="update_refused">Android refused the update. Your version stays. Get the app from the release page.</string>
+    <string name="update_refused">Android refused the update. The file was not installed, your version stays.</string>
+    <string name="update_foreign">This file is not from Amsel. It was not installed, your version stays.</string>
 </resources>

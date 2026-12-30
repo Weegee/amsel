@@ -223,10 +223,11 @@ class MainActivity : Activity() {
         on(R.id.update_later) { if (Updates.step == Updates.Step.LOADING) Updates.stop(this) else Updates.later() }
         // Gone to the settings of Android, the process may not live to see the answer.
         val asked = savedInstanceState?.getBoolean("update") == true
-        // Only a start by the person themselves, not one by a link or for a call, and only once
-        // there is a picture, so that the start takes no longer.
+        // Only a start by the person themselves, not one by a link or for a call, not before the
+        // introduction is done, and only once there is a picture, so that the start takes no longer.
+        // Once in each process: Android may have ended the app and now bring it back as it was.
         val plain = intent.action == Intent.ACTION_MAIN || again
-        if ((asked || savedInstanceState == null && plain) && updating && !Call.stage.running) {
+        if ((asked || !Updates.looked && plain && introduced) && updating && !Call.stage.running) {
             root.viewTreeObserver.registerFrameCommitCallback {
                 root.post { Updates.check(this) { if (asked) Updates.install(this) } }
             }

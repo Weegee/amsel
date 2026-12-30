@@ -9,10 +9,13 @@ import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The repository whose releases carry the app, see .github/workflows/release.yml. */
@@ -26,6 +29,10 @@ private const val ANSWER = "de.wg.amsel.UPDATE"
 
 /** More than any APK of Amsel will have; the one for a phone stays below 13 MB. */
 private const val LARGEST = 32L * 1024 * 1024
+
+/** For the whole of a look and of a download: a trickling answer passes the limit of each read. */
+private const val LOOK_LIMIT = 30_000L
+private const val LOAD_LIMIT = 10 * 60_000L
 
 /**
  * Looks for a newer release, loads its APK and hands it to Android, which only takes it if it is
@@ -59,6 +66,10 @@ object Updates {
     var problem = 0
         private set
 
+    /** This process has asked already. A new one does again, also with a restored activity. */
+    var looked = false
+        private set
+
     var listener: (() -> Unit)? = null
 
     /** The version for which “Later” was tapped, as long as the app runs. */
@@ -67,6 +78,7 @@ object Updates {
     private var stop = AtomicBoolean()
     private var question: Intent? = null
     private var listening = false
+    private val clock = ScheduledThreadPoolExecutor(1)
     private val main = Handler(Looper.getMainLooper())
 
     /** Whether the start page shows the notice. */
@@ -85,6 +97,7 @@ object Updates {
     fun check(context: Context, asked: Boolean = false, then: () -> Unit = {}) {
         if (step in listOf(Step.CHECKING, Step.ALLOW, Step.LOADING, Step.CONFIRM)) return
         val app = context.applicationContext
+        looked = true
         if (asked) {
             putOff = ""
             to(Step.CHECKING)
@@ -133,13 +146,14 @@ object Updates {
             step == Step.CONFIRM && asked != null -> activity.startActivity(asked)
             version.isEmpty() -> {}
             !activity.packageManager.canRequestPackageInstalls() -> to(Step.ALLOW)
-            else -> load(activity.applicationContext)
+            else -> load(activity.applicationContext, step == Step.FAILED)
         }
     }
 
-    private fun load(app: Context) {
-        val wanted = version
-        val sum = digest
+    /** With `again`, after a failure, it asks anew: the release may have changed meanwhile. */
+    private fun load(app: Context, again: Boolean) {
+        var wanted = version
+        var sum = digest
         val stopped = AtomicBoolean()
         stop = stopped
         percent = 0
@@ -149,6 +163,18 @@ object Updates {
             val installer = app.packageManager.packageInstaller
             var id = 0
             val outcome = runCatching {
+                if (again) {
+                    val release = latest(app) ?: throw Gone()
+                    wanted = release.first
+                    sum = release.second
+                    main.post {
+                        version = release.first
+                        digest = release.second
+                        listener?.invoke()
+                    }
+                    // Cancelled meanwhile, it must not touch what a later try has begun.
+                    if (stopped.get()) throw IOException("stopped")
+                }
                 abandon(app)
                 id = installer.createSession(
                     PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -156,7 +182,8 @@ object Updates {
                         setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                     })
                 installer.openSession(id).use { session ->
-                    val read = fetch(app, "${Source.base(app)}/releases/download/v$wanted/amsel-$wanted.apk") { from ->
+                    val apk = "${Source.base(app)}/releases/download/v$wanted/amsel-$wanted.apk"
+                    val read = fetch(app, apk, SystemClock.elapsedRealtime() + LOAD_LIMIT) { from ->
                         session.openWrite("amsel.apk", 0, -1).use { out ->
                             copy(from, out, stopped).also { session.fsync(out) }
                         }
@@ -171,7 +198,12 @@ object Updates {
                     ?: if (dropped) null else runCatching { commit(app, id) }.exceptionOrNull()
                 if (failed != null || dropped) runCatching { installer.abandonSession(id) }
                 if (!dropped && failed != null) {
-                    fail(if (failed is Damaged) R.string.update_damaged else R.string.update_not_loaded)
+                    // Taken back meanwhile, there is nothing to tell.
+                    if (failed is Gone) to(Step.CURRENT) else fail(when (failed) {
+                        is Damaged -> R.string.update_damaged
+                        is NotReady -> R.string.update_not_ready
+                        else -> R.string.update_not_loaded
+                    })
                 } else if (dropped) {
                     if (!stopped.get()) to(Step.AVAILABLE)
                 } else {
@@ -186,6 +218,8 @@ object Updates {
 
     /** There is a newer release, its files are not all attached yet. */
     private class NotReady : IOException()
+
+    private class Gone : IOException()
 
     private fun copy(from: HttpURLConnection, out: java.io.OutputStream, stopped: AtomicBoolean): String {
         val length = from.contentLengthLong
@@ -252,7 +286,12 @@ object Updates {
                     PackageInstaller.STATUS_SUCCESS -> {}
                     PackageInstaller.STATUS_FAILURE_ABORTED -> to(Step.AVAILABLE)
                     PackageInstaller.STATUS_FAILURE_STORAGE -> fail(R.string.update_no_room)
-                    else -> fail(R.string.update_refused)
+                    else -> {
+                        val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                        // Signed with another key than the app.
+                        fail(if (why.startsWith("INSTALL_FAILED_UPDATE_INCOMPATIBLE")) R.string.update_foreign
+                            else R.string.update_refused)
+                    }
                 }
             }
         }
@@ -271,12 +310,15 @@ object Updates {
      */
     private fun latest(app: Context): Pair<String, String>? {
         val base = Source.base(app)
+        val until = SystemClock.elapsedRealtime() + LOOK_LIMIT
         // Not the API of GitHub, which counts the requests of an address: the page of the latest
         // release forwards to its tag.
         val page = open(app, URL("$base/releases/latest"))
         val target = try {
-            if (page.responseCode !in 300..399) throw IOException("no forwarding")
-            page.getHeaderField("Location") ?: throw IOException("no forwarding")
+            limited(until, page) {
+                if (page.responseCode !in 300..399) throw IOException("no forwarding")
+                page.getHeaderField("Location") ?: throw IOException("no forwarding")
+            }
         } finally {
             page.disconnect()
         }
@@ -289,7 +331,7 @@ object Updates {
         if (latest <= running) return null
         val name = "amsel-$found.apk"
         val words = try {
-            fetch(app, "$base/releases/download/v$found/$name.sha256") { from ->
+            fetch(app, "$base/releases/download/v$found/$name.sha256", until) { from ->
                 // Far more than the one line has.
                 val text = from.inputStream.use { it.readNBytes(256) }
                 String(text, Charsets.US_ASCII).trim().split(Regex("\\s+"))
@@ -324,18 +366,32 @@ object Updates {
         }
     }
 
+    /** Breaks the connection off at `until`, also while it waits for bytes. */
+    private inline fun <T> limited(until: Long, connection: HttpURLConnection, take: () -> T): T {
+        val left = until - SystemClock.elapsedRealtime()
+        if (left <= 0) throw IOException("too long")
+        val end = clock.schedule({ connection.disconnect() }, left, TimeUnit.MILLISECONDS)
+        try {
+            return take()
+        } finally {
+            end.cancel(false)
+        }
+    }
+
     /** A file, followed to where it is kept, as long as that stays at GitHub. */
-    private fun <T> fetch(app: Context, address: String, take: (HttpURLConnection) -> T): T {
+    private fun <T> fetch(app: Context, address: String, until: Long, take: (HttpURLConnection) -> T): T {
         var url = URL(address)
         repeat(5) {
             val connection = open(app, url)
             try {
-                when (connection.responseCode) {
-                    200 -> return take(connection)
-                    301, 302, 303, 307, 308 ->
-                        url = URL(url, connection.getHeaderField("Location") ?: throw IOException("no target"))
-                    404 -> throw Missing()
-                    else -> throw IOException("answer ${connection.responseCode}")
+                limited<Unit>(until, connection) {
+                    when (connection.responseCode) {
+                        200 -> return take(connection)
+                        301, 302, 303, 307, 308 ->
+                            url = URL(url, connection.getHeaderField("Location") ?: throw IOException("no target"))
+                        404 -> throw Missing()
+                        else -> throw IOException("answer ${connection.responseCode}")
+                    }
                 }
             } finally {
                 connection.disconnect()

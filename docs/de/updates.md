@@ -1,6 +1,6 @@
 # Die Android-App aktualisieren
 
-Ab 0.7.0 sucht die App beim Start nach einer neueren Version. Gibt es eine, steht ein Hinweis auf der Startseite. Ein Anruf hat immer Vorrang.
+Ab 0.7.0 sucht die App beim Start nach einer neueren Version, erst nach der Einführung. Gibt es eine, steht ein Hinweis auf der Startseite. Ein Anruf hat immer Vorrang.
 
 ## Ein Update installieren
 
@@ -12,6 +12,8 @@ Fragt Android, ob aktualisiert werden soll, bestätige es. Geht etwas schief, bl
 
 „Später“ blendet den Hinweis aus, bis die App beendet ist.
 
+Schließt sich eine Fassung gleich nach dem Start, installiere eine neuere von der [Release-Seite](https://github.com/Weegee/amsel/releases) darüber. Lösche Amsel nicht, sonst sind deine Kontakte weg.
+
 ## Abschalten
 
 1. Tippe auf der Startseite auf „Einstellungen“.
@@ -21,7 +23,7 @@ Dann fragt die App gar nicht. „Jetzt suchen“ auf derselben Seite sucht weite
 
 ## Was GitHub sieht
 
-Die App fragt github.com nach dem neuesten Release und lädt das Update von GitHub. GitHub sieht deine Internetadresse und dass die Anfrage von „Amsel“ kommt. Sonst wird nichts über dich oder dein Handy gesendet.
+Die App fragt github.com nach dem neuesten Release und lädt das Update von GitHub. GitHub sieht deine Internetadresse und dass die Anfrage von „Amsel“ kommt. Sonst wird nichts über dich oder dein Handy gesendet. GitHub sieht auch, wann die App sucht. Gibt es eine neuere Fassung, holt eine zweite Anfrage deren Prüfsumme; daran erkennt GitHub, dass deine älter ist.
 
 ## Was geprüft wird
 

@@ -321,5 +321,6 @@
     <string name="update_not_loaded">Das Update konnte nicht geladen werden. Prüfe Netz und freien Speicher. Deine Version bleibt.</string>
     <string name="update_damaged">Die geladene Datei ist beschädigt und wurde verworfen. Deine Version bleibt.</string>
     <string name="update_no_room">Für das Update ist nicht genug Speicher frei. Deine Version bleibt.</string>
-    <string name="update_refused">Android hat das Update abgelehnt. Deine Version bleibt. Hole die App von der Release-Seite.</string>
+    <string name="update_refused">Android hat das Update abgelehnt. Die Datei wurde nicht installiert, deine bisherige App bleibt.</string>
+    <string name="update_foreign">Die Datei stammt nicht von Amsel. Sie wurde nicht installiert, deine bisherige App bleibt.</string>
 </resources>
