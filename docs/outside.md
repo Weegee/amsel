@@ -14,6 +14,8 @@ If ufw or firewalld runs on your computer, it probably keeps guests out, also in
 
 That is needed once. The rule stays, opens UDP port 27843 alone and lets guests in from home networks only. Nothing changes without your password.
 
+With ufw, a guest in your own Wi-Fi who uses the Android app gets in without the rule, with firewalld only in some zones, such as “home”. A guest in the browser needs it.
+
 | In the terminal | Does |
 |---|---|
 | `amsel firewall` | shows whether guests get in |

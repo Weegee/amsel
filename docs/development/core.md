@@ -24,6 +24,19 @@ Stand 2026-12-28.
 - Der Gast bekommt zuerst `Event::Ready` und sieht nur sich. Erst `Command::Accept` stellt die Verbindung her.
 - Bisher nutzt nur die App die Rolle des Gastes; das Programm für Linux hat dafür noch keinen Befehl.
 
+## Gast im selben WLAN hinter einer Firewall
+
+Die Firewall des Anrufers lässt nur Antworten herein, und der Anrufer weiß nicht, wohin er zuerst senden müsste. Deshalb meldet sich der Gast im eigenen Netz (`core/src/near.rs`):
+
+1. Er sendet aus den Sockets des Anrufs an die Gruppe von mDNS, `224.0.0.251` und `ff02::fb`, Port 5353. ufw lässt das in der Vorgabe herein, firewalld nur in Zonen mit dem Dienst `mdns`. Er tut das nur, wenn der Link eine Adresse aus seinem Netz nennt, und nur, bis die Verbindung steht.
+2. Der Anrufer hört dort mit und sendet ein Byte an die gemeldete Adresse. Danach gelten die Pakete des Gastes als Antwort.
+
+- **Inhalt:** eine Frage nach einem Namen, den es nicht gibt. Der Name ist mit Schlüsseln aus dem Link versiegelt und enthält Adresse und Port. Er gilt nur, wenn die Meldung genau von dort kommt.
+- **Port 5353** teilt sich Amsel mit avahi. Der Socket ist an die Gruppe gebunden, nicht an alle Adressen, und nimmt avahi deshalb keine Pakete weg.
+- **Browser** können sich so nicht melden. Für sie bleiben die Regel (`amsel firewall`) und der Vermittler.
+- **Android** braucht zum Senden ab API 37 die Berechtigung `ACCESS_LOCAL_NETWORK`, nach der die App schon fragt. Ruft die App selbst an, hört sie nicht mit: Dort sperrt keine Firewall.
+- Geprüft mit echter ufw und firewalld in `tests/outside.py`, nicht mit einem Telefon in einem echten WLAN.
+
 ## Mehrere Schnittstellen und VPN
 
 `core/src/place.rs` liest mit `getifaddrs`, welche Adressen das Gerät hat, und fragt den Kern des Systems, welche es zu einem Ziel nähme. Android braucht dafür keine weitere Erlaubnis. Je Adresse gibt es einen eigenen Socket.

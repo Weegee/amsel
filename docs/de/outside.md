@@ -14,6 +14,8 @@ Läuft auf deinem Rechner ufw oder firewalld, kommen Gäste wahrscheinlich nicht
 
 Das ist nur einmal nötig. Die Regel bleibt, öffnet nur den UDP-Port 27843 und lässt nur Gäste aus Heimnetzen herein. Ohne dein Passwort ändert sich nichts.
 
+Mit ufw kommt ein Gast mit der Android-App im eigenen WLAN auch ohne die Regel herein, mit firewalld nur in manchen Zonen, etwa „home“. Ein Gast im Browser braucht sie.
+
 | Im Terminal | Wirkung |
 |---|---|
 | `amsel firewall` | zeigt, ob Gäste hereinkommen |

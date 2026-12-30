@@ -25,6 +25,8 @@ const TURN: u8 = 7;
 /// Bytes of the seal, and of what is always behind it.
 const SEAL: usize = 12;
 const DATA: usize = 54;
+/// Bytes of an announcement: the seal, an IPv6 address and a port.
+pub const ANNOUNCED: usize = SEAL + 18;
 /// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
 const USERNAME_MAX: usize = 128;
 
@@ -94,6 +96,9 @@ pub struct Invite {
     password: String,
     key: hmac::Key,
     cover: [u8; 32],
+    /// Of the announcements in the own network.
+    near: hmac::Key,
+    near_cover: [u8; 32],
     psk: [u8; 32],
 }
 
@@ -160,6 +165,8 @@ impl Invite {
             password,
             key,
             cover: derive(b"amsel 4 cover"),
+            near: hmac::Key::new(hmac::HMAC_SHA256, &derive(b"amsel 4 near")),
+            near_cover: derive(b"amsel 4 near cover"),
             psk: derive(b"amsel 4 keys"),
         }
     }
@@ -228,11 +235,42 @@ impl Invite {
     }
 
     fn uncover(&self, seal: &[u8; SEAL], data: &mut [u8]) {
+        Self::stream(&self.cover, seal, data);
+    }
+
+    fn stream(key: &[u8; 32], seal: &[u8; SEAL], data: &mut [u8]) {
         let mut iv = [0; 16];
         iv[..SEAL].copy_from_slice(seal);
-        let key = UnboundCipherKey::new(&AES_256, &self.cover).expect("32 bytes");
+        let key = UnboundCipherKey::new(&AES_256, key).expect("32 bytes");
         let context = DecryptionContext::Iv128(FixedLength::from(iv));
         DecryptingKey::ctr(key).and_then(|k| k.decrypt(data, context).map(|_| ())).expect("AES-CTR");
+    }
+
+    /// How a guest tells its own network where it is, see `near.rs`. Only who has the link can make
+    /// or read it; everybody else sees random bytes.
+    pub fn announce(&self, at: SocketAddr) -> [u8; ANNOUNCED] {
+        let mut out = [0; ANNOUNCED];
+        let ip = match at.ip() {
+            IpAddr::V4(ip) => ip.to_ipv6_mapped(),
+            IpAddr::V6(ip) => ip,
+        };
+        out[SEAL..ANNOUNCED - 2].copy_from_slice(&ip.octets());
+        out[ANNOUNCED - 2..].copy_from_slice(&at.port().to_be_bytes());
+        let (seal, data) = out.split_first_chunk_mut::<SEAL>().expect("longer than the seal");
+        seal.copy_from_slice(&hmac::sign(&self.near, data).as_ref()[..SEAL]);
+        Self::stream(&self.near_cover, seal, data);
+        out
+    }
+
+    /// Where the guest of this link says it is.
+    pub fn announced(&self, said: &[u8; ANNOUNCED]) -> Option<SocketAddr> {
+        let mut data = *said;
+        let (seal, data) = data.split_first_chunk_mut::<SEAL>()?;
+        Self::stream(&self.near_cover, seal, data);
+        verify_slices_are_equal(&hmac::sign(&self.near, data).as_ref()[..SEAL], &seal[..]).ok()?;
+        let (ip, port) = data.split_first_chunk::<16>()?;
+        let ip = IpAddr::from(*ip).to_canonical();
+        Some(SocketAddr::new(ip, u16::from_be_bytes(port.try_into().ok()?))).filter(|at| at.port() != 0)
     }
 
     /// Checks the first packet of a guest.
@@ -519,6 +557,25 @@ pub mod tests {
         assert_eq!(name, UFRAG);
         let again = i.check(&request(&format!("{name}:abcd"), PASSWORD)).unwrap();
         assert_eq!(again, guest);
+    }
+
+    #[test]
+    fn only_who_has_the_link_reads_an_announcement() {
+        let (invite, other) = (invite(), Invite::new([9; 32]).unwrap());
+        for at in ["192.0.2.7:40000", "[2001:db8::7]:1"] {
+            let at: SocketAddr = at.parse().unwrap();
+            let said = invite.announce(at);
+            assert_eq!(invite.announced(&said), Some(at));
+            assert_eq!(other.announced(&said), None);
+            for bit in 0..ANNOUNCED * 8 {
+                let mut forged = said;
+                forged[bit / 8] ^= 1 << (bit % 8);
+                assert_eq!(invite.announced(&forged), None, "bit {bit}");
+            }
+            // Neither the address nor the port can be seen in it.
+            let IpAddr::V4(ip) = at.ip() else { continue };
+            assert!(!said.windows(4).any(|w| w == ip.octets()));
+        }
     }
 
     #[test]

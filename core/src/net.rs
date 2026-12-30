@@ -32,10 +32,11 @@ use crate::Trouble;
 use crate::dtls::{self, Transport};
 use crate::keys::guest::{Hello, finish, hello};
 use crate::keys::{Exchange, Keys};
-use crate::link::{Guest, Invite, Link, Refusal};
+use crate::link::{ANNOUNCED, Guest, Invite, Link, Refusal};
 use crate::media::{Frame, Kind};
+use crate::near::{self, Ear, OPENER};
 use crate::pair::{Standing, Talk};
-use crate::place::{Kind as Interface, Place, Vpn, is_near};
+use crate::place::{Kind as Interface, Place, Segment, Vpn, is_near};
 use crate::sframe::{self, Opener, Sealer};
 use crate::turn::Access;
 use crate::ways::{Heard, PATIENCE, Plan, Reach, Scout, Ways};
@@ -81,6 +82,8 @@ const REMEMBER: usize = 64;
 const AGREEMENTS: u32 = 64;
 /// Addresses of one guest the relay may name.
 const SEEN: usize = 8;
+/// Places in the own network a guest may name for one link.
+const PLACES: usize = 32;
 /// Bytes of the longest message of the key agreement.
 const MESSAGE: u32 = 4096;
 
@@ -542,6 +545,12 @@ fn goals(link: &Link) -> Vec<IpAddr> {
     link.addresses.iter().map(SocketAddr::ip).collect()
 }
 
+/// Listens for guests in every network one of these sockets is in.
+fn ears(sockets: &[(UdpSocket, SocketAddr)]) -> Vec<Ear> {
+    let own = sockets.iter().enumerate();
+    own.filter_map(|(at, (_, address))| Ear::open(at, Segment::of(address.ip())?)).collect()
+}
+
 /// What a guest knows about its way to the other side.
 struct Visit {
     /// The addresses of the link.
@@ -560,6 +569,9 @@ struct Visit {
     answer: Duration,
     again: Duration,
     detour: Duration,
+    /// Announcements since the last knock, and when the next one is due, see `near.rs`.
+    announced: u32,
+    announce: Option<Instant>,
 }
 
 /// A call which has begun. It outlives the connection, which the guest may open anew.
@@ -589,6 +601,9 @@ pub struct Host {
     named: bool,
     /// What else leads to these sockets.
     ways: Ways,
+    /// Where a guest in the own network can say where it is, and which places were named.
+    ears: Vec<Ear>,
+    places: HashSet<SocketAddr>,
     invite: Invite,
     /// Whom `invite` belongs to, if a contact calls with its own.
     caller: Option<String>,
@@ -633,6 +648,8 @@ pub struct Host {
     valid: Duration,
     expired: bool,
     limiter: Limiter,
+    /// The same for announcements, so that they cannot use up what guests need.
+    heralds: Limiter,
 }
 
 impl Host {
@@ -668,6 +685,8 @@ impl Host {
             answer: ANSWER,
             again: AGAIN,
             detour: DETOUR,
+            announced: 0,
+            announce: None,
         });
         let named = !addresses.is_empty();
         let mut place = if named {
@@ -676,6 +695,8 @@ impl Host {
             Place::find(&link.map(goals).unwrap_or_default())
         };
         let (sockets, outward) = settle(&mut place)?;
+        // On Android no firewall keeps guests out, and listening would need one more permission.
+        let ears = if link.is_some() || cfg!(target_os = "android") { Vec::new() } else { ears(&sockets) };
         let provider = Arc::new(dtls::provider());
         let certificate = provider.dtls_provider.generate_certificate().context("certificate")?;
         let hash = digest::digest(&digest::SHA256, &certificate.certificate);
@@ -690,6 +711,8 @@ impl Host {
             place,
             named,
             ways: Ways::default(),
+            ears,
+            places: HashSet::new(),
             invite,
             caller: None,
             standing: Vec::new(),
@@ -719,6 +742,7 @@ impl Host {
             valid: if link.is_some() { Duration::MAX } else { VALID },
             expired: false,
             limiter: Limiter::default(),
+            heralds: Limiter::default(),
         })
     }
 
@@ -877,6 +901,7 @@ impl Host {
                 visit.asked = false;
             }
         }
+        (visit.announced, visit.announce) = (0, Some(now));
         visit.seated = self.ways.seat().is_some();
         // Where it is in its own network, in case a relay of the other side hands this on.
         // With a VPN that is not the address of the tunnel.
@@ -919,7 +944,7 @@ impl Host {
         let gone = match &self.call {
             Some(call) => call.interrupted && !call.closed,
             None if now >= begun + visit.answer => {
-                visit.begun = None;
+                (visit.begun, visit.announce) = (None, None);
                 self.session = None;
                 let vpn = self.place.vpn != Vpn::Off;
                 out.push(Happening::Failed(if vpn { Trouble::NoAnswerVpn } else { Trouble::NoAnswer }));
@@ -929,6 +954,14 @@ impl Host {
         };
         // A connection may still be open which gets no answer.
         let alone = gone || self.call.is_none() && !self.session.as_ref().is_some_and(Session::secure);
+        if visit.announce.is_some_and(|at| now >= at) {
+            visit.announce = alone.then(|| now + near::pause(visit.announced));
+            visit.announced += 1;
+            if alone {
+                self.announce();
+            }
+        }
+        let Some(visit) = &mut self.visit else { return Ok(()) };
         let late = self.call.is_some() || now >= begun + visit.detour;
         if alone
             && late
@@ -945,6 +978,57 @@ impl Host {
             self.knock(now)?;
         }
         Ok(())
+    }
+
+    /// As a guest: says in the own network where it is, if the other side is there as well.
+    fn announce(&self) {
+        let Some(visit) = &self.visit else { return };
+        for (socket, own) in &self.sockets {
+            let segment = Segment::of(own.ip());
+            if let Some(segment) = segment.filter(|s| visit.remote.iter().any(|r| s.holds(r.ip()))) {
+                near::announce(socket, &segment, &self.invite.announce(*own));
+            }
+        }
+    }
+
+    /// Whether a guest may still have to find its way: only then somebody listens, so that a busy
+    /// network does not wake a running call.
+    fn listens(&self) -> bool {
+        let through = self.session.as_ref().is_some_and(Session::secure);
+        !self.expired && (!through || self.call.as_ref().is_some_and(|c| c.interrupted && !c.closed))
+    }
+
+    /// Opens the own firewall for guests which have said where they are.
+    fn listen(&mut self, now: Instant) {
+        for i in 0..self.ears.len() {
+            // Bounded, like the packets of the call.
+            for _ in 0..64 {
+                let Some((said, from)) = self.ears[i].next() else { break };
+                let (at, segment) = (self.ears[i].at, self.ears[i].segment);
+                if self.believes(&segment, &said, from, now) {
+                    let _ = self.sockets[at].0.send_to(&OPENER, from);
+                }
+            }
+        }
+    }
+
+    /// Whether this is a guest of the link or a contact, at the very place it names and in this network.
+    fn believes(
+        &mut self,
+        segment: &Segment,
+        said: &[u8; ANNOUNCED],
+        from: SocketAddr,
+        now: Instant,
+    ) -> bool {
+        if !segment.holds(from.ip())
+            || !self.place.allows(segment.own, from.ip())
+            || !self.heralds.allow(from.ip(), now)
+        {
+            return false;
+        }
+        let mut invites = std::iter::once(&self.invite).chain(self.standing.iter().map(|c| &c.invite));
+        let told = invites.any(|invite| invite.announced(said) == Some(from));
+        told && (self.places.contains(&from) || self.places.len() < PLACES && self.places.insert(from))
     }
 
     /// The connection with this guest, from the end this device is at.
@@ -1076,6 +1160,9 @@ impl Host {
             self.damaged(&mut out);
         }
         self.ask_ways()?;
+        if self.listens() {
+            self.listen(Instant::now());
+        }
         let mut failure = None;
         let mut buf = [0u8; 2000];
         for i in 0..self.sockets.len() {
@@ -1085,6 +1172,10 @@ impl Host {
                     Ok((n, source)) => {
                         let destination = self.sockets[i].1;
                         if !self.place.allows(destination.ip(), source.ip()) {
+                            continue;
+                        }
+                        // It has done its work in the firewall, and is no sign of the other side.
+                        if buf[..n] == OPENER {
                             continue;
                         }
                         let heard = self.ways.receive(i, source, &buf[..n], Instant::now());
@@ -1534,10 +1625,14 @@ impl Host {
     /// Sleeps until a packet, a message or a deadline is due.
     pub fn wait<T>(&self, inbox: &Inbox<T>, limit: Duration) -> Result<()> {
         let next = self.ways.next().map_or(self.next, |t| t.min(self.next));
+        let next = self.visit.as_ref().and_then(|v| v.announce).map_or(next, |t| t.min(next));
         let sleep = next.saturating_duration_since(Instant::now()).min(limit);
         let timeout = Timespec { tv_sec: sleep.as_secs() as _, tv_nsec: sleep.subsec_nanos() as _ };
         let mut fds = vec![PollFd::from_borrowed_fd(inbox.fd.as_fd(), PollFlags::IN)];
         fds.extend(self.sockets.iter().map(|(socket, _)| PollFd::new(socket, PollFlags::IN)));
+        if self.listens() {
+            fds.extend(self.ears.iter().map(|ear| PollFd::new(ear.socket(), PollFlags::IN)));
+        }
         match poll(&mut fds, Some(&timeout)) {
             Ok(_) | Err(rustix::io::Errno::INTR) => {}
             Err(e) => return Err(e).context("poll"),
@@ -2093,6 +2188,10 @@ mod tests {
         visit(&mut host, guest, |here, there| got(here) && got(there));
         guest.hang_up();
         visit(&mut host, guest, |here, _| here.iter().any(|h| matches!(h, Happening::Closed(End::Guest))));
+        // Whoever has got through is silent in the own network, also after the call.
+        std::thread::sleep(near::pause(0) * 2);
+        guest.drive().unwrap();
+        assert_eq!(guest.visit.as_ref().unwrap().announce, None);
     }
 
     #[test]
@@ -2124,6 +2223,35 @@ mod tests {
         visit(&mut host, &mut lost, |_, there| {
             there.iter().any(|h| matches!(h, Happening::Failed(Trouble::NoAnswer)))
         });
+    }
+
+    #[test]
+    fn only_a_guest_in_the_own_network_is_let_in() {
+        let mut host = host();
+        let at = |text: &str| -> SocketAddr { text.parse().unwrap() };
+        let wlan = Segment::test("192.168.1.2", "255.255.255.0");
+        let now = Instant::now();
+        let guest = at("192.168.1.3:40000");
+        let said = host.invite.announce(guest);
+        assert!(host.believes(&wlan, &said, guest, now) && host.believes(&wlan, &said, guest, now));
+        // Heard and sent again from somewhere else, or made without the link.
+        for other in ["192.168.1.4:40000", "192.168.1.3:40001"] {
+            assert!(!host.believes(&wlan, &said, at(other), now), "{other}");
+        }
+        let stranger = Invite::new([9; 32]).unwrap().announce(guest);
+        assert!(!host.believes(&wlan, &stranger, guest, now));
+        // Nothing is ever sent out of the own network, whoever asks for it.
+        for away in ["192.168.2.3:40000", "198.51.100.1:40000", "[2001:db8::1]:40000"] {
+            let said = host.invite.announce(at(away));
+            assert!(!host.believes(&wlan, &said, at(away), now), "{away}");
+        }
+        // Only so many places for one link; the known ones stay.
+        for port in 1..200 {
+            let next = SocketAddr::new(guest.ip(), port);
+            let later = now + Duration::from_secs(port.into());
+            assert_eq!(host.believes(&wlan, &host.invite.announce(next), next, later), port < PLACES as u16);
+        }
+        assert!(host.believes(&wlan, &said, guest, now + Duration::from_secs(300)));
     }
 
     #[test]
@@ -2165,6 +2293,8 @@ mod tests {
             refusals(here) == [Reason::WrongSecret]
                 && there.iter().any(|h| matches!(h, Happening::Failed(Trouble::NoAnswer)))
         });
+        // Nothing is due any more, or its loop would never sleep again.
+        assert_eq!(guest.visit.as_ref().unwrap().announce, None);
     }
 
     #[test]

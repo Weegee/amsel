@@ -68,8 +68,31 @@ impl Kind {
 #[derive(Clone, Debug)]
 struct Own {
     ip: IpAddr,
+    /// Which part of the address names the network.
+    mask: Option<IpAddr>,
     name: String,
     kind: Kind,
+}
+
+/// The address in what the system hands out, if it is one of the internet.
+///
+/// # Safety
+/// `at` has to point to an address of the size its family says.
+unsafe fn read(at: *const libc::sockaddr) -> Option<IpAddr> {
+    // SAFETY: as above.
+    unsafe {
+        match libc::c_int::from((*at).sa_family) {
+            libc::AF_INET => {
+                let address = at.cast::<libc::sockaddr_in>().read_unaligned();
+                Some(Ipv4Addr::from(address.sin_addr.s_addr.to_ne_bytes()).into())
+            }
+            libc::AF_INET6 => {
+                let address = at.cast::<libc::sockaddr_in6>().read_unaligned();
+                Some(Ipv6Addr::from(address.sin6_addr.s6_addr).into())
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The addresses of all interfaces which are up, without the loopback. Empty if the system does
@@ -90,20 +113,11 @@ fn addresses() -> Vec<Own> {
             if entry.ifa_addr.is_null() || flags & libc::IFF_UP == 0 || flags & libc::IFF_LOOPBACK != 0 {
                 continue;
             }
-            let ip = match libc::c_int::from((*entry.ifa_addr).sa_family) {
-                libc::AF_INET => {
-                    let address = entry.ifa_addr.cast::<libc::sockaddr_in>().read_unaligned();
-                    IpAddr::V4(Ipv4Addr::from(address.sin_addr.s_addr.to_ne_bytes()))
-                }
-                libc::AF_INET6 => {
-                    let address = entry.ifa_addr.cast::<libc::sockaddr_in6>().read_unaligned();
-                    IpAddr::V6(Ipv6Addr::from(address.sin6_addr.s6_addr))
-                }
-                _ => continue,
-            };
+            let Some(ip) = read(entry.ifa_addr) else { continue };
+            let mask = entry.ifa_netmask.as_ref().and_then(|mask| read(mask));
             let name = std::ffi::CStr::from_ptr(entry.ifa_name).to_string_lossy().into_owned();
             let kind = Kind::of(&name, flags & libc::IFF_POINTOPOINT != 0);
-            found.push(Own { ip, name, kind });
+            found.push(Own { ip, mask, name, kind });
         }
         libc::freeifaddrs(first);
     }
@@ -144,6 +158,44 @@ pub fn is_near(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(a) => a.is_private() || a.is_link_local() || a.is_loopback(),
         IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
+    }
+}
+
+/// The Wi-Fi or cable an own address belongs to.
+#[derive(Clone, Copy, Debug)]
+pub struct Segment {
+    pub own: IpAddr,
+    mask: Option<IpAddr>,
+    /// The number of the interface.
+    pub index: u32,
+}
+
+impl Segment {
+    /// None for a tunnel, a mobile network and an IPv4 address of the internet.
+    pub fn of(own: IpAddr) -> Option<Segment> {
+        let found = addresses().into_iter().find(|o| o.ip == own)?;
+        let home = matches!(found.kind, Kind::Wlan | Kind::Lan) && (own.is_ipv6() || is_near(own));
+        let name = std::ffi::CString::new(found.name).ok().filter(|_| home)?;
+        // SAFETY: only reads the name, which ends with a zero.
+        let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+        (index != 0).then_some(Segment { own, mask: found.mask, index })
+    }
+
+    #[cfg(test)]
+    pub fn test(own: &str, mask: &str) -> Segment {
+        Segment { own: own.parse().unwrap(), mask: mask.parse().ok(), index: 1 }
+    }
+
+    /// Whether this address is in the same network.
+    pub fn holds(&self, other: IpAddr) -> bool {
+        match (self.own, self.mask, other) {
+            (IpAddr::V4(own), Some(IpAddr::V4(mask)), IpAddr::V4(other)) => {
+                is_near(other.into()) && own.to_bits() & mask.to_bits() == other.to_bits() & mask.to_bits()
+            }
+            // An address given out by a router comes without its network, which is the first half.
+            (IpAddr::V6(own), _, IpAddr::V6(other)) => own.segments()[..4] == other.segments()[..4],
+            _ => false,
+        }
     }
 }
 
@@ -308,6 +360,7 @@ mod tests {
     fn own(list: &[(&str, &str, bool)]) -> Vec<Own> {
         let own = |&(name, address, p2p): &(&str, &str, bool)| Own {
             ip: ip(address),
+            mask: None,
             name: name.into(),
             kind: Kind::of(name, p2p),
         };
@@ -442,5 +495,22 @@ mod tests {
         assert!(place.outward.iter().chain(&place.near).all(|ip| place.kind(*ip).is_some()), "{place:?}");
         assert_ne!(place.changed(), Some(true));
         assert!(place.same(&Place::find(&[])));
+    }
+
+    #[test]
+    fn a_segment_holds_the_own_network_alone() {
+        let of = |own, mask: Option<&str>| Segment { own: ip(own), mask: mask.map(ip), index: 1 };
+        let wlan = of(WLAN, Some("255.255.255.0"));
+        assert!(wlan.holds(ip("192.168.1.77")));
+        for other in ["192.168.2.5", "10.0.0.1", "198.51.100.1", "2001:db8:1::7"] {
+            assert!(!wlan.holds(ip(other)), "{other}");
+        }
+        // Without a mask nothing is known about the network.
+        assert!(!of(WLAN, None).holds(ip("192.168.1.77")));
+        // An address of the internet is no home, whatever the mask says.
+        assert!(!of("192.0.2.1", Some("255.255.255.0")).holds(ip("192.0.2.2")));
+        let v6 = of(PUBLIC, Some("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
+        assert!(v6.holds(ip("2001:db8:1::7")) && !v6.holds(ip("2001:db8:2::7")) && !v6.holds(ip(WLAN)));
+        assert!(Segment::of(Ipv4Addr::LOCALHOST.into()).is_none());
     }
 }

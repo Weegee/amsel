@@ -26,7 +26,8 @@ Without a case all of them run, side by side. Every case has computers of its ow
   turn-key  the control: the TURN server refuses the key, so there must be no call
 
 With the firewall of a Linux desktop on the computer of the program and the guest in the same network:
-no call before, one after the helper has added its rule, and none after it has removed it:
+no call before, one after the helper has added its rule, and none after it has removed it. That is a
+guest which cannot say where it is, like a browser; one which can gets in without any rule:
 
   ufw       ufw as it is after “ufw enable”
   firewalld firewalld with its zone “public”
@@ -104,6 +105,10 @@ FIREWALL = """table inet wall {{
     drop
   }}
 }}"""
+# A guest which cannot say in its network where it is.
+MUTE = """table inet mute {
+  chain out { type filter hook output priority 0; policy accept; udp dport 5353 drop; }
+}"""
 NAT = """table ip nat {{
   chain post {{ type nat hook postrouting priority 100; oifname "{outer}" masquerade {how}; }}
 }}"""
@@ -313,6 +318,8 @@ def through_wall(net, case):
             return net.on("host", "ufw", "show", "added").stdout
         return "".join(net.on("host", "firewall-cmd", *lasting, "--list-all-zones").stdout for lasting in ([], ["--permanent"]))
 
+    # A browser cannot announce itself; this guest must not at first.
+    net.rules("guest", MUTE)
     before = rules()
     first, url = program()
     said = pathlib.Path(home.name, "said").read_text()
@@ -357,6 +364,34 @@ def through_wall(net, case):
     verdicts.append(("firewall" not in said, "after that command nothing is said any more"))
     if case == "ufw":
         verdicts += rules_of_the_user(net, env, helper, status)
+    helper("remove")
+    return verdicts + announced(net, case, lambda: visit(program()[1]), rules)
+
+
+def announced(net, case, call, rules):
+    """The guest says where it is, and gets in without a rule. That a silent one does not is shown before."""
+    before = rules()
+    verdicts = []
+    net.on("guest", "nft", "delete", "table", "inet", "mute")
+
+    def comes(where):
+        came = call()
+        verdicts.append((came["connected_ms"] is not None and came["pictures"] > 0,
+                         f"announced, {where}: in after {came['connected_ms']} ms without a rule"))
+
+    if case == "firewalld":
+        # Its zone “public” takes no mDNS, so there the rule is still needed.
+        verdicts.append((call()["connected_ms"] is None, "announced, zone public: no guest gets in"))
+        net.on("host", "firewall-cmd", "--zone=home", "--change-interface=eth0")
+        comes("zone home")
+        return verdicts
+    comes("IPv4")
+    for number, node in enumerate(("host", "guest"), 1):
+        net.on(node, "ip", "-4", "addr", "flush", "dev", "eth0")
+        net.address(node, "eth0", f"2001:db8:1::{number + 1}/64")
+        net.route(node, f"2001:db8:1::{4 - number}")
+    comes("IPv6")
+    verdicts.append((rules() == before, "and the rules are as they were"))
     return verdicts
 
 

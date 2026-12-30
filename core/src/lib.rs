@@ -11,6 +11,7 @@ mod keys;
 pub mod link;
 pub mod measure;
 pub mod media;
+mod near;
 pub mod net;
 pub mod pair;
 mod place;
