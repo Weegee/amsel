@@ -345,9 +345,13 @@ class Guests:
 
 def serve_addresses(context):
     """Both addresses of the guest page, out of this folder: nothing here reaches a network."""
-    for address, folder in ((OLD_PAGE, ROOT / "web/moved"), (NEW_PAGE, ROOT / "web")):
-        context.route(f"{address}**", lambda route, address=address, folder=folder: route.fulfill(
+    def serve(address, folder):
+        # One argument only: to a handler with more, Playwright hands the request as the second one.
+        context.route(f"{address}**", lambda route: route.fulfill(
             path=folder / (route.request.url[len(address):].split("?")[0] or "index.html")))
+
+    serve(OLD_PAGE, ROOT / "web/moved")
+    serve(NEW_PAGE, ROOT / "web")
 
 
 def moved(guests, _page_url):
