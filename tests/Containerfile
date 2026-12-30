@@ -41,3 +41,6 @@ RUN curl -fsSLo /tmp/mlkem.tgz \
 # Routers with a firewall, address translation, PCP and UPnP, and a TURN server, for tests/outside.py.
 RUN apt-get update && apt-get install -y --no-install-recommends nftables miniupnpd-nftables coturn \
  && rm -rf /var/lib/apt/lists/*
+# The two firewalls of Linux desktops, for the cases with one on the computer of the program.
+RUN apt-get update && apt-get install -y --no-install-recommends ufw firewalld iptables systemd dbus python3-nftables \
+ && rm -rf /var/lib/apt/lists/*

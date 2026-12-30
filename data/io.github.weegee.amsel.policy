@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN" "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- “make install-files” puts the folder of the helper in the place of @LIBDIR@. -->
+<policyconfig>
+  <vendor>Amsel</vendor>
+  <vendor_url>https://github.com/Weegee/amsel</vendor_url>
+  <icon_name>amsel</icon_name>
+
+  <action id="io.github.weegee.amsel.firewall.allow">
+    <description>Let guests of Amsel in from home networks</description>
+    <description xml:lang="de">Gäste von Amsel aus Heimnetzen hereinlassen</description>
+    <message>Amsel wants to add a lasting rule to the firewall: UDP port 27843, from private and local addresses.</message>
+    <message xml:lang="de">Amsel möchte eine dauerhafte Regel in die Firewall eintragen: UDP-Port 27843, aus privaten und lokalen Adressbereichen.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@LIBDIR@/amsel/amsel-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">allow</annotate>
+  </action>
+
+  <action id="io.github.weegee.amsel.firewall.allow-internet">
+    <description>Let guests of Amsel in from the internet</description>
+    <description xml:lang="de">Gäste von Amsel aus dem Internet hereinlassen</description>
+    <message>Amsel wants to add a lasting rule to the firewall: UDP port 27843, from every address, also from the internet.</message>
+    <message xml:lang="de">Amsel möchte eine dauerhafte Regel in die Firewall eintragen: UDP-Port 27843, von jeder Adresse, auch aus dem Internet.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@LIBDIR@/amsel/amsel-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">allow-internet</annotate>
+  </action>
+
+  <action id="io.github.weegee.amsel.firewall.remove">
+    <description>Remove the firewall rule of Amsel</description>
+    <description xml:lang="de">Die Firewall-Regel von Amsel entfernen</description>
+    <message>Amsel wants to remove its own rule from the firewall.</message>
+    <message xml:lang="de">Amsel möchte seine eigene Regel aus der Firewall entfernen.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@LIBDIR@/amsel/amsel-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
+  </action>
+
+  <action id="io.github.weegee.amsel.firewall.status">
+    <description>Read the firewall rule of Amsel</description>
+    <description xml:lang="de">Die Firewall-Regel von Amsel lesen</description>
+    <message>Amsel wants to read whether its rule is in the firewall. Nothing changes.</message>
+    <message xml:lang="de">Amsel möchte nachsehen, ob seine Regel in der Firewall steht. Nichts ändert sich.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@LIBDIR@/amsel/amsel-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">status</annotate>
+  </action>
+</policyconfig>

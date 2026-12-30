@@ -25,6 +25,12 @@ Without a case all of them run, side by side. Every case has computers of its ow
             but TCP
   turn-key  the control: the TURN server refuses the key, so there must be no call
 
+With the firewall of a Linux desktop on the computer of the program and the guest in the same network:
+no call before, one after the helper has added its rule, and none after it has removed it:
+
+  ufw       ufw as it is after “ufw enable”
+  firewalld firewalld with its zone “public”
+
 With a VPN, whose tunnel takes all but the home network:
 
   vpn-host  both in one Wi-Fi, the program with a VPN; router and public server would tell the
@@ -60,9 +66,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release"
 # A guest without a browser, see core/examples/visit.rs.
 VISIT = TARGET / "examples/visit"
+HELPER = TARGET / "amsel-firewall"
+# The port of every call, see core/src/net.rs.
+PORT = 27843
 CASES = ("relay", "relay-v6", "home", "pcp", "upnp", "wall-relay", "wall", "closed", "strict",
          "stun", "public", "turn", "turn-rsa", "turn-tcp", "turn-key", "vpn-host", "vpn-guest", "vpn-both",
-         "vpn-browser", "vpn-firefox", "vpn-away", "vpn-closed", "vpn-comes", "vpn-late")
+         "vpn-browser", "vpn-firefox", "vpn-away", "vpn-closed", "vpn-comes", "vpn-late", "ufw", "firewalld")
 # Who has a VPN in these cases, and in the last two only later.
 VPN = {"vpn-host": ("host",), "vpn-guest": ("guest",), "vpn-both": ("host", "guest"), "vpn-browser": ("guest",),
        "vpn-firefox": ("guest",), "vpn-away": ("host", "guest"), "vpn-closed": ("host",)}
@@ -235,6 +244,92 @@ def leaks(net, node):
     """Packets which went out beside the tunnel."""
     told = json.loads(net.on(node, "nft", "-j", "list", "counter", "inet", "watch", "leaks").stdout)
     return next(o["counter"]["packets"] for o in told["nftables"] if "counter" in o)
+
+
+def walled(net, case):
+    """The program behind a firewall of the desktop, and a guest beside it."""
+    net.add("host", "guest")
+    net.wire("host", "eth0", "guest", "eth0")
+    for number, node in enumerate(("host", "guest"), 1):
+        net.address(node, "eth0", f"192.168.1.{number + 1}/24")
+        net.route(node, f"192.168.1.{4 - number}")
+    if case == "ufw":
+        net.on("host", "ufw", "--force", "enable")
+        # A rule of the user, which has to stay.
+        net.on("host", "ufw", "allow", "proto", "udp", "from", "192.168.7.0/24", "to", "any", "port", str(PORT))
+        return
+    pathlib.Path("/run/dbus").mkdir(parents=True, exist_ok=True)
+    net.start("host", "dbus-daemon", "--system", "--nofork", "--nopidfile", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    net.start("host", "firewalld", "--nofork", "--nopid", stdout=subprocess.DEVNULL,
+              stderr=open(ROOT / "target/e2e/outside-firewalld.log", "w"))
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        state = subprocess.run(net.inside("host", "firewall-cmd", "--state"), capture_output=True, text=True, check=False)
+        if state.returncode == 0:
+            return
+        time.sleep(0.2)
+    raise subprocess.CalledProcessError(1, ["", "", "", "", "firewalld"], stderr="firewalld does not start")
+
+
+def through_wall(net, case):
+    """The rule of Amsel in a real firewall: not there, there, and gone again."""
+    home = tempfile.TemporaryDirectory()
+    env = {**os.environ, "LC_ALL": "C.UTF-8", "XDG_CONFIG_HOME": home.name, "XDG_STATE_HOME": home.name}
+
+    def program():
+        started = net.start("host", str(TARGET / "amsel"), "call", "--page=http://localhost:8080/index.html", "--size=540",
+                            "--no-window", "--software", "--json", stdout=subprocess.PIPE,
+                            stderr=open(f"{home.name}/said", "w"), text=True, env=env)
+        listen(started)
+        return started, event(started, "link", 20)["url"]
+
+    def visit(url):
+        guest = net.on("guest", str(VISIT), "3", input=url)
+        return json.loads(guest.stdout)
+
+    def helper(word):
+        return net.on("host", str(HELPER), word, env={}).stdout.strip()
+
+    def status():
+        return net.on("host", str(TARGET / "amsel"), "firewall", env=env).stdout.splitlines()[0]
+
+    def rules():
+        if case == "ufw":
+            return net.on("host", "ufw", "show", "added").stdout
+        return "".join(net.on("host", "firewall-cmd", *lasting, "--list-all-zones").stdout for lasting in ([], ["--permanent"]))
+
+    before = rules()
+    first, url = program()
+    said = pathlib.Path(home.name, "said").read_text()
+    verdicts = [("amsel firewall allow" in said, "the program says which command helps"),
+                (status() == f"○ {case} keeps guests out", f"amsel firewall: {status()}"),
+                (helper("status") == f"{case} blocked", f"the helper: {helper('status')}")]
+    verdicts.append((visit(url)["connected_ms"] is None, "before: no guest gets in"))
+    helper("allow")
+    helper("allow")
+    after = rules()
+    # Six ranges, with firewalld in the running and in the lasting settings.
+    wanted = 6 * (1 if case == "ufw" else 2) + before.count(str(PORT))
+    verdicts.append((after.count(str(PORT)) == wanted, f"{after.count(str(PORT))} of {wanted} rules, none twice"))
+    verdicts.append((status() == f"● {case} lets guests in from home networks", f"amsel firewall: {status()}"))
+    came = visit(url)
+    verdicts.append((came["connected_ms"] is not None and came["pictures"] > 0,
+                     f"allowed: the same link works, {came['pictures']} pictures in 3 s"))
+    event(first, "ended", 10)
+    helper("allow-internet")
+    verdicts.append((helper("status") == f"{case} everywhere", f"with --internet: {helper('status')}"))
+    if case == "firewalld":
+        net.on("host", "firewall-cmd", "--reload")
+        verdicts.append((helper("status") == "firewalld everywhere", "the rule stays after a reload"))
+    helper("allow")
+    verdicts.append((helper("status") == f"{case} home", f"without it again: {helper('status')}"))
+    helper("remove")
+    verdicts.append((rules() == before, "removed: every other rule is as it was"))
+    verdicts.append((visit(program()[1])["connected_ms"] is None, "after: no guest gets in"))
+    for words in ([], ["open"], ["allow", "40000"]):
+        refused = subprocess.run(net.inside("host", str(HELPER), *words), capture_output=True, check=False)
+        verdicts.append((refused.returncode == 2, f"the helper refuses {words}"))
+    return verdicts
 
 
 def build(net, case):
@@ -550,8 +645,12 @@ def guest():
 def one(case):
     net = Net()
     try:
-        build(net, case)
-        verdicts = call(net, case)
+        if case in ("ufw", "firewalld"):
+            walled(net, case)
+            verdicts = through_wall(net, case)
+        else:
+            build(net, case)
+            verdicts = call(net, case)
     except subprocess.CalledProcessError as error:
         print(f"BLOCKED  {case}: {' '.join(error.cmd[4:8])}: {error.stderr.strip()[:300]}", flush=True)
         return 3

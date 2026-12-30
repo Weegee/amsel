@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<service>
+  <short>Amsel</short>
+  <description>Voice and video calls by link. Guests reach this computer directly.</description>
+  <port protocol="udp" port="27843"/>
+</service>

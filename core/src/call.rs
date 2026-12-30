@@ -18,7 +18,7 @@ use crate::measure::{Report, Snapshot};
 use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
 };
-use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
+use crate::net::{End, Gate, Happening, Host, Inbox, PORT, Post, Quality, Reason};
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
 use crate::speech::{Blocks, Echo, Speech};
 use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
@@ -55,6 +55,8 @@ pub enum Event<'a> {
         sandbox: &'static str,
         /// How a guest from outside can come in.
         reach: Reach,
+        /// Another program has the usual port, so a rule of a firewall for it does not hold here.
+        port_taken: bool,
     },
     Refused(Reason),
     /// A guest is there. `code` is the check code of this connection; `first` is false after an
@@ -95,6 +97,7 @@ pub trait Front {
 pub struct Settings {
     pub page: String,
     pub addresses: Vec<IpAddr>,
+    /// 0 takes the usual one, see `net::PORT`, or a free one if that is taken.
     pub port: u16,
     /// Looks for ways for a guest from outside; taken by the call.
     pub scout: RefCell<Option<Scout>>,
@@ -514,6 +517,7 @@ pub fn run<P: Platform>(
     }
     let mut host = match &settings.join {
         Some(link) => Host::join(link, &settings.addresses)?,
+        None if settings.port == 0 => Host::usual(&settings.addresses)?,
         None => Host::new(&settings.addresses, settings.port)?,
     };
     let mut receiver = platform.receiver(sounds.as_ref().map(Sounds::hear))?;
@@ -546,7 +550,8 @@ pub fn run<P: Platform>(
     let audio = platform.audio();
     if settings.join.is_none() {
         let url = format!("{}#{}", settings.page, host.fragment());
-        front.event(Event::Link { url: &url, sandbox, reach: host.reach() });
+        let port_taken = settings.port == 0 && host.port() != PORT;
+        front.event(Event::Link { url: &url, sandbox, reach: host.reach(), port_taken });
     } else if settings.ask {
         preview(&mut sender, &source, &mut camera_on, front)?;
         front.event(Event::Ready);

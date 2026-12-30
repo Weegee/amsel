@@ -57,6 +57,7 @@ const FIELDS: &[&str] = &[
     "encoder",
     "error",
     "estimate_kbit",
+    "firewall",
     "first",
     "fps_in",
     "fps_out",

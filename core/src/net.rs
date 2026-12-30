@@ -253,6 +253,26 @@ fn settle(place: &mut Place, port: u16) -> Result<(Vec<(UdpSocket, SocketAddr)>,
     Ok((sockets, outward))
 }
 
+/// The port of every call whose port nobody has named, so that one lasting rule of a firewall is
+/// enough. It is not assigned by IANA, and below 32768, where Linux begins to give ports to
+/// whoever asks for any, so that it is hardly ever taken.
+pub const PORT: u16 = 27843;
+
+/// Like `settle`, with this port or a free one if another program has it on any of the addresses.
+fn settle_usual(place: &mut Place, usual: u16) -> Result<(Vec<(UdpSocket, SocketAddr)>, usize)> {
+    let in_use =
+        |ip: &IpAddr| matches!(UdpSocket::bind((*ip, usual)), Err(e) if e.kind() == ErrorKind::AddrInUse);
+    if !place.outward.iter().chain(&place.near).any(in_use) {
+        let near = place.near.clone();
+        match settle(place, usual) {
+            // An address from the command line may lead to one which was not looked at above.
+            Err(e) if matches!(e.downcast_ref(), Some(Trouble::PortInUse)) => place.near = near,
+            settled => return settled,
+        }
+    }
+    settle(place, 0)
+}
+
 /// Limits how many packets of strangers are looked at, in windows of one second.
 #[derive(Default)]
 struct Limiter {
@@ -606,15 +626,24 @@ impl Host {
     /// Opens the port and prepares one call. An empty `addresses` means the own ones, and
     /// port 0 a free one.
     pub fn new(addresses: &[IpAddr], port: u16) -> Result<Host> {
-        Self::open(addresses, port, None)
+        Self::open(addresses, None, |place| settle(place, port))
+    }
+
+    /// The same on the usual port, see `PORT`, or on a free one if that is taken.
+    pub fn usual(addresses: &[IpAddr]) -> Result<Host> {
+        Self::open(addresses, None, |place| settle_usual(place, PORT))
     }
 
     /// Prepares one call with whoever made this link. Nothing is sent before `connect`.
     pub fn join(link: &Link, addresses: &[IpAddr]) -> Result<Host> {
-        Self::open(addresses, 0, Some(link))
+        Self::open(addresses, Some(link), |place| settle(place, 0))
     }
 
-    fn open(addresses: &[IpAddr], port: u16, link: Option<&Link>) -> Result<Host> {
+    fn open(
+        addresses: &[IpAddr],
+        link: Option<&Link>,
+        settle: impl FnOnce(&mut Place) -> Result<(Vec<(UdpSocket, SocketAddr)>, usize)>,
+    ) -> Result<Host> {
         let visit = link.map(|link| Visit {
             remote: link.addresses.clone(),
             seat: link.seat.clone(),
@@ -633,7 +662,7 @@ impl Host {
         } else {
             Place::find(&link.map(goals).unwrap_or_default())
         };
-        let (sockets, outward) = settle(&mut place, port)?;
+        let (sockets, outward) = settle(&mut place)?;
         let provider = Arc::new(dtls::provider());
         let certificate = provider.dtls_provider.generate_certificate().context("certificate")?;
         let hash = digest::digest(&digest::SHA256, &certificate.certificate);
@@ -696,6 +725,11 @@ impl Host {
     /// VPN the answer would be what the VPN hides.
     fn outward(&self) -> Vec<SocketAddr> {
         self.sockets[..self.outward].iter().map(|(_, a)| *a).collect()
+    }
+
+    /// The port of this call, the same on every address.
+    pub fn port(&self) -> u16 {
+        self.sockets[0].1.port()
     }
 
     /// What a VPN on this device does to the call.

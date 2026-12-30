@@ -1,0 +1,4 @@
+[Amsel]
+title=Amsel
+description=Voice and video calls by link: guests reach this computer directly
+ports=27843/udp

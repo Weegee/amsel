@@ -37,6 +37,7 @@ name = "amsel"
 version = "0.6.0"
 dependencies = [
  "amsel-core",
+ "amsel-firewall",
  "anyhow",
  "aws-lc-rs",
  "calloop",
@@ -83,6 +84,14 @@ dependencies = [
  "serde_json",
  "sonora",
  "str0m",
+]
+
+[[package]]
+name = "amsel-firewall"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "serde_json",
 ]
 
 [[package]]

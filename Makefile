@@ -5,12 +5,14 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # Release date of this version, so that the tarball does not depend on the day it is built.
 RELEASED = $(shell sed -n 's/^\#\# $(VERSION) (\(.*\))$$/\1/p' CHANGELOG.md)
 # What the release tarball holds. Not packaging/: its PKGBUILD pins the hash of this tarball.
-DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data po relay src tests/vectors web
+DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data firewall po relay src tests/vectors web
 BINDIR = $(PREFIX)/bin
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
 MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
 APPDIR = $(PREFIX)/share/applications
+LIBDIR = $(PREFIX)/lib
+POLKITDIR = $(PREFIX)/share/polkit-1/actions
 JOBS ?= 4
 CARGO = cargo
 BOX = tests/box.sh
@@ -23,7 +25,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
+	--add-comments=Translators --package-name=amsel src/firewall.rs src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	relay/src/main.rs -
 
@@ -38,12 +40,21 @@ relay:
 
 install: build install-files
 
-# Installs what is already built; packages set DESTDIR and PREFIX=/usr.
+# Installs what is already built; packages set DESTDIR and PREFIX=/usr. What concerns the firewall opens
+# nothing by itself. It needs root and a folder polkit knows, so it is left out below a home folder.
 install-files:
 	install -Dm755 target/release/amsel $(DESTDIR)$(BINDIR)/amsel
 	install -Dm644 data/io.github.Weegee.Amsel.desktop $(DESTDIR)$(APPDIR)/io.github.Weegee.Amsel.desktop
 	install -Dm644 data/amsel.svg $(DESTDIR)$(ICONDIR)/amsel.svg
 	install -Dm644 data/amsel-dark.svg $(DESTDIR)$(DARKICONDIR)/amsel.svg
+ifneq ($(filter /usr /usr/local,$(PREFIX)),)
+	install -Dm755 target/release/amsel-firewall $(DESTDIR)$(LIBDIR)/amsel/amsel-firewall
+	install -d $(DESTDIR)$(POLKITDIR)
+	sed 's|@LIBDIR@|$(LIBDIR)|' data/io.github.weegee.amsel.policy >$(DESTDIR)$(POLKITDIR)/io.github.weegee.amsel.policy
+	chmod 644 $(DESTDIR)$(POLKITDIR)/io.github.weegee.amsel.policy
+	install -Dm644 data/amsel.ufw $(DESTDIR)/etc/ufw/applications.d/amsel
+	install -Dm644 data/amsel-firewalld.xml $(DESTDIR)$(LIBDIR)/firewalld/services/amsel.xml
+endif
 	install -d $(DESTDIR)$(MODIR)
 	msgfmt --check -o $(DESTDIR)$(MODIR)/amsel.mo po/de.po
 
@@ -56,6 +67,9 @@ dist:
 	@cd dist && sha256sum amsel-$(VERSION).tar | tee amsel-$(VERSION).tar.sha256
 
 uninstall:
+ifneq ($(filter /usr /usr/local,$(PREFIX)),)
+	rm -f $(LIBDIR)/amsel/amsel-firewall $(POLKITDIR)/io.github.weegee.amsel.policy /etc/ufw/applications.d/amsel $(LIBDIR)/firewalld/services/amsel.xml
+endif
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.

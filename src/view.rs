@@ -70,6 +70,9 @@ pub enum Id {
     Introduce,
     Checked,
     CloseSheet,
+    /// Lets guests through the firewall of this computer, or puts the question away.
+    AllowFirewall,
+    NotNow,
     /// Opens the window for the servers of the user, which then stand in the ones below.
     ShowServers,
     /// The same after a call nobody came to; this window goes.
@@ -101,6 +104,20 @@ pub enum Sheet {
     Code,
     State,
     Help,
+}
+
+/// How far it is with the firewall of this computer, which keeps guests out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Firewall {
+    /// Whether to let Amsel set its rule; `sure` if the rules could be read.
+    Ask {
+        sure: bool,
+    },
+    /// The system asks for the password.
+    Asked,
+    Failed,
+    /// Amsel cannot set the rule here, so it only says what helps.
+    Tell(String),
 }
 
 pub struct Model {
@@ -168,6 +185,9 @@ pub struct Model {
     /// Nobody came while the link was valid.
     pub expired: bool,
     pub servers: Option<servers::Page>,
+    pub firewall: Option<Firewall>,
+    /// The person has put the question about it away; it comes back once nothing arrives.
+    pub firewall_later: bool,
 }
 
 /// The parts of the window, each on a surface of its own, from below to above.
@@ -633,6 +653,7 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 (Id::Cancel, gettext("Cancel"), Look::Plain, end),
             ];
             stack.buttons(buttons, 20.0, Align::Middle);
+            firewall(model, pen, &mut stack, &words);
             for (n, told) in model.told.iter().enumerate() {
                 stack.space(if n == 0 { 24.0 } else { 8.0 });
                 stack.text(words(&stack, told.clone()), Align::Middle);
@@ -711,6 +732,44 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     scene.panels.push(panel(Part::Base, window, stack.items, stack.controls));
     if let Some(own) = own {
         scene.panels.push(own_panel(model, pen, own, false));
+    }
+}
+
+/// The firewall keeps guests out: one question with two answers, in the form of the other hints.
+fn firewall(model: &Model, pen: &Pen, stack: &mut Stack, words: &dyn Fn(&Stack, String) -> Text) {
+    let Some(state) = &model.firewall else { return };
+    if model.firewall_later && !model.health.wants_server() && matches!(state, Firewall::Ask { .. }) {
+        return;
+    }
+    let text = match state {
+        Firewall::Ask { sure: true } => gettext(
+            "The firewall of this computer keeps guests out. Amsel may add a rule for its port, which stays. It lets guests in from home networks.",
+        ),
+        Firewall::Ask { sure: false } => gettext(
+            "The firewall of this computer probably keeps guests out. Amsel may add a rule for its port, which stays. It lets guests in from home networks.",
+        ),
+        Firewall::Asked => gettext("The system asks for your password. Then guests get in with this link."),
+        Firewall::Failed => gettext(
+            "The firewall was not changed, so it still keeps guests out. “amsel firewall allow” in a terminal says why.",
+        ),
+        Firewall::Tell(text) => text.clone(),
+    };
+    stack.space(20.0);
+    let size = (pen.em * 1.5).round();
+    let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
+    stack.items.push(Item::Icon { at, path: sign(Mood::Warn), colour: rgb(0xe08a00) });
+    stack.space(size + 6.0);
+    stack.text(words(stack, text), Align::Middle);
+    let again = matches!(state, Firewall::Failed);
+    if again || matches!(state, Firewall::Ask { .. }) {
+        stack.space(12.0);
+        let tip = gettext("The system asks for your password");
+        let allow = if again { gettext("Try again") } else { gettext("Allow") };
+        let mut answers = vec![(Id::AllowFirewall, allow, Look::Plain, tip)];
+        if !again {
+            answers.push((Id::NotNow, gettext("Not now"), Look::Plain, String::new()));
+        }
+        stack.buttons(answers, 20.0, Align::Middle);
     }
 }
 
@@ -1466,6 +1525,8 @@ mod tests {
             way: None,
             expired: false,
             servers: None,
+            firewall: None,
+            firewall_later: false,
         }
     }
 
@@ -1483,6 +1544,7 @@ mod tests {
                         5 => crate::health::tests::ill(&["keys-refused"]),
                         _ => Health::default(),
                     };
+                    model.firewall = (open < 2).then_some(Firewall::Ask { sure: true });
                     model.advanced = open % 2 == 0;
                     model.menu = open == 1 && matches!(view, View::Ring | View::Call);
                     model.sheet = match open {
@@ -1524,6 +1586,41 @@ mod tests {
         assert!(scene.control(Id::ShowServers).is_some());
         let told = |item: &Item| matches!(item, Item::Text { text, .. } if text.words == model.told[0]);
         assert!(scene.panels[0].items.iter().any(told));
+    }
+
+    /// The question about the firewall is answered here, and comes back only when it matters.
+    #[test]
+    fn the_firewall_is_asked_about_once() {
+        let pen = Pen::new(crate::theme::Theme::default());
+        let mut model = model(View::Wait);
+        let asked = |model: &Model| {
+            let reachable = scene(model, &pen, (960, 640)).reachable();
+            (reachable.contains(&Id::AllowFirewall), reachable.contains(&Id::NotNow))
+        };
+        assert_eq!(asked(&model), (false, false));
+        for (state, expected) in [
+            (Firewall::Ask { sure: true }, (true, true)),
+            (Firewall::Ask { sure: false }, (true, true)),
+            (Firewall::Asked, (false, false)),
+            (Firewall::Failed, (true, false)),
+            (Firewall::Tell("“amsel firewall allow” lets them in.".into()), (false, false)),
+        ] {
+            model.firewall = Some(state.clone());
+            assert_eq!(asked(&model), expected, "{state:?}");
+            for dark in [false, true] {
+                let Some(folder) = std::env::var_os("AMSEL_SHOTS") else { continue };
+                let pen = Pen::new(Theme::breeze(dark));
+                let state = format!("{state:?}").to_lowercase();
+                let name: String = state.chars().take_while(char::is_ascii_alphabetic).collect();
+                let path = std::path::Path::new(&folder)
+                    .join(format!("firewall-{name}-{}.png", if dark { "dark" } else { "light" }));
+                crate::paint::picture(&pen, &scene(&model, &pen, (960, 640)).panels, (960, 640), &path);
+            }
+        }
+        (model.firewall, model.firewall_later) = (Some(Firewall::Ask { sure: true }), true);
+        assert_eq!(asked(&model), (false, false), "put away for good");
+        model.health = crate::health::tests::ill(&["nobody-heard"]);
+        assert_eq!(asked(&model), (true, true), "nothing arrives, so it is asked again");
     }
 
     /// A server helps when nothing arrives, not when the keys of a guest were wrong.

@@ -12,7 +12,7 @@ pub mod link;
 pub mod measure;
 pub mod media;
 pub mod net;
-mod place;
+pub mod place;
 mod playout;
 pub mod push;
 pub mod rate;

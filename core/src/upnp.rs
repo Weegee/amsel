@@ -144,23 +144,26 @@ impl Control {
         http(self.address, &head, &body, end)
     }
 
-    /// Has the router pass its port with the same number on to `inside`. Returns its address on the
-    /// internet. A router which only opens ports for ever refuses this, and that is wanted.
+    /// Has the router pass a port on to `inside`, if possible the one with the same number. Returns
+    /// its address on the internet. A router which only opens ports for ever refuses this, and that
+    /// is wanted.
     pub fn open(&self, inside: SocketAddrV4, end: Instant) -> Option<SocketAddrV4> {
         let outside: Ipv4Addr =
             element(&self.call("GetExternalIPAddress", "", end)?, "NewExternalIPAddress")?.parse().ok()?;
-        let (ip, port) = (inside.ip(), inside.port());
-        self.call(
-            "AddPortMapping",
-            &format!(
+        let (ip, own) = (inside.ip(), inside.port());
+        // Every Amsel listens on the same port. Where another device at home has it at the router
+        // already, one follows which only this device takes.
+        let other = 40000 + (u32::from(*ip) % 20000) as u16;
+        let port = [own, other].into_iter().find(|port| {
+            let arguments = format!(
                 "<NewRemoteHost></NewRemoteHost><NewExternalPort>{port}</NewExternalPort>\
-                 <NewProtocol>UDP</NewProtocol><NewInternalPort>{port}</NewInternalPort>\
+                 <NewProtocol>UDP</NewProtocol><NewInternalPort>{own}</NewInternalPort>\
                  <NewInternalClient>{ip}</NewInternalClient><NewEnabled>1</NewEnabled>\
                  <NewPortMappingDescription>Amsel</NewPortMappingDescription>\
                  <NewLeaseDuration>{LEASE}</NewLeaseDuration>"
-            ),
-            end,
-        )?;
+            );
+            self.call("AddPortMapping", &arguments, end).is_some()
+        })?;
         Some(SocketAddrV4::new(outside, port))
     }
 }

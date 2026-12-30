@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 amsel-core = { path = "core" }
+amsel-firewall = { path = "firewall" }
 anyhow = "1"
 calloop = "0.14"
 calloop-wayland-source = "0.4"
@@ -55,6 +56,6 @@ rustfft.opt-level = 3
 lto = "thin"
 
 [workspace]
-members = ["core", "relay"]
-# Whoever builds or tests the program, such as the Arch package, does the same with the core.
-default-members = [".", "core"]
+members = ["core", "firewall", "relay"]
+# Whoever builds or tests the program, such as the Arch package, does the same with these.
+default-members = [".", "core", "firewall"]

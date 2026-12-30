@@ -2,6 +2,7 @@
 //! Amsel: one-to-one voice and video calls by link.
 
 mod debuglog;
+mod firewall;
 mod health;
 mod icons;
 mod layers;
@@ -94,6 +95,8 @@ struct Options {
     scout: RefCell<Option<Scout>>,
     /// Why a server of the user cannot help this call, for the window as well.
     told: Vec<String>,
+    /// The firewall of this computer which keeps guests out.
+    firewall: Option<firewall::Found>,
     size: i32,
     camera: Option<String>,
     software: bool,
@@ -113,6 +116,7 @@ enum Task {
     Call(Options),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
+    Firewall(firewall::Action),
     /// Print the report of the running call.
     Report,
     /// No command at all: the short help.
@@ -168,6 +172,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         relay: None,
         scout: RefCell::new(None),
         told: Vec::new(),
+        firewall: None,
         size: 720,
         camera: None,
         software: false,
@@ -185,6 +190,9 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     }
     if args.next_if(|a| a == "relay").is_some() {
         return Ok(Task::Relay(relaycmd::arguments(args)?));
+    }
+    if args.next_if(|a| a == "firewall").is_some() {
+        return Ok(Task::Firewall(firewall::arguments(args)?));
     }
     let mut parser = lexopt::Parser::from_args(args);
     let value = |parser: &mut lexopt::Parser| parser.value().and_then(|v| v.string()).map_err(refused);
@@ -282,8 +290,8 @@ fn usage(s: &Style) -> String {
     let (usage, options) = (gettext("Usage:"), gettext("OPTIONS"));
     let indent = " ".repeat(usage.chars().count());
     format!(
-        "{usage} {}{PROG} call [{options}]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
-        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
+        "{usage} {}{PROG} call [{options}]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} firewall [status|allow|remove]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
+        s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
     )
 }
 
@@ -339,6 +347,7 @@ fn help() {
     out(&gettext("the router to open the port for this call."));
     out(&gettext("With --no-window nobody is asked: a test tone and a test picture (or --camera)"));
     out(&gettext("are sent, and what comes in is counted, not shown or played."));
+    out(&gettext("“amsel firewall” lets guests through the firewall of this computer."));
     out(&gettext("“amsel relay” sets up servers which help if a guest outside does not get through."));
     out(&gettext("“amsel log” finds, shows and deletes the debug log; it holds no links."));
 }
@@ -633,7 +642,7 @@ impl Front for Printer {
     fn event(&mut self, event: Event<'_>) {
         self.record(&event);
         match event {
-            Event::Link { url, sandbox, reach } => {
+            Event::Link { url, sandbox, reach, .. } => {
                 if sandbox == "none" {
                     note(&gettext("This kernel cannot restrict what the program may access."));
                 }
@@ -711,7 +720,12 @@ impl Printer {
     fn record(&mut self, event: &Event<'_>) {
         use tracing::{debug, info, warn};
         match event {
-            Event::Link { sandbox, .. } => info!(target: "amsel::call", sandbox, "link.ready"),
+            Event::Link { sandbox, port_taken, .. } => {
+                if *port_taken {
+                    warn!(target: "amsel::call", "port.taken");
+                }
+                info!(target: "amsel::call", sandbox, "link.ready");
+            }
             Event::Refused(reason) => {
                 let reason = match reason {
                     Reason::WrongSecret => "wrong-secret",
@@ -902,6 +916,9 @@ fn source(camera: Option<&str>) -> Source {
 fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
     let listener = open_report();
+    if let Some(found) = options.firewall {
+        note(&firewall::warning(found));
+    }
     // Before GStreamer starts a thread, which would keep the rights it was born with.
     let restricted = sandbox::files(&sandbox::Needs {
         cameras: camera.map(PathBuf::from).into_iter().collect(),
@@ -969,6 +986,7 @@ fn main() -> ExitCode {
         }
         Ok(Task::Log(options)) => return logcmd::run(options),
         Ok(Task::Relay(action)) => return relaycmd::run(action),
+        Ok(Task::Firewall(action)) => return firewall::run(action),
         Ok(Task::Version) => {
             out(&format!("{PROG} {}", env!("CARGO_PKG_VERSION")));
             return ExitCode::SUCCESS;
@@ -1008,6 +1026,10 @@ fn main() -> ExitCode {
     }
     options.scout.replace(Some(Scout::start(plan)));
     let log = start_log(&options);
+    // Whoever names another port has a rule of their own for it.
+    if matches!(options.port, 0 | amsel_core::net::PORT) {
+        options.firewall = firewall::in_the_way();
+    }
     let code = if options.window {
         window::run(options, signal.clone(), &log)
     } else {
