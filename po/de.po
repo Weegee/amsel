@@ -466,6 +466,33 @@ msgstr "Fertig"
 msgid "“amsel log” finds, shows and deletes the debug log; it holds no links."
 msgstr "„amsel log“ findet, zeigt und löscht das Debug-Log; Links stehen keine darin."
 
+msgid "Find, read and delete the debug log of Amsel."
+msgstr "Das Debug-Log von Amsel finden, lesen und löschen."
+
+msgid "It holds no links and never leaves this computer."
+msgstr "Es enthält keine Links und verlässt diesen Computer nie."
+
+msgid "Show where it is and how large"
+msgstr "Zeigen, wo es liegt und wie groß es ist"
+
+msgid "Print it, oldest lines first"
+msgstr "Ausgeben, die ältesten Zeilen zuerst"
+
+msgid "Delete it; asks first"
+msgstr "Löschen; fragt vorher"
+
+msgid "Save it to send it along:"
+msgstr "Zum Weitergeben speichern:"
+
+msgid "“delete” without asking"
+msgstr "„delete“ ohne Rückfrage"
+
+msgid "“delete” only says what it would delete"
+msgstr "„delete“ nennt nur, was gelöscht würde"
+
+msgid "Use this log file instead"
+msgstr "Stattdessen diese Log-Datei verwenden"
+
 msgid "“amsel log” knows show, open and delete, not “{}”."
 msgstr "„amsel log“ kennt show, open und delete, nicht „{}“."
 

@@ -19,6 +19,7 @@ pub enum Action {
     Show,
     Open,
     Delete,
+    Help,
 }
 
 #[derive(Debug, Default)]
@@ -29,14 +30,14 @@ pub struct Options {
     file: Option<PathBuf>,
 }
 
-/// What follows `amsel log`; None asks for the help.
-pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Option<Options>, String> {
+/// What follows `amsel log`.
+pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
     use lexopt::prelude::*;
     let mut o = Options::default();
     let mut parser = lexopt::Parser::from_args(args);
     while let Some(arg) = parser.next().map_err(refused)? {
         match arg {
-            Short('h') | Long("help") => return Ok(None),
+            Short('h') | Long("help") => return Ok(Options { action: Action::Help, ..o }),
             Short('y') | Long("yes") => o.yes = true,
             Short('n') | Long("dry-run") => o.dry_run = true,
             Long("log-file") => o.file = Some(parser.value().map_err(refused)?.into()),
@@ -58,7 +59,32 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Option<Opti
     if o.action != Action::Delete && (o.yes || o.dry_run) {
         return Err(gettext("--yes and --dry-run belong to “amsel log delete”."));
     }
-    Ok(Some(o))
+    Ok(o)
+}
+
+fn help() {
+    let s = style(std::io::stdout().is_terminal());
+    let title = |what: String| out(&format!("\n{}{what}{}", s.bold, s.off));
+    let row = |command: &str, what: String| out(&format!("  {}{command:<18}{} {what}", s.code, s.off));
+    let option = |name: &str, what: String| out(&format!("  {}{name:<22}{} {what}", s.code, s.off));
+    let usage = gettext("Usage:");
+    let options = gettext("OPTIONS");
+    out(&format!("{usage} {}amsel log [show|open|delete] [{options}]{}\n", s.code, s.off));
+    out(&gettext("Find, read and delete the debug log of Amsel."));
+    out(&gettext("It holds no links and never leaves this computer."));
+    title(gettext("Commands"));
+    row("amsel log", gettext("Show where it is and how large"));
+    row("amsel log show", gettext("Print it, oldest lines first"));
+    row("amsel log open", gettext("Open its folder"));
+    row("amsel log delete", gettext("Delete it; asks first"));
+    title(gettext("Examples"));
+    out(&format!("  {}", gettext("Save it to send it along:")));
+    out(&format!("    {}amsel log show > amsel-debug.jsonl{}", s.code, s.off));
+    title(gettext("Options"));
+    option("-y, --yes", gettext("“delete” without asking"));
+    option("-n, --dry-run", gettext("“delete” only says what it would delete"));
+    option("    --log-file=FILE", gettext("Use this log file instead"));
+    option("-h, --help", gettext("Show this help"));
 }
 
 fn kib(files: &[(PathBuf, u64)]) -> String {
@@ -126,6 +152,10 @@ fn delete(folder: &str, files: &[(PathBuf, u64)], o: &Options, answer: Option<&m
 }
 
 pub fn run(o: Options) -> ExitCode {
+    if o.action == Action::Help {
+        help();
+        return ExitCode::SUCCESS;
+    }
     let Some(config) = debuglog::configure(None, o.file.clone(), |name| std::env::var_os(name)) else {
         complain(&gettext("There is no home folder, so there is no debug log."), "");
         return ExitCode::FAILURE;
@@ -140,6 +170,7 @@ pub fn run(o: Options) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match o.action {
+        Action::Help => {}
         Action::Where => list(&folder, &files),
         Action::Show => show(&files),
         Action::Open => {
@@ -167,17 +198,19 @@ pub fn run(o: Options) -> ExitCode {
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<Option<Options>, String> {
+    fn parse(args: &[&str]) -> Result<Options, String> {
         arguments(args.iter().map(|a| a.into()))
     }
 
     #[test]
     fn actions_are_understood() {
-        assert_eq!(parse(&[]).unwrap().unwrap().action, Action::Where);
-        assert_eq!(parse(&["show"]).unwrap().unwrap().action, Action::Show);
-        let o = parse(&["delete", "-n", "--log-file=/tmp/x.log"]).unwrap().unwrap();
+        assert_eq!(parse(&[]).unwrap().action, Action::Where);
+        assert_eq!(parse(&["show"]).unwrap().action, Action::Show);
+        let o = parse(&["delete", "-n", "--log-file=/tmp/x.log"]).unwrap();
         assert!(o.action == Action::Delete && o.dry_run && !o.yes && o.file.is_some());
-        assert!(parse(&["show", "--help"]).unwrap().is_none());
+        for args in [&["--help"][..], &["-h"], &["show", "--help"], &["delete", "-h"]] {
+            assert_eq!(parse(args).unwrap().action, Action::Help, "{args:?}");
+        }
         for args in [&["all"][..], &["show", "open"], &["show", "-y"], &["--page=x"]] {
             assert!(parse(args).is_err(), "{args:?}");
         }

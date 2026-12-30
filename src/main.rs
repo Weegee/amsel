@@ -196,7 +196,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     let mut call = false;
     let mut args = args.into_iter().peekable();
     if args.next_if(|a| a == "log").is_some() {
-        return Ok(logcmd::arguments(args)?.map_or(Task::Help, Task::Log));
+        return Ok(Task::Log(logcmd::arguments(args)?));
     }
     if args.next_if(|a| a == "contact").is_some() {
         return Ok(Task::Contact(contactcmd::arguments(args)?));

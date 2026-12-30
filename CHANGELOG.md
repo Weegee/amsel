@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `man amsel` explains every command and option, in English and German.
+- `man amsel` explains every command and option, and `amsel log --help` those of the debug log, in English and German.
 - Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
 - Android: new “Settings” on the start page and under “More”, with your own guest page and the help. The camera no longer stays on when you switch away before you join or let a guest in. With Amsel open, a waiting guest is no longer a pop-up which could swallow your tap on “Accept”. A touch gives the buttons of a call their four seconds again, as on the guest page. They no longer vanish just after you tapped one.

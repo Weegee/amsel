@@ -47,13 +47,10 @@ def plain(source):
 
 
 def of_log(source):
-    """The options of “amsel log” belong into its own section. Its help does not name them, so they are read
-    where the program takes them."""
-    code = (ROOT / "src/logcmd.rs").read_text(encoding="utf-8")
-    taken = re.findall(r"(?:Short\('(\w)'\) \| )?Long\(\"([a-z-]+)\"\)", code)
-    options = [o for short, long in taken if long != "help" for o in ([f"-{short}"] if short else []) + [f"--{long}"]]
+    """The options of “amsel log” belong into its own section."""
+    options = sorted(o for o in named(ask(("log",))) if o.startswith("-") and o not in ("-h", "--help"))
     if len(options) < 3:
-        sys.exit("man: error: no options found in src/logcmd.rs, is it read right?")
+        sys.exit("man: error: the help of “amsel log” names no options, is it read right?")
     section = re.search(r"^\.SS (?:For|Für) amsel log\n(.*?)^\.S[SH] ", source, re.MULTILINE | re.DOTALL)
     text = plain(section[1]) if section else ""
     return [f"{o} of amsel log" for o in options if not has(text, o)]
