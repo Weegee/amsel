@@ -1516,7 +1516,10 @@ impl Host {
                         if let Some(pair) = pair {
                             let passed = self.ways.seat().is_some_and(|(seat, _)| seat == pair.local.addr);
                             let far = pair.remote.addr.ip();
-                            let path = if passed { "relay" } else { path_to(far, &self.place.outward) };
+                            // The relay may as well be the one of the other side, which the link names.
+                            let seat = self.visit.as_ref().and_then(|v| v.seat.as_ref());
+                            let relayed = passed || seat.is_some_and(|(seat, _)| *seat == pair.remote.addr);
+                            let path = if relayed { "relay" } else { path_to(far, &self.place.outward) };
                             quality.path = Some(path);
                             // To a TURN server the packets leave where the internet is reached.
                             let first = self.place.outward.first().copied();

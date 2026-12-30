@@ -1005,9 +1005,10 @@ class Turn:
         self.folder = tempfile.TemporaryDirectory()
         subprocess.run(["ip", "addr", "replace", f"{TURN}/32", "dev", "lo"], check=True)
         # What passes the server comes from its address; nothing else gets to the port of a host.
+        # The emulator uses the port of the app outside as well: the server and the router answer to it.
         subprocess.run(["nft", "-f", "-"], check=True, text=True, input=f"""table inet shut {{ chain out {{
             type filter hook output priority 0; policy accept;
-            udp dport {call.PORT} drop
+            udp dport {call.PORT} udp sport != {{ 3478, 5351 }} drop
             ip saddr != {TURN} udp dport {GUARDED} drop
             ip daddr != {TURN} udp sport {GUARDED} drop
             ip6 nexthdr udp udp dport {GUARDED} drop
