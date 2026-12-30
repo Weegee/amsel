@@ -24,8 +24,23 @@ object Core {
     /** Makes room for the commands and events of a new call; false if the system refuses. */
     external fun prepare(): Boolean
 
-    /** Runs the prepared call on this thread until it is over, and returns the last event. */
-    external fun run(link: String, page: String, camera: String, test: Boolean, port: Int): String?
+    /**
+     * Runs the prepared call on this thread until it is over, and returns the last event. `ways` says
+     * how a guest from outside may get in, see [Relays.ways].
+     */
+    external fun run(link: String, page: String, camera: String, test: Boolean, port: Int, ways: String): String?
+
+    /** Whether a server of this kind can have this name. */
+    external fun serverOk(kind: String, name: String): Boolean
+
+    /** Asks one server, a line of [Relays.ways], and says in one word what came of it. Takes a while. */
+    external fun askServer(line: String): String?
+
+    /** Where to ask Cloudflare for access with this key and what to send, two lines; null for no key. */
+    external fun cloudflare(id: String, token: String): String?
+
+    /** The public server a call may ask, as the person reads it. */
+    external fun publicServer(): String
 
     /** Waits for the next event; null once there will be none. */
     external fun next(): String?

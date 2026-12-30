@@ -1,13 +1,13 @@
 # App für Android: Plan
 
-Stand 2026-12-28.
+Stand 2026-12-30.
 
 **Ergebnis:** Die App erzeugt und öffnet Links und führt den Anruf mit Bild und Ton. Geprüft wird das im Emulator mit erzeugtem Bild und Ton. Kamera, Mikrofon, Echounterdrückung und Verbrauch sind am Gerät noch nicht geprüft.
 
 ## Bauen und prüfen
 
 - `make apk`: baut im Container (`tests/Containerfile.apk`: NDK, SDK, `cargo-ndk`, Gradle), lässt die Tests von Opus auf dem Rechner laufen und prüft mit Lint. Je Prozessor entsteht ein eigenes APK, nicht signiert, unter `target/android/app/outputs/apk/release/`: `arm64-v8a` für das Handy, `x86_64` für den Emulator.
-- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach drei Anrufe (`tests/app_call.py`): Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite, im dritten Anruf WebKit für Linux, was Safari am iPhone nicht ersetzt. Zeigt oder kodiert WebKit nach seinen eigenen Zählern nichts mehr, macht der Test diesen Anruf bis zu zweimal neu und sagt es in einer Zeile mit `INFO` ([Belege](evidence/prototype.md)). Der Test tippt auf die Knöpfe wie ein Mensch und geht dabei die Einführung, „Mehr“, das Gedrückthalten, das Tauschen und Ziehen der Bilder und die versteckten Knöpfe durch. Er prüft, dass auch der Transport quantensicher ist. Zeilen mit `INFO` nennen Startzeit, Prozessorzeit und Speicher. Bilder unter `target/android/`.
+- `make check-apk`: startet es zusätzlich im Emulator (braucht `/dev/kvm`), prüft den Start auf Englisch und Deutsch und `tools/sign-apk.sh`. Danach die Anrufe (`tests/app_call.py`), darunter zwei nur über einen TURN-Server: Das Linux-Programm erzeugt den Link und die App tritt bei; die App erzeugt den Link und Chromium öffnet ihn auf der Gastseite, im dritten Anruf WebKit für Linux, was Safari am iPhone nicht ersetzt. Zeigt oder kodiert WebKit nach seinen eigenen Zählern nichts mehr, macht der Test diesen Anruf bis zu zweimal neu und sagt es in einer Zeile mit `INFO` ([Belege](evidence/prototype.md)). Der Test tippt auf die Knöpfe wie ein Mensch und geht dabei die Einführung, „Mehr“, das Gedrückthalten, das Tauschen und Ziehen der Bilder und die versteckten Knöpfe durch. Er prüft, dass auch der Transport quantensicher ist. Zeilen mit `INFO` nennen Startzeit, Prozessorzeit und Speicher. Bilder unter `target/android/`.
 - Emulator und Gegenseite laufen in zwei Containern mit einem gemeinsamen Netz ohne Ausgang (`tests/app-call.sh`).
 - Testbild und Testton gibt es nur im Debug-APK (`android/app/src/debug/`).
 - Release: `.github/workflows/release.yml` baut, signiert und hängt `amsel-VERSION.apk` (nur `arm64-v8a`) an das GitHub-Release. Ohne die Geheimnisse `AMSEL_*` entfällt das APK mit einer Warnung.
@@ -38,13 +38,15 @@ Die Werte am Gerät sind noch nicht gemessen.
 - **Im Hintergrund:** Vor dem Beitritt oder dem Hereinlassen ist die Kamera aus, solange die App nicht zu sehen ist (`Call.rest`); das Mikrofon öffnet der Kern erst mit dem Anruf. Beim Gast läuft dann auch der Dienst nicht: Android darf den Prozess beenden, dann öffnet man den Link noch einmal. Der Gastgeber behält den Dienst, sonst käme kein Gast an. Im Anruf läuft alles weiter.
 - **Aussehen:** wie gewählt, [Gastseite A und Fenster](views/).
 - **Wie auf der Gastseite:** `More` (das Blatt „Mehr“ samt Hilfe, Werten und Lautsprecher), `Tour` (Einführung) und `Pictures` (Lage, Tauschen und Ziehen der Bilder). Blatt und Einführung sind Teile des Fensters, keine Dialoge, damit Zurück sie einzeln schließt und der Emulatortest sie erreicht.
+- **Anrufe von außen:** Bevor ein Link entsteht, sammelt `Relays` Router, öffentlichen Server und eigene Vermittler als Text; `plan` in `app.rs` macht daraus den `Plan` des Kerns. Die Seite dafür (`RelayPage`) ist wie im Fenster am PC gewählt, Liste und Formular zusammen. Hilft ein eigener Vermittler nicht oder kommt vom Gast nichts an, führt ein Knopf beim Warten dorthin.
 - **Tauschen:** Die beiden Flächen bleiben, nur ihre Größe und Reihenfolge ändern sich (`setZOrderMediaOverlay`); der Kern merkt davon nichts.
 
 ## Offen
 
-1. **Messen am Gerät:** Kamera, Echo, Prozessorzeit je Minute, Watt, Verzögerung, Bildrate, Startzeit, langes Warten bei ausgeschaltetem Bildschirm. Dazu die Wahl des Lautsprechers: Der Emulator hat nur einen Ausgang, der Test prüft dort nur, dass dann keine Wahl angeboten wird.
-2. **Links direkt öffnen:** Android öffnet einen angetippten Link erst in der App, wenn der Nutzer das in den Einstellungen der App erlaubt. Von selbst geht es nur mit einer Datei `assetlinks.json` auf `weegee.github.io`.
-3. **Veröffentlichen:** signiertes APK. Der Schlüssel und die Freigabe kommen vom Nutzer.
+1. **Von außen am Gerät:** Anruf aus dem Mobilfunk und durch einen echten Router, Cloudflare mit echtem Konto.
+2. **Messen am Gerät:** Kamera, Echo, Prozessorzeit je Minute, Watt, Verzögerung, Bildrate, Startzeit, langes Warten bei ausgeschaltetem Bildschirm. Dazu die Wahl des Lautsprechers: Der Emulator hat nur einen Ausgang, der Test prüft dort nur, dass dann keine Wahl angeboten wird.
+3. **Links direkt öffnen:** Android öffnet einen angetippten Link erst in der App, wenn der Nutzer das in den Einstellungen der App erlaubt. Von selbst geht es nur mit einer Datei `assetlinks.json` auf `weegee.github.io`.
+4. **Veröffentlichen:** signiertes APK. Der Schlüssel und die Freigabe kommen vom Nutzer.
 
 ## Festgelegt, leicht zu ändern
 
@@ -60,7 +62,7 @@ Die Werte am Gerät sind noch nicht gemessen.
 - **Heimnetz:** Eine App für Android 17 (API 37) braucht die Erlaubnis `ACCESS_LOCAL_NETWORK`, sonst ist das lokale Netz gesperrt; die App erklärt sie in der Einführung und fragt dort, fehlt sie noch, erklärt und fragt sie beim Anruf erneut (`Ask` in `Tour.kt`) ([Android](https://developer.android.com/privacy-and-security/local-network-permission)). Ohne sie scheitert ein Anruf im selben WLAN vermutlich.
 - **Hintergrund:** Mikrofon und Kamera gehen nur, wenn der Dienst startet, solange die App sichtbar ist. Er braucht ab Android 14 seine Arten im Manifest ([Android](https://developer.android.com/develop/background-work/services/fgs/service-types)).
 - **Zeit:** Der Anruf läuft in einem eigenen Thread mit hoher Priorität. `measure` zählt bisher den ersten Thread des Prozesses als Netz, das stimmt in einer App nicht.
-- **Anrufe von außen:** Ein Link aus der App nennt nur die Adressen des Telefons. Router, eigene Vermittler und öffentlichen STUN-Server fragt sie noch nicht (`scout` in `app.rs`): Android gibt den Router nicht über `/proc/net` heraus, und die App sagt noch nirgends, wer die IP-Adresse sieht. Als Gast nimmt sie den TURN-Server aus dem Link.
+- **Router:** Android gibt ihn nicht über `/proc/net` heraus. Er kommt aus `LinkProperties`, dafür steht `ACCESS_NETWORK_STATE` im Manifest. Ohne die Erlaubnis für das Heimnetz fragt die App ihn nicht.
 - **Rechte:** Landlock und seccomp des Linux-Programms gelten hier nicht. Ersatz ist die Sandbox von Android; ein eigener Prozess für die Dekodierer wäre ein weiterer Schritt.
 
 ## Braucht den Nutzer

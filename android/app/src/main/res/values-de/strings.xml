@@ -48,7 +48,7 @@
     <string name="failed_network">Kein Netz. Schalte WLAN oder Mobilfunk ein und versuche es noch einmal.</string>
     <string name="failed_expired">Der Link ist abgelaufen. Erzeuge einen neuen.</string>
     <string name="failed_left">Dein Gast ging, bevor der Anruf begann. Erzeuge einen neuen Link.</string>
-    <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder eine Firewall am Computer der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person die Firewall dort öffnen: „amsel firewall allow“.</string>
+    <string name="failed_no_answer">Keine Verbindung. Vielleicht ist der Link abgelaufen, dieses Netz sperrt Anrufe oder eine Firewall am Computer der anderen Person lässt dich nicht herein. Bitte um einen neuen Link oder wechsle zwischen WLAN und Mobilfunk. Hilft das nicht, kann die andere Person die Firewall dort öffnen, mit „amsel firewall allow“, oder einen Vermittler einrichten: in der App unter „Einstellungen“, am Computer mit „amsel relay window“.</string>
     <string name="failed_no_answer_vpn">Keine Verbindung. Vielleicht sperrt dein VPN sie: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann versuche es noch einmal. Der Link kann auch abgelaufen sein.</string>
     <string name="vpn_closed">Dein VPN sperrt dein Heimnetz, deshalb kommt ein Gast neben dir vielleicht nicht durch. Erlaube in den Einstellungen des VPN den Zugriff auf das lokale Netz und erzeuge dann einen neuen Link.</string>
     <string name="vpn_unheard">Von deinem Gast ist noch nichts angekommen. Hat er schon auf „Beitreten“ getippt, sperrt vielleicht dein VPN den Anruf: Erlaube in seinen Einstellungen den Zugriff auf das lokale Netz oder schalte es aus, dann erzeuge einen neuen Link.</string>
@@ -99,6 +99,11 @@
     <string name="unknown">unbekannt</string>
     <string name="path_local">direkt, im selben Netz</string>
     <string name="path_internet">direkt, übers Internet</string>
+    <string name="path_relay">über einen Vermittler, der beide IP-Adressen sieht</string>
+    <string name="seen_guest">Nur dein Gast sieht deine IP-Adresse.</string>
+    <string name="seen_own">Dein Gast und dein eigener Vermittler sehen deine IP-Adresse.</string>
+    <string name="seen_public">Dein Gast und %1$s sehen deine IP-Adresse.</string>
+    <string name="seen_both">Dein Gast, dein eigener Vermittler und %1$s sehen deine IP-Adresse.</string>
 
     <string name="ask_camera_title">Kamera und Mikrofon</string>
     <string name="ask_camera">Für dein Bild und deine Stimme. Die andere Seite sieht und hört dich erst, wenn du zustimmst, und du kannst beides jederzeit ausschalten.</string>
@@ -119,6 +124,61 @@
     <string name="page_saved">Gespeichert. Neue Links öffnen diese Seite.</string>
     <string name="page_refused">Nicht gespeichert. Die Adresse muss mit https:// beginnen, zum Beispiel https://example.org/amsel/, und darf weder „#“ noch Leerzeichen enthalten.</string>
 
+    <!-- Calls from outside and the own relays, in the words of the window on the PC. -->
+    <string name="outside">Anrufe von außen</string>
+    <string name="outside_text">Automatisch: Amsel bittet deinen Router, Gäste hereinzulassen, und fragt sonst %1$s. Dieser Dienst sieht dann deine IP-Adresse. Du brauchst kein Konto.</string>
+    <string name="outside_only">Automatisch: Amsel bittet deinen Router, Gäste hereinzulassen. Sonst fragt es nur deine eigenen Vermittler.</string>
+    <string name="outside_manual">Manuell: eigene Vermittler</string>
+
+    <string name="relays">Eigene Vermittler</string>
+    <string name="relays_text">Ein Vermittler hilft, wenn dich jemand von außerhalb nicht erreicht. Bild und Ton kann er weder sehen noch hören.</string>
+    <string name="relay_none">Du hast noch keinen Vermittler eingerichtet.</string>
+    <string name="relay_checking">Wird geprüft …</string>
+    <string name="relay_checking_one">%1$s wird geprüft …</string>
+    <string name="relay_works">Funktioniert</string>
+    <string name="relay_unknown">Es gibt keinen Server namens %1$s. Prüfe die Schreibweise und deine Verbindung.</string>
+    <string name="relay_silent">%1$s antwortet nicht. Prüfe, ob der Server läuft und seine Firewall Amsel durchlässt.</string>
+    <string name="relay_refused">%1$s lehnt den Schlüssel ab. Prüfe den Schlüssel, oder frag, wer den Server betreibt, ob er Zugang per Schlüssel gibt.</string>
+    <string name="relay_forbidden">%1$s nimmt den Schlüssel an, lässt dich und deinen Gast dort aber nicht zusammen. Trage bei coturn seine eigene Adresse als allowed-peer-ip ein.</string>
+    <string name="remove">Entfernen</string>
+    <string name="remove_one">%1$s entfernen</string>
+    <string name="relay_removed">%1$s ist entfernt.</string>
+    <string name="undo">Rückgängig</string>
+    <string name="check_again">Erneut prüfen</string>
+    <string name="relay_add_title">Hinzufügen</string>
+    <string name="kind">Art</string>
+    <string name="kind_turn">TURN-Server</string>
+    <string name="kind_turn_text">Hilft in fast jedem Netz. Er leitet den verschlüsselten Anruf weiter und sieht beide IP-Adressen.</string>
+    <string name="kind_cloudflare">Konto bei Cloudflare</string>
+    <string name="kind_cloudflare_text">Hilft in fast jedem Netz, ohne eigenen Server. Cloudflare leitet den verschlüsselten Anruf weiter, sieht beide IP-Adressen und kann Geld dafür verlangen.</string>
+    <string name="kind_relay">amsel-relay</string>
+    <string name="kind_relay_text">Hilft bei den meisten Routern zu Hause. Er sieht beide IP-Adressen, der Anruf läuft aber nicht über ihn.</string>
+    <string name="kind_stun">STUN-Server</string>
+    <string name="kind_stun_text">Hilft nur, wenn du an deinem Router selbst einen Port weitergeleitet hast. Er sieht deine IP-Adresse.</string>
+    <string name="address">Adresse, zum Beispiel turn.example.org</string>
+    <string name="key">Schlüssel</string>
+    <string name="key_text">Ihn kennt, wer den Server betreibt; bei coturn heißt er static-auth-secret. Er bleibt verschlüsselt auf diesem Gerät.</string>
+    <string name="key_id">Schlüssel-ID</string>
+    <string name="api_token">API-Token</string>
+    <string name="api_token_text">Beides zeigt das Dashboard von Cloudflare unter „Realtime“. Der Token bleibt verschlüsselt auf diesem Gerät.</string>
+    <string name="show_key">Schlüssel anzeigen</string>
+    <string name="relay_add">Prüfen und hinzufügen</string>
+    <string name="relay_added">%1$s funktioniert und hilft ab dem nächsten Anruf.</string>
+    <string name="relay_added_bare">%1$s funktioniert und hilft ab dem nächsten Anruf, aber ohne DTLS: Das Netz sieht, was Amsel dort fragt, nicht den Anruf selbst.</string>
+    <string name="nothing_added">Nichts wurde hinzugefügt.</string>
+    <string name="relay_unkept">Der Schlüsselspeicher von Android nimmt den Schlüssel nicht an.</string>
+    <string name="bad_address">Ein Vermittler braucht einen Namen oder eine IP-Adresse, zum Beispiel turn.example.org.</string>
+    <string name="bad_key_id">Die ID eines Cloudflare-Schlüssels hat nur Buchstaben und Ziffern.</string>
+    <string name="no_key">Ohne Schlüssel gibt dieser Server keinen Zugang.</string>
+    <string name="relay_only">Nur eigene Vermittler verwenden</string>
+    <string name="only_off">Jetzt fragt Amsel auch %1$s, wenn dein Router nicht hilft.</string>
+    <string name="only_on">Jetzt fragt Amsel keinen öffentlichen Server.</string>
+    <string name="only_on_none">Jetzt fragt Amsel keinen öffentlichen Server, und von deinen funktioniert keiner.</string>
+
+    <string name="nobody_heard">Von deinem Gast ist noch nichts angekommen. Hat er schon auf „Beitreten“ getippt, sperrt wahrscheinlich dein Router oder dein Mobilfunknetz den Anruf. Dann hilft ein eigener Vermittler: ein TURN-Server oder ein Konto bei Cloudflare in fast jedem Netz. Richte ihn ein und erzeuge dann einen neuen Link.</string>
+    <string name="relay_one_silent">Einer deiner Vermittler hilft gerade nicht. Ein Gast außerhalb deines Netzes kommt vielleicht auch ohne ihn durch.</string>
+    <string name="relay_all_silent">Dein Vermittler hilft gerade nicht. Ein Gast außerhalb deines Netzes kommt vielleicht nicht durch.</string>
+
     <string name="tour_2_title">Knöpfe im Anruf</string>
     <string name="tour_2">Sie verschwinden nach vier Sekunden. Tippe auf das Bild, dann sind sie wieder da. Halte ein Symbol gedrückt, um zu sehen, was es tut.</string>
     <string name="tour_3_title">Prüfen und Hilfe</string>
@@ -138,6 +198,7 @@
         <item>Keine Verbindung, oder es ruckelt</item>
         <item>Kamera oder Mikrofon gesperrt</item>
         <item>Noch einmal anrufen</item>
+        <item>Ein Gast kommt nicht durch</item>
         <item>Eigene Gastseite</item>
         <item>Was wird gespeichert, wer erfährt was?</item>
     </string-array>
@@ -152,7 +213,8 @@
         <item>Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.</item>
         <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
         <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum.</item>
+        <item>Im selben WLAN ist nichts nötig. Für einen Gast anderswo bittet Amsel deinen Router, einen Weg zu öffnen. Viele Router verbieten das: Suche in seinen Einstellungen nach „Portfreigabe“ oder „UPnP“. Im Mobilfunk gibt es oft gar keinen Weg. Dann hilft ein eigener Vermittler, den du unter „Einstellungen“, „Manuell: eigene Vermittler“ einrichtest: ein TURN-Server oder ein Konto bei Cloudflare in fast jedem Netz. Dein Gast muss nichts einrichten.</item>
         <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
-        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den zwei Häkchen zu den Knöpfen gewählt hast und die Adresse deiner Gastseite, falls du sie geändert hast.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den zwei Häkchen zu den Knöpfen gewählt hast, die Adresse deiner Gastseite, falls du sie geändert hast, und deine eigenen Vermittler mit ihren verschlüsselten Schlüsseln. Wenn du einen Link erzeugst, fragt Amsel vielleicht deinen Router und einen öffentlichen Server von Cloudflare nach einem Weg; der Server sieht dann deine IP-Adresse. Unter „Einstellungen“ gibt es einen Schalter dagegen.</item>
     </string-array>
 </resources>

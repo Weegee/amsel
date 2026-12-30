@@ -20,7 +20,7 @@ import java.text.NumberFormat
 /** “More” of a talk, as on the guest page: one sheet with its pages. Before a call it holds the settings. */
 class More(private val activity: MainActivity) {
     enum class Page(val title: Int) {
-        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings)
+        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings), RELAYS(R.string.relays)
     }
 
     private val sheet: View = activity.findViewById(R.id.sheet)
@@ -29,6 +29,7 @@ class More(private val activity: MainActivity) {
     private var page = Page.MAIN
     private var helpFrom = Page.MAIN
     private val address: EditText = activity.findViewById(R.id.page_address)
+    private val relays = RelayPage(activity)
     private val names = listOf(
         R.string.value_size, R.string.value_rate, R.string.value_kbit,
         R.string.value_delay, R.string.value_loss, R.string.value_path,
@@ -65,6 +66,7 @@ class More(private val activity: MainActivity) {
         on(R.id.help_back) { back() }
         on(R.id.settings_open) { show(Page.SETTINGS) }
         on(R.id.page_save) { save(address.text.toString().trim().ifEmpty { Core.defaultPage() }) }
+        on(R.id.relays_open) { show(Page.RELAYS) }
         on(R.id.page_default) { save(Core.defaultPage()) }
         address.setOnEditorActionListener { _, _, _ ->
             activity.findViewById<View>(R.id.page_save).performClick()
@@ -81,6 +83,7 @@ class More(private val activity: MainActivity) {
         }
         on(R.id.values_open) {
             values.visibility = if (values.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            shown(R.id.seen_by, false)
             refresh()
             panel.post { panel.fullScroll(View.FOCUS_DOWN) }
         }
@@ -113,11 +116,14 @@ class More(private val activity: MainActivity) {
             address.setText(activity.guestPage)
             shown(R.id.page_said, false)
         }
-        if (wanted != Page.SETTINGS) keyboardAway()
+        keyboardAway()
+        if (wanted == Page.SETTINGS) activity.findViewById<TextView>(R.id.outside_text).text = relays.automatic()
+        if (wanted == Page.RELAYS) relays.open()
         page = wanted
         sheet.visibility = View.VISIBLE
         if (opening) {
             values.visibility = View.GONE
+            shown(R.id.seen_by, false)
             speakers()
         }
         activity.findViewById<TextView>(R.id.sheet_title).setText(page.title)
@@ -125,6 +131,7 @@ class More(private val activity: MainActivity) {
         shown(R.id.code_head, page == Page.MAIN)
         shown(R.id.sheet_main, page == Page.MAIN)
         shown(R.id.sheet_settings, page == Page.SETTINGS)
+        shown(R.id.sheet_relays, page == Page.RELAYS)
         shown(R.id.sheet_help, page == Page.HELP)
         panel.scrollTo(0, 0)
         refresh()
@@ -141,6 +148,7 @@ class More(private val activity: MainActivity) {
     fun back() {
         when {
             page == Page.HELP -> show(helpFrom)
+            page == Page.RELAYS -> show(Page.SETTINGS)
             // Outside a talk there is no “More” behind the settings.
             page == Page.SETTINGS && Call.stage == Call.Stage.TALKING -> show(Page.MAIN)
             else -> close()
@@ -160,8 +168,9 @@ class More(private val activity: MainActivity) {
         Call.seen(if (good) "page\tsaved" else "page\trefused")
     }
 
-    private fun keyboardAway() {
+    fun keyboardAway() {
         address.clearFocus()
+        relays.keyboardAway()
         activity.window.insetsController?.hide(WindowInsets.Type.ime())
     }
 
@@ -191,6 +200,7 @@ class More(private val activity: MainActivity) {
         val path = when (stats.getOrNull(8).orEmpty()) {
             "" -> null
             "local" -> activity.getString(R.string.path_local)
+            "relay" -> activity.getString(R.string.path_relay)
             else -> activity.getString(R.string.path_internet)
         }
         val now = listOf(
@@ -198,6 +208,16 @@ class More(private val activity: MainActivity) {
             number(6, whole, " ms"), number(7, tenth, " %"), path,
         )
         told.forEachIndexed { i, view -> view.text = now[i] ?: activity.getString(R.string.unknown) }
+        val seen = activity.findViewById<TextView>(R.id.seen_by)
+        // A relay sees it as well, which its line says.
+        seen.text = when {
+            Call.seenBy.isEmpty() -> ""
+            Call.seenBy == "own" -> activity.getString(R.string.seen_own)
+            Call.seenBy == "public" -> activity.getString(R.string.seen_public, Core.publicServer())
+            Call.seenBy == "both" -> activity.getString(R.string.seen_both, Core.publicServer())
+            else -> activity.getString(R.string.seen_guest)
+        }
+        shown(R.id.seen_by, seen.text.isNotEmpty())
         Call.seen("values\t" + told.joinToString("\t") { it.text })
     }
 

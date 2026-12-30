@@ -49,7 +49,7 @@
     <string name="failed_network">No network. Switch on Wi-Fi or mobile data and try again.</string>
     <string name="failed_expired">The link has expired. Create a new one.</string>
     <string name="failed_left">Your guest left before the call began. Create a new link.</string>
-    <string name="failed_no_answer">No connection. The link may have expired, this network blocks calls, or a firewall on the other person’s computer keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can open the firewall there: “amsel firewall allow”.</string>
+    <string name="failed_no_answer">No connection. The link may have expired, this network blocks calls, or a firewall on the other person’s computer keeps you out. Ask for a new link or switch between Wi-Fi and mobile data. If that does not help, the other person can open the firewall there: “amsel firewall allow”, or set up a relay: in the app under “Settings”, on a computer with “amsel relay window”.</string>
     <string name="failed_no_answer_vpn">No connection. Your VPN may block it: allow local network sharing in its settings or turn it off, then try again. The link may also have expired.</string>
     <string name="vpn_closed">Your VPN shuts off your home network, so a guest beside you may not get through. Allow local network sharing in the settings of the VPN, then create a new link.</string>
     <string name="vpn_unheard">Nothing has arrived from your guest yet. If they have tapped “Join” already, your VPN may block the call: allow local network sharing in its settings or turn it off, then create a new link.</string>
@@ -102,6 +102,11 @@
     <string name="unknown">unknown</string>
     <string name="path_local">direct, same network</string>
     <string name="path_internet">direct, internet</string>
+    <string name="path_relay">through a relay, which sees both IP addresses</string>
+    <string name="seen_guest">Only your guest sees your IP address.</string>
+    <string name="seen_own">Your guest and your own relay see your IP address.</string>
+    <string name="seen_public">Your guest and %1$s see your IP address.</string>
+    <string name="seen_both">Your guest, your own relay and %1$s see your IP address.</string>
 
     <!-- “Settings” -->
     <string name="settings">Settings</string>
@@ -111,6 +116,61 @@
     <string name="restore_default">Restore default</string>
     <string name="page_saved">Saved. New links open this page.</string>
     <string name="page_refused">Not saved. The address has to start with https://, for example https://example.org/amsel/, and must not contain “#” or spaces.</string>
+
+    <!-- Calls from outside and the own relays, in the words of the window on the PC. -->
+    <string name="outside">Calls from outside</string>
+    <string name="outside_text">Automatic: Amsel asks your router to let guests in, and %1$s if that does not help. That service then sees your IP address. You need no account.</string>
+    <string name="outside_only">Automatic: Amsel asks your router to let guests in. Beyond that, it asks only your own relays.</string>
+    <string name="outside_manual">Manual: own relays</string>
+
+    <string name="relays">Own relays</string>
+    <string name="relays_text">A relay helps if somebody outside your home does not get through to you. It can neither see nor hear the call.</string>
+    <string name="relay_none">You have not set up a relay.</string>
+    <string name="relay_checking">Checking …</string>
+    <string name="relay_checking_one">Checking %1$s …</string>
+    <string name="relay_works">Works</string>
+    <string name="relay_unknown">There is no server named %1$s. Check the spelling and your connection.</string>
+    <string name="relay_silent">%1$s does not answer. Check that it runs and that its firewall lets Amsel through.</string>
+    <string name="relay_refused">%1$s refuses the key. Check the key, or ask whoever runs the server whether it gives access by key.</string>
+    <string name="relay_forbidden">%1$s takes the key, but does not let you and your guest meet there. For coturn, add its own address as allowed-peer-ip.</string>
+    <string name="remove">Remove</string>
+    <string name="remove_one">Remove %1$s</string>
+    <string name="relay_removed">Removed %1$s.</string>
+    <string name="undo">Undo</string>
+    <string name="check_again">Check again</string>
+    <string name="relay_add_title">Add a relay</string>
+    <string name="kind">Kind</string>
+    <string name="kind_turn">TURN server</string>
+    <string name="kind_turn_text">Helps in almost every network. It passes the encrypted call on and sees both IP addresses.</string>
+    <string name="kind_cloudflare">Cloudflare account</string>
+    <string name="kind_cloudflare_text">Helps in almost every network, without a server of your own. Cloudflare passes the encrypted call on, sees both IP addresses and may charge you for it.</string>
+    <string name="kind_relay">Amsel relay</string>
+    <string name="kind_relay_text">Helps behind most routers at home. It sees both IP addresses, but the call does not pass it.</string>
+    <string name="kind_stun">STUN server</string>
+    <string name="kind_stun_text">Helps only if you have forwarded a port at your router yourself. It sees your IP address.</string>
+    <string name="address">Address, for example turn.example.org</string>
+    <string name="key">Key</string>
+    <string name="key_text">Whoever runs the server knows it; coturn calls it static-auth-secret. It stays encrypted on this device.</string>
+    <string name="key_id">Key ID</string>
+    <string name="api_token">API token</string>
+    <string name="api_token_text">The dashboard of Cloudflare shows both under “Realtime”. The token stays encrypted on this device.</string>
+    <string name="show_key">Show key</string>
+    <string name="relay_add">Check and add</string>
+    <string name="relay_added">%1$s works and helps from the next call on.</string>
+    <string name="relay_added_bare">%1$s works and helps from the next call on, but without DTLS: the network can see what Amsel asks it, not the call itself.</string>
+    <string name="nothing_added">Nothing was added.</string>
+    <string name="relay_unkept">The keystore of Android does not take the key.</string>
+    <string name="bad_address">A relay needs a name or an IP address, for example turn.example.org.</string>
+    <string name="bad_key_id">The ID of a Cloudflare key has only letters and digits.</string>
+    <string name="no_key">Without a key this server gives no access.</string>
+    <string name="relay_only">Use only your own relays</string>
+    <string name="only_off">Now Amsel also asks %1$s if your router does not help.</string>
+    <string name="only_on">Now Amsel asks no public server.</string>
+    <string name="only_on_none">Now Amsel asks no public server, and you have none which works.</string>
+
+    <string name="nobody_heard">Nothing has arrived from your guest yet. If they have tapped “Join” already, your router or mobile network probably blocks the call. A relay of your own then helps: a TURN server or an account at Cloudflare in almost every network. Set it up, then create a new link.</string>
+    <string name="relay_one_silent">One of your relays does not help right now. A guest outside your network can still get through without it.</string>
+    <string name="relay_all_silent">Your relay does not help right now. A guest outside your network may not get through.</string>
 
     <!-- Introduction -->
     <string name="ask_camera_title">Camera and microphone</string>
@@ -142,6 +202,7 @@
         <item>No connection, or it stutters</item>
         <item>Camera or microphone blocked</item>
         <item>Calling again</item>
+        <item>A guest does not get through</item>
         <item>Your own guest page</item>
         <item>What is stored, who knows what?</item>
     </string-array>
@@ -156,7 +217,8 @@
         <item>Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.</item>
         <item>Open the settings of this app in Android, allow camera and microphone and start again. Close other apps that use the camera.</item>
         <item>A link is meant for one call. For another call, create or ask for a new link.</item>
+        <item>In the same Wi-Fi nothing is needed. For a guest elsewhere, Amsel asks your router to open a way, which many forbid: look for “port sharing” or “UPnP” in its settings. In a mobile network there often is no way at all. A relay of your own then helps, which you set up under “Settings”, “Manual: own relays”: a TURN server or an account at Cloudflare in almost every network. Your guest has to set up nothing.</item>
         <item>The links you create open a page in the browser. “Settings” on the start page shows its address; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: paste the link on the start page or share it to Amsel.</item>
-        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the two boxes about the buttons, and the address of your guest page if you changed it.</item>
+        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the two boxes about the buttons, the address of your guest page if you changed it, and your own relays with their keys, which are encrypted. When you create a link, your router and a public server of Cloudflare may be asked for a way in; the server then sees your IP address. “Settings” has a switch against it.</item>
     </string-array>
 </resources>

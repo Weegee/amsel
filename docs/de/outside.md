@@ -59,6 +59,14 @@ Amsel probiert den Vermittler sofort aus und nimmt ihn nur auf, wenn er funktion
 
 Dasselbe geht im Terminal: `amsel relay add turn turn.example.org` fügt einen Vermittler hinzu, `amsel relay --help` zeigt den Rest.
 
+### Am Handy
+
+1. Tippe auf der Startseite auf „Einstellungen“, dann auf „Manuell: eigene Vermittler“.
+2. Wähle die Art und trage Adresse und Schlüssel ein. Der Schlüssel bleibt verschlüsselt auf dem Handy.
+3. Tippe auf „Prüfen und hinzufügen“.
+
+Ohne das fragt die App deinen Router und den Server von Cloudflare, wie am Rechner. Vermittler gelten nur auf dem Gerät, auf dem du sie einträgst. Im Mobilfunk hilft meist nur `turn` oder `cloudflare`.
+
 ### TURN-Server
 
 Schalte den Zugang per Schlüssel ein. Bei coturn steht das in `turnserver.conf`:

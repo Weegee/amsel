@@ -19,6 +19,7 @@ mod playout;
 pub mod push;
 pub mod rate;
 pub mod ring;
+pub mod servers;
 mod sframe;
 pub mod speech;
 pub mod trouble;

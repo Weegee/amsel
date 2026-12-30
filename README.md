@@ -45,7 +45,7 @@ It is a first test app for phones with Android 14 or later (arm64-v8a). Install 
 
 [<img src="docs/images/get-it-on-obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Weegee/amsel)
 
-A link created in the app works so far only in the same Wi-Fi.
+If somebody elsewhere does not get through to you: [Calling someone outside your network](docs/outside.md#on-the-phone).
 
 ## No connection
 

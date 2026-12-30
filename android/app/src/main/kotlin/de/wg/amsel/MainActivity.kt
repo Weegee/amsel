@@ -154,6 +154,7 @@ class MainActivity : Activity() {
         on(R.id.second) { if (Call.stage == Stage.WAITING) copy() else settings() }
         on(R.id.third) { Call.hangUp() }
         on(R.id.settings) { more.show(More.Page.SETTINGS) }
+        on(R.id.set_up) { more.show(More.Page.RELAYS) }
         on(R.id.open) { join(field.text.toString()) }
         field.setOnEditorActionListener { _, _, _ ->
             join(field.text.toString())
@@ -296,6 +297,8 @@ class MainActivity : Activity() {
         }
         if (problem == 0) begin(link) else draw()
     }
+
+    fun keyboardAway() = more.keyboardAway()
 
     private fun first() {
         when (Call.stage) {
@@ -456,15 +459,23 @@ class MainActivity : Activity() {
             (Call.notice == R.string.failed_no_answer || Call.notice == R.string.failed_no_answer_vpn)
         set(
             R.id.text, when {
-                stage == Stage.WAITING -> if (Call.advice != 0) Call.advice else R.string.waiting_text
+                stage == Stage.WAITING && Call.advice != 0 -> Call.advice
+                stage == Stage.WAITING -> R.string.waiting_text
                 stage == Stage.PREPARING -> R.string.preparing
                 stage == Stage.OVER -> Call.notice
                 problem != 0 -> problem
                 else -> R.string.create_text
             },
             // Only one possible reason among others, so the usual advice stays in front of it.
-            if (shut) R.string.failed_home_network else 0
+            when {
+                shut -> R.string.failed_home_network
+                stage == Stage.WAITING && Call.advice == 0 -> Call.relay
+                else -> 0
+            }
         )
+        // Where an own server would help, or the one there is does not.
+        val help = Call.advice == R.string.nobody_heard || Call.advice == 0 && Call.relay != 0
+        show(R.id.set_up, stage == Stage.WAITING && help)
         show(R.id.first, stage != Stage.PREPARING)
         set(
             R.id.first, when (stage) {

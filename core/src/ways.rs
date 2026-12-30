@@ -75,6 +75,9 @@ impl Reach {
 pub struct Plan {
     /// Whether the router may be asked.
     pub router: bool,
+    /// The routers, on a device whose system names them only to the app and not in /proc/net.
+    /// See `router_at`.
+    pub gateways: Vec<SocketAddr>,
     pub relays: Vec<String>,
     pub turn: Vec<Access>,
     pub stun: Vec<String>,
@@ -102,6 +105,8 @@ pub struct Scout {
     relay: bool,
     turn: bool,
     own: bool,
+    /// The routers to ask, at most one for each family.
+    gateways: Vec<SocketAddr>,
     inside: Option<Sender<SocketAddrV4>>,
     found: Receiver<Found>,
 }
@@ -114,6 +119,11 @@ impl Scout {
         // With a VPN the router would open a port of the connection the VPN hides, for an address
         // it does not know. Its answer must not get into a link.
         let router = plan.router && !place::behind_vpn();
+        let gateways = match (router, plan.gateways) {
+            (false, _) => Vec::new(),
+            (true, told) if told.is_empty() => [true, false].into_iter().filter_map(gateway).collect(),
+            (true, told) => told,
+        };
         let own = relay || turn || !plan.stun.is_empty();
         let look_up = |helper: Helper, name: String| {
             let tx = tx.clone();
@@ -128,14 +138,15 @@ impl Scout {
             look_up(Helper::Turn(access), name);
         }
         if router {
+            let v4 = gateways.iter().find_map(|a| if let IpAddr::V4(ip) = a.ip() { Some(ip) } else { None });
             std::thread::spawn(move || {
-                let control = upnp::find(gateway_v4()?, Instant::now() + Duration::from_millis(1500))?;
+                let control = upnp::find(v4?, Instant::now() + Duration::from_millis(1500))?;
                 let inside = port.recv_timeout(Duration::from_secs(30)).ok()?;
                 let outside = control.open(inside, Instant::now() + Duration::from_secs(1))?;
                 tx.send(Found::Router(outside)).ok()
             });
         }
-        Scout { relay, turn, own, inside: router.then_some(inside), found }
+        Scout { relay, turn, own, gateways, inside: router.then_some(inside), found }
     }
 }
 
@@ -188,6 +199,15 @@ fn gateway(v4: bool) -> Option<SocketAddr> {
     }
     let read = |name| std::fs::read_to_string(name).ok();
     Some(default_v6(&read("/proc/net/ipv6_route")?, &read("/proc/net/if_inet6")?)?.into())
+}
+
+/// Where the router with this address is asked. The number of the network interface which leads to it
+/// belongs to an address which holds in one network alone.
+pub fn router_at(ip: IpAddr, interface: u32) -> SocketAddr {
+    match ip {
+        IpAddr::V6(ip) if ip.is_unicast_link_local() => SocketAddrV6::new(ip, PCP, 0, interface).into(),
+        _ => SocketAddr::new(ip, PCP),
+    }
 }
 
 /// Whether this can be an address on the internet. Behind a second router or in the network of
@@ -393,12 +413,13 @@ impl Ways {
         let own = scout.as_ref().is_some_and(|s| s.own);
         let batch = Some(Instant::now() + SILENCE);
         let mut ways = Ways { scout, relay, turn, own, batch, ..Default::default() };
-        if ways.scout.as_ref().is_some_and(|s| s.inside.is_some()) {
+        if let Some(scout) = &ways.scout {
+            let gateways = scout.gateways.clone();
             for (socket, address) in sockets.iter().enumerate() {
-                if let Some(router) = gateway(address.is_ipv4()) {
+                if let Some(router) = gateways.iter().find(|a| a.is_ipv4() == address.is_ipv4()) {
                     let mut nonce = [0; 12];
                     rand::fill(&mut nonce).context("random numbers")?;
-                    ways.add(socket, *address, router, Server::Router { nonce });
+                    ways.add(socket, *address, *router, Server::Router { nonce });
                 }
             }
         }
@@ -924,6 +945,24 @@ mod tests {
         let found = default_v6(&routes, interfaces).unwrap();
         assert_eq!((found.to_string().as_str(), found.scope_id()), ("[fe80::1%7]:5351", 7));
         assert_eq!(default_v6(&routes, ""), None);
+    }
+
+    #[test]
+    fn a_router_the_device_names_is_asked() {
+        let own: SocketAddr = "192.0.2.9:4000".parse().unwrap();
+        let router = router_at("192.0.2.1".parse().unwrap(), 3);
+        let plan = Plan { gateways: vec![router], ..Default::default() };
+        // Not allowed, nobody is asked, whoever is named.
+        let mut ways = Ways::new(&[own], Some(Scout::start(plan.clone()))).unwrap();
+        assert!(ways.due(&[own], Instant::now()).unwrap().is_empty());
+        if !place::behind_vpn() {
+            let mut ways = Ways::new(&[own], Some(Scout::start(Plan { router: true, ..plan }))).unwrap();
+            let asked = ways.due(&[own], Instant::now()).unwrap();
+            assert_eq!(asked.first().map(|(_, to, _)| *to), Some(router));
+        }
+        let near = router_at("fe80::1".parse().unwrap(), 3);
+        assert_eq!(near.to_string(), "[fe80::1%3]:5351");
+        assert_eq!(router_at("2001:db8::1".parse().unwrap(), 3).to_string(), "[2001:db8::1]:5351");
     }
 
     #[test]
