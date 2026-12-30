@@ -805,8 +805,8 @@ def shared(app, button, name):
 
 
 def app_is_troubled(page_url):
-    """The other side stands still: the app shows the card, the history and the report of it, and
-    its log. Neither the report nor the log holds the link, an address or the check code."""
+    """The other side falls silent: the app shows the card, and after the call is lost the history
+    and the report of it, and its log. Neither holds the link, an address or the check code."""
     amsel = Amsel(page_url, 540)
     try:
         link = amsel.link()
@@ -815,17 +815,17 @@ def app_is_troubled(page_url):
         app.tap("accept")
         code = app.need("connected", 30)[1]
         app.need("picture", 30)
-        time.sleep(6)
+        # The buttons are gone by then: the card has to bring them back.
+        check(app.gone("stack"), "the buttons of the talk are hidden")
         amsel.process.send_signal(signal.SIGSTOP)
-        try:
-            # After the wait of the rule, and before the call counts as lost after 30 seconds.
-            app.ui("a card says that the connection is interrupted", "card", "interrupted", timeout=28)
-            app.picture("trouble")
-        finally:
-            amsel.process.send_signal(signal.SIGCONT)
-        app.ui("and it goes once the other side is back", "card", "", timeout=30)
-        app.press("“More” opens", "more", "more", "MAIN")
-        app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+        # After the wait of the rule, and before the call counts as lost after 30 seconds.
+        app.ui("a card says that the connection is interrupted", "card", "interrupted", timeout=28)
+        check(app.place("trouble") is not None, "the card can be seen")
+        app.picture("trouble")
+        check(app.event("ended", 30) is not None, "the call is lost in the end")
+        app.tap("first")
+        app.tap("settings")
+        app.does("“How the call is doing” opens from the settings", lambda: app.tap("settings_health"), "more", "HEALTH")
         app.picture("health")
         secrets = [("the fragment of the link", link.partition("#")[2]), ("the check code", code)]
         report = shared(app, "report_share", "amsel-report.json")
@@ -835,19 +835,13 @@ def app_is_troubled(page_url):
         log = shared(app, "log_share", "amsel-log.jsonl")
         holds_no_secret(log, secrets, "the log")
         check('"trouble":"interrupted"' in log and '"event":"stats"' in log, "the log tells of the trouble and the values")
-        app.tap("advanced")
-        app.does("“More” closes", app.back, "more", "closed")
-        check(soon(lambda: app.place("live") is not None), "“Advanced” shows the values over the picture")
-        app.picture("live")
-        app.press("“More” opens once more", "more", "more", "MAIN")
-        app.does("and “How the call is doing”", lambda: app.tap("health_open"), "more", "HEALTH")
-        app.tap("advanced")
         app.tap("log_delete")
         check(soon(lambda: written("Delete the log?")), "“Delete log” asks first")
         app.does("and then deletes", lambda: dialog("button1"), "log", "deleted")
         kept = adb("shell", f"run-as {APP} sh -c 'cat files/log/*.jsonl 2>/dev/null'")
         check('"trouble"' not in kept, "nothing of before is left in the log")
     finally:
+        amsel.process.send_signal(signal.SIGCONT)
         amsel.stop()
 
 
@@ -918,6 +912,10 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
             holds_no_secret(report, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
                             "the report of the host")
             check('"side":"host"' in report, "it is the report of the host")
+            app.tap("advanced")
+            app.does("“More” closes", app.back, "more", "closed")
+            check(soon(lambda: app.place("live") is not None), "“Advanced” shows the values over the picture")
+            app.picture("live")
         call.press(page, "#leave")
         app.judge(kind)
     finally:
