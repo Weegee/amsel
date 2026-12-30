@@ -211,6 +211,11 @@ run_test() {
         adb shell pm grant de.wg.amsel "android.permission.$permission"
     done
     large "Create link" start "Create link"
+    # What follows is tried without them again.
+    for permission in CAMERA RECORD_AUDIO POST_NOTIFICATIONS ACCESS_LOCAL_NETWORK; do
+        adb shell pm revoke de.wg.amsel "android.permission.$permission"
+    done
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
     # Cold starts until the window is drawn. The emulator draws in software, so this says how one
     # build compares with another, not what a phone needs.
     local times=() run
