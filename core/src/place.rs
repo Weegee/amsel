@@ -10,11 +10,14 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket};
+use std::time::{Duration, Instant};
 
 /// Addresses for the home network beside the ones for the internet: each is one more to try.
 const NEAR: usize = 2;
 /// Routes which are remembered.
 const ROUTES: usize = 64;
+/// How often a running call looks whether a VPN has come or gone.
+const LOOK: Duration = Duration::from_secs(1);
 
 /// What an interface is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -334,9 +337,49 @@ impl Place {
         Some(gone || (now.vpn == Vpn::Off) != (self.vpn == Vpn::Off))
     }
 
+    /// What is here now, if a VPN has come or gone since.
+    fn turned(&self) -> Option<Place> {
+        let now = Self::find(&[]);
+        ((now.vpn == Vpn::Off) != (self.vpn == Vpn::Off)).then_some(now)
+    }
+
+    /// Whether an answer from the address `own`, which leaves from `back` as the system would send
+    /// it now, takes the same kind of way as the packet it answers. One with the address of the
+    /// Wi-Fi which goes into a tunnel is lost, and the other way round.
+    fn arrives(&self, own: IpAddr, back: Option<IpAddr>) -> bool {
+        let tunneled = |ip| self.kind(ip) == Some(Kind::Tunnel);
+        back.is_some_and(|back| tunneled(back) == tunneled(own))
+    }
+
     /// The same addresses for the same ways.
     pub fn same(&self, other: &Place) -> bool {
         (&self.outward, &self.near, self.vpn) == (&other.outward, &other.near, other.vpn)
+    }
+}
+
+/// What a VPN which comes or goes during a call does to it: packets may still arrive at the old
+/// address, yet the answers take the new way with that address and get lost. Where the system does
+/// not check the way back itself (as systemd sets it up), such packets would pass for a sign that
+/// the call is alive: nothing would be tried, and nobody told.
+#[derive(Default)]
+pub struct Turned {
+    looked: Option<Instant>,
+    /// Since a VPN has come or gone: what is here now, and the way back to each address heard.
+    now: Option<(Place, HashMap<IpAddr, Option<IpAddr>>)>,
+}
+
+impl Turned {
+    /// Whether a packet which came from `other` to `own` can still be answered.
+    pub fn answers(&mut self, place: &Place, own: IpAddr, other: IpAddr, now: Instant) -> bool {
+        if self.looked.is_none_or(|looked| now >= looked + LOOK) {
+            self.looked = Some(now);
+            self.now = place.turned().map(|here| (here, HashMap::new()));
+        }
+        let Some((here, routes)) = &mut self.now else { return true };
+        if routes.len() >= ROUTES && !routes.contains_key(&other) {
+            routes.clear();
+        }
+        here.arrives(own, *routes.entry(other).or_insert_with(|| source(other)))
     }
 }
 
@@ -414,6 +457,20 @@ mod tests {
         ] {
             assert_eq!(place.allows(ip(from), ip(to)), may, "{from} to {to}");
         }
+    }
+
+    #[test]
+    fn what_cannot_be_answered_after_a_vpn_came_is_not_heard() {
+        // Looked at again after the VPN came on.
+        let here = choose(&phone(), &[("192.168.1.", WLAN), ("192.", TUNNEL)], &[]);
+        // The old address of the Wi-Fi still hears the internet, but the answer takes the tunnel.
+        assert!(!here.arrives(ip(WLAN), Some(ip(TUNNEL))));
+        assert!(!here.arrives(ip(WLAN), None));
+        // The home network is left out of the tunnel, and a new address is in it.
+        assert!(here.arrives(ip(WLAN), Some(ip(WLAN))));
+        assert!(here.arrives(ip(TUNNEL), Some(ip(TUNNEL))));
+        // Another address of the same interface, as IPv6 changes it for privacy, is as good.
+        assert!(here.arrives(ip(PUBLIC), Some(ip(WLAN))));
     }
 
     #[test]
