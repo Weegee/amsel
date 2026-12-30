@@ -4,8 +4,8 @@
 # again. Nothing built from this project is kept, and no release is built from this cache.
 #   tests/cache.sh fill   copies them into target/box, where there are none yet
 #   tests/cache.sh keep   stores those of target/box under a key of their own
-# The key names the dependencies of the lock files, the compiler of the container and the build
-# switches. AMSEL_CACHE=off switches the cache off, AMSEL_CACHE=DIR keeps it elsewhere; without
+# The key names the dependencies of the lock files, the container image with its compiler, the
+# build switches and this script. AMSEL_CACHE=off switches the cache off, AMSEL_CACHE=DIR keeps it elsewhere; without
 # it the cache is in ~/.cache/amsel/deps (XDG_CACHE_HOME). The last two states are kept.
 # A cache which cannot be read or written never fails the checks.
 set -uo pipefail
@@ -31,8 +31,14 @@ packages() {
     awk -v RS= -v own="$1" '/^\[\[package\]\]/ && (own == 1) != /\nsource = /' "${locks[@]}"
 }
 
+# The image as tests/box.sh names it. Its ID changes when it is built again, and with it maybe the
+# compiler. Without the image there is nothing which was built with it.
+image=$(podman image inspect --format '{{.Id}}' \
+    "localhost/amsel-box:$(sha256sum tests/Containerfile | cut -c1-12)" 2>/dev/null) || exit 0
+
 key=$({
-    cat tests/Containerfile tests/box.sh
+    echo "$image"
+    cat tests/Containerfile tests/box.sh tests/cache.sh
     # Without the versions of this project, so that a release does not start from nothing.
     grep -hv '^version = ' Cargo.toml core/Cargo.toml relay/Cargo.toml fuzz/Cargo.toml
     grep -E 'FLAGS|CARGO_PROFILE' Makefile
@@ -61,13 +67,24 @@ fill() {
 # Removes what was built from this project under the folder $1: cargo compares the times of its
 # sources, so an old build of another work folder could pass for theirs.
 strip() {
-    local name lib
+    local name lib file stem dir
     [[ -d $1 ]] || return 0
     for name in $(packages 1 | sed -n 's/^name = "\(.*\)"$/\1/p' | sort -u); do
         lib=${name//-/_}
         find "$1" -depth \( -path "*/.fingerprint/$name-*" -o -path "*/build/$name-*" \
             -o -path "*/deps/$name-*" -o -path "*/deps/$lib-*" -o -path "*/deps/lib$lib-*" \
             -o -name "$name" -o -name "$name.d" -o -name "lib$lib.*" \) -exec rm -rf {} + || return 1
+    done
+    # Integration tests and fuzz targets have names of their own. Their dep-info gives them away:
+    # it names sources of this project, a dependency only files below target/.
+    find "$1" -type f -path '*/deps/*.d' -exec awk 'FNR == 1 {
+            for (i = 2; i <= NF; i++)
+                if ($i !~ /^\// || ($i ~ /^\/amsel\// && $i !~ /^\/amsel\/target\//)) { print FILENAME; nextfile }
+        }' {} + | while read -r file; do
+        stem=${file##*/}
+        stem=${stem%.d}
+        dir=${file%/*}
+        rm -rf "${dir:?}/$stem" "${dir:?}/$stem".* "${dir:?}/lib$stem".*
     done
     # Examples, tests and the state between two builds are all of this project.
     find "$1" -depth -type d \( -name examples -o -name incremental -o -path "$1/tmp" \) -exec rm -rf {} +

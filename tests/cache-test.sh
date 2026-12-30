@@ -21,8 +21,13 @@ project() {
         "${2:-1.0.0}" >"$work/$1/Cargo.lock"
     printf '[[package]]\nname = "amsel-fuzz"\n' >"$work/$1/fuzz/Cargo.lock"
 }
+# A podman of its own: it only tells which image there is.
+mkdir "$work/bin"
+# shellcheck disable=SC2016  # the stand-in expands it, not this script
+printf '#!/usr/bin/bash\necho "${IMAGE:-first image}"\n' >"$work/bin/podman"
+chmod +x "$work/bin/podman"
 run() {
-    AMSEL_CACHE=$work/cache "$work/$1/tests/cache.sh" "$2" >/dev/null
+    PATH=$work/bin:$PATH AMSEL_CACHE=$work/cache "$work/$1/tests/cache.sh" "$2" >/dev/null
 }
 
 project first
@@ -31,13 +36,22 @@ own=(target/release/amsel-core target/release/amsel-core.d target/release/libams
     target/release/deps/libamsel_core-1.rlib target/release/deps/amsel_core-1
     target/release/.fingerprint/amsel-core-1/lib target/release/build/amsel-core-1/out
     target/release/examples/visit target/release/incremental/x target/tmp/x
-    fuzz/debug/.fingerprint/amsel-fuzz-1/lib fuzz/debug/deps/amsel_fuzz-1.d)
+    fuzz/debug/.fingerprint/amsel-fuzz-1/lib fuzz/debug/deps/amsel_fuzz-1.d
+    target/release/deps/post-2 target/release/deps/post-2.d target/release/deps/libpost-2.rmeta
+    fuzz/debug/deps/first_packet-3.d fuzz/debug/deps/libfirst_packet-3.rmeta)
 others=(target/release/deps/libother-1.rlib target/release/.fingerprint/other-1/lib
-    fuzz/debug/deps/libother-1.rmeta cargo/registry/src/other/lib.rs)
+    fuzz/debug/deps/libother-1.rmeta cargo/registry/src/other/lib.rs target/release/deps/other-1.d)
 for file in "${own[@]}" "${others[@]}" cargo/advisory-db/x; do
     mkdir -p "$(dirname "$box/$file")"
     echo "$file" >"$box/$file"
 done
+# What cargo notes down about the sources of each build.
+dep_info() {
+    echo "/amsel/target/box/$1: $2" >"$box/$1"
+}
+dep_info target/release/deps/post-2.d tests/post.rs
+dep_info fuzz/debug/deps/first_packet-3.d "first_packet.rs ../core/src/link.rs"
+dep_info target/release/deps/other-1.d /amsel/target/box/cargo/registry/src/other/lib.rs
 touch -d '2001-02-03 04:05:06' "$box/cargo/registry/src/other/lib.rs"
 run first keep
 
@@ -68,6 +82,11 @@ project fourth
 echo 'version = "2.0.0"' >"$work/fourth/Cargo.toml"
 run fourth fill
 [[ -d $work/fourth/target/box/target ]] || fail "a new version of the project changed the key"
+
+# Another image, maybe another compiler, another key.
+project rebuilt
+IMAGE="second image" run rebuilt fill
+[[ ! -e $work/rebuilt/target ]] || fail "a new container image got the same key"
 
 # Switched off.
 project fifth
