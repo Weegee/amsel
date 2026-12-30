@@ -755,6 +755,19 @@ def app_keeps_the_page():
     link_names(app, default, "and a new link names the default page again")
 
 
+def app_cancels():
+    """“Cancel” while waiting for the guest: no call took place, so the start page comes back at once."""
+    app = App()
+    app.tap("first")
+    app.need("link", 30)
+    app.does("“Cancel” while waiting gives the link up", lambda: app.tap("third"), "hang-up")
+    app.need("ended", 20)
+    # Only the start page has “Paste link”; the page of an ended call does not.
+    check(soon(lambda: app.box("paste") and not app.box("third") and not app.serving()),
+          "after “Cancel” the start page is back, without the words of an ended call")
+    app.picture("cancelled")
+
+
 def app_is_guest(page_url):
     """The Linux program makes the link, the app opens it."""
     amsel = Amsel(page_url, 540)
@@ -773,6 +786,7 @@ def app_is_guest(page_url):
         # The buttons are gone by now; the first tap brings them back.
         app.press("“Hang up” ends the call in the app", "hang_up", "hang-up")
         app.judge()
+        check(soon(lambda: app.box("first") and not app.box("paste")), "after a talk the app still says how it ended")
         ended = amsel.event("ended", 20)
         check(ended is not None and ended["reason"] == "guest", "hanging up in the app ends the call of the program")
         check(ended is not None and ended["decoded"] >= FEWEST and ended["height"] > ended["width"],
@@ -948,6 +962,7 @@ def main():
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
                                      # After the case which walks through the introduction of the first start.
                                      ("app-settings", app_keeps_the_page),
+                                     ("app-cancel", app_cancels),
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",

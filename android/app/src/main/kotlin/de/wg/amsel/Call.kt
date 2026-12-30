@@ -42,6 +42,9 @@ object Call {
             tell()
         }
 
+    /** The person gave up before the two could talk: there is no call whose end to tell of. */
+    private var cancelled = false
+
     /** The sentence for what is wrong, or for how the call ended; 0 for none. */
     var notice = 0
         private set
@@ -138,6 +141,7 @@ object Call {
         link = ""
         code = ""
         checked = false
+        cancelled = false
         notice = 0
         advice = 0
         width = 0
@@ -185,6 +189,7 @@ object Call {
 
     fun hangUp() {
         if (!stage.running) return
+        cancelled = stage != Stage.TALKING
         Core.command("hang-up")
         seen("hang-up")
     }
@@ -252,10 +257,14 @@ object Call {
             }
             "ended", "failed" -> {
                 silence(app)
-                stage = Stage.OVER
+                stage = if (cancelled) Stage.START else Stage.OVER
                 link = ""
                 code = ""
-                notice = if (said[0] == "ended") R.string.ended else sentence(said[1])
+                notice = when {
+                    cancelled -> 0
+                    said[0] == "ended" -> R.string.ended
+                    else -> sentence(said[1])
+                }
             }
             else -> return
         }
