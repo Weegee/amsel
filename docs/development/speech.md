@@ -15,6 +15,7 @@ Das Mikrofon läuft in Blöcken von 10 ms durch, 48 kHz mono:
 
 - „Hintergrundgeräusche entfernen“ schaltet nur Schritt 2 ab.
 - **Ausweichen:** Kostet die Kette über zwei Fenster zu je 2 s meistens mehr als 1 ms je Block, übernimmt RNNoise (`nnnoiseless`), danach keine Entfernung. Das gilt bis zum Ende des Anrufs.
+- **Fenstertest:** Er setzt `AMSEL_NOISE_TEST`, dann bleibt es bei DeepFilterNet. RNNoise ließe seinen Testton durch.
 - **Älteres RNNoise:** `nnnoiseless` 0.5.2 rechnet mit den Gewichten von RNNoise aus der Zeit vor Version 0.2 (April 2024). Messwerte und Hörvergleich gelten nur für dieses Modell. Grund: `nnnoiseless` ist reines Rust und baut ohne Weiteres auch für Android. RNNoise 0.2 ist C und lädt sein Modell erst beim Bauen aus dem Netz; die Bauten hier laufen ohne Netz. Sein Gewinn ist nicht gemessen.
 - **Wechsel ohne Knacken:** Die neue Stufe läuft 60 ms ungehört mit, dann blendet die alte aus und die neue ein.
 - **Schutz vor Verlust (FEC):** erst ab dem ersten verlorenen Paket, bis 10 s lang keines mehr fehlt. Der Schutz geht von denselben 64 kbit/s ab: Mit und ohne ihn sind die Pakete zusammen gleich groß.

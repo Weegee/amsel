@@ -163,7 +163,8 @@ impl Speech {
             coming: None,
             fade_in: false,
             cost: Cost::default(),
-            held: false,
+            // For the window test: a machine which steps down would let its test tone through.
+            held: std::env::var_os("AMSEL_NOISE_TEST").is_some(),
             spent: Duration::ZERO,
         }
     }
