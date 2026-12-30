@@ -26,7 +26,7 @@ Die Weiterleitung bleibt für immer: Alte Links liegen in Verläufen von Messeng
 - Sie meldet den alten Service Worker ab und leert seinen Speicher, sonst nichts auf dem gemeinsamen Ursprung.
 - Sie geht **nicht** von selbst weiter, wenn etwas zurückbleibt: Kontakte, eine gewählte Einstellung oder eine auf dem Home-Bildschirm abgelegte Seite. Gelöscht wird davon nichts.
 
-Dann zeigt sie einen Hinweis: was zurückbleibt, einen Knopf zur neuen Adresse (mit dem Link) und zugeklappt die Schritte zum Neueinrichten. Gebaut ist die empfohlene [Variante B](views/moved/); die Wahl kann der Nutzer vor dem Release ändern.
+Dann zeigt sie einen Hinweis: was zurückbleibt, einen Knopf zur neuen Adresse (mit dem Link) und zugeklappt die Schritte zum Neueinrichten. Gebaut ist die empfohlene [Variante B](views/moved/). Die Frage zur Wahl ist seit 2026-12-30 geschlossen: Noch benutzt niemand die alte Adresse, der Umzug ist nicht wichtig.
 
 Kontakte lassen sich nicht übernehmen: Die Mitteilungen hängen am Ursprung. Version 0.6.0 hatte noch keine.
 
