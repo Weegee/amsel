@@ -86,6 +86,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_guest_page_has_the_same_default_as_this_version() {
+        let on = records::default_on(env!("CARGO_PKG_VERSION"));
+        let page = include_str!("../web/index.html");
+        assert!(page.contains(&format!("const REPORTS_ON = {on};")), "web/index.html: REPORTS_ON");
+    }
+
+    #[test]
     fn deleting_asks_first() {
         let folder = std::env::temp_dir().join(format!("amsel-recordcmd-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();

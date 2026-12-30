@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-YwNVcJgNWfUFfKTw8lqy3zSN0How/Oi7fe/kXn2jqwg=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-+gkm0/Qr6G//XeWdVNn+RJXecAJWI85hSEkCDyZIX00='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-r/qKIkqIHRyyJUaloi22x8Yquomi+OKVjFXUHUrXyLs=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-uPmQDQtz17KgMl3DGrhhSrglTKSypteEl3Dy50CQfFM='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -91,6 +91,8 @@
               white-space: nowrap; }
   #hint { max-width: 30rem; padding: 0 12px; }
   #tip { font-size: .9375rem; padding: 0 12px; }
+  #exchange { display: flex; gap: .6rem; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; font-size: .9375rem; }
+  #exchange input { width: 1.25rem; height: 1.25rem; flex: none; }
   body:is([data-view=ready], [data-view=connecting], [data-view=call]) :is(#state, #tip, #top, #tools) {
     text-shadow: 0 0 4px #000, 0 0 2px #000; }
 
@@ -360,6 +362,7 @@
       autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" hidden>
     <button type="button" id="open" class="pill" data-in="link" data-t="open" hidden></button>
     <button type="button" id="preview" class="pill" data-in="start" data-t="preview" hidden></button>
+    <label id="exchange" data-in="ready" hidden><input type="checkbox"> <span data-t="exchange"></span></label>
     <button type="button" id="join" class="pill" data-in="ready" data-t="join" hidden></button>
     <button type="button" id="retry" class="pill" data-in="again" data-t="retry" hidden></button>
     <button type="button" id="unsolved" data-t="notHelped" hidden></button>
@@ -527,6 +530,7 @@ const TEXTS = {
     hint: 'Your browser will ask for camera and microphone. The other side sees and hears you only once you join.',
     hintNetwork: 'It may also ask for access to your local network: that is for calls in the same Wi-Fi.',
     preview: 'Start preview', join: 'Join',
+    exchange: 'Exchange call reports (no picture, sound or addresses)',
     leave: 'Hang up', retry: 'Try again',
     ready: 'This is how the other side sees you.',
     camOffReady: 'Your camera is off. The other side will only hear you.',
@@ -638,6 +642,7 @@ const TEXTS = {
     hint: 'Der Browser fragt gleich nach Kamera und Mikrofon. Die andere Seite sieht und hört dich erst, wenn du beitrittst.',
     hintNetwork: 'Vielleicht fragt er auch nach dem Zugriff auf dein lokales Netzwerk: Das ist für Anrufe im selben WLAN.',
     preview: 'Vorschau starten', join: 'Beitreten',
+    exchange: 'Anrufberichte austauschen (ohne Bild, Ton, Adressen)',
     leave: 'Auflegen', retry: 'Noch einmal versuchen',
     ready: 'So sieht dich die andere Seite.',
     camOffReady: 'Deine Kamera ist aus. Die andere Seite hört dich nur.',
@@ -879,6 +884,13 @@ function store(key, value) {
   }
 }
 
+// Before 1.0.0 both sides exchange their reports unless the person says otherwise, see
+// core/src/records.rs. A choice stays through updates.
+const REPORTS_ON = true;
+let exchange = (stored('amsel-reports') ?? (REPORTS_ON ? 'on' : 'off')) === 'on';
+// The report of the program. It stays in memory only, for “Report a problem”.
+let hostReport;
+
 // The introduction has three steps; Back goes one step back in it.
 function showStep(n) {
   const second = hover.matches ? T.tour2Hover : T.tour2;
@@ -1049,10 +1061,11 @@ function note(values) {
   while (timeline.length > 600 || timeline[0]?.at < performance.now() - 600000) timeline.shift();
 }
 
-function makeReport() {
+function makeReport(both = true) {
   const from = began ?? timeline[0]?.at ?? 0, round = (n, by) => Math.round(n * by) / by;
   return {
     report: 'amsel', format: 1, side: 'guest', calls, made: Math.floor(Date.now() / 1000),
+    ...(both && hostReport && { host: hostReport }),
     timeline: timeline.map(({ at, ...values }) => ({ at: round((at - from) / 1000, 10), ...Object.fromEntries(
       Object.entries(values).map(([name, value]) => [name, typeof value === 'number' ? round(value, 1000) : value])) })),
   };
@@ -1378,21 +1391,81 @@ async function tell({ worker, channel }, parts) {
   for (const part of sealed) channel.send(part);
 }
 
+// The parts of a report for the data channel. buildAnswer allows messages of 4096 bytes. The first
+// byte says whether it is the last part (0, or 3 for a report which goes by itself) or not (1).
+function split(text, last) {
+  const parts = [];
+  for (let at = 0; at < text.length; at += 4000) parts.push(concat([at + 4000 < text.length ? 1 : last], text.subarray(at, at + 4000)));
+  return parts;
+}
+
 // Sends the report to the program, encrypted like picture and sound with a key of its own, in parts
 // which every browser can send. The program answers with one byte once it has read all of them.
 // Sends the text the person has seen, not a newer one.
 async function sendReport(shown) {
-  const { channel, confirmed } = pc;
-  if (!confirmed || broken || over) return false;
-  const text = utf8(shown), parts = [];
-  // buildAnswer allows messages of 4096 bytes.
-  for (let at = 0; at < text.length; at += 4000) parts.push(concat([at + 4000 < text.length ? 1 : 0], text.subarray(at, at + 4000)));
+  const peer = pc;
+  if (!peer.confirmed || broken || over) return false;
   const arrived = new Promise(done => {
-    channel.onmessage = ({ data }) => done(data.byteLength === 1);
+    peer.arrived = done;
     setTimeout(done, 15000, false);
   });
-  await tell(pc, parts);
+  await tell(peer, split(utf8(shown), 0));
   return arrived;
+}
+
+// The exchange: the program says with one byte that it takes reports. This side then sends its own
+// now and then and on hanging up, and the program answers each with its own.
+async function sendOwn(peer) {
+  if (!exchange || !peer.collects || !peer.confirmed || over) return;
+  await tell(peer, split(utf8(JSON.stringify(makeReport(false))), 3)).catch(error => console.warn(error));
+}
+
+function swapReports(peer, wait) {
+  peer.swapping = setTimeout(async () => {
+    await sendOwn(peer);
+    swapReports(peer, 30000);
+  }, wait);
+}
+
+// Foreign data: only what a report may hold stays, as in core/src/trouble.rs.
+function checked(sent) {
+  if (sent?.report !== 'amsel' || sent.side !== 'host' || !Array.isArray(sent.timeline)) return;
+  const fits = ([name, value]) => name === 'at' ? Number.isFinite(value) : RULES.values.includes(name)
+    && (typeof value === 'string' ? RULES.words.includes(value) : Number.isFinite(value) || typeof value === 'boolean');
+  return {
+    report: 'amsel', format: 1, side: 'host', made: Number(sent.made) || 0,
+    calls: [sent.calls].flat().filter(name => /^[0-9a-f]{16}$/.test(name)).slice(0, 64),
+    timeline: sent.timeline.slice(-600).map(entry => Object.fromEntries(Object.entries(entry ?? {}).filter(fits))),
+  };
+}
+
+async function hostPart(peer, sealed) {
+  const part = await new Promise(done => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => done(data);
+    peer.worker.postMessage({ told: sealed }, [port2]);
+  });
+  if (!part?.length) return;
+  peer.got.push(part.subarray(1));
+  const text = concat(...peer.got);
+  if (part[0] === 1 && text.length <= 512 * 1024) return;
+  peer.got = [];
+  if (part[0] === 3 && exchange) hostReport = checked(JSON.parse(new TextDecoder().decode(text))) ?? hostReport;
+}
+
+// What the program says over the channel of the keys: that our report has arrived, that it takes
+// reports, or a part of its own.
+function hear(peer, data) {
+  const bytes = new Uint8Array(data);
+  if (bytes.length === 1) {
+    if (bytes[0] === 4) peer.arrived?.(true);
+    if (bytes[0] === 5 && !peer.collects) {
+      peer.collects = true;
+      swapReports(peer, 5000);
+    }
+    return;
+  }
+  peer.heard = (peer.heard ?? Promise.resolve()).then(() => hostPart(peer, bytes)).catch(error => console.warn(error));
 }
 
 function showReport() {
@@ -1538,7 +1611,7 @@ async function finishHello(hello, answer, psk, prints) {
   const done = concat(last, await TLS.finished(traffic, concat(transcript, last)));
   const b = await TLS.export(exporter, 'EXPORTER-amsel code', concat(hello.nonce, told.slice(1122)));
   const digits = String((b[0] * 2 ** 24 + (b[1] << 16 | b[2] << 8 | b[3])) % 1e6).padStart(6, '0');
-  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report'].map(
+  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report', 'host report'].map(
     async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-amsel ${name}`, []), kid)));
   const name = [...(await TLS.export(exporter, 'EXPORTER-amsel report', [])).slice(0, 8)]
     .map(x => x.toString(16).padStart(2, '0')).join('');
@@ -1688,6 +1761,7 @@ function frames() {
 
   self.onmessage = ({ data, ports }) => {
     if (data === 'count') return self.postMessage({ ...count });
+    if (data.told) return open(lanes[5], [], data.told).catch(() => null).then(part => ports[0].postMessage(part));
     if (data.parts) {
       return Promise.all(data.parts.map(part => seal(lanes[4], [], part))).catch(() => []).then(sealed => ports[0].postMessage(sealed));
     }
@@ -2542,11 +2616,15 @@ let accepted = false;
 // A link is for one call, so only a failed attempt offers another one.
 function end(text, again) {
   if (over) return;
+  // The last report gets a moment to leave before its connection goes.
+  const last = exchange && pc?.collects ? pc : null;
+  if (last) Promise.race([sendOwn(last), new Promise(done => setTimeout(done, 500))])
+    .then(() => new Promise(done => setTimeout(done, 100))).finally(() => close(last));
   over = true;
   clearTimeout(giveUp);
   clearTimeout(detour);
   clearTimeout(gone);
-  for (const peer of [spare, pc]) if (peer) close(peer);
+  for (const peer of [spare, pc]) if (peer && peer !== last) close(peer);
   wake?.release().catch(() => {});
   clearInterval(painting);
   clearInterval(ticking);
@@ -3060,6 +3138,7 @@ async function checkBrowser() {
 }
 
 function close(peer) {
+  clearTimeout(peer.swapping);
   peer.close();
   peer.worker.terminate();
 }
@@ -3095,6 +3174,8 @@ function agree(peer, hello, prints) {
       if (channel.readyState !== 'open') return;
       // The program sends nothing before this either.
       channel.send(done);
+      peer.got = [];
+      channel.onmessage = ({ data }) => hear(peer, data);
       // From here on a camera which is switched on or off reaches this connection too.
       peer.confirmed = true;
       await wire(peer);
@@ -3467,6 +3548,11 @@ $('open').onclick = openLink;
 $('link').addEventListener('paste', () => setTimeout(openLink));
 $('link').addEventListener('keydown', event => { if (event.key === 'Enter') openLink(); });
 $('leave').onclick = () => end(T.ended);
+$('exchange').firstElementChild.checked = exchange;
+$('exchange').firstElementChild.onchange = event => {
+  exchange = event.target.checked;
+  store('amsel-reports', exchange ? 'on' : 'off');
+};
 $('retry').onclick = () => location.reload();
 // A new link pasted into this tab changes only the part after “#” and loads nothing by itself.
 window.addEventListener('hashchange', () => {
