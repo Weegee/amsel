@@ -318,8 +318,8 @@ class App:
         """What the app counted: its own pictures, and picture and sound of the other side."""
         ended = self.need("ended", 20)
         _, _, seconds, sent, decoded, width, height, audio_ms, peak = ended
-        check(int(sent) >= FEWEST and int(decoded) >= FEWEST,
-              f"the app sends {sent} and shows {decoded} pictures of {width}×{height} in {seconds} s, at least {FEWEST}")
+        check(int(sent) >= FEWEST, f"the app sends {sent} pictures in {seconds} s, at least {FEWEST}")
+        check(int(decoded) >= FEWEST, f"the app shows {decoded} pictures of {width}×{height}, at least {FEWEST}")
         check(int(audio_ms) > (SECONDS - 5) * 1000 and int(peak) > 1000,
               f"the app hears {audio_ms} ms of sound, peak {peak}")
         told = self.events("stats")
@@ -785,7 +785,70 @@ def app_is_guest(page_url):
         amsel.stop()
 
 
-def app_is_host(playwright, page_url, address, kind="chromium"):
+def browser_fault(page):
+    """What the browser itself has failed to do, by its own numbers, or None. WebKit for Linux has
+    both faults now and then, more often on a busy computer: it decodes the pictures and shows none
+    of them, or its encoder stops although the camera goes on, with any other side."""
+    def numbers():
+        entries = stats(page)
+        source = next((e for e in entries if e["type"] == "media-source" and e.get("kind") == "video"), {})
+        return rtp(entries, "outbound-rtp", "video").get("framesEncoded", 0), source.get("frames", 0)
+
+    try:
+        shown = page.evaluate("[remote.videoWidth, remote.paused, remote.srcObject === pc.stream]")
+        if rtp(stats(page), "inbound-rtp", "video").get("framesDecoded", 0) >= 30 and shown == [0, False, True]:
+            return "shows nothing of what it decodes"
+        before = numbers()
+        page.wait_for_timeout(3000)
+        after = numbers()
+    except Error:
+        return None
+    if after[0] == before[0] and after[1] - before[1] >= 30:
+        return f"stopped encoding after {after[0]} pictures"
+    return None
+
+
+class Tries:
+    """Makes a call with WebKit again if WebKit itself has failed, twice at most. Each fault of the
+    browser excuses only what comes from it: any other failure counts at once, and in the last try
+    these too."""
+
+    EXCUSED = {"shows": re.compile(r"the page shows a first picture"),
+               "stopped": re.compile(r"the app (reports “picture”|shows \d+ pictures)")}
+
+    def __init__(self, most=3):
+        self.most = most
+        self.faults = []
+
+    def look(self, page):
+        if fault := browser_fault(page):
+            self.faults.append(fault)
+
+    def excuses(self, text):
+        return any(self.EXCUSED[fault.split()[0]].match(text) for fault in self.faults)
+
+    def run(self, case):
+        report = call.report
+        for left in reversed(range(self.most)):
+            failed, self.faults = [], []
+            call.report = lambda verdict, text: (failed.append(text) if verdict == "FAIL" else report(verdict, text))
+            try:
+                case(self)
+            except Stop:
+                pass
+            except (Error, OSError, subprocess.SubprocessError) as error:
+                failed.append(private(error).splitlines()[0])
+            finally:
+                call.report = report
+            if not (left and failed and all(map(self.excuses, failed))):
+                break
+            print(f"INFO     {call.case_name}: the call is made again, WebKit itself {' and '.join(self.faults)}; "
+                  f"until then: {'; '.join(failed)}", flush=True)
+        for text in failed:
+            report("FAIL", text)
+
+
+def app_is_host(playwright, page_url, address, kind="chromium", tries=None):
     """The app makes the link, a browser opens it on the guest page. WebKit for Linux stands in
     for Safari, which only a real iPhone can show."""
     adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "de-DE")
@@ -828,7 +891,9 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
         app.own_picture("ringing")
         app.tap("accept")
         code = app.need("connected", 10)[1]
-        check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture")
+        if not check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture"):
+            if tries and browser_fault(page):
+                raise Stop
         app.need("picture", 30)
         check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
         in_german(app)
@@ -845,8 +910,14 @@ def app_is_host(playwright, page_url, address, kind="chromium"):
               f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
         only_resent(frames, entries)
         check(page.evaluate("pc.code") == code, "both sides show the same check code")
+        if tries:
+            tries.look(page)
         call.press(page, "#leave")
         app.judge(kind)
+    except Stop:
+        if tries:
+            tries.look(page)
+        raise
     finally:
         browser.close()
 
@@ -877,7 +948,8 @@ def main():
                                      ("app-away", lambda: app_looks_away(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
-                                      lambda: app_is_host(playwright, page_url, address, "webkit")),
+                                      lambda: Tries().run(lambda tries: app_is_host(
+                                          playwright, page_url, address, "webkit", tries))),
                                      # Last: they forget what the app has kept.
                                      ("app-allows", lambda: app_allows(page_url)),
                                      ("app-refuses", app_refuses),
