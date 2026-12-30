@@ -11,6 +11,7 @@ ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
 MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
 APPDIR = $(PREFIX)/share/applications
+MANDIR = $(PREFIX)/share/man
 LIBDIR = $(PREFIX)/lib
 POLKITDIR = $(PREFIX)/share/polkit-1/actions
 # Containers of the checks side by side, and jobs of the compiler in them. Without JOBS from the
@@ -35,7 +36,7 @@ XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	src/firewall.rs relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
+.PHONY: build relay install uninstall check check-unit check-man check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -63,6 +64,10 @@ ifneq ($(filter /usr /usr/local,$(PREFIX)),)
 endif
 	install -d $(DESTDIR)$(MODIR)
 	msgfmt --check -o $(DESTDIR)$(MODIR)/amsel.mo po/de.po
+	install -d $(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(MANDIR)/de/man1
+	sed 's/@VERSION@/$(VERSION)/' data/amsel.1 >$(DESTDIR)$(MANDIR)/man1/amsel.1
+	sed 's/@VERSION@/$(VERSION)/' data/amsel.de.1 >$(DESTDIR)$(MANDIR)/de/man1/amsel.1
+	chmod 644 $(DESTDIR)$(MANDIR)/man1/amsel.1 $(DESTDIR)$(MANDIR)/de/man1/amsel.1
 
 # Tarball of the last commit for the Arch package, the same bytes every time.
 dist:
@@ -77,6 +82,7 @@ ifneq ($(filter /usr /usr/local,$(PREFIX)),)
 	rm -f $(LIBDIR)/amsel/amsel-firewall $(POLKITDIR)/io.github.weegee.amsel.policy /etc/ufw/applications.d/amsel $(LIBDIR)/firewalld/services/amsel.xml
 endif
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
+	rm -f $(MANDIR)/man1/amsel.1 $(MANDIR)/de/man1/amsel.1
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
 # The measured calls come first and alone. The rest waits for events and then runs side by side,
@@ -167,6 +173,10 @@ check-page-noto: check-binaries
 check-contacts: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/contacts.py'
 
+# The man pages name every command and option of the help.
+check-man: check-binaries
+	$(BOX) offline python3 tests/man.py
+
 # Calls through firewalls and routers, in networks which exist only inside the container.
 check-outside: check-binaries
 	$(BOX) networks python3 tests/outside.py
@@ -197,7 +207,7 @@ check-firefox check-webkit: check-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 # Everything which is not measured. The long ones first, so that none of them starts last.
-check-side: check-troubles check-window check-page-views check-page-noto check-page check-contacts check-outside check-browsers
+check-side: check-troubles check-window check-page-views check-page-noto check-page check-contacts check-outside check-browsers check-man
 
 # Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
 measure:

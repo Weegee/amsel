@@ -1,0 +1,292 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Die englische Seite ist amsel.1; „make check-man“ vergleicht beide mit der Hilfe des Programms.
+.TH AMSEL 1 "" "Amsel @VERSION@" "Dienstprogramme für Benutzer"
+.SH BEZEICHNUNG
+amsel \- Sprach\- und Videoanrufe zu zweit per Link
+.SH ÜBERSICHT
+.B amsel call
+.RI [ NAME ]
+.RI [ OPTIONEN ]
+.br
+.B amsel contact
+.RB [ add | remove ]
+.RI [ NAME ]
+.RI [ OPTIONEN ]
+.br
+.B amsel relay
+.RB [ add | remove | check | only | window ]
+.br
+.B amsel firewall
+.RB [ status | allow | remove ]
+.br
+.B amsel report
+.br
+.B amsel log
+.RB [ show | open | delete ]
+.RI [ OPTIONEN ]
+.br
+.B amsel
+.BR \-h | \-\-help | \-V | \-\-version
+.SH BESCHREIBUNG
+.B amsel
+erzeugt einen Link für einen Anruf.
+Du schickst ihn mit einem beliebigen Messenger, und dein Gast öffnet ihn im Browser oder in Amsel.
+Die Webseite, die der Link öffnet, heißt Gastseite; die eingebaute ist
+https://weegee.github.io/amsel\-guest/.
+Ton und Bild gehen direkt zwischen den beiden Rechnern hin und her, oder über deinen eigenen
+Server, falls du einen eingerichtet hast, und sind von Ende zu Ende verschlüsselt.
+.SH BEFEHLE
+.SS amsel call \fR[\fINAME\fR]
+Einen Link ausgeben und auf einen Gast warten.
+Der Link gilt für einen Gast und einen Anruf und läuft nach 60 Minuten ab, wenn niemand beitritt.
+Mit
+.I NAME
+zeigt außerdem das Handy dieses Kontakts eine Benachrichtigung.
+.SS amsel contact
+Deine Kontakte auflisten.
+Ein Kontakt hat die Gastseite auf dem Home\-Bildschirm seines Handys.
+.TP
+.BI "amsel contact add " NAME
+Einen Code anzeigen, den das Handy des Kontakts scannt.
+.TP
+.BI "amsel contact remove " NAME
+Den Kontakt vergessen; fragt vorher.
+.SS amsel relay
+Deine eigenen Server anzeigen, die helfen, wenn ein Gast außerhalb deines Zuhauses nicht durchkommt.
+Nach
+.B add
+fragt Amsel, was der Server braucht, etwa seinen Schlüssel,
+probiert ihn sofort und legt den Schlüssel in den Schlüsselbund.
+.TP
+.B amsel relay check
+Jeden jetzt prüfen.
+.TP
+.BI "amsel relay add turn " ADRESSE
+Ein TURN\-Server: leitet den verschlüsselten Anruf weiter, wenn sonst nichts geht; sieht beide IP\-Adressen.
+.I ADRESSE
+ist sein Name oder seine IP\-Adresse.
+Amsel fragt nach dem gemeinsamen Schlüssel des Servers
+(coturn: der Wert von
+.BR static\-auth\-secret );
+feste Benutzernamen mit Passwort gehen nicht.
+.TP
+.BI "amsel relay add cloudflare " SCHLÜSSEL\-ID
+Wie turn, mit deinem eigenen Cloudflare\-Konto.
+Lege im Dashboard von Cloudflare unter Realtime einen TURN\-Schlüssel an:
+Amsel nimmt hier seine ID und fragt nach seinem API\-Token.
+.TP
+.BI "amsel relay add amsel " ADRESSE
+Ein Relay von Amsel: sagt, von wo dein Gast anruft; sieht beide IP\-Adressen.
+.TP
+.BI "amsel relay add stun " ADRESSE
+Ein STUN\-Server: sagt, wie das Internet dich sieht; sieht deine IP\-Adresse.
+.TP
+.BI "amsel relay remove " ADRESSE
+Einen Server entfernen.
+.TP
+.B amsel relay only on
+Nie einen öffentlichen Server fragen.
+.TP
+.B amsel relay only off
+Öffentliche Server wieder fragen.
+.TP
+.B amsel relay window
+All das in einem Fenster erledigen.
+.SS amsel firewall
+Anzeigen, ob Gäste durch ufw oder firewalld kommen; dasselbe wie
+.BR "amsel firewall status" .
+Läuft keine von beiden, ändert sich nichts.
+Andere Firewalls werden nicht geändert.
+.TP
+.B amsel firewall allow
+Gäste aus Heimnetzen hereinlassen.
+Die Regel bleibt, bis du sie entfernst, und öffnet allein den UDP\-Port 27843.
+Das System fragt nach deinem Passwort, bevor sich etwas ändert.
+.TP
+.B amsel firewall allow \-\-internet
+Gäste auch aus dem Internet hereinlassen.
+.TP
+.B amsel firewall remove
+Die Regel von Amsel wieder entfernen; vor dem Deinstallieren von Amsel.
+.SS amsel report
+Einen Bericht über den laufenden Anruf ausgeben, ohne Link, Schlüssel und Adressen.
+Das geht, solange der Anruf oder sein Fenster offen ist; ist Amsel beendet, ist der Bericht weg.
+.SS amsel log
+Anzeigen, wo das Debug\-Log liegt und wie groß es ist.
+.TP
+.B amsel log show
+Alles ausgeben, das Älteste zuerst.
+.TP
+.B amsel log open
+Seinen Ordner öffnen.
+.TP
+.B amsel log delete
+Löschen; fragt vorher.
+.SH OPTIONEN
+.SS Für amsel call
+.TP
+.BR \-p ", " \-\-page=\fIURL\fR
+Diese Adresse der Gastseite in den Link schreiben.
+.TP
+.BR \-a ", " \-\-address=\fIADRESSE\fR
+Diese IP\-Adresse in den Link schreiben; mehrfach möglich.
+Ohne die Option nennt der Link die Adressen dieses Rechners,
+und Amsel bittet den Router, den Port für diesen Anruf zu öffnen (UPnP und Ähnliches).
+Kommen Gäste trotzdem nicht durch, siehe
+.BR "amsel relay" .
+.TP
+.BR \-P ", " \-\-port=\fIPORT\fR
+Auf diesem UDP\-Port lauschen, 1024 bis 65535
+(Vorgabe: 27843, oder ein freier, wenn der belegt ist).
+.TP
+.BR \-r ", " \-\-relay=\fIHOST\fR
+Dieses Relay sagen lassen, von wo der Gast anruft.
+.TP
+.BR \-s ", " \-\-size=\fIHÖHE\fR
+Bilder mit 540 oder 720 Zeilen Höhe senden (Vorgabe: 720).
+.TP
+.BR \-c ", " \-\-camera=\fIGERÄT\fR
+Diese Kamera verwenden;
+.B test
+sendet ein Testbild.
+.TP
+.B \-\-no\-window
+Ohne Fenster laufen, für Tests und Skripte.
+.TP
+.B \-\-software
+Ohne Grafikchip kodieren und dekodieren.
+.TP
+.B \-\-stats
+Alle 5 Sekunden Verzögerung, Verlust und Raten anzeigen.
+.TP
+.B \-\-json
+Ein JSON\-Objekt je Ereignis ausgeben.
+.TP
+.BI \-\-log\-level= STUFE
+Debug\-Log:
+.BR debug ", " info " (Vorgabe), " warning ", " error " oder " off .
+.TP
+.BI \-\-log\-file= DATEI
+Das Debug\-Log in diese Datei schreiben.
+.SS Für amsel contact
+.TP
+.BR \-p ", " \-\-page=\fIURL\fR
+Adresse deiner eigenen Gastseite.
+.TP
+.BI \-\-as= NAME
+Dein Name auf dem Handy des Kontakts (Vorgabe: dein Anmeldename).
+.TP
+.BR \-a ", " \-\-address=\fIADRESSE\fR
+Diese IP\-Adresse in den Link schreiben; mehrfach möglich.
+.TP
+.BR \-y ", " \-\-yes
+Ohne Nachfrage entfernen.
+.SS Für amsel log
+.TP
+.BR \-y ", " \-\-yes
+Ohne Nachfrage löschen.
+.TP
+.BR \-n ", " \-\-dry\-run
+Nur sagen, was
+.B delete
+löschen würde.
+.TP
+.BI \-\-log\-file= DATEI
+Dieses Debug\-Log statt des üblichen verwenden.
+.SS Allgemein
+.TP
+.BR \-h ", " \-\-help
+Die Hilfe anzeigen.
+.TP
+.BR \-V ", " \-\-version
+Die Version anzeigen.
+.SH TASTEN IM ANRUFFENSTER
+.TP
+.BR M ", " C
+Mikrofon, Kamera.
+.TP
+.BR F ", " V
+Vollbild; die beiden Bilder tauschen.
+.TP
+.BR H ", " F2 ", " I
+Hilfe, Prüfcode, wie der Anruf läuft.
+.TP
+.B Strg+C
+Die Meldung kopieren, wenn etwas schiefging.
+.TP
+.B Strg+W
+Auflegen.
+.SH EXIT\-STATUS
+.TP
+.B 0
+Erfolg.
+.TP
+.B 1
+Ein Fehler.
+.TP
+.B 2
+Falscher Aufruf, oder eine Rückfrage, die ein Terminal braucht (dann
+.BR \-\-yes ).
+.TP
+.B 128+N
+Signal
+.I N
+hat den Anruf beendet oder eine Eingabe abgebrochen, zum Beispiel 130 nach Strg+C.
+.SH UMGEBUNGSVARIABLEN
+.TP
+.B AMSEL_PAGE
+Adresse der Gastseite, wenn
+.B \-\-page
+fehlt.
+.TP
+.B AMSEL_LOG
+Stufe des Debug\-Logs, wie bei
+.BR \-\-log\-level .
+.TP
+.B AMSEL_LOG_FILE
+Datei des Debug\-Logs, wie bei
+.BR \-\-log\-file .
+.SH DATEIEN
+Die Ordner richten sich nach
+.B XDG_CONFIG_HOME
+und
+.BR XDG_STATE_HOME .
+.TP
+.I ~/.config/amsel/amsel.conf
+Deine Einstellungen:
+.B page=
+unter
+.BR [call] ,
+.BR enabled= " und " redact=
+unter
+.BR [debuglog] .
+Die Gastseite kommt aus
+.BR \-\-page ,
+.BR AMSEL_PAGE ,
+dieser Datei oder der eingebauten Adresse, in dieser Reihenfolge.
+.TP
+.IR ~/.config/amsel/relays.conf ", " ~/.config/amsel/contacts.conf
+Deine Server und Kontakte, ohne ihre Schlüssel.
+.TP
+.I ~/.local/state/amsel/log/
+Das Debug\-Log.
+Es enthält nichts, was du sagst oder zeigst, und keine Links, Adressen oder Schlüssel.
+.SH BEISPIELE
+.TP
+Einen Link ausgeben und auf einen Gast warten:
+.B amsel call
+.TP
+Die öffentliche Adresse des Routers und einen weitergeleiteten Port anbieten:
+.B amsel call \-\-address=203.0.113.7 \-\-port=40000
+.TP
+Einen eigenen TURN\-Server eintragen:
+.B amsel relay add turn turn.example.org
+.TP
+Einen Bericht über den laufenden Anruf speichern:
+.B amsel report > report.json
+.SH SIEHE AUCH
+.BR secret\-tool (1),
+.BR ufw (8),
+.BR firewall\-cmd (1)
+.PP
+Anleitungen: https://github.com/Weegee/amsel/tree/main/docs/de

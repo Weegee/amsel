@@ -1,0 +1,292 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" The German page is amsel.de.1; “make check-man” compares both with the help of the program.
+.TH AMSEL 1 "" "Amsel @VERSION@" "User Commands"
+.SH NAME
+amsel \- one\-to\-one voice and video calls by link
+.SH SYNOPSIS
+.B amsel call
+.RI [ NAME ]
+.RI [ OPTIONS ]
+.br
+.B amsel contact
+.RB [ add | remove ]
+.RI [ NAME ]
+.RI [ OPTIONS ]
+.br
+.B amsel relay
+.RB [ add | remove | check | only | window ]
+.br
+.B amsel firewall
+.RB [ status | allow | remove ]
+.br
+.B amsel report
+.br
+.B amsel log
+.RB [ show | open | delete ]
+.RI [ OPTIONS ]
+.br
+.B amsel
+.BR \-h | \-\-help | \-V | \-\-version
+.SH DESCRIPTION
+.B amsel
+creates a link for one call.
+You send it with any messenger, and your guest opens it in a browser or in Amsel.
+The page the link opens is called the guest page; the built\-in one is
+https://weegee.github.io/amsel\-guest/.
+Audio and video go directly between the two computers, or over your own server
+if you set one up, and are encrypted from end to end.
+.SH COMMANDS
+.SS amsel call \fR[\fINAME\fR]
+Print a link and wait for one guest.
+The link works for one guest and one call, and expires after 60 minutes if nobody joins.
+With
+.I NAME
+the phone of that contact shows a notification as well.
+.SS amsel contact
+List your contacts.
+A contact has the guest page on the home screen of their phone.
+.TP
+.BI "amsel contact add " NAME
+Show a code which the phone of the contact scans.
+.TP
+.BI "amsel contact remove " NAME
+Forget the contact; asks first.
+.SS amsel relay
+Show your own servers, which help if a guest outside your home does not get through.
+After
+.B add
+Amsel asks for what the server needs, such as its key,
+tries it at once and keeps the key in the keyring.
+.TP
+.B amsel relay check
+Ask each of them now.
+.TP
+.BI "amsel relay add turn " ADDRESS
+A TURN server: passes the encrypted call on if nothing else works; sees both IP addresses.
+.I ADDRESS
+is its name or IP address.
+Amsel asks for the shared key of the server
+(coturn: the value of
+.BR static\-auth\-secret );
+a fixed user name and password do not work.
+.TP
+.BI "amsel relay add cloudflare " KEY\-ID
+Like turn, with your own Cloudflare account.
+In the dashboard of Cloudflare, under Realtime, create a TURN key:
+Amsel takes its ID here and asks for its API token.
+.TP
+.BI "amsel relay add amsel " ADDRESS
+A relay of Amsel: tells from where your guest calls; sees both IP addresses.
+.TP
+.BI "amsel relay add stun " ADDRESS
+A STUN server: tells how the internet sees you; sees your IP address.
+.TP
+.BI "amsel relay remove " ADDRESS
+Remove a server.
+.TP
+.B amsel relay only on
+Never ask a public server.
+.TP
+.B amsel relay only off
+Ask public servers again.
+.TP
+.B amsel relay window
+Do all this in a window.
+.SS amsel firewall
+Show whether guests get in through ufw or firewalld; the same as
+.BR "amsel firewall status" .
+Without one of the two, nothing changes.
+Other firewalls are not changed.
+.TP
+.B amsel firewall allow
+Let guests in from home networks.
+The rule stays until you remove it and opens UDP port 27843 alone.
+The system asks for your password before anything changes.
+.TP
+.B amsel firewall allow \-\-internet
+Let guests in from the internet as well.
+.TP
+.B amsel firewall remove
+Remove the rule of Amsel again; do this before you uninstall Amsel.
+.SS amsel report
+Print a report of the running call, without link, keys or addresses.
+It works while the call or its window is open; once Amsel is closed, the report is gone.
+.SS amsel log
+Show where the debug log is and how large it is.
+.TP
+.B amsel log show
+Print all of it, oldest first.
+.TP
+.B amsel log open
+Open its folder.
+.TP
+.B amsel log delete
+Delete it; asks first.
+.SH OPTIONS
+.SS For amsel call
+.TP
+.BR \-p ", " \-\-page=\fIURL\fR
+Put this address of the guest page into the link.
+.TP
+.BR \-a ", " \-\-address=\fIADDR\fR
+Put this IP address into the link; repeatable.
+Without it the link names the addresses of this computer,
+and Amsel asks the router to open the port for this call (UPnP and the like).
+If guests still do not get in, see
+.BR "amsel relay" .
+.TP
+.BR \-P ", " \-\-port=\fIPORT\fR
+Listen on this UDP port, 1024 to 65535
+(default: 27843, or a free one if that is taken).
+.TP
+.BR \-r ", " \-\-relay=\fIHOST\fR
+Let this relay tell from where the guest calls.
+.TP
+.BR \-s ", " \-\-size=\fIHEIGHT\fR
+Send pictures 540 or 720 high (default: 720).
+.TP
+.BR \-c ", " \-\-camera=\fIDEVICE\fR
+Use this camera;
+.B test
+sends a test picture.
+.TP
+.B \-\-no\-window
+Run without a window, for tests and scripts.
+.TP
+.B \-\-software
+Encode and decode without the GPU.
+.TP
+.B \-\-stats
+Show delay, loss and rates every 5 seconds.
+.TP
+.B \-\-json
+Print one JSON object per event.
+.TP
+.BI \-\-log\-level= LEVEL
+Debug log:
+.BR debug ", " info " (default), " warning ", " error " or " off .
+.TP
+.BI \-\-log\-file= FILE
+Write the debug log to this file.
+.SS For amsel contact
+.TP
+.BR \-p ", " \-\-page=\fIURL\fR
+Address of your own guest page.
+.TP
+.BI \-\-as= NAME
+Your name on the phone of the contact (default: your login name).
+.TP
+.BR \-a ", " \-\-address=\fIADDR\fR
+Put this IP address into the link; repeatable.
+.TP
+.BR \-y ", " \-\-yes
+Remove without asking.
+.SS For amsel log
+.TP
+.BR \-y ", " \-\-yes
+Delete without asking.
+.TP
+.BR \-n ", " \-\-dry\-run
+Only say what
+.B delete
+would remove.
+.TP
+.BI \-\-log\-file= FILE
+Use this debug log instead of the usual one.
+.SS General
+.TP
+.BR \-h ", " \-\-help
+Show the help.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH KEYS IN THE CALL WINDOW
+.TP
+.BR M ", " C
+Microphone, camera.
+.TP
+.BR F ", " V
+Full screen; exchange the two pictures.
+.TP
+.BR H ", " F2 ", " I
+Help, check code, how the call is doing.
+.TP
+.B Ctrl+C
+Copy the message if something failed.
+.TP
+.B Ctrl+W
+Hang up.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+An error.
+.TP
+.B 2
+Wrong usage, or a question which needs a terminal (use
+.BR \-\-yes ).
+.TP
+.B 128+N
+Signal
+.I N
+ended the call or stopped a question, for example 130 after Ctrl+C.
+.SH ENVIRONMENT
+.TP
+.B AMSEL_PAGE
+Address of the guest page, if
+.B \-\-page
+is not given.
+.TP
+.B AMSEL_LOG
+Level of the debug log, as for
+.BR \-\-log\-level .
+.TP
+.B AMSEL_LOG_FILE
+File of the debug log, as for
+.BR \-\-log\-file .
+.SH FILES
+The folders follow
+.B XDG_CONFIG_HOME
+and
+.BR XDG_STATE_HOME .
+.TP
+.I ~/.config/amsel/amsel.conf
+Your settings:
+.B page=
+under
+.BR [call] ,
+.BR enabled= " and " redact=
+under
+.BR [debuglog] .
+The page comes from
+.BR \-\-page ,
+.BR AMSEL_PAGE ,
+this file or the built\-in address, in this order.
+.TP
+.IR ~/.config/amsel/relays.conf ", " ~/.config/amsel/contacts.conf
+Your servers and contacts, without their keys.
+.TP
+.I ~/.local/state/amsel/log/
+The debug log.
+It holds nothing you say or show, and no links, addresses or keys.
+.SH EXAMPLES
+.TP
+Print a link and wait for one guest:
+.B amsel call
+.TP
+Offer the public address of the router and a forwarded port:
+.B amsel call \-\-address=203.0.113.7 \-\-port=40000
+.TP
+Add your own TURN server:
+.B amsel relay add turn turn.example.org
+.TP
+Save a report of the running call:
+.B amsel report > report.json
+.SH SEE ALSO
+.BR secret\-tool (1),
+.BR ufw (8),
+.BR firewall\-cmd (1)
+.PP
+Guides: https://github.com/Weegee/amsel/tree/main/docs

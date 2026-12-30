@@ -30,7 +30,7 @@ A window opens with the link. Send it to your guest with any messenger. The gues
 - The link works for one guest and one call, and expires after 60 minutes if nobody joins.
 - In the call: M microphone, C camera, F full screen, H help, F2 check code, I how the call is doing, V exchanges the two pictures, Ctrl+W hang up. If something fails, Ctrl+C copies the message. “More” chooses camera, microphone and speaker, and switches the noise removal off.
 - `amsel call --no-window` runs without a window, sends test sound and picture and counts what arrives.
-- `amsel --help` lists all options.
+- `amsel --help` lists the options of a call, `man amsel` every command.
 
 ## Android
 

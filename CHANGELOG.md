@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `man amsel` explains every command and option, in English and German.
 - Contacts, a first version: `amsel contact add NAME` shows a code which the guest page on the home screen of an iPhone scans, then `amsel call NAME` makes that phone show a notification. Not tried on a real iPhone yet, see `docs/contacts.md`. Update the guest page for this.
 - `amsel call` works without `--page`: links open <https://weegee.github.io/amsel-guest/>. Name your own page for good with `page=` under `[call]` in `~/.config/amsel/amsel.conf` or with `AMSEL_PAGE`, see `docs/guest-page.md`.
 - Android: new “Settings” on the start page and under “More”, with your own guest page and the help. The app takes the colours of your system (Material You), with the most important button and “Check” in pink. Its introduction now comes at the first start and explains each permission where it asks for it. What is missing is explained again before a call, with a way to the settings once Android asks no more.
