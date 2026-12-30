@@ -3,6 +3,7 @@
 One-to-one voice and video calls by link. The owner creates a link in a native program, sends it with any messenger, the other person opens it in a browser (Safari on iPhone, Chrome) or in the same program. Audio and video run peer to peer.
 
 - Goals, in this order: works reliably and is trivially simple; best audio and video quality at the lowest bandwidth; lowest CPU, GPU and battery use; no server where that is possible. No group calls, no accounts, no chat.
+- Design: colours, distances and sizes stand once per surface in the code and in `docs/development/design.md`; a unit test compares them for the window.
 - Desktop: Rust, Linux, Wayland, PipeWire, VA-API. Android: the same Rust core plus MediaCodec, Camera2 and a thin Kotlin UI. Guest: a small static page without third-party scripts.
 - Connection: try direct first (address and certificate fingerprint in the link's fragment), then a tiny relay that only passes encrypted connection data. TURN only over a server the user has set up (decided 2026-12-28), public STUN servers and the meeting place (two Nostr relays, `core/src/meet.rs`) only with a source which allows it: `docs/development/relays.md`.
 - Background: `docs/development/konzept.md`, evidence in `docs/development/evidence/`. Statements marked (inferred) there are not proven.

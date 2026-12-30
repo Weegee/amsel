@@ -1,6 +1,6 @@
 # Fenster
 
-Stand 2026-12-29. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum, steht in [konzept.md](konzept.md#fenster); die Messwerte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
+Stand 2026-12-30. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum, steht in [konzept.md](konzept.md#fenster); die Messwerte in [measurements.md](measurements.md#fenster-wayland-slint-und-gtk).
 
 ## Aufbau
 
@@ -12,11 +12,11 @@ Stand 2026-12-29. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum,
 | `src/paint.rs` | Zeichnet sie mit Cairo und Pango |
 | `src/layers.rs` | Ebenen (Subsurfaces), Bild des Gastes über `waylandsink`, eigenes Bild, unscharfer Rand |
 | `src/wayland.rs` | Größe, Skalierung, Tasten, Zeiger, Finger, Zwischenablage |
-| `src/theme.rs` | Farben und Schrift des Desktops |
+| `src/theme.rs` | Farben des Fensters, hell und dunkel; Schrift des Desktops |
 
 - Jeder Teil einer Ansicht (`Part`) hat eine eigene Ebene. Neu gezeichnet wird nur, was sich geändert hat. Das eigene Bild und das Bild des Gastes ändern keine andere Ebene.
 - Es gibt keinen festen Takt: Die Schleife schläft bis zum nächsten Ereignis oder Zeitpunkt (`deadline`).
-- Farben und Schrift liest Amsel aus `gtk-4.0/settings.ini`, `gtk.css` und `colors.css`. KDE schreibt sie dort für Programme ohne Qt; GTK braucht es dafür nicht.
+- Die Farben sind eigene ([design.md](design.md)). Ob hell oder dunkel, und die Schrift, liest Amsel aus `gtk-4.0/settings.ini`, `gtk.css` und `colors.css`; am meisten zählt der Grund der Fenster (`theme_bg_color`). KDE schreibt sie dort für Programme ohne Qt; GTK braucht es dafür nicht.
 - Vor die Schrift des Desktops stellt `src/font.rs` Atkinson Hyperlegible (oder OpenDyslexic, `font=` unter `[window]` in `amsel.conf`); die Größe bleibt die des Desktops, fehlende Zeichen kommen aus seiner Schrift. Das Fenster liest die Wahl beim Start, bevor die Sandbox ihm die Einstellungen von Amsel nimmt. Die Dateien liegen in `fonts/`, installiert in `share/amsel/fonts`; die App nimmt dieselben. Quellen: [google/fonts](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible), [antijingoist/opendyslexic](https://github.com/antijingoist/opendyslexic), beide OFL 1.1, unverändert. OFL-Schriften dürfen neben GPL-Code mitgeliefert werden ([FSF-Liste](https://www.gnu.org/licenses/license-list.html#SILOFL)).
 - „Eigene Vermittler“ ist ein eigener Prozess mit demselben `App`, nur ohne Bild des Gastes (`window::servers`). Netz und Schlüsselbund fragt er in Threads, die Antworten kommen als `Answer` zurück.
 - Eine neue Ansicht: Zustand in `Model`, Aussehen in `view::scene`, Bedienung in `App::act` und `App::key`.

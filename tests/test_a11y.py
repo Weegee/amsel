@@ -83,6 +83,11 @@ def value(thing):
     return attributes.get("valuetext") or (text and Atspi.Text.get_text(thing, 0, -1)) or ""
 
 
+def on(thing):
+    """A switch is a toggle button there, which is pressed or not."""
+    return has(thing, Atspi.StateType.PRESSED) or has(thing, Atspi.StateType.CHECKED)
+
+
 def servers(desktop):
     title = "Your own servers"
     program = window.start([call.PROGRAM, "relay", "window"], "relay-window.log", desktop.env)
@@ -100,10 +105,6 @@ def servers(desktop):
                         lambda: not any(role == "password text" for role, _, _ in everything(title))
                         and any(n == "Check and add" for _, n, _ in everything(title)))
         only = find(title, "Use only your own servers")
-        # A switch is a toggle button there, which is pressed or not.
-        def on(thing):
-            return has(thing, Atspi.StateType.PRESSED) or has(thing, Atspi.StateType.CHECKED)
-
         was = on(only)
         press(only)
         window.wait_for("the switch changes", lambda: any(
@@ -158,11 +159,11 @@ def waiting(desktop, browser, page_url):
         press(find("Amsel", "Muted", "button"))
         find("Amsel", "Microphone", "button")
         press(find("Amsel", "More", "button"))
-        noise = find("Amsel", "Remove background noise", "check box")
-        ticked = has(noise, Atspi.StateType.CHECKED)
+        noise = find("Amsel", "Remove background noise")
+        was = on(noise)
         press(noise)
-        window.wait_for("the box in the menu changes", lambda: has(
-            find("Amsel", "Remove background noise", "check box"), Atspi.StateType.CHECKED) != ticked)
+        window.wait_for("the switch in the menu changes",
+                        lambda: on(find("Amsel", "Remove background noise")) != was)
         call.check(not any(name == "Hang up" for _, name, _ in everything("Amsel")),
                    "an open menu is all there is to press")
         press(find("Amsel", "View", "combo box"))

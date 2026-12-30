@@ -106,7 +106,7 @@ fn seen(masked: bool, words: &str) -> String {
 /// The room for the words within a field, how far they are moved to the left, and their cursor.
 fn room(pen: &Pen, field: &Field, masked: bool, id: Id, at: Rect) -> (Rect, f64, f64) {
     let eye = if id == Id::Key { at.h } else { 0.0 };
-    let room = Rect::new(at.x + 9.0, at.y, at.w - 18.0 - eye, at.h);
+    let room = Rect::new(at.x + M, at.y, at.w - 2.0 * M - eye, at.h);
     let cursor = width(pen, &seen(masked, &field.text[..field.at]));
     (room, (cursor - room.w + 2.0).max(0.0), cursor)
 }
@@ -136,11 +136,11 @@ impl Stack<'_> {
         let theme = &self.pen.theme;
         let (here, hover) = (self.model.focus == Some(id), self.model.hover == Some(id));
         let border = match here {
-            true => (2.0, theme.mark()),
-            false if hover => (1.0, theme.mark()),
-            false => (1.0, visible(theme.border, theme.back, theme.text, 3.0)),
+            true => (2.0, theme.action),
+            false if hover => (1.0, theme.action),
+            false => (1.0, theme.outline()),
         };
-        self.items.push(Item::Box { at, radius: 5.0, fill: theme.base, border: Some(border) });
+        self.items.push(Item::Box { at, radius: CORNERS[0], fill: theme.card, border: Some(border) });
         let (room, moved, cursor) = room(self.pen, field, masked, id, at);
         let tall = self.pen.measure(&self.plain("X")).1;
         let (x, y) = (room.x - moved, (at.middle().1 - tall / 2.0).round());
@@ -153,7 +153,7 @@ impl Stack<'_> {
         if here && !marked.is_empty() {
             let from = width(self.pen, &seen(masked, &field.text[..marked.start]));
             let to = width(self.pen, &seen(masked, &field.text[..marked.end]));
-            self.items.push(bar(x + from, to - from, mix(theme.base, theme.accent, 0.4)));
+            self.items.push(bar(x + from, to - from, mix(theme.card, theme.action, 0.3)));
         }
         if !field.text.is_empty() {
             self.items.push(Item::Text { x, y, text: self.plain(seen(masked, &field.text)) });
@@ -166,11 +166,11 @@ impl Stack<'_> {
         if let (Id::Key, Some(page)) = (id, &self.model.servers) {
             let eye = Rect::new(at.x + at.w - at.h, at.y, at.h, at.h).grown(-3.0);
             if self.model.focus_visible && self.model.focus == Some(Id::Peek) {
-                let ring = Some((2.0, theme.mark()));
+                let ring = Some((2.0, theme.action));
                 self.items.push(Item::Box { at: eye, radius: 5.0, fill: faint(BLACK, 0.0), border: ring });
             }
             let strong = page.peek || self.model.hover == Some(Id::Peek);
-            let colour = if strong { theme.mark() } else { self.dimmed() };
+            let colour = if strong { theme.action } else { self.dimmed() };
             self.items.push(Item::Icon { at: eye.grown(-3.0), path: icons::VISIBILITY, colour });
             let tip = if page.peek { gettext("Hide what you typed") } else { gettext("Show what you typed") };
             self.control(Id::Peek, eye, true, tip);
@@ -187,7 +187,7 @@ impl Stack<'_> {
         if waits && matches!(id, Id::Add | Id::Take(_)) {
             self.frame(id, at, at.h / 2.0, look, false);
             let mut text = self.plain(word);
-            text.colour = mix(self.pen.theme.back, self.pen.theme.text, 0.45);
+            text.colour = mix(self.pen.theme.card, self.pen.theme.text, 0.45);
             let x = (at.x + (at.w - self.pen.measure(&text).0) / 2.0).round();
             self.line(x, at.middle().1, text);
             self.control(id, at, true, tip);
@@ -201,102 +201,71 @@ impl Stack<'_> {
         let theme = &self.pen.theme;
         let (state, colour) = match row.works {
             None => (gettext("Checking …"), theme.text),
-            Some(true) => (format!("✓\u{2002}{}", gettext("Works")), mix(theme.text, theme.success, 0.5)),
-            Some(false) => {
-                (format!("✗\u{2002}{}", gettext("Does not help")), mix(theme.text, theme.error, 0.5))
-            }
+            Some(true) => (format!("✓\u{2002}{}", gettext("Works")), theme.success),
+            Some(false) => (format!("✗\u{2002}{}", gettext("Does not help")), theme.error),
         };
         let state = Text::new(state, colour);
         // Translators: a button; the server is removed from the list.
         let word = gettext("Remove");
         let (wide, high) = self.button_size(&word);
         let told = self.pen.measure(&state).0;
-        let left = self.x + self.w - 10.0 - wide - 12.0 - told;
-        let mut about = Stack::new(self.pen, self.model, self.x + 10.0, left - self.x - 22.0);
-        about.y = self.y + 10.0;
+        let left = self.x + self.w - M - wide - M - told;
+        let mut about = Stack::new(self.pen, self.model, self.x + M, left - self.x - 2.0 * M);
+        about.y = self.y + M;
         about.text(about.plain(row.name.clone()).sized(1.0, 700), Align::Start);
         about.words(row.kind.clone());
         if !row.detail.is_empty() {
             about.words(row.detail.clone());
         }
-        let bottom = about.y + 10.0;
+        let bottom = about.y + M;
         self.items.append(&mut about.items);
         let middle = (self.y + bottom) / 2.0;
         self.line(left, middle, state);
         let tip = fill(gettext("Remove {}"), &[&row.name]);
-        self.ending(Id::Take(n), self.x + self.w - 10.0, middle - high / 2.0, word, Look::Plain, tip);
+        self.ending(Id::Take(n), self.x + self.w - M, middle - high / 2.0, word, Look::Destructive, tip);
         self.y = bottom;
     }
 
     fn switch(&mut self, page: &Page) {
-        let theme = &self.pen.theme;
-        let high = (self.pen.em * 1.5).round();
-        let pill = high * 1.9;
-        let mut beside = Stack::new(self.pen, self.model, self.x + pill + 12.0, self.w - pill - 12.0);
-        beside.y = self.y;
-        beside.words(gettext("Use only your own servers"));
-        beside.words(page.only_help.clone());
-        let whole = Rect::new(self.x, self.y, self.w, beside.y - self.y);
-        if self.model.focus_visible && self.model.focus == Some(Id::Only) {
-            let (at, ring) = (whole.grown(4.0), Some((2.0, theme.mark())));
-            self.items.push(Item::Box { at, radius: 5.0, fill: faint(BLACK, 0.0), border: ring });
-        }
-        let at = Rect::new(self.x, (whole.middle().1 - high / 2.0).round(), pill, high);
-        let hover = self.model.hover == Some(Id::Only);
-        let edge = if page.only || hover {
-            theme.mark()
-        } else {
-            visible(theme.border, theme.back, theme.text, 3.0)
-        };
-        let inside =
-            if page.only { mix(theme.back, theme.accent, 0.6) } else { mix(theme.back, theme.text, 0.12) };
-        self.items.push(Item::Box { at, radius: high / 2.0, fill: inside, border: Some((1.0, edge)) });
-        let x = if page.only { at.x + pill - high } else { at.x };
-        let knob = Rect::new(x, at.y, high, high);
-        let edge = Some((1.0, edge));
-        self.items.push(Item::Box { at: knob, radius: high / 2.0, fill: theme.button, border: edge });
-        self.items.append(&mut beside.items);
-        self.control(Id::Only, whole, true, String::new());
-        self.y = beside.y;
+        let only = Line::new(Id::Only, gettext("Use only your own servers"), End::Switch(page.only));
+        self.group(None, vec![only]);
+        self.space(S - L);
+        self.heading(page.only_help.clone());
     }
 }
 
 pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let Some(page) = &model.servers else { return };
-    let wide = (window.w - 40.0).clamp(100.0, WIDE);
+    let wide = (window.w - 2.0 * XL).clamp(100.0, WIDE);
     let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
-    stack.space(20.0);
+    stack.space(XL);
     stack.words(gettext(
         "A server set up here helps if somebody outside your home does not get through to you. It can neither see nor hear the call.",
     ));
-    stack.space(20.0);
+    stack.space(XL);
     if page.rows.is_empty() {
         stack.words(gettext("You have not set up a server."));
     } else {
         let (first, top) = (stack.items.len(), stack.y);
         for (n, row) in page.rows.iter().enumerate() {
             if n > 0 {
-                let points = vec![(stack.x, stack.y), (stack.x + wide, stack.y)];
-                stack.items.push(Item::Line { points, width: 1.0, colour: pen.theme.border });
+                stack.divide();
             }
             stack.row(n, row);
         }
-        let at = Rect::new(stack.x, top, wide, stack.y - top);
-        let edge = Some((1.0, pen.theme.border));
-        stack.items.insert(first, Item::Box { at, radius: 5.0, fill: pen.theme.base, border: edge });
+        stack.ground(first, top);
     }
-    stack.space(8.0);
+    stack.space(S);
     if page.gone.is_some() || !page.rows.is_empty() {
         let (y, mut right) = (stack.y, stack.x + wide);
         let high = stack.button_size("X").1;
         let mut buttons = Vec::new();
         if !page.rows.is_empty() {
-            right =
-                stack.ending(Id::Again, right, y, gettext("Check again"), Look::Plain, String::new()) - 8.0;
+            right = stack.ending(Id::Again, right, y, gettext("Check again"), Look::Plain, String::new()) - S;
             buttons.extend(stack.controls.pop());
         }
         if let Some(gone) = &page.gone {
-            right = stack.ending(Id::Undo, right, y, gettext("Undo"), Look::Plain, String::new()) - 8.0;
+            right = stack.ending(Id::Undo, right, y, gettext("Undo"), Look::Plain, String::new()) - S;
             buttons.extend(stack.controls.pop());
             let text = stack.plain(gone.clone()).within(right - stack.x, Align::Start);
             stack.line(stack.x, y + high / 2.0, text.cut(EllipsizeMode::Middle));
@@ -306,30 +275,30 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
         stack.space(high);
     }
 
-    stack.space(20.0);
-    stack.text(stack.plain(gettext("Add a server")).sized(1.0, 700), Align::Start);
-    stack.space(12.0);
+    stack.space(XL);
+    stack.text(stack.plain(gettext("Add a server")).sized(HEAD, 700), Align::Start);
+    stack.space(M);
     let kind = KINDS[page.kind];
     let account = kind == crate::relaycmd::Kind::Cloudflare;
     stack.words(gettext("Kind"));
-    stack.space(8.0);
+    stack.space(S);
     let at = Rect::new(stack.x, stack.y, wide, stack.button_size("X").1);
     stack.field(Id::Kind, at, &title(kind), true);
-    stack.space(at.h + 8.0);
+    stack.space(at.h + S);
     stack.words(purpose(kind));
-    stack.space(12.0);
+    stack.space(M);
     stack.words(match account {
         true => gettext("Key ID"),
         false => gettext("Address, for example turn.example.org"),
     });
-    stack.space(8.0);
+    stack.space(S);
     stack.entry(Id::Name, &page.name);
     if kind.secret() {
-        stack.space(12.0);
+        stack.space(M);
         stack.words(if account { gettext("API token") } else { gettext("Key") });
-        stack.space(8.0);
+        stack.space(S);
         stack.entry(Id::Key, &page.key);
-        stack.space(8.0);
+        stack.space(S);
         stack.words(match account {
             true => gettext(
                 "The dashboard of Cloudflare shows both under “Realtime”. The token stays in your keyring.",
@@ -339,12 +308,12 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
             ),
         });
     }
-    stack.space(20.0);
+    stack.space(XL);
     let word = gettext("Check and add");
     let (w, h) = stack.button_size(&word);
     let mut said = stack.plain(page.said.0.clone()).within(wide - w - 20.0, Align::Start);
     if page.said.1 == Some(false) {
-        said.colour = mix(pen.theme.text, pen.theme.error, 0.5);
+        said.colour = pen.theme.error;
     }
     let told = if page.said.0.is_empty() { 0.0 } else { pen.measure(&said).1 };
     let high = told.max(h);
@@ -353,9 +322,9 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
     }
     let (right, top) = (stack.x + wide, stack.y + (high - h) / 2.0);
     stack.ending(Id::Add, right, top, word, Look::Suggested, String::new());
-    stack.space(high + 20.0);
+    stack.space(high + XL);
     stack.switch(page);
-    stack.space(20.0);
+    stack.space(XL);
 
     let tall = stack.y;
     scene.likes = tall.min(TALL);
@@ -368,7 +337,7 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
         let at = Rect::new(window.w - 9.0, y, 6.0, length);
         stack.items.push(Item::Box { at, radius: 3.0, fill: faint(pen.theme.text, 0.4), border: None });
     }
-    let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.back, border: None };
+    let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.card, border: None };
     stack.items.insert(0, ground);
     let field = stack.controls.iter().find(|c| model.list == Some(Id::Kind) && c.id == Id::Kind).cloned();
     scene.panels.push(panel(Part::Base, window, stack.items, stack.controls));

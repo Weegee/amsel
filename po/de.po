@@ -2064,11 +2064,21 @@ msgstr "Falls dein Gast schon auf „Beitreten“ getippt hat, sperrt vermutlich
 msgid "Start the call again."
 msgstr "Starte den Anruf neu."
 
-msgid "Guest page…"
-msgstr "Gastseite …"
+#. Translators: an entry of the sidebar; the link for the next guest.
+msgid "New link"
+msgstr "Neuer Link"
 
-msgid "Which page the link opens for your guest"
-msgstr "Welche Seite der Link bei deinem Gast öffnet"
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "During a call"
+msgstr "Im Gespräch"
+
+msgid "Devices"
+msgstr "Geräte"
+
+msgid "Window"
+msgstr "Fenster"
 
 msgid "Guest page"
 msgstr "Gastseite"

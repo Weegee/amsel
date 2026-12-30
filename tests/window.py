@@ -68,7 +68,11 @@ WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble", "firewall", "page")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
-           "green": ("#e2f2e6", "#10301a", "#2e7d32", "#b00020")}
+           "forest": ("#10301a", "#e2f2e6", "#2e7d32", "#b00020")}
+# From src/theme.rs: ground and round buttons of the window under these schemes, a button which is
+# off, and the ring around what has the keyboard over a picture.
+WORN = {"rose": ("#fdfbf8", "#ebe6e0"), "forest": ("#211f24", "#322f36")}
+OFF, RING = "#f7d0cd", "#ffb0c5"
 
 
 def rgb(colour):
@@ -512,7 +516,7 @@ def middle_of(points):
 
 
 def own_colours(desktop, browser, page_url):
-    """The window wears the colours of the desktop and takes a change of them while it runs."""
+    """The window is light or dark as the desktop is, whatever its scheme, and changes while it runs."""
     amsel = amsel_for(desktop, page_url)
     guests = call.Guests(browser, {"browser": "chromium", "size": 720})
     try:
@@ -523,14 +527,13 @@ def own_colours(desktop, browser, page_url):
         call.check(amsel.event("ringing", 20) is not None, "a guest makes the window ask")
         page.wait_for_timeout(2000)
         for number, name in enumerate(SCHEMES, 1):
-            background, text, accent, error = SCHEMES[name]
+            ground, circle = WORN[name]
             if number > 1:
                 desktop.scheme(name)
-            circle = mix(background, text, 0.14)
-            wait_for(f"the round buttons take the colours of the scheme {name}",
-                     lambda: len(desktop.find(circle)) > 4000, 10)
+            wait_for(f"the round buttons fit the scheme {name}",
+                     lambda: len(desktop.find(rgb(circle))) > 4000, 10)
             desktop.shot(f"scheme-{number}-accept")
-            call.check(desktop.pixel(30, 30) == rgb(background), f"the background takes them too ({name})")
+            call.check(desktop.pixel(30, 30) == rgb(ground), f"so does the ground ({name})")
 
         desktop.keys("-M", "ctrl", "-k", "Return", "-m", "ctrl")
         call.check(amsel.event("first-frame", 10) is not None, "a picture of the guest is decoded")
@@ -542,10 +545,10 @@ def own_colours(desktop, browser, page_url):
         desktop.shot("scheme-3-call")
         image = desktop.image()
         keyboard.wait(20)
-        off = desktop.find(mix("#ffffff", error, 0.3), image)
-        call.check(len(off) > 1500, f"a switched off button wears the error colour ({len(off)} pixels)")
-        ring = desktop.find(rgb(accent), image)
-        call.check(len(ring) > 200, f"the keyboard focus wears the accent ({len(ring)} pixels)")
+        off = desktop.find(rgb(OFF), image)
+        call.check(len(off) > 1500, f"a switched off button is pale red ({len(off)} pixels)")
+        ring = desktop.find(rgb(RING), image)
+        call.check(len(ring) > 200, f"the keyboard focus is seen ({len(ring)} pixels)")
         if off and ring:
             # The ring between its edges, at the top, where it would be cut off first.
             x, top = middle_of(ring)[0], min(p[1] for p in ring)
@@ -636,9 +639,8 @@ def by_hand(desktop, browser, page_url):
             top -= 1
         return [side / scale for side in middle_of([p for p in points if p[1] >= top])]
 
-    error = "#da4453"
     # The one button which matters is rose whatever the desktop.
-    suggested, off = rgb("#ff91af"), mix("#ffffff", error, 0.3)
+    suggested, off = rgb("#ff91af"), rgb(OFF)
     buttons = {"microphone": 331, "camera": 433, "more": 535, "hang up": 669}
     low = 640 - 71
     amsel = amsel_for(desktop, page_url)
@@ -667,8 +669,8 @@ def by_hand(desktop, browser, page_url):
         call.check(len(desktop.find(off)) < 200, "another click switches it on")
         click(buttons["more"], low)
         desktop.shot("pointer-4-more")
-        # The field of the speaker.
-        click(560, low - 366)
+        # The row of the speaker.
+        click(560, low - 337)
         desktop.shot("pointer-5-list")
         click(20, 300)
         click(20, 300)
@@ -906,7 +908,7 @@ def guest_page(desktop):
         time.sleep(1.5)
         desktop.keys("-k", "Escape")
         desktop.shot("page-1-waiting")
-        call.check(press("changepage"), "the waiting window has the button for the guest page")
+        call.check(press("settings") and press("changepage"), "the settings of the window have the guest page")
         wait_for("the keyboard goes to the address", lambda: at() == "pageaddress")
         desktop.keys("example.org", "-k", "Return")
         time.sleep(0.5)
@@ -921,12 +923,12 @@ def guest_page(desktop):
         desktop.keys("-k", "Return")
         wait_for("a pasted address is saved", lambda: file.read_text() == f"[call]\npage={own}\n")
         desktop.shot("page-3-saved")
-        call.check(press("copy"), "the keyboard is back in the waiting window")
+        call.check(press("invite") and press("copy"), "the sidebar leads back to the link")
         time.sleep(0.5)
         call.check(desktop.clipboard() == f"{own}#{url.split('#')[1]}", "the copied link opens the new page")
-        call.check(press("changepage") and press("pagedefault") and press("pagesave"), "the default can be restored")
+        call.check(press("settings") and press("changepage") and press("pagedefault") and press("pagesave"), "the default can be restored")
         wait_for("the settings no longer name a page", lambda: "page=" not in file.read_text())
-        press("copy")
+        press("invite") and press("copy")
         time.sleep(0.5)
         call.check(desktop.clipboard() == url, "and the link is the first one again")
     finally:
