@@ -75,7 +75,8 @@ object Call {
     private var focus: AudioFocusRequest? = null
 
     /** False while no window of the app is to be seen. */
-    private var visible = true
+    var visible = true
+        private set
 
     /** The camera is off only because nobody sees the app. */
     private var rested = false

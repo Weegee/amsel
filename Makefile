@@ -13,7 +13,13 @@ MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
 APPDIR = $(PREFIX)/share/applications
 LIBDIR = $(PREFIX)/lib
 POLKITDIR = $(PREFIX)/share/polkit-1/actions
+# Containers of the checks side by side, and jobs of the compiler in them. Without JOBS from the
+# caller the compiler takes as many as claude-jobs allows, where that is installed.
+ifeq ($(origin JOBS),undefined)
+CARGO_JOBS ?= $(or $(shell claude-jobs --no-load --mem=1 --max=6 2>/dev/null),$(JOBS))
+endif
 JOBS ?= 4
+CARGO_JOBS ?= $(JOBS)
 CARGO = cargo
 BOX = tests/box.sh
 FUZZ_SECONDS ?= 60
@@ -25,11 +31,11 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # The container's gettext 0.23 does not know Rust; its C parser finds the same string literals
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
-	--add-comments=Translators --package-name=amsel src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
+	--add-comments=Translators --package-name=amsel src/contactcmd.rs src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs \
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	src/firewall.rs relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
+.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -78,9 +84,15 @@ endif
 # with such a limit a busy computer would run them one by one.
 check: check-deps check-call
 	$(MAKE) -j$(JOBS) -l -Otarget check-side
+	tests/cache.sh keep
+
+# Built dependencies of an earlier check, for a fresh work folder: see tests/cache.sh.
+.PHONY: cache-fill
+cache-fill:
+	tests/cache.sh fill
 
 # Known vulnerabilities, licences and sources of the dependencies; needs the network.
-check-deps:
+check-deps: cache-fill
 	$(BOX) online tests/deps.sh
 
 # Not part of check, for its own container of 5 GB. Run it after every change in core/.
@@ -109,32 +121,35 @@ fuzz:
 		target/box/fuzz/$(FUZZ_TARGET)/release/$$name -max_total_time=$(FUZZ_SECONDS) -max_len=600 \
 			-artifact_prefix=target/fuzz/ target/fuzz/$$name; done'
 
-check-unit:
+# The same code as in the release, but without LTO: linking every test program with it took several
+# minutes. The calls below and the package test the program with LTO.
+check-unit: cache-fill
 	$(BOX) online cargo fetch --locked
-	$(BOX) offline cargo test --release --locked --offline -j$(JOBS) --workspace
+	$(BOX) offline env CARGO_PROFILE_RELEASE_LTO=off cargo test --release --locked --offline -j$(CARGO_JOBS) --workspace
 
 check-text: check-unit
 	$(BOX) offline python3 tools/build-troubles.py --check
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
 	$(BOX) offline cargo fmt --all --check
-	$(BOX) offline cargo clippy --release --locked --offline -j$(JOBS) --workspace --all-targets -- -D warnings
+	$(BOX) offline cargo clippy --release --locked --offline -j$(CARGO_JOBS) --workspace --all-targets -- -D warnings
 	$(BOX) online cargo fetch --locked --manifest-path fuzz/Cargo.toml
-	$(BOX) offline env RUSTFLAGS="--cfg fuzzing" cargo check --locked --offline -j$(JOBS) --manifest-path fuzz/Cargo.toml --target-dir target/box/fuzz
-	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/apk.sh tests/app-call.sh tools/sign-apk.sh tests/net.sh tests/deps.sh tests/noto.sh
+	$(BOX) offline env RUSTFLAGS="--cfg fuzzing" cargo check --locked --offline -j$(CARGO_JOBS) --manifest-path fuzz/Cargo.toml --target-dir target/box/fuzz
+	$(BOX) offline shellcheck tests/box.sh tests/android.sh tests/apk.sh tests/app-call.sh tools/sign-apk.sh tests/net.sh tests/deps.sh tests/noto.sh tests/cache.sh tests/cache-test.sh
+	$(BOX) offline tests/cache-test.sh
 	$(BOX) offline msgfmt --check -o /dev/null po/de.po
 	$(BOX) offline sh -c 'python3 tools/build-troubles.py --strings | $(XGETTEXT) -o /tmp/amsel.pot 2>/tmp/xgettext.log || { cat /tmp/xgettext.log; exit 1; }; msgcmp po/de.po /tmp/amsel.pot'
 
 # The calls are measured, so nothing else may run beside them.
 check-call: check-text
-	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
+	$(BOX) offline cargo build --release --locked --offline -j$(CARGO_JOBS)
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py chromium-540 chromium-720'
 
 # What the checks below run. Built once, before the first of them, and not changed while they run.
-check-binaries:
+check-binaries: cache-fill
 	$(BOX) online cargo fetch --locked
-	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) --workspace
-	$(BOX) offline cargo build --release --locked --offline -j$(JOBS) -p amsel-core --example visit
+	$(BOX) offline cargo build --release --locked --offline -j$(CARGO_JOBS) --workspace
+	$(BOX) offline cargo build --release --locked --offline -j$(CARGO_JOBS) -p amsel-core --example visit
 
 # The guest page: what it does, and every view of it with both fonts.
 check-views: check-page check-page-views check-page-noto
@@ -147,6 +162,10 @@ check-page-views: check-binaries
 
 check-page-noto: check-binaries
 	$(BOX) offline env JOBS=$(JOBS) tests/noto.sh python3 tools/render-views.py --check
+
+# Program and app become contacts of each other and call.
+check-contacts: check-binaries
+	$(BOX) offline bash -c '. tests/net.sh && python3 tests/contacts.py'
 
 # Calls through firewalls and routers, in networks which exist only inside the container.
 check-outside: check-binaries
@@ -178,7 +197,7 @@ check-firefox check-webkit: check-%: check-binaries
 	$(BOX) offline bash -c '. tests/net.sh && python3 tests/call.py $*'
 
 # Everything which is not measured. The long ones first, so that none of them starts last.
-check-side: check-troubles check-window check-page-views check-page-noto check-page check-outside check-browsers
+check-side: check-troubles check-window check-page-views check-page-noto check-page check-contacts check-outside check-browsers
 
 # Three runs each with mean and spread; compare two states with tests/compare.py. Run nothing else.
 measure:

@@ -70,6 +70,19 @@ impl Address {
         Ok(Address { host, path: format!("/{path}"), key, auth, sender, sender_public })
     }
 
+    /// What a phone tells about itself when it becomes a contact, see `pair.rs`.
+    pub fn read(card: &str) -> Result<Self> {
+        let card: serde_json::Value = serde_json::from_str(card).context("card")?;
+        let text = |name: &str| card[name].as_str().context("card");
+        let sender = bytes(text("sender")?)?;
+        Address::new(
+            text("endpoint")?,
+            bytes(text("key")?)?,
+            bytes(text("auth")?)?,
+            (&sender, bytes(text("public")?)?),
+        )
+    }
+
     /// The request for one message. `site` is the origin of the guest page, which names the sender
     /// to the push service; `now` is in seconds since 1970. After `lifetime` seconds the message is
     /// of no use and is dropped.
@@ -119,6 +132,10 @@ impl Address {
     }
 }
 
+fn bytes<const N: usize>(text: &str) -> Result<[u8; N]> {
+    URL.decode(text)?.try_into().map_err(|_| anyhow::anyhow!("length"))
+}
+
 /// HKDF with SHA-256, extract and expand.
 fn derive<const N: usize>(salt: &[u8], input: &[u8], info: &[&[u8]]) -> [u8; N] {
     struct Len(usize);
@@ -153,7 +170,7 @@ mod tests {
     use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, KeyPair, UnparsedPublicKey as Verifier};
 
     fn bytes<const N: usize>(text: &str) -> [u8; N] {
-        URL.decode(text).unwrap().try_into().unwrap()
+        super::bytes(text).unwrap()
     }
 
     // The example of RFC 8291, section 5 and appendix A.
@@ -202,6 +219,19 @@ mod tests {
     }
 
     #[test]
+    fn the_card_of_a_phone_is_read() {
+        let card = |host: &str| {
+            json!({ "endpoint": format!("https://{host}/a"), "key": THEIRS, "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+                "sender": OURS, "public": OURS_PUBLIC })
+            .to_string()
+        };
+        assert_eq!(Address::read(&card("web.push.apple.com")).unwrap().path, "/a");
+        for wrong in [card("example.org"), card("web.push.apple.com").replace(OURS, "AAAA"), "[]".into()] {
+            assert!(Address::read(&wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn the_request_is_signed_for_its_push_service() {
         let address = address("https://web.push.apple.com/a?b=c").unwrap();
         let request = address.request(b"hello", "https://example.org", 1_000_000, 600).unwrap();
@@ -226,7 +256,7 @@ mod tests {
     fn a_call_fits_into_a_notification() {
         // A link with sixteen IPv6 addresses is longer than any computer makes one.
         let link = URL.encode([3; 67 + 16 * 17]);
-        let ring = crate::ring::Ring::new(&[7; 32]).seal(&link, 1).unwrap();
+        let ring = crate::ring::Ring::new(&[7; 32]).once().unwrap().seal(&link, 1).unwrap();
         let message = call("https://example.org/amsel/", &ring, "Amsel", "Incoming call");
         let address = address("https://web.push.apple.com/a").unwrap();
         let request = address.request(&message, "https://example.org", 1, 1).unwrap();

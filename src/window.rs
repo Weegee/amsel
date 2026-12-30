@@ -95,7 +95,7 @@ impl Front for Relay {
             Event::Connected { code, .. } => Some(Notice::Code((*code).to_string())),
             // Only a guest is asked before it connects.
             Event::Ready => None,
-            Event::Ringing => Some(Notice::Ringing),
+            Event::Ringing { .. } => Some(Notice::Ringing),
             Event::Accepted => Some(Notice::Accepted),
             Event::FirstFrame { .. } => Some(Notice::FirstFrame),
             Event::Interrupted => Some(Notice::Interrupted(true)),

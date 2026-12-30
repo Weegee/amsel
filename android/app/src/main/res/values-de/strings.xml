@@ -59,6 +59,7 @@
     <string name="done">Zurück zum Anfang</string>
     <string name="channel_running">Laufender Anruf</string>
     <string name="channel_guest">Dein Gast ist da</string>
+    <string name="channel_guest_open">Dein Gast ist da, Amsel offen</string>
     <string name="call">Anruf</string>
     <string name="guest_is_here">Dein Gast ist da</string>
     <string name="tap_to_answer">Tippe, um zu antworten.</string>

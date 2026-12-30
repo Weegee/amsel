@@ -34,6 +34,7 @@ use crate::keys::guest::{Hello, finish, hello};
 use crate::keys::{Exchange, Keys};
 use crate::link::{Guest, Invite, Link, Refusal};
 use crate::media::{Frame, Kind};
+use crate::pair::{Standing, Talk};
 use crate::place::{Kind as Interface, Place, Vpn, is_near};
 use crate::sframe::{self, Opener, Sealer};
 use crate::turn::Access;
@@ -335,6 +336,8 @@ pub enum Happening {
     Estimate(u32),
     /// The guest has sent its report. What is in it is not checked yet.
     Report(Vec<u8>),
+    /// Somebody who becomes a contact said this, see `pair.rs`.
+    Contact(Vec<u8>),
     Closed(End),
 }
 
@@ -437,6 +440,8 @@ struct Session {
     keys: Agreement,
     /// What has come of a report of the guest so far.
     report: Vec<u8>,
+    /// Only while two people become contacts.
+    talk: Option<Talk>,
 }
 
 /// What a guest says after the agreement.
@@ -583,6 +588,12 @@ pub struct Host {
     /// What else leads to these sockets.
     ways: Ways,
     invite: Invite,
+    /// Whom `invite` belongs to, if a contact calls with its own.
+    caller: Option<String>,
+    /// The contacts who may call as well while nobody else does.
+    standing: Vec<Standing>,
+    /// Whether whoever comes becomes a contact, see `pair.rs`.
+    pairing: bool,
     /// Of the own certificate.
     fingerprint: Vec<u8>,
     /// Key agreements answered so far.
@@ -678,6 +689,9 @@ impl Host {
             named,
             ways: Ways::default(),
             invite,
+            caller: None,
+            standing: Vec::new(),
+            pairing: false,
             fingerprint: hash.as_ref().into(),
             agreements: 0,
             code: String::new(),
@@ -752,8 +766,51 @@ impl Host {
         since_boot().saturating_sub(self.opened) >= self.valid
     }
 
+    /// Lets these contacts call too, until the call begins.
+    pub fn admit(&mut self, contacts: Vec<Standing>) {
+        self.standing = contacts;
+    }
+
+    /// The name of the contact who calls, None if it is a guest with the link of this call.
+    pub fn caller(&self) -> Option<&str> {
+        self.caller.as_deref()
+    }
+
+    /// The guest becomes a contact and there is no call.
+    pub fn pair(&mut self) {
+        self.pairing = true;
+    }
+
+    /// Says something to somebody who becomes a contact.
+    pub fn tell_contact(&mut self, text: &[u8]) -> Result<()> {
+        let s = self.session.as_mut().context("session")?;
+        let sealed = s.talk.as_mut().context("no contact")?.seal(text)?;
+        ensure!(s.rtc.channel(s.channel).context("channel")?.write(true, &sealed)?, "channel");
+        self.next = Instant::now();
+        Ok(())
+    }
+
+    /// The root of the notifications for somebody who becomes a contact.
+    pub fn contact_root(&self) -> Option<[u8; 32]> {
+        self.session.as_ref()?.talk.as_ref().map(|talk| talk.root)
+    }
+
+    /// The UDP port which the link names.
+    pub fn port(&self) -> u16 {
+        self.sockets[0].1.port()
+    }
+
+    /// The same for the link which a contact keeps. It names no TURN server: that access ends.
+    pub fn standing_fragment(&self, contact: &Standing) -> String {
+        contact.invite.fragment(&self.addresses(), None)
+    }
+
     /// The part of the link after `#`.
     pub fn fragment(&self) -> String {
+        self.invite.fragment(&self.addresses(), self.ways.seat())
+    }
+
+    fn addresses(&self) -> Vec<SocketAddr> {
         let port = self.sockets[0].1.port();
         let own = self.place.outward.iter().chain(&self.place.near);
         let mut addresses: Vec<_> = own.map(|ip| SocketAddr::new(*ip, port)).collect();
@@ -762,7 +819,7 @@ impl Host {
                 addresses.push(address);
             }
         }
-        self.invite.fragment(&addresses, self.ways.seat())
+        addresses
     }
 
     /// When the first valid packet of the current guest arrived.
@@ -953,6 +1010,7 @@ impl Host {
             video: out.1,
             keys: if visiting { Agreement::Asked(Box::new(hello()?)) } else { Agreement::Waiting },
             report: Vec::new(),
+            talk: None,
         })
     }
 
@@ -1141,13 +1199,23 @@ impl Host {
         if (waiting && self.outdated()) || !self.limiter.allow(source.ip(), now) {
             return Ok(());
         }
-        let guest = match self.invite.check(data) {
-            Ok(guest) => guest,
-            Err(Refusal::WrongSecret) => {
-                self.refuse(Reason::WrongSecret, source, out);
-                return Ok(());
+        let guest = 'known: {
+            match self.invite.check(data) {
+                Ok(guest) => guest,
+                Err(Refusal::WrongSecret) => {
+                    if let Some((at, guest)) = self.contact(data) {
+                        if !waiting {
+                            self.refuse(Reason::Busy, source, out);
+                            return Ok(());
+                        }
+                        self.exchange(at);
+                        break 'known guest;
+                    }
+                    self.refuse(Reason::WrongSecret, source, out);
+                    return Ok(());
+                }
+                Err(Refusal::Noise) => return Ok(()),
             }
-            Err(Refusal::Noise) => return Ok(()),
         };
         if relayed && self.session.as_ref().is_some_and(|s| s.name == guest.local_ufrag) {
             return self.seen(&guest, source, out);
@@ -1178,6 +1246,21 @@ impl Host {
         self.renewal = None;
         self.session = Some(session);
         if relayed { self.seen(&guest, source, out) } else { self.feed(input, out) }
+    }
+
+    /// Which contact this first packet of a guest came from.
+    fn contact(&self, data: &[u8]) -> Option<(usize, Guest)> {
+        self.standing.iter().enumerate().find_map(|(at, c)| Some((at, c.invite.check(data).ok()?)))
+    }
+
+    /// Goes on with the invitation and certificate of a contact. Those of the link take its place, so
+    /// that they still count if this one does not get through.
+    fn exchange(&mut self, at: usize) {
+        let contact = &mut self.standing[at];
+        std::mem::swap(&mut self.invite, &mut contact.invite);
+        std::mem::swap(&mut self.certificate, &mut contact.certificate);
+        std::mem::swap(&mut self.caller, &mut contact.name);
+        self.fingerprint = self.invite.fingerprint().into();
     }
 
     fn heard(&mut self, now: Instant) {
@@ -1253,6 +1336,12 @@ impl Host {
                             && let Some(mut channel) = s.rtc.channel(id)
                         {
                             ensure!(channel.write(true, &hello.message)?, "channel");
+                        }
+                    }
+                    Event::ChannelData(message) if message.id == s.channel && s.talk.is_some() => {
+                        // Whatever cannot be opened is left aside.
+                        if let Some(text) = s.talk.as_mut().and_then(|t| t.open(&message.data).ok()) {
+                            out.push(Happening::Contact(text));
                         }
                     }
                     Event::ChannelData(message) if message.id == s.channel && s.secure() => {
@@ -1387,6 +1476,10 @@ impl Host {
                 return Ok(());
             }
         };
+        if self.pairing {
+            let of = if self.visit.is_some() { Talk::of_guest } else { Talk::of_host };
+            s.talk = Some(of(&keys.contact)?);
+        }
         self.ways.joined();
         (self.code, self.name) = (keys.code, keys.name);
         let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());

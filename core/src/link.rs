@@ -134,6 +134,16 @@ impl Invite {
         Ok(Self::with_secret(secret, fingerprint))
     }
 
+    /// The invitation of a contact, from what was stored.
+    pub fn stored(secret: [u8; 32], fingerprint: [u8; 32]) -> Self {
+        Self::with_secret(secret, fingerprint)
+    }
+
+    /// To be stored for a contact.
+    pub fn secret(&self) -> &[u8; 32] {
+        &self.secret
+    }
+
     fn with_secret(secret: [u8; 32], fingerprint: [u8; 32]) -> Self {
         let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, &fingerprint).extract(&secret);
         let derive = |info: &[u8]| {

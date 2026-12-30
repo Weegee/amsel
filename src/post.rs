@@ -6,11 +6,6 @@
 //!
 //! Over the pipes goes one line of JSON for each request and one word back, after `ready`.
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "nothing in the program calls anybody yet, see docs/development/planned.md")
-)]
-
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
@@ -54,7 +49,7 @@ impl Sent {
     const ALL: [(Sent, &str); 4] =
         [(Sent::Taken, "taken"), (Sent::Gone, "gone"), (Sent::Refused, "refused"), (Sent::Silent, "silent")];
 
-    fn word(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         Sent::ALL.iter().find(|(sent, _)| *sent == self).map_or("silent", |(_, word)| word)
     }
 
