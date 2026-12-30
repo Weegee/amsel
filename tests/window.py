@@ -33,6 +33,10 @@ from playwright.sync_api import Error, sync_playwright
 SHOTS = call.OUT / "window"
 RUN = pathlib.Path("/tmp/amsel-window")
 SIZE = (1280, 800)
+# The peak of the tone which feeds the microphone, and the mean square level a guest reads from it.
+# The thresholds hang on this and not on what a run measured first, which may be far off.
+TONE_PEAK = 12000
+TONE = (TONE_PEAK / 32767) ** 2
 
 # The guest's picture: upright, so that there are bars beside it, red left and blue right with a
 # white band which moves. Its sound stays the browser's fake microphone.
@@ -166,7 +170,7 @@ class Desktop:
             file.setnchannels(1)
             file.setsampwidth(2)
             file.setframerate(48000)
-            second = array.array("h", (int(12000 * math.sin(2 * math.pi * 440 * n / 48000)) for n in range(48000)))
+            second = array.array("h", (int(TONE_PEAK * math.sin(2 * math.pi * 440 * n / 48000)) for n in range(48000)))
             file.writeframes(second.tobytes() * 600)
         self.processes.append(start(["pw-play", "--target", "mic-feed", str(tone)], "tone.log", self.env))
 
@@ -239,14 +243,32 @@ def gain(page, kind, field, seconds=1.5):
     return inbound(page, kind, field) - before
 
 
+def loudness(page, seconds=1.5):
+    """The mean square level of the next `seconds` of sound which are played out to the guest. By the
+    sound, not by the clock: on a busy machine a wait of 1.5 s may take several times as long, and the
+    energy of that time grows with it. None if no sound is played for 20 s."""
+    def played():
+        sound = call.rtp(call.stats(page), "inbound-rtp", "audio")
+        return sound.get("totalAudioEnergy", 0), sound.get("totalSamplesDuration", 0)
+
+    (energy, duration), end = played(), time.monotonic() + 20
+    while time.monotonic() < end:
+        page.wait_for_timeout(seconds * 1000)
+        more, longer = played()
+        # A little less than asked for counts, the sound comes in blocks and by another clock.
+        if longer - duration >= 0.9 * seconds:
+            return (more - energy) / (longer - duration)
+    return None
+
+
 def settled(page):
-    """The sound energy of 1.5 s, once it no longer doubles or halves from one such time to the next."""
-    energy = gain(page, "audio", "totalAudioEnergy")
+    """The loudness, once it no longer doubles or halves from one measurement to the next."""
+    level = loudness(page)
     for _ in range(6):
-        before, energy = energy, gain(page, "audio", "totalAudioEnergy")
-        if max(before, energy) <= max(2 * min(before, energy), 0.002):
+        before, level = level, loudness(page)
+        if before is None or level is None or max(before, level) <= max(2 * min(before, level), TONE / 100):
             break
-    return energy
+    return level
 
 
 def amsel_for(desktop, page_url, extra=()):
@@ -338,8 +360,12 @@ def whole_call(desktop, browser, page_url, theme, measure):
         page.wait_for_timeout(1000)
         call.check(not menu_open(), "Escape closes the menu")
         loud = settled(page)
-        call.check(loud > 0.01, f"with the noise removal off the microphone tone arrives at the browser (energy {loud:.4f})")
-        call.check(removed < loud / 5, f"before, the noise removal took the tone out (energy {removed:.4f})")
+        def level_is(level, fits, what):
+            call.check(level is not None and fits(level),
+                       f"{what} (level {'unknown, no sound is played' if level is None else f'{level:.5f}'})")
+
+        level_is(loud, lambda level: level > TONE / 3, "with the noise removal off the microphone tone arrives at the browser")
+        level_is(removed, lambda level: level < TONE / 5, "before, the noise removal took the tone out")
         peak = desktop.heard()
         call.check(peak > 1000, f"the guest's sound arrives at the speaker (peak {peak})")
         tree = run(["swaymsg", "-t", "get_tree"], desktop.env).stdout
@@ -351,14 +377,13 @@ def whole_call(desktop, browser, page_url, theme, measure):
 
         desktop.keys("m")
         page.wait_for_timeout(1500)
-        quiet = gain(page, "audio", "totalAudioEnergy")
-        call.check(quiet < loud / 100, f"a muted microphone sends silence (energy {quiet:.6f})")
+        level_is(loudness(page), lambda level: level < TONE / 100, "a muted microphone sends silence")
         desktop.shot(f"{theme}-7-muted")
         time.sleep(4.5)
         desktop.shot(f"{theme}-8-muted-buttons-hidden")
         desktop.keys("m")
         page.wait_for_timeout(1000)
-        call.check(gain(page, "audio", "totalAudioEnergy") > loud / 3, "the microphone comes back")
+        level_is(loudness(page), lambda level: level > TONE / 3, "the microphone comes back")
 
         desktop.keys("c")
         page.wait_for_timeout(1500)
