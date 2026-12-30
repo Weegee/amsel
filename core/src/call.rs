@@ -6,6 +6,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::net::IpAddr;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,12 +23,19 @@ use crate::meet::Line;
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::pair::Standing;
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
+use crate::records;
 use crate::speech::{Blocks, Echo, Speech};
 use crate::trouble::{Doctor, Rule, Signs, Step, Timeline, Value};
 use crate::ways::{Reach, Scout};
 
 /// How long a guest waits for the answer to its report.
 const REPORT_WAIT: Duration = Duration::from_secs(15);
+/// The exchange of reports: the first one goes soon, so that a short call leaves something, then one
+/// now and then, so that a call which breaks off does.
+const SWAP_FIRST: Duration = Duration::from_secs(5);
+const SWAP_EVERY: Duration = Duration::from_secs(30);
+/// How long the last report may hold back hanging up.
+const LAST_REPORT: Duration = Duration::from_millis(500);
 
 /// What the person wants.
 #[derive(Debug, Clone)]
@@ -43,6 +51,8 @@ pub enum Command {
     ChooseSpeaker(Option<String>),
     /// Whether background noise is removed from the own microphone.
     RemoveNoise(bool),
+    /// Whether reports are exchanged with the other side and kept, see `Settings::exchange`.
+    Exchange(bool),
     /// As a guest: sends this report to the other side.
     Report(Vec<u8>),
 }
@@ -131,6 +141,13 @@ pub struct Settings {
     pub remove_noise: bool,
     /// The last minutes of the call, for a report.
     pub timeline: Arc<Mutex<Timeline>>,
+    /// Where the reports of both sides are kept, see `records`.
+    pub records: Option<PathBuf>,
+    /// Whether this side exchanges them: sends its own by itself and keeps both. Off sends and
+    /// keeps nothing by itself.
+    pub exchange: bool,
+    /// The version of the program or app, named in its reports.
+    pub version: &'static str,
 }
 
 /// Values of the running call, every five seconds.
@@ -481,6 +498,98 @@ fn ways(reach: Reach) -> Vec<(&'static str, Value)> {
 }
 
 /// Watches a call: what is known now, what follows from it and what is remembered of it.
+/// The exchange of reports of one call, see `records`.
+struct Swap<'a> {
+    folder: Option<&'a Path>,
+    on: bool,
+    /// Picture and sound have gone out, so there is a call to keep.
+    begun: bool,
+    version: &'static str,
+    record: Option<records::Record>,
+    due: Option<Instant>,
+    /// The other side takes part: as a guest because it has said so, as the host because a report
+    /// has come by itself.
+    partner: bool,
+    /// As the host: the guest still has to hear that reports are taken.
+    say: bool,
+}
+
+impl<'a> Swap<'a> {
+    fn new(settings: &'a Settings) -> Self {
+        Swap {
+            folder: settings.records.as_deref(),
+            on: settings.exchange,
+            begun: false,
+            version: settings.version,
+            record: None,
+            due: None,
+            partner: false,
+            say: false,
+        }
+    }
+
+    /// Picture and sound go out from now on, over a connection which may be a new one.
+    fn begin(&mut self, as_host: bool) {
+        self.begun = true;
+        self.say = as_host;
+        self.due.get_or_insert_with(|| Instant::now() + SWAP_FIRST);
+    }
+
+    fn takes_part(&self) -> bool {
+        self.on && self.folder.is_some()
+    }
+
+    fn send(&self, host: &mut Host, timeline: &Mutex<Timeline>) {
+        if !self.takes_part() || !self.partner {
+            return;
+        }
+        let report = timeline.lock().unwrap_or_else(|e| e.into_inner()).own_report(self.version);
+        host.send_report(report.to_string().as_bytes(), true);
+    }
+
+    /// Writes what is known of both sides over the record of this call.
+    fn keep(&mut self, timeline: &Mutex<Timeline>) {
+        let Some(folder) = self.folder.filter(|_| self.on && self.begun) else { return };
+        let timeline = timeline.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(call) = timeline.call() else { return };
+        let record = self.record.get_or_insert_with(|| records::Record::new(folder, call));
+        // A record which cannot be written is no reason to disturb the call.
+        let _ = record.write(&timeline.report(self.version));
+    }
+
+    /// What is due now. A guest sends by its own clock, the host answers each report.
+    fn tick(&mut self, host: &mut Host, timeline: &Mutex<Timeline>, as_guest: bool) {
+        if self.say && self.takes_part() && host.collect() {
+            self.say = false;
+        }
+        if self.due.is_some_and(|due| due <= Instant::now()) && (!as_guest || self.partner) {
+            self.due = Some(Instant::now() + SWAP_EVERY);
+            if as_guest {
+                self.send(host, timeline);
+            }
+            self.keep(timeline);
+        }
+    }
+
+    /// How long the call may sleep until something is due.
+    fn wait(&self, as_guest: bool) -> Option<Duration> {
+        let due = self.due.filter(|_| !as_guest || self.partner)?;
+        Some(due.saturating_duration_since(Instant::now()))
+    }
+
+    /// The last report before this side hangs up; it gets a moment to leave.
+    fn last(&self, host: &mut Host, timeline: &Mutex<Timeline>, inbox: &Mail) -> Result<()> {
+        self.send(host, timeline);
+        let until = Instant::now() + LAST_REPORT;
+        host.drive()?;
+        while host.report_waits() && Instant::now() < until {
+            host.wait(inbox, Duration::from_millis(20))?;
+            host.drive()?;
+        }
+        Ok(())
+    }
+}
+
 struct Watch<'a> {
     doctor: Doctor,
     signs: Signs,
@@ -633,6 +742,8 @@ pub fn run<P: Platform>(
     let mut reported: Option<Instant> = None;
     // As a guest: when the report went out and the answer is still missing.
     let mut sent_report: Option<Instant> = None;
+    let mut swap = Swap::new(settings);
+    let mut swapped: Option<Instant> = None;
     let mut choice = Choice::default();
     let mut gate = Gate::default();
     let mut restarts = Restarts::default();
@@ -749,12 +860,30 @@ pub fn run<P: Platform>(
                 }
                 Happening::Estimate(kbit) => estimate = Some(kbit),
                 // One in five seconds is enough, so that nobody can flood the person with them.
-                Happening::Report(text) => {
+                Happening::Report { text, by_itself: false } => {
                     let early = reported.is_some_and(|at| at.elapsed() < Duration::from_secs(5));
-                    if !early && watch.timeline().guest_sent(&text) {
+                    if !early && watch.timeline().other_sent(&text) {
                         reported = Some(Instant::now());
                         host.report_arrived();
                         front.event(Event::GuestReport);
+                    }
+                }
+                // Part of the exchange: nothing is told, and nothing is taken without it.
+                Happening::Report { text, by_itself: true } => {
+                    let early = swapped.is_some_and(|at| at.elapsed() < Duration::from_millis(400));
+                    if swap.takes_part() && !early && watch.timeline().other_sent(&text) {
+                        swapped = Some(Instant::now());
+                        if settings.join.is_none() {
+                            swap.partner = true;
+                            swap.send(&mut host, &settings.timeline);
+                        }
+                        swap.keep(&settings.timeline);
+                    }
+                }
+                Happening::Collects => {
+                    if !swap.partner {
+                        swap.partner = true;
+                        swap.due = Some(Instant::now() + SWAP_FIRST);
                     }
                 }
                 Happening::ReportArrived => {
@@ -799,6 +928,7 @@ pub fn run<P: Platform>(
                         sounds.muted.store(!on, Relaxed);
                     }
                 }
+                Command::Exchange(on) => swap.on = on,
                 Command::Camera(on) => {
                     camera_on = on;
                     let wanted = if on { source.clone() } else { Source::Black };
@@ -829,7 +959,7 @@ pub fn run<P: Platform>(
                 }
                 Command::Report(text) => {
                     if sent_report.is_none() {
-                        if host.send_report(&text) {
+                        if host.send_report(&text, false) {
                             sent_report = Some(Instant::now());
                         } else {
                             front.event(Event::ReportMissed);
@@ -846,10 +976,14 @@ pub fn run<P: Platform>(
                 sounds.open(audio, sender.microphone(), &choice);
             }
             gate.lost();
+            swap.begin(settings.join.is_none());
             if settings.ask {
                 host.want_keyframe();
                 front.event(Event::Accepted);
             }
+        }
+        if connected.is_some() {
+            swap.tick(&mut host, &settings.timeline, settings.join.is_some());
         }
         // Pictures whose sound is due now.
         while held.front().is_some_and(|(due, ..)| *due <= Instant::now()) {
@@ -969,6 +1103,9 @@ pub fn run<P: Platform>(
             if let Some((due, ..)) = held.front() {
                 limit = limit.min(due.saturating_duration_since(Instant::now()));
             }
+            if let Some(wait) = swap.wait(settings.join.is_some()) {
+                limit = limit.min(wait);
+            }
             if let Some(at) = sent_report {
                 limit = limit.min(REPORT_WAIT.saturating_sub(at.elapsed()));
             }
@@ -1007,6 +1144,12 @@ pub fn run<P: Platform>(
         ("decoder", Value::Word(decoder)),
     ]);
     let kbit = |bytes: u64| bytes as f64 * 8.0 / 1000.0 / seconds.max(0.001);
+    // Only an end of this side leaves a connection the last report could still go over.
+    if end.is_none() {
+        // A failure here must not turn the end of a call into an error.
+        let _ = swap.last(&mut host, &settings.timeline, &inbox);
+    }
+    swap.keep(&settings.timeline);
     host.hang_up();
     let summary = Summary {
         reason,

@@ -15,6 +15,7 @@ mod page;
 mod paint;
 mod platform;
 mod post;
+mod recordcmd;
 mod relaycmd;
 mod relaywindow;
 mod report;
@@ -42,6 +43,7 @@ use amsel_core::media::Source;
 use amsel_core::meet::Line;
 use amsel_core::net::{Reason, mailbox};
 use amsel_core::pair::Standing;
+use amsel_core::records;
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
 use amsel_core::ways::{Reach, Scout};
 use anyhow::Result;
@@ -119,6 +121,8 @@ struct Options {
     log_level: Option<debuglog::Severity>,
     log_file: Option<PathBuf>,
     timeline: Arc<Mutex<Timeline>>,
+    /// Whether reports are exchanged with the other side and kept.
+    exchange: bool,
 }
 
 /// The name of `--camera` which means the moving test picture.
@@ -132,6 +136,8 @@ enum Task {
     Contact(contactcmd::Action),
     /// Print the report of the running call.
     Report,
+    /// List or delete the reports which calls have left here.
+    Records(recordcmd::Options),
     /// No command at all: the short help.
     Nothing,
     Help,
@@ -201,6 +207,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         log_level: None,
         log_file: None,
         timeline: Arc::default(),
+        exchange: true,
     };
     let mut call = false;
     let mut args = args.into_iter().peekable();
@@ -272,6 +279,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
             }
             Short('c') | Long("camera") => o.camera = Some(value(&mut parser)?),
             Long("software") => o.software = true,
+            Long("no-reports") => o.exchange = false,
             Long("json") => o.json = true,
             Long("stats") => o.stats = true,
             Long("no-window") => o.window = false,
@@ -298,11 +306,22 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
                 o.contact = Some(name.trim().into());
             }
             Value(command) if !call && command == "report" => {
-                return match parser.next().map_err(refused)? {
-                    None => Ok(Task::Report),
-                    Some(Short('h') | Long("help")) => Ok(Task::Help),
-                    Some(other) => Err(refused(other.unexpected())),
-                };
+                let mut records = recordcmd::Options::default();
+                let mut saved = false;
+                while let Some(arg) = parser.next().map_err(refused)? {
+                    match arg {
+                        Long("saved") => saved = true,
+                        Long("delete") => records.delete = true,
+                        Short('y') | Long("yes") => records.yes = true,
+                        Short('n') | Long("dry-run") => records.dry_run = true,
+                        Short('h') | Long("help") => return Ok(Task::Help),
+                        other => return Err(refused(other.unexpected())),
+                    }
+                }
+                if (records.yes || records.dry_run) && !records.delete {
+                    return Err(gettext("--yes and --dry-run belong to “amsel report --delete”."));
+                }
+                return Ok(if saved || records.delete { Task::Records(records) } else { Task::Report });
             }
             Value(other) => {
                 let other = without_secret(&other.to_string_lossy());
@@ -361,6 +380,11 @@ fn help() {
     option("-c, --camera=DEVICE", gettext("Use this camera; “test” sends a test picture"));
     option("    --no-window", gettext("Run without a window, for tests and scripts"));
     option("    --software", gettext("Encode and decode without the GPU"));
+    option("    --no-reports", gettext("Send and keep no reports of this call by itself"));
+    option("    --saved", gettext("“report”: list the reports which calls have left here"));
+    option("    --delete", gettext("“report”: delete them, after asking"));
+    option("-y, --yes", gettext("“report --delete” without asking"));
+    option("-n, --dry-run", gettext("“report --delete”: only say what it would delete"));
     option("    --stats", gettext("Show delay, loss and rates every 5 seconds"));
     option("    --json", gettext("Print one JSON object per event"));
     option("    --log-level=LEVEL", gettext("Debug log: debug, info (default), warning, error or off"));
@@ -900,6 +924,11 @@ fn no_folder() -> String {
     )
 }
 
+/// Where the reports of both sides of each call are kept.
+fn records_folder() -> Option<std::path::PathBuf> {
+    sandbox::state_dir().map(|folder| folder.join("reports"))
+}
+
 /// Opens the way to the report of this call, or says why there will be none.
 fn open_report() -> Option<std::os::unix::net::UnixListener> {
     match report::prepare() {
@@ -978,6 +1007,7 @@ fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) 
         translations: locale_dir(),
         window: false,
         log: log.folder(),
+        records: records_folder().filter(|_| options.exchange),
     });
     report::serve(listener, options.timeline.clone());
     log.write_from_now_on();
@@ -1015,6 +1045,9 @@ impl Options {
             ask,
             remove_noise: true,
             timeline: self.timeline.clone(),
+            records: records_folder(),
+            exchange: self.exchange,
+            version: env!("CARGO_PKG_VERSION"),
         }
     }
 
@@ -1039,6 +1072,7 @@ fn main() -> ExitCode {
     let mut options = match arguments(std::env::args_os().skip(1)) {
         Ok(Task::Call(options)) => *options,
         Ok(Task::Report) => return print_report(),
+        Ok(Task::Records(records)) => return recordcmd::run(&records),
         Ok(Task::Help) => {
             help();
             return ExitCode::SUCCESS;
@@ -1061,6 +1095,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // What was chosen once, or what this version does by itself; --no-reports is for one call.
+    options.exchange &= page::reports(|name| std::env::var_os(name))
+        .unwrap_or_else(|| records::default_on(env!("CARGO_PKG_VERSION")));
     // The phone of a contact opens the page it was added with.
     if options.contact.is_none() {
         if options.window {

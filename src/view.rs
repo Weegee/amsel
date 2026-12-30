@@ -58,6 +58,8 @@ pub enum Id {
     /// A line of the open list.
     Choice(usize),
     Noise,
+    /// Whether reports are exchanged and kept.
+    Reports,
     Always,
     Hint,
     /// How the call is doing, and what happened.
@@ -181,6 +183,8 @@ pub struct Model {
     pub corner: usize,
     /// Background noise is removed from the own microphone.
     pub remove_noise: bool,
+    /// Reports are exchanged with the other side and kept.
+    pub exchange: bool,
     pub always: bool,
     pub hint: bool,
     /// The buttons and what belongs to them are there.
@@ -497,6 +501,16 @@ impl<'a> Stack<'a> {
         self.y += height;
     }
 
+    /// A checkbox in the middle of a centred column.
+    fn centred_checkbox(&mut self, id: Id, on: bool, word: String) {
+        let (x, w) = (self.x, self.w);
+        let text = self.plain(word.clone()).within(w, Align::Start);
+        let wide = (self.pen.measure(&text).0 + (self.pen.em * 1.2).round() + 16.0).min(w);
+        (self.x, self.w) = ((x + (w - wide) / 2.0).round(), wide);
+        self.checkbox(id, on, word);
+        (self.x, self.w) = (x, w);
+    }
+
     fn checkbox(&mut self, id: Id, on: bool, word: String) {
         let (accent, border, base) = (
             self.pen.theme.mark(),
@@ -718,6 +732,12 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 buttons.push((Id::ChangePage, gettext("Guest page…"), Look::Plain, tip));
             }
             stack.buttons(buttons, 20.0, Align::Middle);
+            stack.space(16.0);
+            stack.centred_checkbox(
+                Id::Reports,
+                model.exchange,
+                gettext("Exchange call reports (no picture, sound or addresses)"),
+            );
             firewall(model, pen, &mut stack, &words);
             for (n, told) in model.told.iter().enumerate() {
                 stack.space(if n == 0 { 24.0 } else { 8.0 });
@@ -1652,6 +1672,7 @@ mod tests {
             swapped: false,
             corner: 3,
             remove_noise: true,
+            exchange: true,
             always: false,
             hint: true,
             chrome: true,
@@ -2029,7 +2050,10 @@ mod tests {
                 }
                 let mut rose = 0;
                 for id in plain.reachable() {
-                    if matches!(id, Id::Microphone | Id::Camera | Id::More | Id::HangUp | Id::Own) {
+                    if matches!(
+                        id,
+                        Id::Microphone | Id::Camera | Id::More | Id::HangUp | Id::Own | Id::Reports
+                    ) {
                         continue;
                     }
                     model.focus = Some(id);

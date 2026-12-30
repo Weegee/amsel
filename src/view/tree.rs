@@ -101,6 +101,7 @@ fn control(control: &Control, panel: &Panel, model: &Model) -> Node {
     }
     match id {
         Id::Noise => (node.kind, node.on) = (Kind::Check, model.remove_noise),
+        Id::Reports => (node.kind, node.on) = (Kind::Check, model.exchange),
         Id::Always => (node.kind, node.on) = (Kind::Check, model.always),
         Id::Hint => (node.kind, node.on) = (Kind::Check, model.hint),
         Id::Only => {

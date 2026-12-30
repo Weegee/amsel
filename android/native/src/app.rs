@@ -221,6 +221,9 @@ fn run(wish: &Wish) -> Result<String> {
         meet: RefCell::new(meet),
         contacts: Default::default(),
         timeline: current.timeline.clone(),
+        records: None,
+        exchange: false,
+        version: env!("CARGO_PKG_VERSION"),
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,

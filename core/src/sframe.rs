@@ -23,6 +23,8 @@ pub const HOST_AUDIO: u8 = 2;
 pub const HOST_VIDEO: u8 = 3;
 /// The report a guest may send during the call.
 pub const GUEST_REPORT: u8 = 4;
+/// The report of the host, which only a guest reads.
+pub const HOST_REPORT: u8 = 5;
 /// Clear bytes of the first slice: its header, the kind of slice and the parameter set it uses.
 const CLEAR: usize = 3;
 

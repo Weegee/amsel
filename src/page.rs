@@ -21,13 +21,17 @@ pub enum Wrong {
 
 /// What `page=` under `[call]` in the settings file says, if it says something.
 fn setting(text: &str) -> Option<&str> {
+    value(text, "page")
+}
+
+fn value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     let (mut inside, mut found) = (false, None);
     for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
             inside = line == "[call]";
         } else if inside
             && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "page"
+            && key.trim() == name
         {
             found = Some(value.trim()).filter(|value| !value.is_empty());
         }
@@ -79,8 +83,27 @@ pub fn changeable(option: &str, env: impl Fn(&str) -> Option<OsString>) -> Optio
     Some(file)
 }
 
+/// What `reports=` under `[call]` says: whether reports are exchanged and kept. None where the
+/// settings leave it to the default.
+pub fn reports(env: impl Fn(&str) -> Option<OsString>) -> Option<bool> {
+    let text = fs::read(file(env)?).ok()?;
+    match value(&String::from_utf8_lossy(&text), "reports")? {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// The settings file, made if it is not there, for the window to write `reports=` into.
+pub fn settings_file(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let file = file(env)?;
+    fs::create_dir_all(file.parent()?).ok()?;
+    OpenOptions::new().append(true).create(true).open(&file).ok()?;
+    Some(file)
+}
+
 /// `text` with `page` under `[call]`, or without any for None; all other lines stay.
-fn with_setting(text: &str, page: Option<&str>) -> String {
+fn with_setting(text: &str, name: &str, page: Option<&str>) -> String {
     let (mut inside, mut lines, mut at) = (false, Vec::new(), None);
     for line in text.lines() {
         let trimmed = line.trim();
@@ -90,12 +113,12 @@ fn with_setting(text: &str, page: Option<&str>) -> String {
             if inside {
                 at = Some(lines.len());
             }
-        } else if !(inside && trimmed.split_once('=').is_some_and(|(key, _)| key.trim() == "page")) {
+        } else if !(inside && trimmed.split_once('=').is_some_and(|(key, _)| key.trim() == name)) {
             lines.push(line.to_string());
         }
     }
     if let Some(page) = page {
-        let line = format!("page={page}");
+        let line = format!("{name}={page}");
         match at {
             Some(at) => lines.insert(at, line),
             None => lines.extend(["[call]".to_string(), line]),
@@ -106,18 +129,41 @@ fn with_setting(text: &str, page: Option<&str>) -> String {
 
 /// Keeps `page` for the next links. The default is not written down, so that it may move.
 pub fn save(file: &Path, page: &str) -> io::Result<()> {
+    write(file, "page", Some(page).filter(|page| *page != PAGE))
+}
+
+/// Keeps what the person has chosen about reports, which an update leaves alone.
+pub fn save_reports(file: &Path, on: bool) -> io::Result<()> {
+    write(file, "reports", Some(if on { "on" } else { "off" }))
+}
+
+fn write(file: &Path, name: &str, value: Option<&str>) -> io::Result<()> {
     let text = match fs::read(file) {
         // What cannot be read as words is not rewritten.
         Ok(bytes) => String::from_utf8(bytes).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
-    fs::write(file, with_setting(&text, Some(page).filter(|page| *page != PAGE)))
+    fs::write(file, with_setting(&text, name, value))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_chosen_about_reports_stays_beside_the_page() {
+        let folder = Folder::new("reports");
+        let file = folder.0.join("amsel/amsel.conf");
+        let env = |name: &str| (name == "XDG_CONFIG_HOME").then(|| folder.0.clone().into_os_string());
+        assert_eq!(reports(env), None);
+        save(&file, "https://home.example.org/").unwrap();
+        save_reports(&file, false).unwrap();
+        assert_eq!(reports(env), Some(false));
+        save_reports(&file, true).unwrap();
+        assert_eq!(reports(env), Some(true));
+        assert_eq!(setting(&fs::read_to_string(&file).unwrap()), Some("https://home.example.org/"));
+    }
 
     /// An empty folder of its own for one test, gone when dropped.
     struct Folder(PathBuf);

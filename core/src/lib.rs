@@ -19,6 +19,7 @@ mod place;
 mod playout;
 pub mod push;
 pub mod rate;
+pub mod records;
 pub mod ring;
 pub mod servers;
 mod sframe;
