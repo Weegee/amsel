@@ -33,7 +33,7 @@ XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
 	relay/src/main.rs -
 
-.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist cache-fill
+.PHONY: build relay install uninstall check check-unit check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
 build:
 	$(CARGO) build --release --locked -j$(JOBS)
@@ -73,6 +73,7 @@ check: check-deps check-call
 	tests/cache.sh keep
 
 # Built dependencies of an earlier check, for a fresh work folder: see tests/cache.sh.
+.PHONY: cache-fill
 cache-fill:
 	tests/cache.sh fill
 
