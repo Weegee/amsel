@@ -95,15 +95,15 @@ class Relays(private val context: Context) {
     }
 
     fun key(server: Server): String? = tried {
-        val sealed = Base64.decode(kept.getString(place(server), null) ?: return null, Base64.NO_WRAP)
-        if (sealed.size <= IV) return null
+        val sealed = Base64.decode(kept.getString(place(server), null) ?: return@tried null, Base64.NO_WRAP)
+        if (sealed.size <= IV) return@tried null
         val cipher = Cipher.getInstance(CIPHER)
         cipher.init(Cipher.DECRYPT_MODE, master(), GCMParameterSpec(128, sealed, 0, IV))
         cipher.updateAAD(place(server).toByteArray())
         String(cipher.doFinal(sealed, IV, sealed.size - IV))
     }
 
-    /** One server as the core reads it, see `server` in app.rs. May ask Cloudflare, so not on the main thread. */
+    /** One server as the core reads it, see `server` in outside.rs. May ask Cloudflare, so not on the main thread. */
     fun line(server: Server, key: String? = key(server)): String {
         val access = when {
             key == null -> ""
@@ -113,7 +113,7 @@ class Relays(private val context: Context) {
         return "${server.kind}\t${server.name}\t$access"
     }
 
-    /** Everything which may help the next call, a line each, see `plan` in app.rs. */
+    /** Everything which may help the next call, a line each, see `plan` in outside.rs. */
     fun ways(): String {
         val public = if (only) emptyList() else listOf("public")
         return (public + routers() + list.map { line(it) }).joinToString("\n")
