@@ -22,11 +22,17 @@ pub const VERSION: u8 = 4;
 const PREFIX: &str = "amsel4";
 /// What follows is a TURN server: name, user and password with their lengths, and the address there.
 const TURN: u8 = 7;
+/// What follows is nothing: the caller waits for its guest at the meeting place, see `meet.rs`.
+const MEET: u8 = 8;
 /// Bytes of the seal, and of what is always behind it.
 const SEAL: usize = 12;
 const DATA: usize = 54;
 /// Bytes of an announcement: the seal, an IPv6 address and a port.
 pub const ANNOUNCED: usize = SEAL + 18;
+/// Addresses a guest may name at the meeting place, and the bytes of that: the seal and always as many
+/// addresses, so that the length tells nothing.
+pub const NAMED: usize = 3;
+pub const SAID: usize = SEAL + NAMED * 18;
 /// The ICE library panics when it has to send a longer STUN username (`is` 0.12.1, stun.rs).
 const USERNAME_MAX: usize = 128;
 
@@ -46,6 +52,8 @@ pub struct Link {
     pub addresses: Vec<SocketAddr>,
     /// Where the other side is on a TURN server, and the access to that server.
     pub seat: Option<(SocketAddr, Access)>,
+    /// Whether the other side waits at the meeting place.
+    pub meets: bool,
 }
 
 /// It holds the secret, so it never says what is in it.
@@ -73,18 +81,20 @@ impl Link {
         let (fingerprint, b) = b.split_first_chunk::<32>()?;
         let mut b = b;
         let mut addresses = Vec::new();
-        let mut seat = None;
+        let (mut seat, mut meets) = (None, false);
         while let Some(&kind) = b.first() {
             if kind == TURN && seat.is_none() {
                 b = &b[1..];
                 let access = Access { server: text(&mut b)?, user: text(&mut b)?, password: text(&mut b)? };
                 seat = Some((take(&mut b)?, access));
+            } else if kind == MEET {
+                (b, meets) = (&b[1..], true);
             } else {
                 addresses.push(take(&mut b)?);
             }
         }
         let invite = Invite::with_secret(*secret, *fingerprint);
-        (!addresses.is_empty()).then_some(Link { invite, addresses, seat })
+        (!addresses.is_empty()).then_some(Link { invite, addresses, seat, meets })
     }
 }
 
@@ -99,6 +109,10 @@ pub struct Invite {
     /// Of the announcements in the own network.
     near: hmac::Key,
     near_cover: [u8; 32],
+    /// The same for the meeting place, and the name to wait under there.
+    meet: hmac::Key,
+    meet_cover: [u8; 32],
+    topic: String,
     psk: [u8; 32],
 }
 
@@ -167,6 +181,9 @@ impl Invite {
             cover: derive(b"amsel 4 cover"),
             near: hmac::Key::new(hmac::HMAC_SHA256, &derive(b"amsel 4 near")),
             near_cover: derive(b"amsel 4 near cover"),
+            meet: hmac::Key::new(hmac::HMAC_SHA256, &derive(b"amsel 4 meet")),
+            meet_cover: derive(b"amsel 4 meet cover"),
+            topic: derive(b"amsel 4 meet place")[..16].iter().map(|b| format!("{b:02x}")).collect(),
             psk: derive(b"amsel 4 keys"),
         }
     }
@@ -210,6 +227,13 @@ impl Invite {
         URL.encode(b)
     }
 
+    /// The same if the caller waits at the meeting place.
+    pub fn fragment_to_meet(&self, addresses: &[SocketAddr], seat: Option<(SocketAddr, &Access)>) -> String {
+        let mut b = URL.decode(self.fragment(addresses, seat)).expect("just written");
+        b.push(MEET);
+        URL.encode(b)
+    }
+
     /// What a guest does, in the page as here: the counterpart of `read`, as the name the guest
     /// sends to.
     pub fn pack(&self, guest: &Guest) -> String {
@@ -250,12 +274,7 @@ impl Invite {
     /// or read it; everybody else sees random bytes.
     pub fn announce(&self, at: SocketAddr) -> [u8; ANNOUNCED] {
         let mut out = [0; ANNOUNCED];
-        let ip = match at.ip() {
-            IpAddr::V4(ip) => ip.to_ipv6_mapped(),
-            IpAddr::V6(ip) => ip,
-        };
-        out[SEAL..ANNOUNCED - 2].copy_from_slice(&ip.octets());
-        out[ANNOUNCED - 2..].copy_from_slice(&at.port().to_be_bytes());
+        out[SEAL..].copy_from_slice(&place(at));
         let (seal, data) = out.split_first_chunk_mut::<SEAL>().expect("longer than the seal");
         seal.copy_from_slice(&hmac::sign(&self.near, data).as_ref()[..SEAL]);
         Self::stream(&self.near_cover, seal, data);
@@ -268,9 +287,35 @@ impl Invite {
         let (seal, data) = data.split_first_chunk_mut::<SEAL>()?;
         Self::stream(&self.near_cover, seal, data);
         verify_slices_are_equal(&hmac::sign(&self.near, data).as_ref()[..SEAL], &seal[..]).ok()?;
-        let (ip, port) = data.split_first_chunk::<16>()?;
-        let ip = IpAddr::from(*ip).to_canonical();
-        Some(SocketAddr::new(ip, u16::from_be_bytes(port.try_into().ok()?))).filter(|at| at.port() != 0)
+        placed(data)
+    }
+
+    /// Under which name both sides meet. It is new for each link and tells nothing about it.
+    pub fn topic(&self) -> &str {
+        &self.topic
+    }
+
+    /// How a guest says at the meeting place where the internet sees it, see `meet.rs`.
+    pub fn meet(&self, places: &[SocketAddr]) -> [u8; SAID] {
+        let mut out = [0; SAID];
+        for (room, at) in out[SEAL..].chunks_mut(18).zip(places) {
+            room.copy_from_slice(&place(*at));
+        }
+        let (seal, data) = out.split_first_chunk_mut::<SEAL>().expect("longer than the seal");
+        seal.copy_from_slice(&hmac::sign(&self.meet, data).as_ref()[..SEAL]);
+        Self::stream(&self.meet_cover, seal, data);
+        out
+    }
+
+    /// Where the guest of this link says it is; nothing if this is from somebody else.
+    pub fn met(&self, said: &[u8; SAID]) -> Vec<SocketAddr> {
+        let mut data = *said;
+        let (seal, data) = data.split_first_chunk_mut::<SEAL>().expect("longer than the seal");
+        Self::stream(&self.meet_cover, seal, data);
+        if verify_slices_are_equal(&hmac::sign(&self.meet, data).as_ref()[..SEAL], &seal[..]).is_err() {
+            return Vec::new();
+        }
+        data.chunks(18).filter_map(placed).collect()
     }
 
     /// Checks the first packet of a guest.
@@ -323,6 +368,24 @@ impl Invite {
                 .map(|port| SocketAddrV4::new([data[48], data[49], data[50], data[51]].into(), port)),
         })
     }
+}
+
+/// An address as a guest seals it: 16 bytes, in which IPv4 has its place too, and the port.
+fn place(at: SocketAddr) -> [u8; 18] {
+    let ip = match at.ip() {
+        IpAddr::V4(ip) => ip.to_ipv6_mapped(),
+        IpAddr::V6(ip) => ip,
+    };
+    let mut out = [0; 18];
+    out[..16].copy_from_slice(&ip.octets());
+    out[16..].copy_from_slice(&at.port().to_be_bytes());
+    out
+}
+
+fn placed(data: &[u8]) -> Option<SocketAddr> {
+    let (ip, port) = data.split_first_chunk::<16>()?;
+    let ip = IpAddr::from(*ip).to_canonical();
+    Some(SocketAddr::new(ip, u16::from_be_bytes(port.try_into().ok()?))).filter(|at| at.port() != 0)
 }
 
 /// Random bytes as a name or password for ICE.
@@ -423,6 +486,9 @@ pub mod tests {
     use super::*;
 
     // The same values are in tests/test_page.py: both sides have to agree byte for byte.
+    const TOPIC: &str = "b0ea8590bba88e0911499f513eecc673";
+    const MET: &str =
+        "5ZmHg8EFn7WyaNFt7zYqBEhT_HnFafShKs2U87Mfp_Gw9QNFzt5p-XomYPXZsKKfte5Lkw2dO2bN7z54HsB-hfsE";
     const FRAGMENT: &str = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQ";
     const WITH_TURN: &str = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQcVdHVybi5leGFtcGxlLm9yZzozNDc4CjE3MDAwODY0MDAFc2hvcnQEwAACAsNQ";
     const PASSWORD: &str = "bu4PdA0J2Pk9jFpdigLbpFaJ";
@@ -493,6 +559,25 @@ pub mod tests {
         // What does not fit is left out, and the rest of the link works.
         assert_eq!(invite().fragment(&addresses, Some((seat, &access(&"x".repeat(256))))), FRAGMENT);
         assert_eq!(invite().password(), PASSWORD);
+    }
+
+    /// The marker of the meeting place, its name and what a guest leaves there, as in tests/test_page.py.
+    #[test]
+    fn the_meeting_place_matches_the_page() {
+        let addresses = ["192.0.2.1:40000".parse().unwrap(), "[2001:db8::1]:40001".parse().unwrap()];
+        let fragment = invite().fragment_to_meet(&addresses, None);
+        let link = Link::read(&fragment).unwrap();
+        assert!(link.meets && link.addresses == addresses && !Link::read(FRAGMENT).unwrap().meets);
+        let places = ["198.51.100.7:50001".parse().unwrap(), "[2001:db8:2::7]:50002".parse().unwrap()];
+        let said = invite().meet(&places);
+        assert_eq!((invite().topic(), crate::meet::write(&said).as_str()), (TOPIC, MET));
+        assert_eq!(link.invite.met(&said), places);
+        for at in [0, 20, SAID - 1] {
+            let mut forged = said;
+            forged[at] ^= 1;
+            assert!(link.invite.met(&forged).is_empty(), "{at}");
+        }
+        assert!(Invite::new([0; 32]).unwrap().met(&said).is_empty(), "another link");
     }
 
     #[test]

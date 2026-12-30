@@ -61,6 +61,10 @@ object Call {
     var seenBy = ""
         private set
 
+    /** The names of the public servers among them. */
+    var seenNames = ""
+        private set
+
     /** The shape of the other picture; 0 before the first one. */
     var width = 0
         private set
@@ -170,6 +174,7 @@ object Call {
         health = Health()
         relay = 0
         seenBy = ""
+        seenNames = ""
         width = 0
         height = 0
         stats = emptyList()
@@ -199,7 +204,7 @@ object Call {
         thread(name = "call") {
             // Sound and pictures leave from this thread.
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            val ways = if (joined.isEmpty()) Relays(app).ways() else ""
+            val ways = if (joined.isEmpty()) Relays(app).ways() else Relays(app).public()
             val last = Core.run(joined, page, first, trial != null, trial?.port ?: 0, ways)
             // The next call has events of its own; this one has to have read all of its.
             events.join()
@@ -279,6 +284,7 @@ object Call {
                     else -> 0
                 }
                 seenBy = said[4]
+                seenNames = said.getOrElse(6) { "" }
                 stage = Stage.WAITING
             }
             "ready" -> stage = Stage.READY
@@ -286,6 +292,11 @@ object Call {
             "connected" -> {
                 code = said[1]
                 linked = true
+                val names = said.getOrElse(3) { "" }
+                if (guest && names.isNotEmpty()) {
+                    seenBy = "public"
+                    seenNames = names
+                }
                 if (guest) talk()
             }
             "accepted" -> talk()

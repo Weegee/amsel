@@ -39,7 +39,7 @@ object Core {
     /** Where to ask Cloudflare for access with this key and what to send, two lines; null for no key. */
     external fun cloudflare(id: String, token: String): String?
 
-    /** The public server a call may ask, as the person reads it. */
+    /** The public servers a call may ask, as the person reads them. */
     external fun publicServer(): String
 
     /** Waits for the next event; null once there will be none. */

@@ -325,7 +325,12 @@ fn secrets_never_reach_the_file() {
                 sandbox: "full",
                 reach: amsel_core::ways::Reach::default(),
             });
-            printer.event(Event::Connected { milliseconds: 5, code: "445566", first: true });
+            printer.event(Event::Connected {
+                milliseconds: 5,
+                code: "445566",
+                first: true,
+                reach: amsel_core::ways::Reach::default(),
+            });
             printer.event(Event::CameraFailed(camera));
             let rule = amsel_core::trouble::rule("picture-stuck").unwrap();
             printer.event(Event::Trouble { rule, step: Step::Try("ask-keyframe") });

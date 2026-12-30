@@ -136,6 +136,8 @@ dependencies = [
  "md-5",
  "nnnoiseless",
  "rustix",
+ "rustls",
+ "rustls-native-certs",
  "serde_json",
  "sonora",
  "str0m",

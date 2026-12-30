@@ -357,8 +357,8 @@ class More(private val activity: MainActivity) {
             Call.seenBy.isEmpty() && stats.getOrNull(8) == "relay" -> activity.getString(R.string.seen_relay)
             Call.seenBy.isEmpty() -> ""
             Call.seenBy == "own" -> activity.getString(R.string.seen_own)
-            Call.seenBy == "public" -> activity.getString(R.string.seen_public, Core.publicServer())
-            Call.seenBy == "both" -> activity.getString(R.string.seen_both, Core.publicServer())
+            Call.seenBy == "public" -> activity.getString(R.string.seen_public, Call.seenNames)
+            Call.seenBy == "both" -> activity.getString(R.string.seen_both, Call.seenNames)
             else -> activity.getString(R.string.seen_guest)
         }
         shown(R.id.seen_by, seen.text.isNotEmpty())

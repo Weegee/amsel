@@ -8,7 +8,8 @@ use amsel_core::ways::{self, Check, Plan, Reach};
 
 /// What the ways from outside came to, without any address: whether a server of the person helps
 /// (“silent” and “lost” if one does not, with another way left or without), what the router did,
-/// who has seen the address of this device, and whether the TURN server is spoken to over DTLS.
+/// who has seen the address of this device, whether the TURN server is spoken to over
+/// DTLS, and the names of the public servers which have seen the address.
 pub fn told(reach: &Reach, without: bool) -> String {
     let silent = without || reach.relay == Some(false) || reach.turn == Some(false);
     let own = match (silent, reach.outside()) {
@@ -16,14 +17,14 @@ pub fn told(reach: &Reach, without: bool) -> String {
         (true, false) => "lost",
         _ => "",
     };
-    let seen = match (reach.own, reach.public) {
+    let seen = match (reach.own, reach.public || reach.meet) {
         (false, false) => "guest",
         (true, false) => "own",
         (false, true) => "public",
         (true, true) => "both",
     };
     let covered = reach.covered.map_or("", |c| if c { "dtls" } else { "bare" });
-    format!("{own}\t{}\t{seen}\t{covered}", reach.router.unwrap_or(""))
+    format!("{own}\t{}\t{seen}\t{covered}\t{}", reach.router.unwrap_or(""), reach.seen_by())
 }
 
 /// One server as the app hands it over: kind, name and what is secret, separated by tabs. For
@@ -94,8 +95,8 @@ mod tests {
     fn a_server_which_does_not_help_is_told() {
         let reach =
             |turn| Reach { turn: Some(turn), own: true, covered: turn.then_some(true), ..Default::default() };
-        assert_eq!(told(&reach(true), false), "\t\town\tdtls");
-        assert_eq!(told(&reach(false), false), "lost\t\town\t");
-        assert_eq!(told(&Reach { router: Some("pcp"), ..reach(false) }, false), "silent\tpcp\town\t");
+        assert_eq!(told(&reach(true), false), "\t\town\tdtls\t");
+        assert_eq!(told(&reach(false), false), "lost\t\town\t\t");
+        assert_eq!(told(&Reach { router: Some("pcp"), ..reach(false) }, false), "silent\tpcp\town\t\t");
     }
 }

@@ -1286,7 +1286,7 @@ def app_hosts_over_a_relay(playwright, page_url):
         app.tap("first")
         link = app.need("link", 30)
         check(call.PORT in asked and link[3] == "pcp", f"the app asks its router for the port of the call: {link[2:]}")
-        check(link[2] == "" and link[4:] == ["own", "dtls"],
+        check(link[2] == "" and link[4:] == ["own", "dtls", ""],
               f"after a restart the relay helps, over DTLS, and no public server is asked: {link[2:]}")
         page = Guests(browser, {"browser": "chromium", "size": 540}).open(f"{page_url}#{link[1].split('#', 1)[1]}")
         app.need("ringing", 40)

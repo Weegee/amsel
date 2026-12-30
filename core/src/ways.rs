@@ -18,6 +18,7 @@ use anyhow::{Context, Result};
 use aws_lc_rs::rand;
 
 use crate::cover::Cover;
+use crate::meet::RELAYS;
 use crate::place;
 use crate::turn::{self, Access, Allocation, Came};
 use crate::upnp;
@@ -61,6 +62,9 @@ pub struct Reach {
     /// Who was asked and so has seen the address of this device: servers of the user, public ones.
     pub own: bool,
     pub public: bool,
+    /// Whether this device waits at the meeting place, or has said there where it is. Its relays
+    /// have seen the address too.
+    pub meet: bool,
 }
 
 impl Reach {
@@ -68,6 +72,21 @@ impl Reach {
     pub fn outside(&self) -> bool {
         self.router.is_some() || self.relay == Some(true) || self.turn == Some(true)
     }
+
+    /// The public servers which have seen the address of this device, for the person to read.
+    pub fn seen_by(&self) -> String {
+        let stun = self.public.then(|| host(PUBLIC[0]));
+        stun.into_iter().chain(RELAYS.iter().copied().filter(|_| self.meet)).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// The public servers a call may ask, for the person to read.
+pub fn public_servers() -> String {
+    Reach { public: true, meet: true, ..Default::default() }.seen_by()
+}
+
+fn host(server: &str) -> &str {
+    server.rsplit_once(':').map_or(server, |(name, _)| name)
 }
 
 /// Who shall help. Every server is a name or an address, with a port or without.
@@ -212,11 +231,16 @@ pub fn router_at(ip: IpAddr, interface: u32) -> SocketAddr {
 
 /// Whether this can be an address on the internet. Behind a second router or in the network of
 /// a provider a router opens a port nobody outside reaches.
-fn public(ip: IpAddr) -> bool {
+pub fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => {
             let shared = a.octets()[0] == 100 && a.octets()[1] & 0xc0 == 64;
-            !(shared || a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified())
+            !(shared
+                || a.is_private()
+                || a.is_loopback()
+                || a.is_link_local()
+                || a.octets()[0] == 0
+                || a.octets()[0] >= 224)
         }
         IpAddr::V6(a) => a.octets()[0] & 0xe0 == 0x20,
     }
@@ -411,7 +435,9 @@ impl Ways {
         let relay = scout.as_ref().is_some_and(|s| s.relay);
         let turn = scout.as_ref().is_some_and(|s| s.turn);
         let own = scout.as_ref().is_some_and(|s| s.own);
-        let batch = Some(Instant::now() + SILENCE);
+        // Without a router and a server of the user there is nobody to wait for.
+        let others = scout.as_ref().is_some_and(|s| !s.gateways.is_empty() || s.own || s.inside.is_some());
+        let batch = Some(Instant::now() + if others { SILENCE } else { Duration::ZERO });
         let mut ways = Ways { scout, relay, turn, own, batch, ..Default::default() };
         if let Some(scout) = &ways.scout {
             let gateways = scout.gateways.clone();
@@ -691,6 +717,7 @@ impl Ways {
             stun: self.list.iter().any(|w| matches!(w.server, Server::Stun { .. }) && w.outside.is_some()),
             own: self.own,
             public: self.asked,
+            meet: false,
         }
     }
 }

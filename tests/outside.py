@@ -18,6 +18,15 @@ Without a case all of them run, side by side. Every case has computers of its ow
   strict    the control: routers with another port for every target, for which there is no way
   stun      the router passes a port on and tells nobody; a server of the user tells the address
   public    the same with a public server, which here is one in the container under its name
+  meet      both behind usual routers which open nothing, no relay: guest and program find each other
+            at the meeting place (core/src/meet.rs) and call directly; it sees nothing but what the
+            documents say, and nothing at all once they are connected
+  meet-native
+            the same with Amsel as the guest, and one of the two servers there is away
+  meet-turn like strict with a TURN server beside the meeting place: the call goes on over the former
+  meet-strict
+            the control: like strict with the meeting place alone, so there must be no call, and the
+            page has to say so
   turn      like strict with a TURN server, the only way there; the program speaks DTLS to it
   turn-rsa  the same, but its certificate is of a kind the program does not know, so it goes on
             without DTLS
@@ -73,7 +82,7 @@ HELPER = TARGET / "amsel-firewall"
 # The port of every call, see core/src/net.rs.
 PORT = 27843
 CASES = ("relay", "relay-v6", "home", "pcp", "upnp", "wall-relay", "wall", "closed", "strict",
-         "stun", "public", "turn", "turn-rsa", "turn-tcp", "turn-key", "vpn-host", "vpn-guest", "vpn-both",
+         "stun", "public", "meet", "meet-native", "meet-turn", "meet-strict", "turn", "turn-rsa", "turn-tcp", "turn-key", "vpn-host", "vpn-guest", "vpn-both",
          "vpn-browser", "vpn-firefox", "vpn-away", "vpn-closed", "vpn-comes", "vpn-late", "ufw", "firewalld")
 # Who has a VPN in these cases, and in the last two only later.
 VPN = {"vpn-host": ("host",), "vpn-guest": ("guest",), "vpn-both": ("host", "guest"), "vpn-browser": ("guest",),
@@ -81,20 +90,24 @@ VPN = {"vpn-host": ("host",), "vpn-guest": ("guest",), "vpn-both": ("host", "gue
 LATER = {"vpn-comes": "guest", "vpn-late": "host"}
 APART = ("vpn-away", *LATER)
 # In these cases the guest is Amsel itself.
-NATIVE = ("vpn-guest", "vpn-both", *LATER)
+NATIVE = ("vpn-guest", "vpn-both", "meet-native", *LATER)
 # What the user has set up in these cases, as in relays.conf.
 OWN = {"stun": "stun=203.0.113.2", "turn": "turn=203.0.113.2", "turn-rsa": "turn=203.0.113.2",
-       "turn-tcp": "turn=203.0.113.2", "turn-key": "turn=203.0.113.2"}
+       "turn-tcp": "turn=203.0.113.2", "turn-key": "turn=203.0.113.2",
+       "meet-turn": "turn=203.0.113.2"}
 # The key of the server's certificate; without one it knows neither TLS nor DTLS.
 CERTIFICATES = {"turn": ("ec", "-pkeyopt", "ec_paramgen_curve:P-256"), "turn-rsa": ("rsa:2048",)}
 REALM = "example.org"
 RELAYED = (*APART, "vpn-firefox")
-NO_RELAY = ("pcp", "upnp", "wall", "closed", "public", *OWN, *(set(VPN) - set(RELAYED)))
+MEET = ("meet", "meet-native", "meet-turn", "meet-strict")
+NO_RELAY = ("pcp", "upnp", "wall", "closed", "public", *OWN, *MEET, *(set(VPN) - set(RELAYED)))
 PUBLIC = "stun.cloudflare.com"
 # What the router of the program speaks, if anything.
 ROUTERS = {"pcp": "pcp", "upnp": "upnp", "wall-relay": "pcp", "wall": "upnp", "vpn-host": "upnp"}
 # Where the public server is the one of this test.
-ASKED = ("public", "vpn-host")
+ASKED = ("public", "vpn-host", *MEET)
+# The servers of the meeting place, see core/src/meet.rs, and where they are here.
+PLACES = {"offchain.pub": "203.0.113.2", "relay.hivescope.xyz": "203.0.113.3"}
 RELAY = {4: "203.0.113.2", 6: "2001:db8:ff::2"}
 
 # Lets answers in and nothing else; for the routers and for the program's own firewall.
@@ -176,6 +189,13 @@ system_uptime=yes
 uuid=00000000-0000-4000-8000-000000000001
 allow 1024-65535 0.0.0.0/0 1024-65535
 """
+
+
+# Chromium looks up a STUN server only with a name server, which is missing here: /etc/hosts does not do.
+LOOKED_UP = """const Peer = RTCPeerConnection;
+window.RTCPeerConnection = class extends Peer {
+  constructor(set) { super({...set, iceServers: JSON.parse(JSON.stringify(set.iceServers).replace('%s', '%s'))}); }
+};""" % (PUBLIC, RELAY[4])
 
 
 def run(*command, **options):
@@ -583,7 +603,7 @@ def build(net, case):
         if node == "host" and case in ROUTERS:
             net.rules(router, MINIUPNPD)
         else:
-            how = "random" if case == "strict" or case.startswith("turn") else ""
+            how = "random" if case in ("strict", "meet-strict", "meet-turn") or case.startswith("turn") else ""
             net.rules(router, NAT.format(outer="out", how=how) + "\n" + FIREWALL.format(outer="out"))
         if node == "host" and case in ("stun", "public"):
             net.on(router, "nft", "add chain ip nat pre { type nat hook prerouting priority -100; }")
@@ -612,11 +632,11 @@ def event(process, wanted, seconds):
     return None
 
 
-def own_servers(folder, server, key):
+def own_servers(folder, server, key, only=True):
     """What `amsel relay add` leaves behind, with a keyring which knows this one key."""
     path = pathlib.Path(folder)
     (path / "amsel").mkdir()
-    (path / "amsel/relays.conf").write_text(f"only={'false' if not server else 'true'}\n{server}\n")
+    (path / "amsel/relays.conf").write_text(f"only={'true' if only else 'false'}\n{server}\n")
     tool = path / "secret-tool"
     tool.write_text(f"#!/bin/sh\necho {key}\n")
     tool.chmod(0o755)
@@ -633,6 +653,41 @@ def certificate(folder, kind):
     return [f"--cert={cert}", f"--pkey={key}"]
 
 
+def meeting_place(net, case, folder):
+    """Two servers with the names of the real ones, whose certificate this process and its children trust."""
+    cert, key = f"{folder}/place.pem", f"{folder}/place.key"
+    names = ",".join(f"DNS:{name}" for name in PLACES)
+    run("openssl", "req", "-x509", "-nodes", "-days", "2", "-subj", "/CN=meeting.test", "-addext", f"subjectAltName={names}",
+        "-addext", "basicConstraints=critical,CA:FALSE", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-keyout", key, "-out", cert)
+    os.environ["SSL_CERT_FILE"] = cert
+    for address in list(PLACES.values())[:1 if case == "meet-native" else 2]:
+        if address != RELAY[4]:
+            net.address("relay", "eth0", f"{address}/24")
+        net.start("relay", sys.executable, str(ROOT / "tests/nostr.py"), address, cert, key, f"{folder}/place.log")
+
+
+def left_there(case, folder, connected):
+    """What the operators of the meeting place saw; `connected` is the time of the connection, if any."""
+    time.sleep(3)
+    seen = [json.loads(line) for line in pathlib.Path(folder, "place.log").read_text().splitlines()]
+    events, asked = [s for s in seen if "event" in s], [s for s in seen if "asks" in s]
+    here = 1 if case == "meet-native" else 2
+    names = {tag[1] for s in events for tag in s["event"]["tags"]} | {name for s in asked for name in s["asks"]["#x"]}
+    texts = [base64.urlsafe_b64decode(s["event"]["content"]) for s in events]
+    verdicts = [
+        (len(asked) == here and {s["who"] for s in asked} == {"198.51.100.2"}, f"the program waits at {len(asked)} of {here} servers"),
+        (bool(events) and all(s["refused"] is None for s in events), f"they take all {len(events)} events of the guest"),
+        ({s["who"] for s in events} == {"192.0.2.2"}, "and see its address as the sender"),
+        (len(names) == 1, "both sides use one name, and it is all which is open"),
+        ({len(x) for x in texts} == {66} and not any(bytes([192, 0, 2, 2]) in x for x in texts), "the addresses are sealed"),
+        (len({s["event"]["pubkey"] for s in events}) == len(events), "every event has a key of its own")]
+    if connected:
+        late = [s for s in events if s["at"] > connected + 1]
+        verdicts.append((not late, f"{len(late)} events come after the connection"))
+        verdicts.append((sum("came" in s for s in seen) == sum("left" in s for s in seen), "and both sides have hung up there"))
+    return verdicts
+
+
 def call(net, case):
     """Returns the verdicts of one case as pairs of (passed, text)."""
     relay, router = case not in NO_RELAY, ROUTERS.get(case)
@@ -645,7 +700,9 @@ def call(net, case):
                   f"--realm={REALM}", "--use-auth-secret", f"--static-auth-secret={key}", "--no-cli",
                   *certificate(home.name, CERTIFICATES.get(case)), f"--pidfile={home.name}/turn.pid",
                   stdout=open(ROOT / f"target/e2e/outside-{case}.log", "w"), stderr=subprocess.STDOUT)
-        own_servers(home.name, OWN.get(case, ""), "wrong" if case == "turn-key" else key)
+        own_servers(home.name, OWN.get(case, ""), "wrong" if case == "turn-key" else key, case in OWN and case not in MEET)
+        if case in MEET:
+            meeting_place(net, case, home.name)
         time.sleep(1)
     if router:
         config = tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False)
@@ -675,11 +732,13 @@ def call(net, case):
     hides = "host" in VPN.get(case, ())
     router = None if hides else router
     verdicts.append((link["router"] == router, f"the program tells what the router did: {link['router']}"))
-    turn = {"turn": True, "turn-rsa": True, "turn-tcp": True, "turn-key": False}.get(case)
+    turn = {"turn": True, "turn-rsa": True, "turn-tcp": True, "turn-key": False, "meet-turn": True}.get(case)
     verdicts.append((link["turn"] == turn, f"the program tells of the TURN server: {link['turn']}"))
     covered = case == "turn" if turn else None
     verdicts.append((link["turn_dtls"] == covered, f"the program speaks DTLS to it: {link['turn_dtls']}"))
-    verdicts.append((link["stun"] == (case == "stun" or case in ASKED), f"a STUN server was needed: {link['stun']}"))
+    verdicts.append((link["stun"] == (case == "stun" or case in ASKED and case != "meet-turn"), f"a STUN server was needed: {link['stun']}"))
+    verdicts.append((link["meet"] == (case in MEET) or case not in (*MEET, "stun", "pcp", "upnp", "relay"),
+                     f"the program waits at the meeting place: {link['meet']}"))
     if case.startswith("vpn-"):
         # Of the program with a VPN nothing but the tunnel, its way out and the private address.
         named = set(run(str(VISIT), "--addresses", input=link["url"]).stdout.split())
@@ -690,21 +749,29 @@ def call(net, case):
         wanted |= {RELAY[4]} if relay else set()
         verdicts.append((named == wanted, f"the link names {len(named & wanted)} of {len(wanted)} addresses and {len(named - wanted)} others"))
     if case in NATIVE:
-        return verdicts + native(net, case, program, link["url"])
+        verdicts += native(net, case, program, link["url"])
+        return verdicts + (left_there(case, home.name, None) if case in MEET else [])
     net.start("guest", "python3", "-m", "http.server", "8080", "--bind", "127.0.0.1", "--directory", str(ROOT / "web"),
               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
     # The link goes through stdin, where no list of processes shows it.
     guest = net.start("guest", sys.executable, __file__, "--guest", stdin=subprocess.PIPE,
                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    possible = case not in ("wall", "closed", "strict", "turn-key", "vpn-closed")
-    guest.stdin.write(json.dumps({"url": link["url"], "firefox": case == "vpn-firefox", "seconds": 20 if possible else 12}))
+    possible = case not in ("wall", "closed", "strict", "turn-key", "vpn-closed", "meet-strict")
+    guest.stdin.write(json.dumps({"url": link["url"], "firefox": case == "vpn-firefox", "meet": case in MEET,
+                                "seconds": 20 if possible else 40 if case == "meet-strict" else 12}))
     guest.stdin.close()
     connected = event(program, "connected", 25 if possible else 12)
+    since = time.time()
     if not possible:
         verdicts.append((connected is None, "there is no call without a way"))
         if case == "vpn-closed":
             verdicts.append((advised(program, "vpn-closed", 10), "the program says which setting of the VPN helps"))
+        if case == "meet-strict":
+            guest.wait(60)
+            told = json.loads(guest.stdout.read() or "{}")
+            verdicts.append((told.get("connected_ms") is None and "connect" in told.get("state", ""), f"the page says “{told.get('state')}”"))
+            verdicts += left_there(case, home.name, None)
         return verdicts
     verdicts.append((connected is not None, "the guest gets through"))
     guest.wait(40)
@@ -719,18 +786,20 @@ def call(net, case):
         came = sum(e["fps_in"] for e in stats)
         path = next((e["path"] for e in reversed(stats) if e.get("path")), None)
         expected = {"home": "local", "relay-v6": "internet-v6", "turn": "relay", "turn-rsa": "relay",
-                    "turn-tcp": "relay"}.get(case, "internet-v4")
+                    "turn-tcp": "relay", "meet-turn": "relay"}.get(case, "internet-v4")
         if case.startswith("vpn-") and case not in RELAYED:
             expected = "local"
         verdicts.append((came > 0, "the program sees the guest"))
         verdicts.append((path == expected, f"the path is {path}"))
-        if turn:
+        if turn and case not in MEET:
             # The server names its realm in the first answer, and the program in every question.
             read = pathlib.Path(heard).read_bytes()
             verdicts.append((len(read) > 100_000, f"the network carried {len(read)} bytes to and from the server"))
             verdicts.append(((REALM.encode() in read) != covered, "the network reads the questions only without DTLS"))
         if case.startswith("vpn-"):
             verdicts += through(net, case, stats)
+        if case in MEET:
+            verdicts += left_there(case, home.name, since)
         print(f"INFO     {case}: joined in {told.get('connected_ms')} ms", flush=True)
     return verdicts
 
@@ -783,6 +852,9 @@ def native(net, case, program, url):
     event(program, "ended", 10)
     stats = [e for e in program.seen if e["event"] == "stats"]
     verdicts.append((told.get("pictures", 0) >= 60, f"the guest gets {told.get('pictures', 0)} pictures"))
+    if case == "meet-native":
+        verdicts.append((told.get("path") == "internet-v4", f"the path of the guest is {told.get('path')}"))
+        return verdicts
     verdicts.append((told.get("path") == "local", f"the path of the guest is {told.get('path')}"))
     verdicts.append((told.get("interface") == "wlan", f"the guest names what it leaves through: {told.get('interface')}"))
     return verdicts + through(net, case, stats)
@@ -801,10 +873,12 @@ def guest():
             browser = playwright.firefox.launch(firefox_user_prefs=FIREFOX)
             context = browser.new_context(locale="en-US")
         else:
-            browser = playwright.chromium.launch(args=CHROMIUM)
+            browser = playwright.chromium.launch(args=[*CHROMIUM, *(["--ignore-certificate-errors"] if order["meet"] else [])])
             context = browser.new_context(locale="en-US", permissions=["camera", "microphone"])
         context.add_init_script(SMALL)
         context.add_init_script("try { localStorage.setItem('amsel-tour', '1'); } catch {}")
+        if order["meet"]:
+            context.add_init_script(LOOKED_UP)
         page = context.new_page()
         page.goto(order["url"])
         page.click("#preview", timeout=10000)
@@ -848,11 +922,11 @@ def main(arguments):
         print(f"Usage: tests/outside.py [CASE...]\nCASE is one of: {', '.join(CASES)}", file=sys.stderr)
         return 2
     (ROOT / "target/e2e").mkdir(parents=True, exist_ok=True)
-    # Only in the container: the public server is the one which this test starts.
+    # Only in the container: the public servers are the ones which this test starts.
     hosts = pathlib.Path("/etc/hosts")
     if PUBLIC not in hosts.read_text():
         with hosts.open("a") as file:
-            file.write(f"{RELAY[4]} {PUBLIC}\n")
+            file.write(f"{RELAY[4]} {PUBLIC}\n" + "".join(f"{address} {name}\n" for name, address in PLACES.items()))
     cases = arguments or list(CASES)
     if len(cases) == 1:
         return one(cases[0])

@@ -4,7 +4,8 @@
 
 The page may run its one script and use its one style sheet, nothing else. That script may start
 WebAssembly (ML-KEM, see build-mlkem.py), one worker out of its own text and the service worker
-web/sw.js (both through the policy “amsel”). Manifest, icons and font come from beside the page.
+web/sw.js (both through the policy “amsel”). It may connect to the relays of the meeting place
+(core/src/meet.rs) and to nothing else. Manifest, icons and font come from beside the page.
 web/moved/index.html, which stays at the old address of the page, may run its one script and use its one style sheet.
 Exit: 0 done or up to date, 1 the policy does not match, 2 wrong usage or an unexpected page.
 """
@@ -18,6 +19,7 @@ import sys
 
 PAGE = pathlib.Path(__file__).resolve().parent.parent / "web/index.html"
 MOVED = PAGE.parent / "moved/index.html"
+RELAYS = PAGE.parent.parent / "core/src/meet.rs"
 META = re.compile(r'(<meta http-equiv="Content-Security-Policy"\s+content=")([^"]*)(">)')
 
 
@@ -28,9 +30,18 @@ def checksum(page, tag):
     return "'sha256-" + base64.b64encode(hashlib.sha256(parts[0].encode()).digest()).decode() + "'"
 
 
+def relays():
+    """The meeting places, as the program has them. The page keeps the same list."""
+    names = re.findall(r'"([a-z0-9.-]+)"', re.search(r"RELAYS: &\[&str\] = &\[(.*?)\];", RELAYS.read_text(), re.DOTALL)[1])
+    if f"const RELAYS = [{', '.join(repr(name) for name in names)}];" not in PAGE.read_text():
+        sys.exit("page-policy: error: the page has other relays than core/src/meet.rs")
+    return " ".join(f"wss://{name}" for name in names)
+
+
 def policy(page):
     return (f"default-src 'none'; script-src {checksum(page, 'script')} 'wasm-unsafe-eval'; "
             f"worker-src 'self' blob:; style-src {checksum(page, 'style')}; "
+            f"connect-src {relays()}; "
             "img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; "
             "trusted-types amsel")
 

@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-1G78ZKHd5AweWK/7ZPBfN48RtdvDDBoCC0987OD5sWo=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-7GhoWKKw/tXr8uabQynQJc6yYrPbyRabhGWEYmh0Qbw='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-9fzL/yCRAfQ5Hvc4MHNPmZOQeezpHzPt3wFaHY5U0ww=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-7GhoWKKw/tXr8uabQynQJc6yYrPbyRabhGWEYmh0Qbw='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1714,6 +1714,12 @@ function readLink(fragment) {
   if (b.length < 72 || b[0] !== VERSION) throw new Error('link');
   const link = { secret: b.slice(1, 33), fingerprint: b.slice(33, 65), addresses: [] };
   for (let i = 65; i < b.length;) {
+    if (b[i] === 8) {
+      // The caller waits at the meeting place.
+      link.meets = true;
+      i++;
+      continue;
+    }
     if (b[i] === 7) {
       // A TURN server of the caller: its name, a user and a password for a day, then the address there.
       const texts = [];
@@ -1743,6 +1749,9 @@ async function deriveKeys(link) {
     guest: await crypto.subtle.importKey('raw', await derive('amsel 4 guest'),
       { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
     cover: await crypto.subtle.importKey('raw', await derive('amsel 4 cover'), 'AES-CTR', false, ['encrypt']),
+    meet: await crypto.subtle.importKey('raw', await derive('amsel 4 meet'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
+    meetCover: await crypto.subtle.importKey('raw', await derive('amsel 4 meet cover'), 'AES-CTR', false, ['encrypt']),
+    topic: hex((await derive('amsel 4 meet place')).slice(0, 16)),
   };
 }
 
@@ -1809,6 +1818,119 @@ async function ownAddress(peer) {
     });
   }
   return found && { ip: found[1], port: Number(found[2]) };
+}
+
+// The meeting place, see core/src/meet.rs: this page leaves there from where the internet sees it, sealed
+// with keys of the link, so that the caller can send first and its router lets the answer in. Without a
+// direct way after two seconds, and never again once connected. A server for the own address comes first.
+const RELAYS = ['offchain.pub', 'relay.hivescope.xyz'];
+const PLACES = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+const hex = bytes => Array.from(bytes, x => x.toString(16).padStart(2, '0')).join('');
+
+// Relays take only signed events (NIP-01, BIP 340 on the curve secp256k1), which browsers cannot make. The
+// signature proves nothing here, the seal does: every event has a key of its own, thrown away at once.
+const FIELD = 2n ** 256n - 2n ** 32n - 977n;
+const ORDER = 2n ** 256n - 0x14551231950b75fc4402da1732fc9bebfn;
+const BASE = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n,
+  0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n];
+const mod = (a, n = FIELD) => (a % n + n) % n;
+const whole = bytes => BigInt(`0x${hex(bytes)}`);
+const bytes32 = n => Uint8Array.from(n.toString(16).padStart(64, '0').match(/../g), x => parseInt(x, 16));
+
+function inverse(a) {
+  let [r, next, s, t] = [FIELD, mod(a), 0n, 1n];
+  while (next) {
+    const q = r / next;
+    [r, next, s, t] = [next, r - q * next, t, s - q * t];
+  }
+  return mod(s);
+}
+
+function addPoints(p, q) {
+  if (!p || !q) return p ?? q;
+  if (p[0] === q[0] && p[1] !== q[1]) return undefined;
+  const slope = p[0] === q[0] ? 3n * p[0] * p[0] * inverse(2n * p[1]) : (q[1] - p[1]) * inverse(q[0] - p[0]);
+  const x = mod(slope * slope - p[0] - q[0]);
+  return [x, mod(slope * (p[0] - x) - p[1])];
+}
+
+// A number and its point, of which BIP 340 uses the one of the two with an even y.
+function pairOf(secret) {
+  const n = mod(whole(secret), ORDER);
+  let point, power = BASE;
+  for (let rest = n; rest; rest >>= 1n) {
+    if (rest & 1n) point = addPoints(point, power);
+    power = addPoints(power, power);
+  }
+  return { number: point[1] & 1n ? ORDER - n : n, x: bytes32(point[0]) };
+}
+
+const sha256 = async (...parts) => new Uint8Array(await crypto.subtle.digest('SHA-256', concat(...parts)));
+
+async function signEvent(author, once, id) {
+  const tag = await sha256(utf8('BIP0340/challenge'));
+  const challenge = whole(await sha256(tag, tag, once.x, author.x, id));
+  return concat(once.x, bytes32(mod(once.number + challenge * author.number, ORDER)));
+}
+
+async function makeEvent(content, topic) {
+  const [author, once] = [0, 1].map(() => pairOf(crypto.getRandomValues(new Uint8Array(32))));
+  const pubkey = hex(author.x), created_at = Math.floor(Date.now() / 1000), kind = 27843, tags = [['x', topic]];
+  const id = await sha256(utf8(JSON.stringify([0, pubkey, created_at, kind, tags, content])));
+  return JSON.stringify(['EVENT', { id: hex(id), pubkey, created_at, kind, tags, content, sig: hex(await signEvent(author, once, id)) }]);
+}
+
+// Always three places of 18 bytes, so that the length tells nothing.
+async function sealPlaces(places, { meet, meetCover }) {
+  const plain = new Uint8Array(54);
+  places.slice(0, 3).forEach(({ ip, port }, i) => {
+    const text = ip.includes(':') ? ip : `::ffff:${ip.split('.').reduce((n, x) => n * 256 + Number(x), 0).toString(16).padStart(8, '0').replace(/(?=.{4}$)/, ':')}`;
+    const [head, tail] = text.split('::').map(half => half ? half.split(':') : []);
+    const words = tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+    [...words.map(word => parseInt(word, 16)), port].forEach((word, n) => plain.set([word >> 8, word & 255], 18 * i + 2 * n));
+  });
+  const seal = new Uint8Array(await crypto.subtle.sign('HMAC', meet, plain)).slice(0, 12);
+  const covered = await crypto.subtle.encrypt({ name: 'AES-CTR', counter: concat(seal, [0, 0, 0, 0]), length: 32 }, meetCover, plain);
+  return base64(concat(seal, new Uint8Array(covered))).replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+// From where the internet can see this connection, as far as the browser knows by now.
+function placesOf(peer) {
+  const found = [...peer.localDescription.sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ ([\d.]+|[\da-f:]+) (\d+) typ (?:host|srflx)/gim)]
+    .map(([, ip, port]) => ({ ip, port: Number(port) }));
+  const open = ({ ip }) => ip.includes(':') ? /^[23]/.test(ip)
+    : !LOCAL_ADDRESS.test(ip) && !/^(0|127|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|22[4-9]|2[345]\d)\./.test(ip);
+  return found.filter(open).slice(0, 3);
+}
+
+// Says at every relay where `peer` is, again every three seconds and as soon as more is known.
+function introduce(peer, keys) {
+  let content = '', sockets = [], timer;
+  const say = async socket => {
+    if (content && socket.readyState === 1) socket.send(await makeEvent(content, keys.topic));
+  };
+  const stop = () => {
+    clearInterval(timer);
+    sockets.forEach(socket => socket.close());
+    sockets = [];
+  };
+  const look = async () => {
+    const places = placesOf(peer);
+    const now = places.length ? await sealPlaces(places, keys) : '';
+    if (now === content) return;
+    content = now;
+    sockets.forEach(say);
+  };
+  const ended = () => over || connected || peer.connectionState === 'closed';
+  timer = setInterval(() => ended() ? stop() : sockets.forEach(say), 3000);
+  peer.addEventListener('connectionstatechange', () => { if (peer.connectionState === 'connected') stop(); });
+  peer.addEventListener('icecandidate', look);
+  look();
+  sockets = RELAYS.map(relay => {
+    const socket = new WebSocket(`wss://${relay}/`);
+    socket.onopen = () => say(socket);
+    return socket;
+  });
 }
 
 // The ways to the TURN server of the caller. The last one looks like any other web page to a
@@ -2404,7 +2526,7 @@ function readCode({ data, width, height }) {
 
 // The connection in use, and while it is interrupted a second one which may replace it.
 let pc, spare, media, link, keys, certificate, wake, started = false, over = false, newLink = false;
-let giveUp, detour, gone, connected = false, broken = false;
+let giveUp, detour, meeting = 0, gone, connected = false, broken = false;
 // The program sends picture and sound only once the call is accepted.
 let accepted = false;
 
@@ -2795,7 +2917,8 @@ async function reconnect(anyway = false) {
   spare = null;
   let next;
   try {
-    next = await connect(!!link.seat);
+    const early = !!link.meets && !connected;
+    next = await connect(!!link.seat && !(early && performance.now() < meeting), early);
   } catch (error) {
     console.warn(error); // The next tick tries again.
     return;
@@ -2832,9 +2955,9 @@ function changed(peer) {
   if (state === 'connected') established();
   else if (state === 'disconnected' && connected) interrupted();
   else if (state === 'failed') {
-    // The way over the server of the caller may still work; giveUp ends the waiting.
+    // The way over the server of the caller or the meeting place may still work; giveUp ends the waiting.
     // Nor may the first try end it while the browser's question is open.
-    if (!connected && (link.seat || asking)) return;
+    if (!connected && (link.seat || link.meets || asking)) return;
     if (!connected) return unreached();
     interrupted();
     reconnect();
@@ -2977,10 +3100,11 @@ function agree(peer, hello, prints) {
   };
 }
 
-// With `relayed` also over the TURN server of the caller, if there is one.
-async function connect(relayed = false) {
+// With `relayed` also over the TURN server of the caller, if there is one, with `meeting` over the meeting place.
+async function connect(relayed = false, meeting = false) {
   const hello = await makeHello();
-  const peer = new RTCPeerConnection({ iceServers: relayed ? turnServers(link.turn) : [], bundlePolicy: 'max-bundle', certificates: [certificate] });
+  const iceServers = [...meeting ? PLACES : [], ...relayed ? turnServers(link.turn) : []];
+  const peer = new RTCPeerConnection({ iceServers, bundlePolicy: 'max-bundle', certificates: [certificate] });
   peer.stream = new MediaStream();
   peer.worker = startWorker();
   peer.begun = new Promise(resolve => {
@@ -3012,6 +3136,7 @@ async function connect(relayed = false) {
   offer.local = await ownAddress(peer);
   const ufrag = await packOffer(offer, keys);
   await peer.setRemoteDescription({ type: 'answer', sdp: buildAnswer(offer, link, ufrag, keys.password, relayed) });
+  if (meeting) introduce(peer, keys);
   return peer;
 }
 
@@ -3076,7 +3201,11 @@ async function join() {
     };
   }
   // Directly first, so that no server sees a call which does not need it.
-  if (link.seat) detour = setTimeout(reconnect, 4000);
+  if (link.meets) {
+    meeting = performance.now() + 5000;
+    setTimeout(() => { if (!connected) reconnect(); }, 2000);
+  }
+  if (link.seat) detour = setTimeout(reconnect, link.meets ? 6000 : 4000);
   pc = await connect();
   show();
   $('remote').requestVideoFrameCallback?.(() => performance.mark('first-frame'));

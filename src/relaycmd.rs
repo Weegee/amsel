@@ -376,8 +376,10 @@ fn list(servers: &Servers) {
     out(&match servers.only {
         true => gettext("Public servers are off: only your own ones are asked."),
         false => fill(
-            gettext("If your router does not help, Amsel also asks {}, which then sees your IP address."),
-            &[ways::PUBLIC[0].rsplit_once(':').map_or(ways::PUBLIC[0], |(name, _)| name)],
+            gettext(
+                "If your router does not help, Amsel also asks public servers, which then see your IP address: {}",
+            ),
+            &[&ways::public_servers()],
         ),
     });
     out("");

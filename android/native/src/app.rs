@@ -14,6 +14,7 @@ use amsel_core::Trouble;
 use amsel_core::call::{self, Cause, Command, Commands, Event, Front, Mail, Message, Outcome, Settings};
 use amsel_core::link::{Invite, Link, PAGE, Refusal, Unreadable, VERSION, page_ok};
 use amsel_core::media::{Audio, Deliver, Hear, Platform, Source, Voice};
+use amsel_core::meet::Line;
 use amsel_core::net::mailbox;
 use amsel_core::servers::{Kind, Server, cloudflare};
 use amsel_core::trouble::{Step, Timeline};
@@ -118,7 +119,9 @@ impl Front for Teller {
             Event::ReportArrived => "report-sent".into(),
             Event::ReportMissed => "report-unsent".into(),
             Event::Refused(_) => return,
-            Event::Connected { code, first, .. } => format!("connected\t{code}\t{first}"),
+            Event::Connected { code, first, reach, .. } => {
+                format!("connected\t{code}\t{first}\t{}", reach.seen_by())
+            }
             Event::Ready => "ready".into(),
             Event::Ringing { .. } => "ringing".into(),
             Event::Accepted => "accepted".into(),
@@ -203,6 +206,7 @@ fn run(wish: &Wish) -> Result<String> {
     };
     // A guest needs only the servers its link names.
     let (plan, without) = plan(&wish.ways);
+    let meet = if plan.public.is_empty() { None } else { Line::threads().ok() };
     let scout = join.is_none().then(|| Scout::start(plan));
     let settings = Settings {
         page: wish.page.clone(),
@@ -214,6 +218,7 @@ fn run(wish: &Wish) -> Result<String> {
         ask: true,
         remove_noise: true,
         scout: RefCell::new(scout),
+        meet: RefCell::new(meet),
         contacts: Default::default(),
         timeline: current.timeline.clone(),
     };
@@ -327,11 +332,10 @@ pub extern "system" fn Java_de_wg_amsel_Core_cloudflare(
     env.new_string(question).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
-/// The first public server which may be asked, for the person to read.
+/// The public servers which may be asked, for the person to read.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_de_wg_amsel_Core_publicServer(env: JNIEnv, _: JObject) -> jstring {
-    let name = ways::PUBLIC[0].rsplit_once(':').map_or(ways::PUBLIC[0], |(name, _)| name);
-    env.new_string(name).map_or(std::ptr::null_mut(), JString::into_raw)
+    env.new_string(ways::public_servers()).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
 /// Prepares a call, so that commands and events of it have a place. False if the system refuses.

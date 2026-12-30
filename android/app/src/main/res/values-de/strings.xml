@@ -123,7 +123,7 @@
 
     <!-- Calls from outside and the own relays, in the words of the window on the PC. -->
     <string name="outside">Anrufe von außen</string>
-    <string name="outside_text">Automatisch: Amsel bittet deinen Router, Gäste hereinzulassen, und fragt sonst %1$s. Dieser Dienst sieht dann deine IP-Adresse. Du brauchst kein Konto.</string>
+    <string name="outside_text">Automatisch: Amsel bittet deinen Router, Gäste hereinzulassen, und fragt sonst öffentliche Server: %1$s. Sie sehen dann deine IP-Adresse. Als Gast fragt Amsel sie nur, wenn es direkt nicht geht. Du brauchst kein Konto.</string>
     <string name="outside_only">Automatisch: Amsel bittet deinen Router, Gäste hereinzulassen. Sonst fragt es nur deine eigenen Vermittler.</string>
     <string name="outside_manual">Manuell: eigene Vermittler</string>
 
@@ -168,7 +168,7 @@
     <string name="bad_key_id">Die ID eines Cloudflare-Schlüssels hat nur Buchstaben und Ziffern.</string>
     <string name="no_key">Ohne Schlüssel gibt dieser Server keinen Zugang.</string>
     <string name="relay_only">Nur eigene Vermittler verwenden</string>
-    <string name="only_off">Jetzt fragt Amsel auch %1$s, wenn dein Router nicht hilft.</string>
+    <string name="only_off">Jetzt fragt Amsel auch öffentliche Server, wenn dein Router nicht hilft: %1$s.</string>
     <string name="only_on">Jetzt fragt Amsel keinen öffentlichen Server.</string>
     <string name="only_on_none">Jetzt fragt Amsel keinen öffentlichen Server, und von deinen funktioniert keiner.</string>
 

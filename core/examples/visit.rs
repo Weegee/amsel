@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use amsel_core::link::Link;
 use amsel_core::media::Kind;
+use amsel_core::meet::Line;
 use amsel_core::net::{Happening, Host, mailbox};
 
 fn visit(link: &Link, stay: Duration) -> anyhow::Result<String> {
@@ -19,6 +20,7 @@ fn visit(link: &Link, stay: Duration) -> anyhow::Result<String> {
     let (_post, inbox) = mailbox::<()>()?;
     let begun = Instant::now();
     let (mut connected, mut failed, mut pictures) = (None, None, 0u32);
+    guest.meet(Line::threads()?);
     guest.connect()?;
     while failed.is_none() && connected.is_none_or(|at: Instant| at.elapsed() < stay) {
         for happening in guest.drive()? {

@@ -6,6 +6,13 @@ Starte den Anruf wie immer: `amsel call`. Der Link öffnet die [Gastseite](guest
 
 Amsel probiert jeden Weg selbst: dein Heimnetz, IPv6 und deinen Router, den es bittet, den Port zu öffnen. Macht der Router das nicht, fragt Amsel einen öffentlichen Server von Cloudflare, von wo das Internet dich sieht, auch wenn dein Gast am Ende bei dir zu Hause ist. Der Server erfährt deine IP-Adresse und sonst nichts.
 
+Lässt dein Router keine Gäste herein, sagen sich dein Gast und du die Adressen außerdem an einem öffentlichen Treffpunkt: zwei Server des offenen Netzes Nostr, `offchain.pub` und `relay.hivescope.xyz`. Danach ruft ihr euch direkt an. Dein Gast geht nur dorthin, wenn es nach zwei Sekunden direkt nicht klappt, und fragt vorher den Server von Cloudflare, von wo das Internet ihn sieht. Cloudflare erfährt also auch die IP-Adresse deines Gastes.
+
+- Sie sehen die Internetadressen von dir und deinem Gast, den Zeitpunkt und dass beide zusammengehören.
+- Sie sehen nicht die Adressen in der Nachricht, den Link, eure Namen oder Bild und Ton. Sobald ihr verbunden seid, geht nichts mehr dorthin.
+- Alle öffentlichen Server ausschalten, für dich und für Gäste mit deinem Link: `amsel relay only on`. Am Handy schalte unter „Manuell: eigene Vermittler“ den Schalter „Nur eigene Vermittler verwenden“ ein.
+- In den meisten Mobilfunk- und Firmennetzen hilft das nicht. Dort brauchst du einen eigenen Vermittler, siehe unten.
+
 ## Gäste durch deine Firewall lassen
 
 Läuft auf deinem Rechner ufw oder firewalld, kommen Gäste wahrscheinlich nicht herein, auch nicht im eigenen WLAN. Amsel merkt das vor dem Anruf:
@@ -55,7 +62,7 @@ Mit VPN nennt Amsel dem Gast nur deine Adresse im Heimnetz und die des VPN, nie 
 2. Wähle die Art und trage Adresse und Schlüssel ein. Der Schlüssel kommt in den Schlüsselbund deines Desktops.
 3. Drücke „Prüfen und hinzufügen“.
 
-Amsel probiert den Vermittler sofort aus und nimmt ihn nur auf, wenn er funktioniert. Mit „Nur eigene Vermittler verwenden“ fragt es nie einen öffentlichen Server.
+Amsel probiert den Vermittler sofort aus und nimmt ihn nur auf, wenn er funktioniert. Mit „Nur eigene Vermittler verwenden“ fragt es nie einen öffentlichen Server und auch nicht den Treffpunkt.
 
 Dasselbe geht im Terminal: `amsel relay add turn turn.example.org` fügt einen Vermittler hinzu, `amsel relay --help` zeigt den Rest.
 
@@ -65,7 +72,7 @@ Dasselbe geht im Terminal: `amsel relay add turn turn.example.org` fügt einen V
 2. Wähle die Art und trage Adresse und Schlüssel ein. Der Schlüssel bleibt verschlüsselt auf dem Handy.
 3. Tippe auf „Prüfen und hinzufügen“.
 
-Ohne das fragt die App deinen Router und den Server von Cloudflare, wie am Rechner. Vermittler gelten nur auf dem Gerät, auf dem du sie einträgst. Im Mobilfunk hilft meist nur `turn` oder `cloudflare`.
+Ohne das fragt die App deinen Router und die öffentlichen Server, wie am Rechner. Vermittler gelten nur auf dem Gerät, auf dem du sie einträgst. Im Mobilfunk hilft meist nur `turn` oder `cloudflare`.
 
 ### TURN-Server
 
@@ -113,6 +120,7 @@ Auf einem Mietserver sind diese Schritte noch nicht erprobt. Für einen einzelne
 
 | Wenn | Dann |
 |---|---|
+| Die Uhr deines Gastes geht mehr als 15 Minuten vor | Dein Gast stellt sie nach dem Internet; der Treffpunkt weist Nachrichten aus der Zukunft ab |
 | Dein Router öffnet Ports, aber niemand kommt durch | Vielleicht lässt deine Firewall nur Heimnetze herein: `amsel firewall allow --internet` |
 | Du hast selbst einen Port weitergeleitet | Leite den UDP-Port 27843 weiter, den Amsel immer nimmt, oder rufe mit `--port=PORT` an; findet Amsel deine öffentliche Adresse nicht, ergänze `--address=203.0.113.7` mit der, die dein Router zeigt |
 | Gäste kommen trotz „Erlauben“ nicht herein | Vielleicht weist eine eigene Regel sie vorher ab: `sudo ufw status numbered` |

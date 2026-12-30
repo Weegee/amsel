@@ -113,10 +113,12 @@ class Relays(private val context: Context) {
         return "${server.kind}\t${server.name}\t$access"
     }
 
+    /** Whether public servers may help, for a guest the only question: its other ways are in the link. */
+    fun public() = if (only) "" else "public"
+
     /** Everything which may help the next call, a line each, see `plan` in outside.rs. */
     fun ways(): String {
-        val public = if (only) emptyList() else listOf("public")
-        return (public + routers() + list.map { line(it) }).joinToString("\n")
+        return (listOf(public()) + routers() + list.map { line(it) }).joinToString("\n")
     }
 
     /**

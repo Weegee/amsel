@@ -32,14 +32,15 @@ use crate::Trouble;
 use crate::dtls::{self, Transport};
 use crate::keys::guest::{Hello, finish, hello};
 use crate::keys::{Exchange, Keys};
-use crate::link::{ANNOUNCED, Guest, Invite, Link, Refusal};
+use crate::link::{ANNOUNCED, Guest, Invite, Link, NAMED, Refusal};
 use crate::media::{Frame, Kind};
+use crate::meet::{Line, Order};
 use crate::near::{self, Ear, OPENER};
 use crate::pair::{Standing, Talk};
 use crate::place::{Kind as Interface, Place, Segment, Turned, Vpn, is_near};
 use crate::sframe::{self, Opener, Sealer};
 use crate::turn::Access;
-use crate::ways::{Heard, PATIENCE, Plan, Reach, Scout, Ways};
+use crate::ways::{Heard, PATIENCE, PUBLIC, Plan, Reach, Scout, Ways, public};
 
 /// SSRCs of what the native side sends; the guest page does not need to know them.
 const AUDIO: u32 = 0x1a11_a001;
@@ -59,6 +60,10 @@ const AGAIN: Duration = Duration::from_secs(8);
 /// A guest tries for so long without the TURN server of the link, so that no server sees a call
 /// which does not need it.
 const DETOUR: Duration = Duration::from_secs(4);
+/// The same for the public servers of the meeting place, see `meet.rs`.
+const MEET: Duration = Duration::from_secs(2);
+/// How long a guest waits for the answer of a STUN server before it names only what it knows.
+const PLACED: Duration = Duration::from_millis(1500);
 /// How long an invited guest may take to finish the handshake.
 const HANDSHAKE: Duration = Duration::from_secs(15);
 /// Silence after which a call counts as interrupted, and after which the guest may replace the
@@ -114,6 +119,16 @@ pub struct Inbox<T> {
 impl<T> Inbox<T> {
     pub fn take(&self) -> Option<T> {
         self.rx.try_recv().ok()
+    }
+
+    /// Waits for the next one, for a thread which does nothing else. None once nobody can send.
+    pub fn next(&self) -> Option<T> {
+        self.rx.recv().ok()
+    }
+
+    /// Hears the bell, so that the next `poll` waits again.
+    fn calm(&self) {
+        let _ = rustix::io::read(&*self.fd, &mut [0u8; 8]);
     }
 }
 
@@ -575,6 +590,11 @@ struct Visit {
     answer: Duration,
     again: Duration,
     detour: Duration,
+    /// Whether the other side waits at the meeting place, since when this side asks for its own
+    /// address, and what it has said there.
+    meets: bool,
+    asking: Option<Instant>,
+    said: Vec<SocketAddr>,
     /// Announcements since the last knock, and when the next one is due, see `near.rs`.
     announced: u32,
     announce: Option<Instant>,
@@ -608,6 +628,9 @@ pub struct Host {
     turned: Turned,
     /// What else leads to these sockets.
     ways: Ways,
+    /// The way to the meeting place as long as it is needed, and whether it was used.
+    line: Option<Line>,
+    met: bool,
     /// Where a guest in the own network can say where it is, and which places were named.
     ears: Vec<Ear>,
     places: HashSet<SocketAddr>,
@@ -694,6 +717,9 @@ impl Host {
             answer: ANSWER,
             again: AGAIN,
             detour: DETOUR,
+            meets: link.meets,
+            asking: None,
+            said: Vec::new(),
             announced: 0,
             announce: None,
         });
@@ -721,6 +747,8 @@ impl Host {
             named,
             turned: Turned::default(),
             ways: Ways::default(),
+            line: None,
+            met: false,
             ears,
             places: HashSet::new(),
             invite,
@@ -772,6 +800,72 @@ impl Host {
         Ok(())
     }
 
+    /// Uses the meeting place: the caller waits there from now on, unless a router or a relay lets
+    /// guests in anyway; a guest says there where it is, if it does not get through directly.
+    pub fn meet(&mut self, mut line: Line) {
+        let reach = self.ways.reach();
+        match &self.visit {
+            Some(visit) if visit.meets => self.line = Some(line),
+            None if reach.router.is_none() && reach.relay != Some(true) => {
+                line.give(Order::Listen(self.invite.topic().into()));
+                (self.line, self.met) = (Some(line), true);
+            }
+            _ => {}
+        }
+    }
+
+    /// Opens the way for guests which have said at the meeting place where they are.
+    fn welcome(&mut self, now: Instant) {
+        let Some(line) = &self.line else { return };
+        line.heard.calm();
+        // Bounded, like the packets of the call.
+        for _ in 0..64 {
+            let Some(said) = self.line.as_ref().and_then(|line| line.heard.take()) else { break };
+            for at in self.invite.met(&said) {
+                let new = !self.places.contains(&at);
+                if !public(at.ip())
+                    || !self.heralds.allow(at.ip(), now)
+                    || new && (self.places.len() >= PLACES || !self.places.insert(at))
+                {
+                    continue;
+                }
+                for (socket, own) in &self.sockets[..self.outward] {
+                    if own.is_ipv4() == at.is_ipv4() && self.place.allows(own.ip(), at.ip()) {
+                        let _ = socket.send_to(&OPENER, at);
+                    }
+                }
+            }
+        }
+    }
+
+    /// As a guest: finds out from where the internet sees this device, and says so.
+    fn introduce(&mut self, now: Instant) -> Result<()> {
+        let own = self.outward();
+        let (Some(visit), Some(line)) = (&mut self.visit, &mut self.line) else { return Ok(()) };
+        let Some(asked) = visit.asking else {
+            visit.asking = Some(now);
+            // The search for a TURN server knows its answer already, or has to stay.
+            if !visit.asked {
+                let public = PUBLIC.iter().map(|name| name.to_string()).collect();
+                self.ways = Ways::new(&own, Some(Scout::start(Plan { public, ..Default::default() })))?;
+            }
+            self.met = true;
+            return Ok(());
+        };
+        let mut places = self.ways.addresses();
+        if places.is_empty() && now < asked + PLACED {
+            return Ok(());
+        }
+        places.extend(own.into_iter().filter(|a| public(a.ip())));
+        places.dedup();
+        places.truncate(NAMED);
+        if !places.is_empty() && places != visit.said {
+            line.give(Order::Tell(self.invite.topic().into(), self.invite.meet(&places)));
+            visit.said = places;
+        }
+        Ok(())
+    }
+
     /// Where servers and routers are asked from. An address of the home network never is: with a
     /// VPN the answer would be what the VPN hides.
     fn outward(&self) -> Vec<SocketAddr> {
@@ -795,7 +889,7 @@ impl Host {
     }
 
     pub fn reach(&self) -> Reach {
-        self.ways.reach()
+        Reach { meet: self.met, ..self.ways.reach() }
     }
 
     /// Whether the link is too old to admit a guest.
@@ -844,7 +938,11 @@ impl Host {
 
     /// The part of the link after `#`.
     pub fn fragment(&self) -> String {
-        self.invite.fragment(&self.addresses(), self.ways.seat())
+        let (addresses, seat) = (self.addresses(), self.ways.seat());
+        match self.met {
+            true => self.invite.fragment_to_meet(&addresses, seat),
+            false => self.invite.fragment(&addresses, seat),
+        }
     }
 
     fn addresses(&self) -> Vec<SocketAddr> {
@@ -911,6 +1009,8 @@ impl Host {
                 // The place on the TURN server belonged to the old sockets.
                 self.ways = Ways::default();
                 visit.asked = false;
+                visit.asking = None;
+                visit.said.clear();
             }
         }
         (visit.announced, visit.announce) = (0, Some(now));
@@ -974,6 +1074,9 @@ impl Host {
             if alone {
                 self.announce();
             }
+        }
+        if alone && self.line.is_some() && now >= begun + MEET {
+            self.introduce(now)?;
         }
         let Some(visit) = &mut self.visit else { return Ok(()) };
         let late = self.call.is_some() || now >= begun + visit.detour;
@@ -1177,6 +1280,9 @@ impl Host {
         self.ask_ways()?;
         if self.listens() {
             self.listen(Instant::now());
+            if self.visit.is_none() {
+                self.welcome(Instant::now());
+            }
         }
         let mut failure = None;
         let mut buf = [0u8; 2000];
@@ -1253,6 +1359,7 @@ impl Host {
         // A call that has begun is never cut off; only waiting for a guest ends.
         if self.call.is_none() && self.session.is_none() && !self.expired && self.outdated() {
             self.expired = true;
+            self.line = None;
             out.push(Happening::Expired);
         }
         Ok(out)
@@ -1613,6 +1720,7 @@ impl Host {
             s.talk = Some(of(&keys.contact)?);
         }
         self.ways.joined();
+        self.line = None;
         (self.code, self.name) = (keys.code, keys.name);
         let (heard, fingerprint) = (Instant::now(), s.fingerprint.clone());
         match &mut self.call {
@@ -1714,13 +1822,16 @@ impl Host {
         fds.extend(self.sockets.iter().map(|(socket, _)| PollFd::new(socket, PollFlags::IN)));
         if self.listens() {
             fds.extend(self.ears.iter().map(|ear| PollFd::new(ear.socket(), PollFlags::IN)));
+            fds.extend(
+                self.line.iter().map(|line| PollFd::from_borrowed_fd(line.heard.fd.as_fd(), PollFlags::IN)),
+            );
         }
         match poll(&mut fds, Some(&timeout)) {
             Ok(_) | Err(rustix::io::Errno::INTR) => {}
             Err(e) => return Err(e).context("poll"),
         }
         if fds[0].revents().contains(PollFlags::IN) {
-            let _ = rustix::io::read(&*inbox.fd, &mut [0u8; 8]);
+            inbox.calm();
         }
         Ok(())
     }
@@ -2764,5 +2875,24 @@ mod tests {
         ] {
             assert_eq!(path_to(remote.parse().unwrap(), &own), path, "{remote}");
         }
+    }
+
+    /// The program sends first only to what a guest with the link has left, and never into a network
+    /// at home or to this computer.
+    #[test]
+    fn the_meeting_place_opens_only_ways_to_the_internet() {
+        let mut host = host();
+        assert!(!Link::read(&host.fragment()).unwrap().meets);
+        let (post, heard) = mailbox().unwrap();
+        let (tx, orders) = channel();
+        host.meet(Line::new(Box::new(move |order| tx.send(order).unwrap()), heard));
+        assert!(matches!(orders.try_recv(), Ok(Order::Listen(topic)) if topic == host.invite.topic()));
+        assert!(Link::read(&host.fragment()).unwrap().meets && host.reach().meet);
+        let places = |some: [&str; 3]| some.map(|a| a.parse::<SocketAddr>().unwrap());
+        let stranger = Invite::new([7; 32]).unwrap();
+        assert!(post.send(stranger.meet(&places(["198.51.100.1:1", "198.51.100.2:2", "198.51.100.3:3"]))));
+        assert!(post.send(host.invite.meet(&places(["192.168.1.9:4", "127.0.0.1:5", "198.51.100.7:6"]))));
+        host.welcome(Instant::now());
+        assert_eq!(host.places.iter().copied().collect::<Vec<_>>(), ["198.51.100.7:6".parse().unwrap()]);
     }
 }

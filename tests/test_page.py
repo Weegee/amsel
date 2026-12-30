@@ -16,13 +16,19 @@ import threading
 
 from playwright.sync_api import Error, sync_playwright
 
+import nostr
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# The same three values are in the tests of core/src/link.rs.
+# The same values are in the tests of core/src/link.rs.
 FRAGMENT = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQ"
 WITH_TURN = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQcVdHVybi5leGFtcGxlLm9yZzozNDc4CjE3MDAwODY0MDAFc2hvcnQEwAACAsNQ"
 # Made up by the test link; in two parts, since it only looks like a key.
 ICE_PWD = "bu4PdA0J2Pk9" + "jFpdigLbpFaJ"
 UFRAG = "amsel4rjL7VNHVpkp3j6XzbbDC3F47syw4GZiPJrTSKOj/4VfHKb+CBKW0gYIrLFSVJCO8kjMjtP6Qyzz0MI73OxBOZEw6wjoKb7UOfNnducJM85iXG3GA"
+TOPIC = "b0ea8590bba88e0911499f513eecc673"
+MET = "5ZmHg8EFn7WyaNFt7zYqBEhT_HnFafShKs2U87Mfp_Gw9QNFzt5p-XomYPXZsKKfte5Lkw2dO2bN7z54HsB-hfsE"
+# The link with the marker of the meeting place, whose kind is 8.
+WITH_PLACE = base64.urlsafe_b64encode(base64.urlsafe_b64decode(FRAGMENT + "==") + b"\x08").decode().rstrip("=")
 INCOMPLETE = "This link is incomplete. Copy it again in full."
 FRAMED = "Open this link in its own tab to join."
 # From before the secret had 256 bits, and from before the labels of the keys changed.
@@ -1428,6 +1434,27 @@ def troubles(context, url):
     page.close()
 
 
+def meeting(page):
+    """What the guest leaves at the meeting place, see core/src/meet.rs and core/src/link.rs."""
+    found = page.evaluate("""async ([with_place, without]) => {
+      const keys = await deriveKeys(readLink(with_place));
+      const places = [{ip: '198.51.100.7', port: 50001}, {ip: '2001:db8:2::7', port: 50002}];
+      const sealed = await sealPlaces(places, keys);
+      const candidate = (ip, port, type) => `a=candidate:1 1 udp 1 ${ip} ${port} typ ${type}\\r\\n`;
+      const sdp = candidate('192.168.1.2', 1, 'host') + candidate('10.64.0.1', 2, 'host') + candidate('100.64.0.1', 3, 'srflx')
+        + candidate('198.51.100.7', 4, 'srflx') + candidate('203.0.113.9', 5, 'relay') + candidate('fd00::1', 6, 'host')
+        + candidate('2001:db8::5', 7, 'host') + candidate('1234.local', 8, 'host');
+      return { marked: readLink(with_place).meets, unmarked: !!readLink(without).meets, topic: keys.topic, sealed,
+        places: placesOf({localDescription: {sdp}}).map(({port}) => port),
+        events: [await makeEvent(sealed, keys.topic), await makeEvent(sealed, keys.topic)].map(e => JSON.parse(e)[1]) };
+    }""", [WITH_PLACE, FRAGMENT])
+    check(found["marked"] and not found["unmarked"], "the page reads from the link whether the caller waits at the meeting place")
+    check((found["topic"], found["sealed"]) == (TOPIC, MET), "page and program use the same name there and the same seal")
+    check(found["places"] == [4, 7], "only addresses of the internet are left there")
+    check(all(nostr.wrong(e) is None for e in found["events"]), "the events and their signatures are what a server asks for")
+    check(len({e["pubkey"] for e in found["events"]}) == 2, "every event has a key of its own")
+
+
 def main():
     handler = functools.partial(Quiet, directory=str(ROOT / "web"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -1457,6 +1484,7 @@ def main():
             "username": "1700086400", "credential": "short"}]], "the page reads the access to a TURN server")
         password = page.evaluate("async ([f]) => (await deriveKeys(readLink(f))).password", [FRAGMENT])
         check(password == ICE_PWD, "page and program derive the same ICE password")
+        meeting(page)
         check(page.evaluate(PACK, [FRAGMENT]) == UFRAG, "page and program pack the same ICE username")
         check(page.is_visible("#preview") and page.is_hidden("#join"), "a complete link offers the preview first")
         encryption(page)

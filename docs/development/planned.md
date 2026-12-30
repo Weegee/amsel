@@ -105,11 +105,12 @@ Gebaut am 2026-12-28: ein eigenes Wayland-Fenster mit allen Ansichten ([window.m
 
 ## Wege von außen
 
-Gebaut ist die Kette aus Router, eigenen Vermittlern und öffentlichem STUN-Server, siehe [relays.md](relays.md).
+Gebaut ist die Kette aus Router, eigenen Vermittlern, öffentlichem STUN-Server und Treffpunkt, siehe [relays.md](relays.md).
 
+- Offen: Treffpunkt mit den echten Relays und mit VPN am Gerät.
 - Offen: Probe an echten Routern, im Mobilfunk, mit einem iPhone und mit einem Konto bei Cloudflare.
 - Offen: Es läuft noch kein eigener Vermittler. Einen Server mietet nur der Nutzer.
-- Idee ohne jeden Server: Der Gast schickt einen kurzen Code zurück, dann kennen beide Seiten ihre Adressen. Das bringt übliche Heimrouter zusammen, kostet aber einen Schritt mehr.
+- Idee ganz ohne Dienst, auch ohne Treffpunkt: Der Gast schickt einen kurzen Code zurück, dann kennen beide Seiten ihre Adressen. Das bringt übliche Heimrouter zusammen, kostet aber einen Schritt mehr.
 
 ## Kontakte mit einem Tipp
 

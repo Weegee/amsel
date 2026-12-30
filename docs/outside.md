@@ -6,6 +6,13 @@ Start the call as always: `amsel call`. The link opens the [guest page](guest-pa
 
 Amsel tries every way by itself: your home network, IPv6, and your router, which it asks to open the port. If the router does not, Amsel asks a public server of Cloudflare from where the internet sees you, also if your guest turns out to be at home with you. That server learns your IP address and nothing else.
 
+If your router keeps guests out, you and your guest also tell each other your addresses at a public meeting place: two servers of the open network Nostr, `offchain.pub` and `relay.hivescope.xyz`. Then you call each other directly. Your guest goes there only if there is no direct way after two seconds, and first asks the server of Cloudflare from where the internet sees them. So Cloudflare learns the IP address of your guest too.
+
+- They see the internet addresses of you and your guest and the time, and that the two belong together.
+- They do not see the addresses inside the message, the link, your names, or picture and sound. Once you are connected, nothing more goes there.
+- To switch all public servers off, for you and for guests with your link: `amsel relay only on`. On the phone, turn on “Use only your own relays” under “Manual: own relays”.
+- It does not help in most mobile and company networks. There you need a server of your own, see below.
+
 ## Let guests through your firewall
 
 If ufw or firewalld runs on your computer, it probably keeps guests out, also in your own Wi-Fi. Amsel notices this before the call:
@@ -55,7 +62,7 @@ With a VPN, Amsel tells a guest only your address in the home network and the on
 2. Choose the kind and type the address and the key. The key goes into the keyring of your desktop.
 3. Press “Check and add”.
 
-Amsel tries the server at once and adds it only if it works. With “Use only your own servers” it never asks a public server.
+Amsel tries the server at once and adds it only if it works. With “Use only your own servers” it never asks a public server, nor the meeting place.
 
 The same works in the terminal: `amsel relay add turn turn.example.org` adds a server, `amsel relay --help` shows the rest.
 
@@ -65,7 +72,7 @@ The same works in the terminal: `amsel relay add turn turn.example.org` adds a s
 2. Choose the kind and type the address and the key. The key stays encrypted on the phone.
 3. Tap “Check and add”.
 
-Without this, the app asks your router and the server of Cloudflare, as on the computer. Relays are kept on each device by itself. In mobile networks mostly only `turn` or `cloudflare` helps.
+Without this, the app asks your router and the public servers, as on the computer. Relays are kept on each device by itself. In mobile networks mostly only `turn` or `cloudflare` helps.
 
 ### TURN server
 
@@ -113,6 +120,7 @@ These steps are not tried on a rented server yet. For one call alone `--relay=HO
 
 | If | Then |
 |---|---|
+| The clock of your guest is more than 15 minutes fast | Your guest sets it by the internet; the meeting place refuses messages from the future |
 | Your router opens ports, but nobody gets through | Your firewall may let in home networks only: `amsel firewall allow --internet` |
 | You have forwarded a port yourself | Forward UDP port 27843, which Amsel always uses, or call with `--port=PORT`; if Amsel does not find your public address, add `--address=203.0.113.7` with the one your router shows |
 | Guests stay out although you have chosen “Allow” | A rule of your own may turn them away first: `sudo ufw status numbered` |

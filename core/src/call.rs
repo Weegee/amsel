@@ -18,6 +18,7 @@ use crate::measure::{Report, Snapshot};
 use crate::media::{
     Audio, Feed, Frame, Hear, Kind, NoCamera, Platform, Play, Receiving, Record, Sending, Source, Voice,
 };
+use crate::meet::Line;
 use crate::net::{End, Gate, Happening, Host, Inbox, Post, Quality, Reason};
 use crate::pair::Standing;
 use crate::playout::{Jitter, LipSync, MILLISECOND, Ring};
@@ -71,6 +72,8 @@ pub enum Event<'a> {
         milliseconds: u64,
         code: &'a str,
         first: bool,
+        /// Who has seen the address of this device by now; as a guest that is known only here.
+        reach: Reach,
     },
     /// As a guest: the own picture is there, and the person has to accept before anything goes out.
     Ready,
@@ -113,6 +116,8 @@ pub struct Settings {
     pub port: u16,
     /// Looks for ways for a guest from outside; taken by the call.
     pub scout: RefCell<Option<Scout>>,
+    /// The way to the meeting place, if public servers may be asked; taken by the call.
+    pub meet: RefCell<Option<Line>>,
     pub size: i32,
     /// The camera, the test picture or nothing.
     pub source: Source,
@@ -560,6 +565,9 @@ pub fn run<P: Platform>(
     if let Some(scout) = settings.scout.take() {
         host.open_ways(scout)?;
     }
+    if let Some(line) = settings.meet.take() {
+        host.meet(line);
+    }
     // Everything that needs a program or a new connection is open by now.
     let sandbox = platform.restrict();
     let audio = platform.audio();
@@ -626,7 +634,12 @@ pub fn run<P: Platform>(
                     watch.set("path", "up");
                     watch.timeline().connected(host.name());
                     watch.timeline().note(&ways(host.reach()));
-                    front.event(Event::Connected { milliseconds: 0, code: host.code(), first: false });
+                    front.event(Event::Connected {
+                        milliseconds: 0,
+                        code: host.code(),
+                        first: false,
+                        reach: host.reach(),
+                    });
                     gate.lost();
                     host.want_keyframe();
                     sender.keyframe();
@@ -638,7 +651,12 @@ pub fn run<P: Platform>(
                     watch.timeline().connected(host.name());
                     watch.timeline().note(&ways(host.reach()));
                     let milliseconds = host.guest_since().map_or(0, |t| t.elapsed().as_millis() as u64);
-                    front.event(Event::Connected { milliseconds, code: host.code(), first: true });
+                    front.event(Event::Connected {
+                        milliseconds,
+                        code: host.code(),
+                        first: true,
+                        reach: host.reach(),
+                    });
                     // A guest has accepted before it connected.
                     if settings.ask && settings.join.is_none() {
                         preview(&mut sender, &source, &mut camera_on, front)?;

@@ -10,6 +10,7 @@ mod icons;
 mod layers;
 mod logcmd;
 mod media;
+mod meeting;
 mod page;
 mod paint;
 mod platform;
@@ -38,10 +39,11 @@ use std::sync::{Arc, Mutex};
 use amsel_core::call::{self, Event, Front, Outcome, Summary};
 use amsel_core::link::PAGE;
 use amsel_core::media::Source;
+use amsel_core::meet::Line;
 use amsel_core::net::{Reason, mailbox};
 use amsel_core::pair::Standing;
 use amsel_core::trouble::{Level, Rule, Step, Timeline};
-use amsel_core::ways::{self, Reach, Scout};
+use amsel_core::ways::{Reach, Scout};
 use anyhow::Result;
 use gettextrs::{LocaleCategory, gettext, pgettext};
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
@@ -100,6 +102,7 @@ struct Options {
     port: u16,
     relay: Option<String>,
     scout: RefCell<Option<Scout>>,
+    meet: RefCell<Option<Line>>,
     /// Why a server of the user cannot help this call, for the window as well.
     told: Vec<String>,
     /// The settings file in which the window may change the guest page; None where `--page`, the
@@ -185,6 +188,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
         port: 0,
         relay: None,
         scout: RefCell::new(None),
+        meet: RefCell::new(None),
         told: Vec::new(),
         page_file: None,
         firewall: None,
@@ -421,14 +425,14 @@ fn path_name(path: &str) -> String {
 
 /// The way of a call, and who has seen the IP address of this device for it.
 fn way(path: &str, reach: Reach) -> String {
-    let public = ways::PUBLIC[0].rsplit_once(':').map_or(ways::PUBLIC[0], |(name, _)| name);
-    let seen = match (reach.own, reach.public) {
+    let public = reach.seen_by();
+    let seen = match (reach.own, !public.is_empty()) {
         (false, false) => gettext("Only your guest sees your IP address."),
         (true, false) => gettext("Your guest and your own server see your IP address."),
         (false, true) => gettext("Your guest and {} see your IP address."),
         (true, true) => gettext("Your guest, your own server and {} see your IP address."),
     };
-    format!("{}\n{}", path_name(path), fill(seen, &[public]))
+    format!("{}\n{}", path_name(path), fill(seen, &[&public]))
 }
 
 /// What to know before a guest comes: a server of the user which does not help. That the router
@@ -680,7 +684,7 @@ impl Front for Printer {
                 }
                 if self.json {
                     out(&serde_json::json!({"event": "link", "url": url, "sandbox": sandbox,
-                        "router": reach.router, "relay": reach.relay, "turn": reach.turn, "turn_dtls": reach.covered, "stun": reach.stun})
+                        "router": reach.router, "relay": reach.relay, "turn": reach.turn, "turn_dtls": reach.covered, "stun": reach.stun, "meet": reach.meet})
                     .to_string());
                 } else {
                     out(url);
@@ -717,7 +721,7 @@ impl Front for Printer {
                 self.event_json(serde_json::json!({"event": "refused", "reason": word}).to_string());
                 note(&text);
             }
-            Event::Connected { milliseconds, code, first } => {
+            Event::Connected { milliseconds, code, first, .. } => {
                 if first {
                     self.event_json(
                         serde_json::json!({"event": "connected", "ms": milliseconds}).to_string(),
@@ -1004,6 +1008,7 @@ impl Options {
             addresses: self.addresses.clone(),
             port: self.port,
             scout: RefCell::new(self.scout.take()),
+            meet: RefCell::new(self.meet.take()),
             size: self.size,
             source,
             contacts: RefCell::new(self.contacts.take()),
@@ -1027,6 +1032,7 @@ fn main() -> ExitCode {
     let word = words.next().filter(|_| words.next().is_none() && !std::io::stdin().is_terminal());
     match word.as_ref().and_then(|word| word.to_str()) {
         Some(post::COMMAND) => return post::run(),
+        Some(meeting::COMMAND) => return meeting::run(),
         Some(a11y::COMMAND) => return a11y::bridge(),
         _ => {}
     }
@@ -1103,6 +1109,10 @@ fn main() -> ExitCode {
     options.contacts.replace(known.standing);
     if options.port == 0 {
         options.port = known.port;
+    }
+    // The meeting place is made of public servers as well. Without it the other ways go on.
+    if !plan.public.is_empty() {
+        options.meet.replace(meeting::start().ok());
     }
     options.scout.replace(Some(Scout::start(plan)));
     let log = start_log(&options);

@@ -116,7 +116,7 @@
 
     <!-- Calls from outside and the own relays, in the words of the window on the PC. -->
     <string name="outside">Calls from outside</string>
-    <string name="outside_text">Automatic: Amsel asks your router to let guests in, and %1$s if that does not help. That service then sees your IP address. You need no account.</string>
+    <string name="outside_text">Automatic: Amsel asks your router to let guests in, and public servers if that does not help: %1$s. They then see your IP address. As a guest, Amsel asks them only if there is no direct way. You need no account.</string>
     <string name="outside_only">Automatic: Amsel asks your router to let guests in. Beyond that, it asks only your own relays.</string>
     <string name="outside_manual">Manual: own relays</string>
 
@@ -161,7 +161,7 @@
     <string name="bad_key_id">The ID of a Cloudflare key has only letters and digits.</string>
     <string name="no_key">Without a key this server gives no access.</string>
     <string name="relay_only">Use only your own relays</string>
-    <string name="only_off">Now Amsel also asks %1$s if your router does not help.</string>
+    <string name="only_off">Now Amsel also asks public servers if your router does not help: %1$s.</string>
     <string name="only_on">Now Amsel asks no public server.</string>
     <string name="only_on_none">Now Amsel asks no public server, and you have none which works.</string>
 
