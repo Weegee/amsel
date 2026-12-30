@@ -94,8 +94,7 @@ mod tests {
 
     #[test]
     fn the_docs_name_every_value_a_report_may_hold() {
-        let list: serde_json::Value =
-            serde_json::from_str(include_str!("../core/troubles.json")).unwrap();
+        let list: serde_json::Value = serde_json::from_str(include_str!("../core/troubles.json")).unwrap();
         for value in list["values"].as_array().unwrap() {
             let named = format!("`{}`", value.as_str().unwrap());
             for doc in [include_str!("../docs/troubles.md"), include_str!("../docs/de/troubles.md")] {

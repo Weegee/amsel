@@ -997,6 +997,10 @@ fn source(camera: Option<&str>) -> Source {
 fn without_window(options: &Options, signal: &AtomicUsize, log: &debuglog::Log) -> ExitCode {
     let camera = options.camera.as_deref().filter(|c| *c != TEST);
     let listener = open_report();
+    if options.exchange {
+        // There is no window which could say it.
+        note(&gettext("Both sides keep a technical report of this call; --no-reports turns that off."));
+    }
     if let Some(found) = options.firewall.filter(|found| !found.assumed) {
         note(&firewall::warning(found));
     }

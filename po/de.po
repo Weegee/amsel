@@ -2129,3 +2129,6 @@ msgstr "{} gespeicherte Berichte in {} löschen? [j/N]"
 
 msgid "Deleted {} saved reports in {}."
 msgstr "{} gespeicherte Berichte in {} gelöscht."
+
+msgid "Both sides keep a technical report of this call; --no-reports turns that off."
+msgstr "Beide Seiten behalten einen technischen Bericht dieses Anrufs; --no-reports schaltet das ab."

@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'sha256-r/qKIkqIHRyyJUaloi22x8Yquomi+OKVjFXUHUrXyLs=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-uPmQDQtz17KgMl3DGrhhSrglTKSypteEl3Dy50CQfFM='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
+  content="default-src 'none'; script-src 'sha256-j0++xEjMWPNTdRok8FKDOjgYPfWq/4JqGrT873BitIk=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'sha256-uPmQDQtz17KgMl3DGrhhSrglTKSypteEl3Dy50CQfFM='; connect-src wss://offchain.pub wss://relay.hivescope.xyz; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types amsel">
 <!-- On the home screen: without the browser around it, the picture under the status bar. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1611,8 +1611,10 @@ async function finishHello(hello, answer, psk, prints) {
   const done = concat(last, await TLS.finished(traffic, concat(transcript, last)));
   const b = await TLS.export(exporter, 'EXPORTER-amsel code', concat(hello.nonce, told.slice(1122)));
   const digits = String((b[0] * 2 ** 24 + (b[1] << 16 | b[2] << 8 | b[3])) % 1e6).padStart(6, '0');
-  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report', 'host report'].map(
+  const lanes = await Promise.all(['guest audio', 'guest video', 'host audio', 'host video', 'guest report'].map(
     async (name, kid) => frameKey(await TLS.export(exporter, `EXPORTER-amsel ${name}`, []), kid)));
+  // The numbers 5 and 6 belong to other streams, see core/src/sframe.rs.
+  lanes.push(await frameKey(await TLS.export(exporter, 'EXPORTER-amsel host report', []), 7));
   const name = [...(await TLS.export(exporter, 'EXPORTER-amsel report', [])).slice(0, 8)]
     .map(x => x.toString(16).padStart(2, '0')).join('');
   const exported = label => TLS.export(exporter, `EXPORTER-amsel ${label}`, []);
@@ -1761,7 +1763,7 @@ function frames() {
 
   self.onmessage = ({ data, ports }) => {
     if (data === 'count') return self.postMessage({ ...count });
-    if (data.told) return open(lanes[5], [], data.told).catch(() => null).then(part => ports[0].postMessage(part));
+    if (data.told) return open(lanes[7], [], data.told).catch(() => null).then(part => ports[0].postMessage(part));
     if (data.parts) {
       return Promise.all(data.parts.map(part => seal(lanes[4], [], part))).catch(() => []).then(sealed => ports[0].postMessage(sealed));
     }
