@@ -113,7 +113,6 @@ const TEST: &str = "test";
 
 #[derive(Debug)]
 enum Task {
-    Firewall(firewall::Action),
     Call(Box<Options>),
     Log(logcmd::Options),
     Relay(relaycmd::Action),
@@ -123,6 +122,7 @@ enum Task {
     Nothing,
     Help,
     Version,
+    Firewall(firewall::Action),
 }
 
 /// Cuts off everything from the first “#” on: it may be the secret of a link.
