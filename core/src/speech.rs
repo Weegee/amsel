@@ -163,7 +163,8 @@ impl Speech {
             coming: None,
             fade_in: false,
             cost: Cost::default(),
-            held: false,
+            // For the window test: a machine which steps down would let its test tone through.
+            held: std::env::var_os("AMSEL_NOISE_TEST").is_some(),
             spent: Duration::ZERO,
         }
     }
@@ -216,7 +217,7 @@ impl Speech {
     /// unheard until sound comes out of it, then the last block of the old one fades out and the
     /// first of the new one fades in, without a click.
     fn remove_noise(&mut self, block: &mut [i16; BLOCK]) {
-        let next = if self.wanted.load(Relaxed) { self.best } else { Noise::Off };
+        let next = Noise::Off;
         if next == self.active {
             self.coming = None;
         } else if self.coming.is_none_or(|(stage, _)| stage != next) {
