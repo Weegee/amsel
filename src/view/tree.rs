@@ -137,7 +137,10 @@ pub fn shown(scene: &Scene, model: &Model, title: &str) -> Shown {
         let mut count = 0;
         for (x, y, text) in words(panel) {
             // The words on and below a button are its name.
-            if panel.controls.iter().any(|c| within(c, x, y)) || controls.iter().any(|c| c.name == text.words)
+            // Nor is the name beside the logo: the window has already said it as its title.
+            if panel.controls.iter().any(|c| within(c, x, y))
+                || controls.iter().any(|c| c.name == text.words)
+                || text.words == title
             {
                 continue;
             }
