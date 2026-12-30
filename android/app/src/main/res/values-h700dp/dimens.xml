@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The logo above a page. Where there is room for it. -->
+    <dimen name="logo">88dp</dimen>
+</resources>
