@@ -78,8 +78,11 @@ class Health {
     /** The trouble which needs the person: one at a time. */
     val card get() = found.firstOrNull { it.told && it.rule.level == Level.CARD && it.rule.id != hidden }?.rule
 
-    /** The weightiest trouble the person was told of. */
-    val told get() = found.firstOrNull { it.told }?.rule
+    /** The weightiest trouble the person was told of which did not end the call. */
+    val told get() = found.firstOrNull { it.told && it.rule.level != Level.STOP }?.rule
+
+    /** What to say while waiting: any trouble told of, also why a guest was turned away. */
+    val hint get() = found.firstOrNull { it.told }?.rule
 
     fun hideCard() {
         hidden = card?.id
@@ -89,8 +92,8 @@ class Health {
     fun title(context: Context): Pair<Mood, String> {
         val rule = told ?: found.firstOrNull { it.rule.level != Level.STOP }?.rule
             ?: return Mood.GOOD to context.getString(R.string.all_well)
-        val bad = told != null && rule.level != Level.HINT
-        return (if (bad) Mood.BAD else Mood.WARN) to context.getString(rule.title)
+        val bad = told != null && rule.level == Level.CARD
+        return if (bad) Mood.BAD to context.getString(rule.technical) else Mood.WARN to context.getString(rule.title)
     }
 
     /** Every part from the own camera to the keys: its name, how it is and a word for that. */

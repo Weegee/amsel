@@ -153,7 +153,7 @@
         <item>Open the settings of this app in Android, allow camera and microphone and start again. Close other apps that use the camera.</item>
         <item>A link is meant for one call. For another call, create or ask for a new link.</item>
         <item>The links you create open a page in the browser. “Settings” on the start page shows its address; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: paste the link on the start page or share it to Amsel.</item>
-        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the two boxes about the buttons, and the address of your guest page if you changed it.</item>
+        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the boxes about the buttons and “Advanced”, the address of your guest page if you changed it, and a log of your calls of the last 14 days. The log holds numbers and words, no link, key or address. To delete it, open “How the call is doing” under “More” or in “Settings” and tap “Delete log”.</item>
     </string-array>
     <string name="hide">Hide</string>
     <string name="restart_camera">Camera off and on</string>

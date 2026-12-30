@@ -786,6 +786,84 @@ def app_is_guest(page_url):
         amsel.stop()
 
 
+def app_is_host(playwright, page_url, address, kind="chromium"):
+    """The app makes the link, a browser opens it on the guest page. WebKit for Linux stands in
+    for Safari, which only a real iPhone can show."""
+    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "de-DE")
+    app = App(port=call.PORT, films=True)
+    app.tap("first")
+    url = app.need("link", 30)[1]
+    app.picture("waiting")
+    subprocess.run(["ip", "addr", "replace", f"{address}/32", "dev", "lo"], check=True)
+    if not any(thread.name == "relay" for thread in threading.enumerate()):
+        threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
+    browser = getattr(playwright, kind).launch(args=call.WEBKIT if kind == "webkit" else call.CHROMIUM)
+    try:
+        # The host of the first browser is away, as while the link is sent with a messenger. The one of
+        # the other keeps Amsel in view.
+        away = kind == "chromium"
+        if away:
+            # Android tells the app a moment after the key that it is hidden.
+            app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
+            check(not app.filming(), "waiting for the guest while away, no camera is open")
+        opened = app.opened()
+        adb("logcat", "-b", "events", "-c")
+        page = Guests(browser, {"browser": kind, "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
+        if not app.event("ringing", 30):
+            check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
+            raise Stop
+        time.sleep(2)
+        if away:
+            seen = (app.filming(), app.opened() - opened, app.serving())
+            check(seen == (False, 0, True),
+                  f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
+            check(app.popups()[:1] == ["1"] and app.channels() == ["guest"],
+                  f"a guest who arrives while the app is away is shown over the screen: {app.popups()}, {app.channels()}")
+            app.come_back()
+            check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
+            check(soon(lambda: app.popups()[-1:] == ["0"] and app.channels() == ["guest_open"]),
+                  f"opening the app takes the pop-up back and keeps the notification: {app.popups()}, {app.channels()}")
+        else:
+            check(app.popups() == [] and app.channels() == ["guest_open"],
+                  f"a guest who arrives while the app is in view is not shown over it: {app.popups()}, {app.channels()}")
+        app.own_picture("ringing")
+        app.tap("accept")
+        code = app.need("connected", 10)[1]
+        check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture")
+        app.need("picture", 30)
+        check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
+        in_german(app)
+        camera_on_the_own_picture(app)
+        app.talk()
+        app.picture("host")
+        check(page.evaluate(CONTRAST) > 50 and not app.events("camera-failed"), "and what the back camera sees")
+        entries, frames = stats(page), frame_counts(page)
+        video, audio = rtp(entries, "inbound-rtp", "video"), rtp(entries, "inbound-rtp", "audio")
+        check(video.get("framesDecoded", 0) >= FEWEST and video["frameHeight"] > video["frameWidth"],
+              f"the page shows {video.get('framesDecoded')} upright pictures of {video.get('frameWidth')}×{video.get('frameHeight')}")
+        check(audio.get("totalAudioEnergy", 0) > 0.01, f"the page hears the app: energy {audio.get('totalAudioEnergy')}")
+        check(frames["opened"] > 0 and frames["sealed"] > 0 and frames["refused"] == 0,
+              f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
+        only_resent(frames, entries)
+        if kind == "chromium":
+            app.press("“More” opens for the report", "more", "more", "MAIN")
+            app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
+            report = shared(app, "report_share", "amsel-report.json")
+            holds_no_secret(report, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
+                            "the report of the host")
+            check('"side":"host"' in report, "it is the report of the host")
+            app.tap("advanced")
+            app.does("Back returns from it to “More”", app.back, "more", "MAIN")
+            app.does("and “More” closes", app.back, "more", "closed")
+            check(soon(lambda: app.place("live") is not None), "“Advanced” shows the values over the picture")
+            app.picture("live")
+        check(page.evaluate("pc.code") == code, "both sides show the same check code")
+        call.press(page, "#leave")
+        app.judge(kind)
+    finally:
+        browser.close()
+
+
 def holds_no_secret(words, secrets, what):
     """No link, address or check code: the promise of the report and the log of the app."""
     found = [name for name, pattern in (("a link", r"https?:|://|#"), ("an address", r"\b\d+\.\d+\.\d+\.\d+\b|::|[0-9a-f]{1,4}(:[0-9a-f]{1,4}){3}"))
@@ -847,84 +925,6 @@ def app_is_troubled(page_url):
         amsel.stop()
 
 
-def app_is_host(playwright, page_url, address, kind="chromium"):
-    """The app makes the link, a browser opens it on the guest page. WebKit for Linux stands in
-    for Safari, which only a real iPhone can show."""
-    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "de-DE")
-    app = App(port=call.PORT, films=True)
-    app.tap("first")
-    url = app.need("link", 30)[1]
-    app.picture("waiting")
-    subprocess.run(["ip", "addr", "replace", f"{address}/32", "dev", "lo"], check=True)
-    if not any(thread.name == "relay" for thread in threading.enumerate()):
-        threading.Thread(target=relay, args=(address, call.PORT), name="relay", daemon=True).start()
-    browser = getattr(playwright, kind).launch(args=call.WEBKIT if kind == "webkit" else call.CHROMIUM)
-    try:
-        # The host of the first browser is away, as while the link is sent with a messenger. The one of
-        # the other keeps Amsel in view.
-        away = kind == "chromium"
-        if away:
-            # Android tells the app a moment after the key that it is hidden.
-            app.does("the app learns that it is hidden while it waits for the guest", app.leave, "hidden")
-            check(not app.filming(), "waiting for the guest while away, no camera is open")
-        opened = app.opened()
-        adb("logcat", "-b", "events", "-c")
-        page = Guests(browser, {"browser": kind, "size": 540}).open(f"{page_url}#{url.split('#', 1)[1]}")
-        if not app.event("ringing", 30):
-            check(False, f"the page reaches the app, instead it says “{private(page.text_content('#state'))}”")
-            raise Stop
-        time.sleep(2)
-        if away:
-            seen = (app.filming(), app.opened() - opened, app.serving())
-            check(seen == (False, 0, True),
-                  f"a guest who arrives while the app is away does not open the camera, and the call stays: {seen}")
-            check(app.popups()[:1] == ["1"] and app.channels() == ["guest"],
-                  f"a guest who arrives while the app is away is shown over the screen: {app.popups()}, {app.channels()}")
-            app.come_back()
-            check(soon(lambda: app.filming() and app.opened() > opened), "back in the app the camera is on")
-            check(soon(lambda: app.popups()[-1:] == ["0"] and app.channels() == ["guest_open"]),
-                  f"opening the app takes the pop-up back and keeps the notification: {app.popups()}, {app.channels()}")
-        else:
-            check(app.popups() == [] and app.channels() == ["guest_open"],
-                  f"a guest who arrives while the app is in view is not shown over it: {app.popups()}, {app.channels()}")
-        app.own_picture("ringing")
-        app.tap("accept")
-        code = app.need("connected", 10)[1]
-        check(until(page, mark(page, "first-frame"), 30) is not None, "the page shows a first picture")
-        app.need("picture", 30)
-        check(page.evaluate(CONTRAST) > 50, "the page shows what the front camera sees")
-        in_german(app)
-        camera_on_the_own_picture(app)
-        app.talk()
-        app.picture("host")
-        check(page.evaluate(CONTRAST) > 50 and not app.events("camera-failed"), "and what the back camera sees")
-        entries, frames = stats(page), frame_counts(page)
-        video, audio = rtp(entries, "inbound-rtp", "video"), rtp(entries, "inbound-rtp", "audio")
-        check(video.get("framesDecoded", 0) >= FEWEST and video["frameHeight"] > video["frameWidth"],
-              f"the page shows {video.get('framesDecoded')} upright pictures of {video.get('frameWidth')}×{video.get('frameHeight')}")
-        check(audio.get("totalAudioEnergy", 0) > 0.01, f"the page hears the app: energy {audio.get('totalAudioEnergy')}")
-        check(frames["opened"] > 0 and frames["sealed"] > 0 and frames["refused"] == 0,
-              f"the page encrypts and decrypts all frames: {json.dumps(frames)}")
-        only_resent(frames, entries)
-        check(page.evaluate("pc.code") == code, "both sides show the same check code")
-        if kind == "chromium":
-            app.press("“More” opens for the report", "more", "more", "MAIN")
-            app.does("“How the call is doing” opens", lambda: app.tap("health_open"), "more", "HEALTH")
-            report = shared(app, "report_share", "amsel-report.json")
-            holds_no_secret(report, [("the fragment of the link", url.partition("#")[2]), ("the check code", code)],
-                            "the report of the host")
-            check('"side":"host"' in report, "it is the report of the host")
-            app.tap("advanced")
-            app.does("Back returns from it to “More”", app.back, "more", "MAIN")
-            app.does("and “More” closes", app.back, "more", "closed")
-            check(soon(lambda: app.place("live") is not None), "“Advanced” shows the values over the picture")
-            app.picture("live")
-        call.press(page, "#leave")
-        app.judge(kind)
-    finally:
-        browser.close()
-
-
 def main():
     call.OUT.mkdir(parents=True, exist_ok=True)
 
@@ -948,8 +948,8 @@ def main():
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
                                      # After the case which walks through the introduction of the first start.
                                      ("app-settings", app_keeps_the_page),
-                                     ("app-trouble", lambda: app_is_troubled(page_url)),
                                      ("app-away", lambda: app_looks_away(page_url)),
+                                     ("app-trouble", lambda: app_is_troubled(page_url)),
                                      ("app-host", lambda: app_is_host(playwright, page_url, address)),
                                      ("app-host-webkit",
                                       lambda: app_is_host(playwright, page_url, address, "webkit")),

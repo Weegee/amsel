@@ -69,6 +69,9 @@ object Call {
         private set
     /** The last values of the core, in the order of its event `stats`; see app.rs. */
     var stats = emptyList<String>()
+
+    /** The values of the event `health`, which belong to the next `stats`. */
+    private var sending = emptyList<String>()
         private set
     private var chosen = 0
     private var guest = false
@@ -143,6 +146,7 @@ object Call {
         width = 0
         height = 0
         stats = emptyList()
+        sending = emptyList()
         microphone = true
         guest = joined.isNotEmpty()
         rested = false
@@ -247,9 +251,15 @@ object Call {
                 width = said[1].toInt()
                 height = said[2].toInt()
             }
+            // Comes right before `stats`, see app.rs.
+            "health" -> {
+                sending = said.drop(1)
+                return
+            }
             "stats" -> {
                 stats = said.drop(1)
-                health.measured(stats)
+                // Counted up to the cipher, so that what `stats` gets at its end moves nothing.
+                health.measured(stats.take(14) + sending)
             }
             "camera-failed" -> {
                 camera = false

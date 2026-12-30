@@ -95,6 +95,11 @@ struct Teller(Outlet<String>);
 
 impl Front for Teller {
     fn event(&mut self, event: Event<'_>) {
+        // Ahead of `stats` and on its own, so that the places of the values there stay.
+        if let Event::Stats(s) = &event {
+            let loss = s.quality.loss_out.map_or(-1.0, |v| v * 100.0);
+            let _ = self.0.send(format!("health\t{loss}\t{}", s.cause != Cause::None));
+        }
         let text = match event {
             Event::Link { url, .. } => format!("link\t{url}"),
             Event::Trouble { rule, step } => {
@@ -114,7 +119,7 @@ impl Front for Teller {
             Event::CameraFailed(_) => "camera-failed".into(),
             Event::Expired => "expired".into(),
             Event::Stats(s) => format!(
-                "stats\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "stats\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 s.height_in,
                 s.fps_in,
                 s.kbit_in,
@@ -129,8 +134,6 @@ impl Front for Teller {
                 s.quality.transport.map_or("", |t| t.version),
                 s.quality.transport.map_or("", |t| t.group),
                 s.quality.transport.map_or("", |t| t.cipher),
-                s.quality.loss_out.map_or(-1.0, |v| v * 100.0),
-                s.cause != Cause::None,
             ),
         };
         let _ = self.0.send(text);
