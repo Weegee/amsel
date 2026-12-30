@@ -15,9 +15,22 @@ Gewählt vom Nutzer am 2026-12-30; Entwürfe und Gründe: [views/look](views/loo
 | Auswahl | `#ded8d0` | `#3a363f` | gewählter Eintrag, neutral statt rosa |
 | Aktion | `#9c2450` | `#ffb0c5` | Schalter an, Tastaturfokus |
 | Rot | `#b3261e` | `#ff8f86` | Fehler, Löschen, Ablehnen |
+| Gut | `#1a6e3e` | `#5fd68b` | Zeichen und Wort für „in Ordnung“ |
+| Warnung | `#8a5100` | `#ffc94d` | Zeichen für einen Hinweis |
 | Hauptknopf | `#ff91af` | `#ff91af` | höchstens einer je Ansicht, Text `#1c1b1f`, ohne Rand |
 
-Text hat auf jedem Grund mindestens 4,5:1, Symbole und Umrisse mindestens 3:1. Der Test `every_pair_of_colours_can_be_read` misst jedes Paar des PC-Fensters, `the_design_guide_names_the_same_colours` vergleicht diese Tabelle mit dem Code.
+Auf dem Bild des Gastes gelten, hell wie dunkel, dieselben Farben:
+
+| Rolle | Farbe |
+|---|---|
+| Runder Knopf, Grund hinter Worten | `#1b1d22`, 82 % deckend |
+| Nicht benutzbar | `#9a9ea6` |
+| Zweiter Text | `#c3c7ce` |
+| Auflegen | `#d92d20` |
+| Mikrofon oder Kamera aus | `#f7d0cd` mit Zeichen `#8c1d18` |
+| Tastaturfokus | `#ffb0c5` zwischen schwarzer und weißer Kante |
+
+Text hat auf jedem Grund mindestens 4,5:1, Symbole und Umrisse mindestens 3:1. Ein runder Knopf hebt sich nicht von jedem Bild ab; erkennbar macht ihn sein Zeichen, das 3:1 gegen den Knopf hat. Der Test `every_pair_of_colours_can_be_read` misst jedes Paar des PC-Fensters, `the_design_guide_names_the_same_colours` vergleicht diese Tabelle mit dem Code.
 
 ## PC-Fenster
 

@@ -42,10 +42,16 @@ pub fn mix(first: Colour, second: Colour, share: f64) -> Colour {
     std::array::from_fn(|n| first[n] + (second[n] - first[n]) * share)
 }
 
-pub fn faint(colour: Colour, alpha: f64) -> Colour {
+pub const fn faint(colour: Colour, alpha: f64) -> Colour {
     [colour[0], colour[1], colour[2], alpha]
 }
 
+/// Over a picture, light or dark: round buttons and what lies behind words, a button which cannot
+/// be used, words which come second, and hanging up.
+pub const NIGHT: Colour = rgb(0x1b1d22);
+pub const PALE: Colour = rgb(0x9a9ea6);
+pub const SAID: Colour = rgb(0xc3c7ce);
+pub const HANG_UP: Colour = rgb(0xd92d20);
 /// A round button of the call which is off, over any picture, and the sign on it.
 pub const OFF: Colour = rgb(0xf7d0cd);
 pub const OFF_INK: Colour = rgb(0x8c1d18);
@@ -234,7 +240,10 @@ mod tests {
         for ground in [ROSE, mix(ROSE, INK, 0.18), mix(ROSE, WHITE, 0.35)] {
             assert!(contrast(INK, ground) >= 4.5);
         }
-        assert!(contrast(OFF_INK, OFF) >= 4.5 && contrast(RING, INK) >= 4.5);
+        for (words, ground) in [(OFF_INK, OFF), (RING, INK), (SAID, NIGHT), (WHITE, NIGHT), (WHITE, HANG_UP)]
+        {
+            assert!(contrast(words, ground) >= 4.5);
+        }
     }
 
     /// The table in the guide for the design is the same one.
@@ -243,7 +252,9 @@ mod tests {
         let guide = include_str!("../docs/development/design.md");
         for dark in [false, true] {
             let t = Theme::of(dark);
-            for colour in [t.page, t.card, t.text, t.soft, t.line, t.chip, t.chosen, t.action, t.error] {
+            let own = [t.page, t.card, t.text, t.soft, t.line, t.chip, t.chosen, t.action];
+            let over = [NIGHT, PALE, SAID, HANG_UP, OFF, OFF_INK, RING, ROSE, INK];
+            for colour in own.into_iter().chain([t.error, t.success, t.warn]).chain(over) {
                 let [r, g, b] = [0, 1, 2].map(|n| (colour[n] * 255.0).round() as u8);
                 let name = format!("#{r:02x}{g:02x}{b:02x}");
                 assert!(guide.contains(&name), "{name} is missing");
