@@ -37,8 +37,8 @@ use crate::theme::Files;
 use crate::view::{self, Firewall, Go, Id, Model, PARTS, Panel, Part, Scene, Sheet, View, minutes};
 use crate::wayland::{self, Wayland};
 use crate::{
-    Options, Printer, TEST, a11y, complain, debuglog, fill, guest_report, locale_dir, open_report, outside, report,
-    sandbox, told, way,
+    Options, Printer, TEST, a11y, complain, debuglog, fill, guest_report, locale_dir, open_report, outside,
+    report, sandbox, told, way,
 };
 
 pub const APP: &str = "io.github.Weegee.Amsel";
