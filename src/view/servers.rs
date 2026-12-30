@@ -189,7 +189,8 @@ impl Stack<'_> {
             self.frame(id, at, at.h / 2.0, look, false);
             let mut text = self.plain(word);
             text.colour = mix(self.pen.theme.back, self.pen.theme.text, 0.45);
-            self.line(at.x + 10.0, at.middle().1, text);
+            let x = (at.x + (at.w - self.pen.measure(&text).0) / 2.0).round();
+            self.line(x, at.middle().1, text);
             self.control(id, at, true, tip);
         } else {
             self.button(id, at, &word, look, tip);

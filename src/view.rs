@@ -1283,7 +1283,10 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
             scene.scroll[0] = scrolled(&mut stack, inner, room, model.scroll[0]);
             stack.y = room.y + room.h + 12.0;
             let mut buttons = vec![close(Id::CloseSheet)];
-            if !help {
+            // Alone it is the one which matters.
+            if help {
+                buttons[0].2 = Look::Suggested;
+            } else {
                 let word = if model.copied { gettext("Copied") } else { gettext("Copy the report") };
                 buttons.insert(0, (Id::Report, word, Look::Suggested, String::new()));
             }
@@ -1730,6 +1733,36 @@ mod tests {
                 assert_eq!(rose, 1, "{name}");
             }
         }
+    }
+
+    #[test]
+    fn the_only_button_of_the_help_is_rose() {
+        let pen = Pen::new(Theme::default());
+        let mut model = model(View::Call);
+        model.sheet = Some(Sheet::Help);
+        let scene = scene(&model, &pen, (960, 640));
+        assert_eq!(scene.reachable(), [Id::CloseSheet]);
+        let close = scene.control(Id::CloseSheet).expect("the button").at;
+        let mut items = scene.panels.iter().flat_map(|p| &p.items);
+        assert!(items.any(|i| matches!(i, Item::Box { at, fill, .. } if *at == close && *fill == ROSE)));
+    }
+
+    #[test]
+    fn the_word_of_a_waiting_button_stays_in_its_middle() {
+        let pen = Pen::new(Theme::default());
+        let mut model = model(View::Servers);
+        model.servers = Some(servers::Page { busy: true, ..Default::default() });
+        let scene = scene(&model, &pen, (960, 640));
+        let at = scene.control(Id::Add).expect("the button").at;
+        let mut items = scene.panels.iter().flat_map(|p| &p.items);
+        let (x, text) = items
+            .find_map(|item| match item {
+                Item::Text { x, y, text } if at.contains((*x + 1.0, *y + 1.0)) => Some((*x, text)),
+                _ => None,
+            })
+            .expect("its word");
+        let (left, right) = (x - at.x, at.x + at.w - x - pen.measure(text).0);
+        assert!((left - right).abs() <= 1.0, "{left} left, {right} right");
     }
 
     #[test]
