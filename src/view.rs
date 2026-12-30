@@ -15,7 +15,9 @@ use crate::health::{self, Health, Mood};
 use crate::paint::{Align, Item, Pen, Rect, Text};
 use crate::sheet::{self, STEPS};
 use crate::sound::Device;
-use crate::theme::{BLACK, Colour, INK, OFF, OFF_INK, RING, ROSE, Theme, WHITE, faint, mix, rgb};
+use crate::theme::{
+    BLACK, Colour, HANG_UP, INK, NIGHT, OFF, OFF_INK, PALE, RING, ROSE, SAID, Theme, WHITE, faint, mix,
+};
 use crate::{fill, icons};
 
 /// The own picture with its border.
@@ -34,9 +36,11 @@ const DIGITS: f64 = 2.0;
 /// Corners of a field or an entry, of a group of rows, and of a sheet.
 const CORNERS: [f64; 3] = [8.0, 10.0, 16.0];
 const MARGIN: f64 = L;
+/// How wide words, link and hints of a page are, in letters.
+const COLUMN: f64 = 56.0;
 const ROUND: f64 = 58.0;
 /// Behind words and signs on a picture.
-const BADGE: Colour = [20.0 / 255.0, 22.0 / 255.0, 26.0 / 255.0, 0.82];
+const BADGE: Colour = faint(NIGHT, 0.82);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -611,7 +615,8 @@ impl<'a> Stack<'a> {
         let mut word = self.plain(line.word);
         let mut value = Text { colour: theme.soft, ..self.plain(value) };
         let (word_w, value_w) = (self.pen.measure(&word).0, self.pen.measure(&value).0);
-        let beside = value.words.is_empty() || word_w + XL + value_w + sign <= w;
+        let fits = word_w + XL + value_w + sign <= w && !value.words.contains('\n');
+        let beside = value.words.is_empty() || fits;
         if !beside || word_w + sign > w {
             word = word.within(w - sign, Align::Start);
         }
@@ -697,7 +702,7 @@ impl<'a> Stack<'a> {
 
     /// A hint on a ground of its own: a sign, what it is about, and what can be done.
     fn notice(&mut self, mood: Option<Mood>, words: String, buttons: Vec<(Id, String, Look, String)>) {
-        let wide = (self.pen.letter * 56.0).min(self.w).round();
+        let wide = (self.pen.letter * COLUMN).min(self.w).round();
         let x = (self.x + (self.w - wide) / 2.0).round();
         let mut inner = Stack::new(self.pen, self.model, x + L, wide - 2.0 * L);
         inner.y = self.y + M;
@@ -781,15 +786,14 @@ impl<'a> Stack<'a> {
         let theme = &self.pen.theme;
         let hover = self.model.hover == Some(id);
         let pressed = self.model.pressed == Some(id) || (id == Id::More && self.model.menu);
-        let night = rgb(0x1b1d22);
         match () {
-            _ if id == Id::HangUp => (rgb(if hover { 0xb42318 } else { 0xd92d20 }), WHITE),
-            _ if !face.enabled && over => (faint(night, 0.45), rgb(0x9a9ea6)),
+            _ if id == Id::HangUp => (if hover { mix(HANG_UP, BLACK, 0.17) } else { HANG_UP }, WHITE),
+            _ if !face.enabled && over => (faint(NIGHT, 0.45), PALE),
             _ if !face.enabled => (mix(theme.card, theme.text, 0.05), mix(theme.card, theme.text, 0.5)),
             _ if face.off => (OFF, OFF_INK),
-            _ if over && pressed => (mix(night, WHITE, 0.28), WHITE),
-            _ if over && hover => (mix(night, WHITE, 0.18), WHITE),
-            _ if over => (faint(night, 0.82), WHITE),
+            _ if over && pressed => (mix(NIGHT, WHITE, 0.28), WHITE),
+            _ if over && hover => (mix(NIGHT, WHITE, 0.18), WHITE),
+            _ if over => (faint(NIGHT, 0.82), WHITE),
             _ if pressed => (mix(theme.chip, theme.text, 0.16), theme.text),
             _ if hover => (mix(theme.chip, theme.text, 0.08), theme.text),
             _ => (theme.chip, theme.text),
@@ -967,7 +971,7 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         scene.panels.push(panel(Part::Base, window, before.items, before.controls));
         return;
     }
-    let column = pen.letter * 56.0;
+    let column = pen.letter * COLUMN;
     let words = |stack: &Stack, what: String| {
         let mut text = stack.plain(what);
         (text.width, text.colour) = (Some(column), stack.dimmed());
@@ -1071,7 +1075,7 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
 fn link(pen: &Pen, stack: &mut Stack) {
     let url = &stack.model.url;
     let shown = if url.is_empty() { "…".into() } else { shown(url) };
-    let wide = (pen.letter * 50.0).min(stack.w).round();
+    let wide = (pen.letter * COLUMN).min(stack.w).round();
     let mut text = stack.plain(shown.trim_start_matches("https://"));
     text.colour = stack.dimmed();
     let high = pen.measure(&text).1 + 2.0 * S;
@@ -1178,7 +1182,7 @@ fn own_panel(model: &Model, pen: &Pen, at: Rect, tells: bool) -> Panel {
     own.live = model.camera && model.own_picture;
     if !own.live {
         let edge = Some((2.0, faint(WHITE, 0.55)));
-        own.items.push(Item::Box { at, radius: 12.0, fill: rgb(0x15171b), border: edge });
+        own.items.push(Item::Box { at, radius: 12.0, fill: NIGHT, border: edge });
         if !model.camera {
             let text = Text::new(gettext("Camera off"), WHITE);
             let (w, h) = pen.measure(&text);
@@ -1245,7 +1249,7 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     if model.swapped {
         let large = contain(window, (OWN.0 as i32 - 4, OWN.1 as i32 - 4));
         scene.panels.push(own_panel(model, pen, large, false));
-        let edge = Some((2.0, rgb(0x9a9ea6)));
+        let edge = Some((2.0, PALE));
         let ring = Item::Box { at: place, radius: 2.0, fill: faint(BLACK, 0.0), border: edge };
         scene.panels.push(panel(Part::Frame, place, vec![ring], vec![own_control(place)]));
         scene.video = Some(place.grown(-2.0));
@@ -1284,11 +1288,7 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
 
 /// The colour of a sign on a dark ground.
 fn tint(mood: Mood) -> Colour {
-    rgb(match mood {
-        Mood::Good => 0x5fd68b,
-        Mood::Warn => 0xffc94d,
-        Mood::Bad => 0xff8a80,
-    })
+    shade(&Theme::of(true), mood)
 }
 
 /// The colour of a sign on the ground of the window.
@@ -1357,7 +1357,7 @@ fn live(model: &Model, pen: &Pen, window: Rect, end: f64) -> Option<Panel> {
     let room = end - y - 20.0;
     let height = pen.measure(&Text::new("X", WHITE)).1 + 4.0;
     let rows = model.health.rows();
-    let grey = rgb(0xc3c7ce);
+    let grey = SAID;
     let name = |row: &health::Row| Text::new(row.name.clone(), grey);
     let names = rows.iter().map(|row| pen.measure(&name(row)).0).fold(0.0, f64::max) + 14.0;
     if !rows.is_empty() {
@@ -1800,7 +1800,8 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     ];
     inner.group(Some(gettext("Help")), help);
     inner.y -= L;
-    let tall = inner.y.min(window.h - 40.0);
+    // Hanging up stays in sight, but on a very low window the rows need the room more.
+    let tall = inner.y.min((more.y - M - M - 20.0).max(200.0)).min(window.h - 40.0);
     let top = (more.y - M - M - tall).max(20.0).round();
     let mut stack = Stack::new(pen, model, left, wide);
     scene.scroll[0] = scrolled(&mut stack, inner, Rect::new(left, top, wide, tall), model.scroll[0]);

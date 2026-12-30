@@ -690,8 +690,11 @@ impl App {
             Notice::Expired => self.model.expired = true,
             Notice::Firewall(true) => {
                 self.model.firewall = Some(Firewall::Done);
-                self.model.focus =
-                    Some(Id::Copy).filter(|_| self.model.view == View::Wait).or(self.model.focus);
+                // Only from the button which is gone now, not out of the settings or a sheet.
+                let link = self.model.view == View::Wait && !self.model.settings;
+                if link && self.model.sheet.is_none() {
+                    self.model.focus = Some(Id::Copy);
+                }
             }
             Notice::Firewall(false) => self.model.firewall = Some(Firewall::Failed),
             Notice::Code(code) => {

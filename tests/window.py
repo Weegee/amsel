@@ -1034,8 +1034,12 @@ def own_servers(desktop, page_url, theme):
         time.sleep(1.5)
         desktop.keys("-k", "Escape")
         desktop.shot(f"{theme}-17-silent-server")
-        # The first Tab only shows where the keyboard is.
-        desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "space")
+        # Not by a count of Tabs, which every new button would change.
+        for _ in range(12):
+            if (amsel.seen("focus") or [{}])[-1].get("widget") == "showservers":
+                break
+            desktop.keys("-k", "Tab")
+        desktop.keys("-k", "space")
         wait_for("a call opens the window for the servers", lambda: "Eigene Vermittler" in windows())
         time.sleep(1)
         desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
