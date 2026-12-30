@@ -246,6 +246,21 @@ def leaks(net, node):
     return next(o["counter"]["packets"] for o in told["nftables"] if "counter" in o)
 
 
+# Settings, locks and the bus of the system of its own: a firewall which another case has turned on
+# would otherwise be seen by the program and by the helper.
+APART = ["unshare", "--mount", "--propagation", "private", "sh", "-ec", """
+mount -t tmpfs tmpfs /run
+for folder in /etc/ufw /etc/firewalld; do
+    kept=$(mktemp -d)
+    cp -a "$folder/." "$kept"
+    mount -t tmpfs tmpfs "$folder"
+    cp -a "$kept/." "$folder"
+    rm -r "$kept"
+done
+exec "$@"
+""", "apart"]
+
+
 def walled(net, case):
     """The program behind a firewall of the desktop, and a guest beside it."""
     net.add("host", "guest")
@@ -681,7 +696,9 @@ def main(arguments):
     results, waiting, running = [], list(cases), []
     while waiting or running:
         while waiting and len(running) < 3:
-            running.append(subprocess.Popen([sys.executable, __file__, waiting.pop(0)]))
+            case = waiting.pop(0)
+            apart = APART if case in ("ufw", "firewalld") else []
+            running.append(subprocess.Popen([*apart, sys.executable, __file__, case]))
         results += [p.returncode for p in running if p.poll() is not None]
         running = [p for p in running if p.returncode is None]
         time.sleep(0.1)
