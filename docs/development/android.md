@@ -11,6 +11,7 @@ Stand 2026-12-30.
 - Emulator und Gegenseite laufen in zwei Containern mit einem gemeinsamen Netz ohne Ausgang (`tests/app-call.sh`).
 - Testbild und Testton gibt es nur im Debug-APK (`android/app/src/debug/`).
 - Release: `.github/workflows/release.yml` baut, signiert und hängt `amsel-VERSION.apk` (nur `arm64-v8a`) an das GitHub-Release. Ohne die Geheimnisse `AMSEL_*` entfällt das APK mit einer Warnung.
+- Updates: `Updates.kt` liest das Ziel der Weiterleitung von `releases/latest` (Tag `vX.Y.Z`), lädt `amsel-X.Y.Z.apk.sha256` und das APK und gibt es einer `PackageInstaller`-Sitzung. Die Adresse ist in `src/release/` fest; nur der Debug-Bau nimmt eine aus `files/update-source`, für `tests/app_update.py` mit den APKs aus `tests/apk.sh`. Der Name der Dateien im Release und der Signaturschlüssel dürfen sich nicht ändern, sonst findet oder installiert keine ausgelieferte App mehr ein Update.
 - Die App heißt `de.wg.amsel`; `versionCode` ist MAJOR*10000 + MINOR*100 + PATCH aus `Cargo.toml`.
 
 ## Zielwerte

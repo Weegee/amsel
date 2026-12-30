@@ -302,4 +302,24 @@
     <string name="font">Schrift</string>
     <string name="font_system">Systemschrift</string>
     <string name="font_licences">Lizenzen der Schriften</string>
+    <string name="updates">Updates</string>
+    <string name="updates_at_start">Beim Start nach Updates suchen</string>
+    <string name="check_now">Jetzt suchen</string>
+    <string name="version_is">Amsel %1$s</string>
+    <string name="update_checking">Suche nach einer neueren Version …</string>
+    <string name="update_current">Amsel %1$s ist aktuell.</string>
+    <string name="update_unreachable">Keine Antwort von GitHub. Prüfe das Netz und versuche es noch einmal.</string>
+    <string name="update_not_ready">Eine neuere Version ist noch nicht bereit. Versuche es in ein paar Minuten noch einmal.</string>
+    <string name="update_available">Version %1$s ist da</string>
+    <string name="update_closes">Amsel schließt sich zum Aktualisieren kurz.</string>
+    <string name="update_now">Aktualisieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_again">Noch einmal versuchen</string>
+    <string name="update_allow">Erlaube Amsel, Apps zu installieren, damit sie sich selbst aktualisieren kann. Komm dann zurück.</string>
+    <string name="update_loading">Lädt … %1$d %%</string>
+    <string name="update_confirm">Bestätige das Update in der Frage von Android.</string>
+    <string name="update_not_loaded">Das Update konnte nicht geladen werden. Prüfe Netz und freien Speicher. Deine Version bleibt.</string>
+    <string name="update_damaged">Die geladene Datei ist beschädigt und wurde verworfen. Deine Version bleibt.</string>
+    <string name="update_no_room">Für das Update ist nicht genug Speicher frei. Deine Version bleibt.</string>
+    <string name="update_refused">Android hat das Update abgelehnt. Deine Version bleibt. Hole die App von der Release-Seite.</string>
 </resources>

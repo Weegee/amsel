@@ -309,4 +309,24 @@
     <string name="font_licences">Font licences</string>
     <string name="font_atkinson" translatable="false">Atkinson Hyperlegible</string>
     <string name="font_opendyslexic" translatable="false">Open\u200BDyslexic</string>
+    <string name="updates">Updates</string>
+    <string name="updates_at_start">Check for updates at start</string>
+    <string name="check_now">Check now</string>
+    <string name="version_is">Amsel %1$s</string>
+    <string name="update_checking">Looking for a newer version …</string>
+    <string name="update_current">Amsel %1$s is up to date.</string>
+    <string name="update_unreachable">No answer from GitHub. Check the network and try again.</string>
+    <string name="update_not_ready">A newer version is not ready yet. Try again in a few minutes.</string>
+    <string name="update_available">Version %1$s is there</string>
+    <string name="update_closes">Amsel closes for a moment to update.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_again">Try again</string>
+    <string name="update_allow">Allow Amsel to install apps, so that it can update itself. Then come back.</string>
+    <string name="update_loading">Loading … %1$d %%</string>
+    <string name="update_confirm">Confirm the update in the question of Android.</string>
+    <string name="update_not_loaded">The update could not be loaded. Check the network and the free space. Your version stays.</string>
+    <string name="update_damaged">The loaded file is damaged and was thrown away. Your version stays.</string>
+    <string name="update_no_room">There is not enough free space for the update. Your version stays.</string>
+    <string name="update_refused">Android refused the update. Your version stays. Get the app from the release page.</string>
 </resources>

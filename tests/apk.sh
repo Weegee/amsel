@@ -232,6 +232,32 @@ fonts() {
     echo "PASS     apk: each of the three fonts is kept over a new start"
 }
 
+# What tests/app_update.py offers to the app as its next version: APKs of nothing but a manifest, one
+# as a release would be, one signed with another key and one older than the app.
+updates() {
+    local dir=$out/updates tools=$ANDROID_HOME/build-tools/36.0.0 name code version key
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    keytool -genkeypair -keystore "$dir/other.keystore" -storepass android -keypass android -alias other \
+        -keyalg RSA -keysize 2048 -validity 2 -dname CN=other >/dev/null 2>&1
+    for name in newer:999999:99.99.99 foreign:999999:99.99.99 older:1:0.0.1; do
+        IFS=: read -r name code version <<<"$name"
+        cat >"$dir/AndroidManifest.xml" <<END
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.wg.amsel"
+    android:versionCode="$code" android:versionName="$version">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="37" />
+    <application android:hasCode="false" />
+</manifest>
+END
+        "$tools/aapt2" link --manifest "$dir/AndroidManifest.xml" -I "$ANDROID_HOME/platforms/android-37.0/android.jar" \
+            -o "$dir/$name.unaligned"
+        "$tools/zipalign" -f -p 4 "$dir/$name.unaligned" "$dir/$name.apk"
+        key=(--ks "$AMSEL_KEYSTORE" --ks-key-alias androiddebugkey)
+        [[ $name != foreign ]] || key=(--ks "$dir/other.keystore" --ks-key-alias other)
+        "$tools/apksigner" sign "${key[@]}" --ks-pass pass:android --key-pass pass:android "$dir/$name.apk"
+    done
+}
+
 run_test() {
     local release=$out/app/outputs/apk/release/app-x86_64-release-unsigned.apk signed=$out/amsel-test.apk
     [[ -e $release ]] || {
@@ -255,6 +281,8 @@ run_test() {
         sed -n 's/^.*SHA256: //p')
     export AMSEL_CERT_SHA256
     tools/sign-apk.sh "$release" "$signed"
+
+    updates
 
     export ANDROID_AVD_HOME=/tmp/avd
     mkdir -p "$ANDROID_AVD_HOME"
@@ -298,7 +326,9 @@ run_test() {
     local times=() run
     for run in 1 2 3 4 5; do
         adb shell am force-stop de.wg.amsel
-        times[run]=$(adb shell am start -W -n de.wg.amsel/.MainActivity | sed -n 's/^TotalTime: \([0-9]*\).*/\1/p')
+        # As from the launcher: only then the app looks for an update.
+        times[run]=$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+            -n de.wg.amsel/.MainActivity | sed -n 's/^TotalTime: \([0-9]*\).*/\1/p')
     done
     echo "INFO     apk: cold start $(printf '%s\n' "${times[@]}" | sort -n | sed -n 3p) ms, median of 5 (emulator)"
     shows "Create link" screen-en
@@ -336,7 +366,7 @@ run_test() {
     cp "$(command -v adb)" "$out/adb"
     adb logcat -c
     touch "$out/calls.ready"
-    timeout 960 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
+    timeout 1860 sh -c "until [ -e $out/calls.done ]; do sleep 1; done" || true
     adb logcat -d -b crash,main '*:W' >"$out/calls.log" || true
     adb emu kill >/dev/null 2>&1 || true
 }

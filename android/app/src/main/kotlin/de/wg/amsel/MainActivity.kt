@@ -37,6 +37,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -113,6 +114,10 @@ class MainActivity : Activity() {
     var always: Boolean
         get() = kept.getBoolean("always", false)
         set(value) = kept.edit().putBoolean("always", value).apply()
+    /** Whether a start of the app looks for a newer version. */
+    var updating: Boolean
+        get() = kept.getBoolean("updates", true)
+        set(value) = kept.edit().putBoolean("updates", value).apply()
     var hinting: Boolean
         get() = kept.getBoolean("hint", true)
         set(value) = kept.edit().putBoolean("hint", value).apply()
@@ -212,7 +217,24 @@ class MainActivity : Activity() {
         if (savedInstanceState == null && !again) opened(intent)
         if (!Call.stage.running && tour.due()) tour.open()
         if (savedInstanceState?.getBoolean("settings") == true) more.show(More.Page.SETTINGS)
+        on(R.id.update_now) {
+            if (Updates.step == Updates.Step.ALLOW) allowInstalls() else Updates.install(this)
+        }
+        on(R.id.update_later) { if (Updates.step == Updates.Step.LOADING) Updates.stop(this) else Updates.later() }
+        // Gone to the settings of Android, the process may not live to see the answer.
+        val asked = savedInstanceState?.getBoolean("update") == true
+        // Only a start by the person themselves, not one by a link or for a call, and only once
+        // there is a picture, so that the start takes no longer.
+        val plain = intent.action == Intent.ACTION_MAIN || again
+        if ((asked || savedInstanceState == null && plain) && updating && !Call.stage.running) {
+            root.viewTreeObserver.registerFrameCommitCallback {
+                root.post { Updates.check(this) { if (asked) Updates.install(this) } }
+            }
+        }
     }
+
+    private fun allowInstalls() = startActivity(
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -225,10 +247,15 @@ class MainActivity : Activity() {
         turned()
         Call.look(this, true)
         Call.listen(listener)
+        Updates.listener = listener
+        // Back from the settings with the permission, it goes on by itself.
+        if (Updates.step == Updates.Step.ALLOW && packageManager.canRequestPackageInstalls()) Updates.install(this)
+        draw()
     }
 
     override fun onStop() {
         Call.forget(listener)
+        if (Updates.listener === listener) Updates.listener = null
         root.removeCallbacks(tick)
         root.removeCallbacks(hide)
         drawn = null
@@ -303,7 +330,7 @@ class MainActivity : Activity() {
             descendantFocusability = if (open) ViewGroup.FOCUS_BLOCK_DESCENDANTS else usual
         }
         cover(R.id.call, ViewGroup.FOCUS_BEFORE_DESCENDANTS)
-        cover(R.id.page, ViewGroup.FOCUS_AFTER_DESCENDANTS)
+        cover(R.id.front, ViewGroup.FOCUS_BEFORE_DESCENDANTS)
         if (open && !catching) currentFocus?.clearFocus()
         if (open != catching) {
             catching = open
@@ -396,6 +423,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         later?.let { outState.putString("later", it) }
         if (fontChanged) outState.putBoolean("settings", true)
+        if (Updates.step == Updates.Step.ALLOW) outState.putBoolean("update", true)
     }
 
     /** What is missing is explained once more before Android is asked, or the settings are offered. */
@@ -497,7 +525,7 @@ class MainActivity : Activity() {
         val stage = Call.stage
         val pictures = stage in setOf(Stage.READY, Stage.CONNECTING, Stage.RINGING, Stage.TALKING)
         show(R.id.call, pictures)
-        show(R.id.page, !pictures)
+        show(R.id.front, !pictures)
         if (stage.running) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
         val light = if (!pictures && resources.getBoolean(R.bool.light_bars)) LIGHT_BARS else 0
         window.insetsController?.setSystemBarsAppearance(light, LIGHT_BARS)
@@ -520,6 +548,7 @@ class MainActivity : Activity() {
             showButtons(true)
         }
         this.pictures.place()
+        if (stage != Stage.START) Updates.stop(this)
     }
 
     private fun drawPage(stage: Stage) {
@@ -572,6 +601,39 @@ class MainActivity : Activity() {
         show(R.id.paste, start)
         show(R.id.contacts_open, start)
         show(R.id.will_ask, lacking(Ask.CALL).isNotEmpty())
+        drawUpdate(start)
+    }
+
+    /** The notice of a newer version, only on the start page. */
+    private fun drawUpdate(start: Boolean) {
+        val step = Updates.step
+        val shown = start && Updates.noticed
+        show(R.id.update, shown)
+        if (!shown) return
+        val title = getString(R.string.update_available, Updates.version)
+        val heading = findViewById<TextView>(R.id.update_title)
+        if (heading.text.toString() != title) heading.text = title
+        val words = when (step) {
+            Updates.Step.ALLOW -> getString(R.string.update_allow)
+            Updates.Step.LOADING -> getString(R.string.update_loading, Updates.percent)
+            Updates.Step.CONFIRM -> getString(R.string.update_confirm)
+            Updates.Step.FAILED -> getString(Updates.problem)
+            else -> getString(R.string.update_closes)
+        }
+        val text = findViewById<TextView>(R.id.update_text)
+        if (text.text.toString() != words) text.text = words
+        show(R.id.update_progress, step == Updates.Step.LOADING)
+        findViewById<ProgressBar>(R.id.update_progress).progress = Updates.percent
+        show(R.id.update_now, step != Updates.Step.LOADING)
+        set(
+            R.id.update_now, when (step) {
+                Updates.Step.ALLOW -> R.string.open_settings
+                Updates.Step.FAILED -> R.string.update_again
+                else -> R.string.update_now
+            }
+        )
+        show(R.id.update_later, !Updates.committed)
+        set(R.id.update_later, if (step == Updates.Step.LOADING) R.string.cancel else R.string.update_later)
     }
 
     /** The words of the waiting page when contacts play a part; null without. */
@@ -745,7 +807,7 @@ class MainActivity : Activity() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         pictures.bars = bars
-        findViewById<View>(R.id.page).setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        findViewById<View>(R.id.front).setPadding(bars.left, bars.top, bars.right, bars.bottom)
         stack.setPadding(bars.left + dp(16), dp(40), bars.right + dp(16), bars.bottom + dp(16))
         (top.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = Gravity.TOP or Gravity.START

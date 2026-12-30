@@ -39,12 +39,12 @@ Your guests need no app: they open your link in the browser, on the page <https:
 
 The app can use [your own guest page](docs/guest-page.md) as well, see “Settings” on its start page.
 
-It is a first test app for phones with Android 14 or later (arm64-v8a). Install it one of two ways:
+It is a first test app for phones with Android 14 or later (arm64-v8a):
 
-- With [Obtainium](https://github.com/ImranR98/Obtainium), which also brings updates: tap the button on the phone.
-- Without it: download `amsel-VERSION.apk` from the [latest release](../../releases/latest) and open it on the phone.
+1. Download `amsel-VERSION.apk` from the [latest release](../../releases/latest) on the phone.
+2. Open the file and allow the installation.
 
-[<img src="docs/images/get-it-on-obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Weegee/amsel)
+From 0.7.0 on the app [tells you about a newer version and installs it](docs/updates.md). [Obtainium](https://github.com/ImranR98/Obtainium) still works as well.
 
 If somebody elsewhere does not get through to you: [Calling someone outside your network](docs/outside.md#on-the-phone).
 
@@ -66,5 +66,3 @@ A guest whose browser blocks UDP cannot join at all: see [the guest page says �
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts [Atkinson Hyperlegible](fonts/raw/licence_atkinson.txt) and [OpenDyslexic](fonts/raw/licence_opendyslexic.txt) come under the SIL Open Font License 1.1.
-
-The Obtainium button comes from [ImranR98/Obtainium](https://github.com/ImranR98/Obtainium), GPL-3.0.

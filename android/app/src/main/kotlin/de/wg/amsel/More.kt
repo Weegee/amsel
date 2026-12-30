@@ -121,6 +121,16 @@ class More(private val activity: MainActivity) {
             refresh()
             panel.post { panel.fullScroll(View.FOCUS_DOWN) }
         }
+        box(R.id.updates_on, activity::updating) { activity.updating = it }
+        on(R.id.updates_now) {
+            if (Updates.step < Updates.Step.AVAILABLE) {
+                Updates.check(activity, asked = true)
+            } else {
+                // The notice on the start page shows how it goes on.
+                close()
+                Updates.install(activity)
+            }
+        }
         box(R.id.always, activity::always) { activity.always = it }
         box(R.id.peek_on, activity::hinting) { activity.hinting = it }
     }
@@ -345,10 +355,29 @@ class More(private val activity: MainActivity) {
         activity.findViewById<View>(id).visibility = if (shown) View.VISIBLE else View.GONE
     }
 
+    private fun drawUpdates() {
+        // Never during a call.
+        shown(R.id.updates, !Call.stage.running)
+        val own = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+        val newer = Updates.step >= Updates.Step.AVAILABLE
+        val words = when {
+            newer -> activity.getString(R.string.update_available, Updates.version)
+            Updates.step == Updates.Step.CHECKING -> activity.getString(R.string.update_checking)
+            Updates.step == Updates.Step.CURRENT -> activity.getString(R.string.update_current, own)
+            Updates.step == Updates.Step.UNREACHABLE -> activity.getString(Updates.problem)
+            else -> activity.getString(R.string.version_is, own)
+        }
+        val said = activity.findViewById<TextView>(R.id.updates_said)
+        if (said.text.toString() != words) said.text = words
+        activity.findViewById<TextView>(R.id.updates_now)
+            .setText(if (newer) R.string.update_now else R.string.check_now)
+    }
+
     /** What changes while the sheet is open. */
     fun refresh() {
         if (!open) return
         if (page == Page.HEALTH) drawHealth()
+        drawUpdates()
         activity.findViewById<TextView>(R.id.report_note).setText(R.string.report_note)
         activity.findViewById<TextView>(R.id.digits).text = Call.code
         shown(R.id.switch_camera, Call.cameras.size > 1)

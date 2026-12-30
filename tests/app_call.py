@@ -1493,6 +1493,8 @@ def app_is_guest_over_a_relay(page_url):
 
 
 def main():
+    import app_update  # it takes its helpers from this file
+
     call.OUT.mkdir(parents=True, exist_ok=True)
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -1534,7 +1536,9 @@ def main():
                                      ("app-no-home-network", lambda: app_without_home_network(page_url)),
                                      ("app-updates", app_updates),
                                      ("app-question-closed", app_question_closed),
-                                     ("app-without-notices", app_without_notices)):
+                                     ("app-without-notices", app_without_notices),
+                                     # Very last: it replaces the app.
+                                     ("app-self-update", app_update.app_updates_itself)):
             try:
                 case()
             except Stop:

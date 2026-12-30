@@ -39,12 +39,12 @@ Deine Gäste brauchen keine App: Sie öffnen deinen Link im Browser, bei einem a
 
 Auch die App kann [deine eigene Gastseite](docs/de/guest-page.md) benutzen, siehe „Einstellungen“ auf ihrer Startseite.
 
-Es ist eine erste Test-App für Handys ab Android 14 (arm64-v8a). Installiere sie auf einem von zwei Wegen:
+Es ist eine erste Test-App für Handys ab Android 14 (arm64-v8a):
 
-- Mit [Obtainium](https://github.com/ImranR98/Obtainium), das auch Updates bringt: Tippe am Handy auf den Knopf.
-- Ohne: Lade `amsel-VERSION.apk` aus dem [neuesten Release](../../releases/latest) und öffne die Datei am Handy.
+1. Lade am Handy `amsel-VERSION.apk` aus dem [neuesten Release](../../releases/latest).
+2. Öffne die Datei und erlaube die Installation.
 
-[<img src="docs/images/get-it-on-obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Weegee/amsel)
+Ab 0.7.0 [meldet die App eine neuere Version und installiert sie](docs/de/updates.md). [Obtainium](https://github.com/ImranR98/Obtainium) geht weiterhin.
 
 Kommt jemand anderswo nicht zu dir durch: [Jemanden außerhalb deines Netzes anrufen](docs/de/outside.md#am-handy).
 
@@ -66,5 +66,3 @@ Blockiert der Browser deines Gastes UDP, kommt kein Anruf zustande: siehe [„De
 ## Lizenz
 
 GPL-3.0-or-later, siehe [LICENSE](LICENSE). Die Schriften [Atkinson Hyperlegible](fonts/raw/licence_atkinson.txt) und [OpenDyslexic](fonts/raw/licence_opendyslexic.txt) stehen unter der SIL Open Font License 1.1.
-
-Der Obtainium-Knopf stammt aus [ImranR98/Obtainium](https://github.com/ImranR98/Obtainium), GPL-3.0.

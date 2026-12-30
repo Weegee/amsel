@@ -335,7 +335,7 @@
                     android:text="@string/outside_manual"
                     android:textColor="@color/ink" />
 
-                <include layout="@layout/fonts" />
+                <include layout="@layout/settings_app" />
 
                 <de.wg.amsel.Buttons
                     android:layout_width="match_parent"
