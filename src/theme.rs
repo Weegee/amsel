@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Colours and font of the desktop. KDE writes them for programs without Qt into `gtk-4.0` below
-//! the configuration, where they are read again when they change. Without them it is Breeze.
+//! The colours of the window, light and dark, and the font of the desktop. Whether it is dark, and the
+//! font, KDE writes for programs without Qt into `gtk-4.0` below the configuration, where they are
+//! read again when they change. The colours stand here and in `docs/development/design.md` only.
 
 use crate::font::Font;
 use std::path::{Path, PathBuf};
@@ -45,17 +46,32 @@ pub fn faint(colour: Colour, alpha: f64) -> Colour {
     [colour[0], colour[1], colour[2], alpha]
 }
 
+/// A round button of the call which is off, over any picture, and the sign on it.
+pub const OFF: Colour = rgb(0xf7d0cd);
+pub const OFF_INK: Colour = rgb(0x8c1d18);
+/// Around what has the keyboard, over a picture or on a dark ground.
+pub const RING: Colour = rgb(0xffb0c5);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
-    pub back: Colour,
+    /// The sidebar, and groups of rows.
+    pub page: Colour,
+    /// Behind what a view, a sheet or a menu says.
+    pub card: Colour,
     pub text: Colour,
-    /// Behind lists.
-    pub base: Colour,
-    pub button: Colour,
-    pub border: Colour,
-    pub accent: Colour,
+    /// Words which come second: headings of groups, values, explanations.
+    pub soft: Colour,
+    /// Between rows and around cards.
+    pub line: Colour,
+    /// A quiet button.
+    pub chip: Colour,
+    /// The row of the sidebar which is shown.
+    pub chosen: Colour,
+    /// Switches which are on, and what has the keyboard.
+    pub action: Colour,
     pub error: Colour,
     pub success: Colour,
+    pub warn: Colour,
     /// As pango reads it, such as “Noto Sans 10”.
     pub font: String,
     pub dpi: f64,
@@ -63,35 +79,34 @@ pub struct Theme {
 
 impl Default for Theme {
     fn default() -> Self {
-        Theme::breeze(false)
+        Theme::of(false)
     }
 }
 
 impl Theme {
-    pub fn breeze(dark: bool) -> Theme {
+    /// The one place for the colours of the window.
+    pub fn of(dark: bool) -> Theme {
         let pick = |light, night| rgb(if dark { night } else { light });
         Theme {
-            back: pick(0xeff0f1, 0x202326),
-            text: pick(0x232629, 0xfcfcfc),
-            base: pick(0xffffff, 0x141618),
-            button: pick(0xfcfcfc, 0x292c30),
-            border: pick(0xc6c8c9, 0x4c4e51),
-            accent: rgb(0x3daee9),
-            error: rgb(0xda4453),
-            success: rgb(0x27ae60),
+            page: pick(0xf5f2ee, 0x131215),
+            card: pick(0xfdfbf8, 0x211f24),
+            text: pick(0x1c1b1f, 0xf1eef3),
+            soft: pick(0x504c54, 0xaaa5ae),
+            line: pick(0xe2ddd6, 0x37343b),
+            chip: pick(0xebe6e0, 0x322f36),
+            chosen: pick(0xded8d0, 0x3a363f),
+            action: pick(0x9c2450, 0xffb0c5),
+            error: pick(0xb3261e, 0xff8f86),
+            success: pick(0x1a6e3e, 0x5fd68b),
+            warn: pick(0x9a5b00, 0xffc94d),
             font: "Sans 10".into(),
             dpi: 96.0,
         }
     }
 
-    pub fn light(&self) -> bool {
-        contrast(self.back, BLACK) > contrast(self.back, WHITE)
-    }
-
-    /// The accent of the desktop where it says something on the window: around what has the
-    /// keyboard, on a ticked box. Darker or lighter where the accent alone is too weak to see.
-    pub fn mark(&self) -> Colour {
-        visible(self.accent, self.back, self.text, 3.0)
+    /// Around a field or a switch, which has to be seen where the line between rows need not.
+    pub fn outline(&self) -> Colour {
+        visible(self.line, self.card, self.text, 3.2)
     }
 
     /// From the contents of `settings.ini` and of the style sheets.
@@ -103,30 +118,22 @@ impl Theme {
             })
         };
         let dark = value("gtk-application-prefer-dark-theme").is_some_and(|v| v == "true" || v == "1");
-        let mut theme = Theme::breeze(dark || value("gtk-theme-name").is_some_and(|n| n.ends_with("-dark")));
+        let named = dark || value("gtk-theme-name").is_some_and(|name| name.ends_with("-dark"));
+        // The ground of the desktop's own windows says it best: a scheme of one's own has any name.
+        let ground = styles.lines().rev().find_map(|line| {
+            let (name, value) =
+                line.trim().strip_prefix("@define-color ")?.trim().split_once(char::is_whitespace)?;
+            (name.strip_suffix("_breeze").unwrap_or(name) == "theme_bg_color")
+                .then(|| colour(value.trim().trim_end_matches(';').trim()))?
+        });
+        let dark = ground.map_or(named, |ground| contrast(ground, WHITE) > contrast(ground, BLACK));
+        let mut theme = Theme::of(dark);
         if let Some(font) = value("gtk-font-name").filter(|font| !font.is_empty()) {
             theme.font = font.trim_matches('"').replace(',', " ");
         }
         // 1024 times the dots per inch; -1 stands for the default.
         if let Some(dpi) = value("gtk-xft-dpi").and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0) {
             theme.dpi = (dpi / 1024.0).clamp(48.0, 480.0);
-        }
-        for line in styles.lines() {
-            let Some(rest) = line.trim().strip_prefix("@define-color ") else { continue };
-            let Some((name, value)) = rest.trim().split_once(char::is_whitespace) else { continue };
-            let Some(colour) = colour(value.trim().trim_end_matches(';').trim()) else { continue };
-            let place = match name.strip_suffix("_breeze").unwrap_or(name) {
-                "theme_bg_color" => &mut theme.back,
-                "theme_fg_color" => &mut theme.text,
-                "theme_base_color" => &mut theme.base,
-                "theme_button_background_normal" => &mut theme.button,
-                "borders" => &mut theme.border,
-                "theme_selected_bg_color" => &mut theme.accent,
-                "error_color" => &mut theme.error,
-                "success_color" => &mut theme.success,
-                _ => continue,
-            };
-            *place = colour;
         }
         theme
     }
@@ -190,29 +197,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn colours_and_font_come_from_the_desktop() {
+    fn dark_and_the_font_come_from_the_desktop() {
         let theme = Theme::from_texts(
-            "[Settings]\ngtk-application-prefer-dark-theme=true\ngtk-font-name=Noto Sans,  20\ngtk-xft-dpi=196608\n",
-            "@import 'colors.css';\n@define-color theme_bg_color_breeze #f6e6ee;\n\
-             @define-color error_color_breeze rgb(255, 0, 51);\n@define-color theme_fg_color_breeze nonsense;\n",
+            "[Settings]\ngtk-theme-name=Mine-dark\ngtk-font-name=Noto Sans,  20\ngtk-xft-dpi=196608\n",
+            "@import 'colors.css';\n@define-color theme_bg_color_breeze #f6e6ee;\n",
         );
-        assert_eq!((theme.back, theme.error), (rgb(0xf6e6ee), rgb(0xff0033)));
-        assert_eq!(theme.text, rgb(0xfcfcfc), "what cannot be read stays as in Breeze");
+        assert_eq!(theme.card, Theme::of(false).card, "the ground of its windows says more than a name");
         assert_eq!((theme.font.as_str(), theme.dpi), ("Noto Sans   20", 192.0));
+        let night = Theme::from_texts("", "@define-color theme_bg_color rgb(32, 35, 38);");
+        assert_eq!(night, Theme::of(true));
+        let odd = "@define-color theme_bg_color nonsense;";
+        assert_eq!(Theme::from_texts("gtk-application-prefer-dark-theme=1", odd), Theme::of(true));
         assert_eq!(Theme::from_texts("", ""), Theme::default());
     }
 
+    /// Every pair in which the window uses its colours: words 4.5 to 1, signs and outlines 3 to 1.
     #[test]
-    fn weak_colours_are_taken_as_far_as_they_need_to_be_seen() {
+    fn every_pair_of_colours_can_be_read() {
         assert!((contrast(WHITE, BLACK) - 21.0).abs() < 0.01);
-        for theme in [Theme::breeze(false), Theme::breeze(true)] {
-            for weak in [theme.border, theme.accent, theme.back] {
-                assert!(contrast(visible(weak, theme.back, theme.text, 3.0), theme.back) >= 3.0);
+        for dark in [false, true] {
+            let t = Theme::of(dark);
+            let grounds = [("page", t.page), ("card", t.card), ("chip", t.chip)];
+            for (name, ground) in grounds {
+                let words = [("text", t.text), ("soft", t.soft), ("action", t.action), ("error", t.error)];
+                for (what, colour) in words.into_iter().chain([("success", t.success), ("warn", t.warn)]) {
+                    let ratio = contrast(colour, ground);
+                    println!("dark={dark} {what} on {name}: {ratio:.2}");
+                    assert!(ratio >= 4.5, "dark={dark}, {what} on {name}: {ratio:.2}");
+                }
             }
-            assert_eq!(visible(theme.text, theme.back, theme.accent, 3.0), theme.text, "strong stays");
+            assert!(contrast(t.text, t.chosen) >= 4.5);
+            for ground in [t.page, t.card] {
+                assert!(contrast(t.outline(), ground) >= 3.0, "dark={dark}, an outline");
+            }
         }
-        for (ground, least) in [(ROSE, 4.5), (mix(ROSE, INK, 0.18), 4.5), (mix(ROSE, WHITE, 0.35), 4.5)] {
-            assert!(contrast(INK, ground) >= least);
+        for ground in [ROSE, mix(ROSE, INK, 0.18), mix(ROSE, WHITE, 0.35)] {
+            assert!(contrast(INK, ground) >= 4.5);
+        }
+        assert!(contrast(OFF_INK, OFF) >= 4.5 && contrast(RING, INK) >= 4.5);
+    }
+
+    /// The table in the guide for the design is the same one.
+    #[test]
+    fn the_design_guide_names_the_same_colours() {
+        let guide = include_str!("../docs/development/design.md");
+        for dark in [false, true] {
+            let t = Theme::of(dark);
+            for colour in [t.page, t.card, t.text, t.soft, t.line, t.chip, t.chosen, t.action, t.error] {
+                let [r, g, b] = [0, 1, 2].map(|n| (colour[n] * 255.0).round() as u8);
+                let name = format!("#{r:02x}{g:02x}{b:02x}");
+                assert!(guide.contains(&name), "{name} is missing");
+            }
         }
     }
 

@@ -100,9 +100,9 @@ fn control(control: &Control, panel: &Panel, model: &Model) -> Node {
         }
     }
     match id {
-        Id::Noise => (node.kind, node.on) = (Kind::Check, model.remove_noise),
-        Id::Always => (node.kind, node.on) = (Kind::Check, model.always),
-        Id::Hint => (node.kind, node.on) = (Kind::Check, model.hint),
+        Id::Noise => (node.kind, node.on) = (Kind::Switch, model.remove_noise),
+        Id::Always => (node.kind, node.on) = (Kind::Switch, model.always),
+        Id::Hint => (node.kind, node.on) = (Kind::Switch, model.hint),
         Id::Only => {
             (node.kind, node.on) = (Kind::Switch, model.servers.as_ref().is_some_and(|page| page.only));
         }

@@ -27,7 +27,6 @@ const ROOT: u64 = 0;
 pub enum Kind {
     #[default]
     Button,
-    Check,
     Switch,
     /// A line to type into.
     Field,
@@ -188,7 +187,6 @@ fn update(shown: &Shown) -> TreeUpdate {
     for node in shown.nodes.iter().filter(|node| seen.insert(node.id)) {
         let role = match node.kind {
             Kind::Button => Role::Button,
-            Kind::Check => Role::CheckBox,
             Kind::Switch => Role::Switch,
             Kind::Field => Role::TextInput,
             Kind::Secret => Role::PasswordInput,
@@ -215,7 +213,7 @@ fn update(shown: &Shown) -> TreeUpdate {
             plain.set_description(node.help.as_str());
         }
         match node.kind {
-            Kind::Check | Kind::Switch => {
+            Kind::Switch => {
                 plain.set_toggled(if node.on { Toggled::True } else { Toggled::False });
             }
             Kind::Line => plain.set_selected(node.on),

@@ -10,7 +10,7 @@ Copy the files of `web/` (without the folders `mlkem/` and `moved/`) to any web 
 
 ## On the computer
 
-While the window waits for your guest, click “Guest page…”, enter the address and click “Save”. The link shown there changes at once; copy it again if you sent the old one. “Restore default” and “Save” go back to the page above. The button is missing for a call to a contact, and where `--page` or `AMSEL_PAGE` names the page.
+While the window waits for your guest, click “Settings” at the left, then “Guest page”. Enter the address and click “Save”. The link changes at once; copy it again if you sent the old one. “Restore default” and “Save” go back to the page above. The row is missing for a call to a contact, and where `--page` or `AMSEL_PAGE` names the page.
 
 Or add to `~/.config/amsel/amsel.conf`:
 

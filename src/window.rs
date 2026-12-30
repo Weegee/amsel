@@ -544,6 +544,7 @@ impl App {
             list: None,
             sheet: None,
             step: 0,
+            settings: false,
             focus: Some(Id::Copy),
             focus_visible: false,
             hover: None,
@@ -699,6 +700,7 @@ impl App {
             }
             Notice::Ringing => {
                 self.end_tour();
+                self.model.settings = false;
                 // Help or check code would lie over “Accept” and “Decline”.
                 self.close_all();
                 // Who is asking comes before anything else.
@@ -1220,7 +1222,7 @@ fn draw(
     layers.show(layer, spread, |to| {
         onto(to, pixels, scale, (x, y), |cr| {
             if base {
-                let [r, g, b, _] = pen.theme.back;
+                let [r, g, b, _] = pen.theme.card;
                 cr.set_source_rgb(r, g, b);
                 let _ = cr.paint();
             }
@@ -1334,6 +1336,10 @@ impl App {
             Id::More if self.model.menu => self.close_menu(),
             Id::More => self.open_menu(),
             Id::Lock => self.open_sheet(Sheet::Code),
+            Id::Invite | Id::Settings => {
+                self.model.settings = id == Id::Settings;
+                self.model.scroll = [0.0; 2];
+            }
             Id::ChangePage => {
                 if let Some(guest) = &mut self.model.guest {
                     guest.field = Default::default();
@@ -1398,6 +1404,7 @@ impl App {
             Id::ShowServers => {
                 self.door.open();
                 self.model.offers_servers = false;
+                self.model.focus = self.first_focus();
             }
             Id::SetUp => {
                 self.door.open();
@@ -1519,6 +1526,7 @@ impl App {
             self.model.focus_visible &= !call;
             self.model.focus = match sheet {
                 Sheet::Page if self.model.view == View::Wait => Some(Id::ChangePage),
+                Sheet::Help if self.model.settings => Some(Id::Help),
                 _ if !call => self.first_focus(),
                 Sheet::Code => Some(Id::Lock),
                 Sheet::Help | Sheet::State => Some(Id::More),
@@ -1538,6 +1546,7 @@ impl App {
 
     fn first_focus(&self) -> Option<Id> {
         Some(match self.model.view {
+            View::Wait if self.model.settings => Id::Settings,
             View::Wait => Id::Copy,
             View::Ring | View::Call => Id::Microphone,
             View::Error if self.model.expired => Id::SetUp,
@@ -1556,6 +1565,7 @@ impl App {
         self.close_menu();
         self.close_sheet();
         self.model.step = step;
+        self.model.settings = false;
         self.model.scroll = [0.0; 2];
         let next = if step < STEPS { step + 1 } else { 0 };
         self.model.focus = Some(Id::Step(next, Go::Next));
@@ -1595,11 +1605,16 @@ impl App {
         let part = match self.model.view {
             _ if which == 1 => Part::List,
             View::Servers => Part::Base,
+            View::Wait if self.scene.room.is_some() && self.model.sheet.is_none() => Part::Base,
             _ => Part::Popup,
         };
         let Some(panel) = self.scene.panel(part) else { return };
         let Some(control) = self.model.focus.and_then(|id| self.scene.control(id)) else { return };
-        let body = panel.body.grown(-12.0);
+        // An entry of the sidebar stays where it is.
+        if part == Part::Base && matches!(control.id, Id::Invite | Id::Settings) {
+            return;
+        }
+        let body = self.scene.room.filter(|_| part == Part::Base).unwrap_or(panel.body.grown(-12.0));
         let above = control.at.y - body.y;
         let below = control.at.y + control.at.h - body.y - body.h;
         let by = if above < 0.0 { above } else { below.max(0.0) };
@@ -1639,6 +1654,7 @@ impl App {
             Keysym::Escape if self.model.list.is_some() => return self.close_list(),
             Keysym::Escape if self.model.menu => return self.close_menu(),
             Keysym::Escape if self.model.sheet.is_some() => return self.close_sheet(),
+            Keysym::Escape if self.model.settings => return self.act(Id::Invite),
             Keysym::Escape => return self.end_tour(),
             Keysym::Return | Keysym::KP_Enter | Keysym::space if !ctrl && !alt => {
                 let focus = self.model.focus.and_then(|id| self.scene.control(id));

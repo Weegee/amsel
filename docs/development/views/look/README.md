@@ -1,5 +1,13 @@
 # Gemeinsames Erscheinungsbild
 
+## PC-Fenster für 0.7.0
+
+- Wahl (2026-12-30): Variante B, Seitenleiste mit neutraler Auswahl, warme Farben: `chosen-pc-light.webp`, `chosen-pc-dark.webp` (vor der Wahl der dunklen Farben gezeichnet; es gelten die Werte in [design.md](../../design.md)).
+- Grund: Die bisherigen Ansichten wirkten durcheinander; mit der Leiste steht jedes Ziel an einem festen Ort, und Rosa bleibt dem einen Hauptknopf.
+- Nicht gewählt: Variante A, eine Leiste oben mit denselben Zielen.
+
+## Farben und Knöpfe
+
 Stand 2026-12-30: **gewählt ist B mit runden Knöpfen** (29.12.2026); im PC-Fenster sind Rosa, runde Knöpfe und das Wort „Prüfcode“ gebaut. Das Logo steht im PC-Fenster (vor und nach dem Anruf) und in der Android-App (Start, Warten, erster Schritt der Einführung), die Schrift dort noch nicht. Die Gastseite ist ganz umgestellt.
 
 Die Schrift der Gastseite ist auf Latein (bis U+017F) und wenige Zeichen gekürzt, alles andere zeigt die Systemschrift. Quelle: `ofl/atkinsonhyperlegible` in <https://github.com/google/fonts>, SIL OFL 1.1 ohne reservierten Namen, Lizenztext in `web/atkinson-licence.txt`. Je Schnitt neu erzeugen:

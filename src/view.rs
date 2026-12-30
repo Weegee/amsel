@@ -15,13 +15,25 @@ use crate::health::{self, Health, Mood};
 use crate::paint::{Align, Item, Pen, Rect, Text};
 use crate::sheet::{self, STEPS};
 use crate::sound::Device;
-use crate::theme::{BLACK, Colour, INK, ROSE, Theme, WHITE, faint, mix, rgb, visible};
+use crate::theme::{BLACK, Colour, INK, OFF, OFF_INK, RING, ROSE, Theme, WHITE, faint, mix, rgb};
 use crate::{fill, icons};
 
 /// The own picture with its border.
 pub const OWN: (f64, f64) = (324.0, 184.0);
 const OWN_ASKING: (f64, f64) = (384.0, 216.0);
-const MARGIN: f64 = 20.0;
+/// The one set of distances, and that of sizes of letters; `docs/development/design.md` says where.
+const XS: f64 = 4.0;
+const S: f64 = 8.0;
+const M: f64 = 12.0;
+const L: f64 = 16.0;
+const XL: f64 = 24.0;
+const TITLE: f64 = 1.45;
+const HEAD: f64 = 1.2;
+const SMALL: f64 = 0.9;
+const DIGITS: f64 = 2.0;
+/// Corners of a field or an entry, of a group of rows, and of a sheet.
+const CORNERS: [f64; 3] = [8.0, 10.0, 16.0];
+const MARGIN: f64 = L;
 const ROUND: f64 = 58.0;
 /// Behind words and signs on a picture.
 const BADGE: Colour = [20.0 / 255.0, 22.0 / 255.0, 26.0 / 255.0, 0.82];
@@ -77,6 +89,9 @@ pub enum Id {
     NotNow,
     /// Opens the window for the servers of the user, which then stand in the ones below.
     ShowServers,
+    /// The entries of the sidebar.
+    Invite,
+    Settings,
     /// The same after a call nobody came to; this window goes.
     SetUp,
     /// Removes the server in this line.
@@ -193,6 +208,8 @@ pub struct Model {
     pub list: Option<Id>,
     pub sheet: Option<Sheet>,
     pub step: usize,
+    /// The settings stand in place of the link, before a call.
+    pub settings: bool,
     pub focus: Option<Id>,
     pub focus_visible: bool,
     pub hover: Option<Id>,
@@ -264,6 +281,8 @@ pub struct Control {
     pub at: Rect,
     pub enabled: bool,
     pub tip: String,
+    /// Scrolled out of sight: only the keyboard reaches it, which brings it back.
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -290,6 +309,8 @@ pub struct Scene {
     pub buttons: Option<Rect>,
     /// How far the menu or the sheet, and the list, can be scrolled.
     pub scroll: [f64; 2],
+    /// Where the settings are seen, which scroll without a panel of their own.
+    pub room: Option<Rect>,
     /// The least size of the window for this view.
     pub needs: (f64, f64),
     /// So high the window gets by itself where there is room.
@@ -317,7 +338,7 @@ impl Scene {
                 panel.body.contains(place)
             }
         })?;
-        panel.controls.iter().rev().find(|control| control.at.contains(place))
+        panel.controls.iter().rev().find(|control| !control.hidden && control.at.contains(place))
     }
 
     /// What the Tab key goes through: only the uppermost thing which is open.
@@ -367,6 +388,37 @@ enum Look {
     Destructive,
 }
 
+/// What stands at the end of a row.
+enum End {
+    Value(String),
+    /// Leads to more; with what is set there, or with its key.
+    Go(String),
+    /// Something which happens at once, with its key.
+    Key(String),
+    /// Opens a list, if there is anything to choose.
+    Pick(String, bool),
+    Switch(bool),
+}
+
+/// A row of a group.
+struct Line {
+    id: Option<Id>,
+    word: String,
+    end: End,
+}
+
+impl Line {
+    fn new(id: Id, word: String, end: End) -> Line {
+        Line { id: Some(id), word, end }
+    }
+
+    /// From words which end with their key, such as “Help (H)”.
+    fn keyed(id: Id, words: String, end: fn(String) -> End) -> Line {
+        let (word, key) = words.split_once(" (").unwrap_or((&words, ""));
+        Line::new(id, word.into(), end(key.trim_end_matches(')').into()))
+    }
+}
+
 /// Puts one thing below the other.
 struct Stack<'a> {
     pen: &'a Pen,
@@ -413,73 +465,82 @@ impl<'a> Stack<'a> {
     }
 
     fn dimmed(&self) -> Colour {
-        mix(self.pen.theme.back, self.pen.theme.text, 0.65)
+        self.pen.theme.soft
     }
 
     fn title(&self, words: String) -> Text {
-        self.plain(words).sized(1.45, 700)
+        self.plain(words).sized(TITLE, 700)
     }
 
+    /// Room for the word in bold letters, so that every button of a row is as high.
     fn button_size(&self, word: &str) -> (f64, f64) {
-        let (w, h) = self.pen.measure(&self.plain(word));
-        (w + 32.0, h + 16.0)
+        let (w, h) = self.pen.measure(&self.plain(word).sized(1.0, 700));
+        (w + 2.0 * L, h + 2.0 * S)
     }
 
     fn control(&mut self, id: Id, at: Rect, enabled: bool, tip: String) {
-        self.controls.push(Control { id, at, enabled, tip });
+        self.controls.push(Control { id, at, enabled, tip, hidden: false });
     }
 
-    /// The box of a button, round as on the phone, or of a field. The colours are those of the
-    /// desktop, but the one button which matters is rose everywhere.
+    /// Around what has the keyboard.
+    fn ring(&mut self, id: Id, at: Rect, radius: f64) {
+        if self.model.focus_visible && self.model.focus == Some(id) {
+            let border = Some((2.0, self.pen.theme.action));
+            self.items.push(Item::Box { at, radius, fill: faint(BLACK, 0.0), border });
+        }
+    }
+
+    /// The box of a button, round as on the phone, or of a field. The one button which matters is
+    /// rose everywhere, all others are quiet.
     fn frame(&mut self, id: Id, at: Rect, radius: f64, look: Look, enabled: bool) {
         let theme = &self.pen.theme;
         let (hover, pressed) = (self.model.hover == Some(id), self.model.pressed == Some(id));
-        let edge = |colour| visible(colour, theme.back, theme.text, 3.0);
-        let (fill, border) = match look {
-            Look::Plain => (theme.button, edge(theme.border)),
-            // Rose alone is weak against a light window.
-            Look::Suggested => (ROSE, if theme.light() { INK } else { ROSE }),
-            Look::Destructive => {
-                (mix(theme.back, theme.error, 0.16), edge(mix(theme.border, theme.error, 0.6)))
-            }
+        let fill = match () {
+            _ if !enabled => mix(theme.card, theme.text, 0.05),
+            _ if look == Look::Suggested && pressed => mix(ROSE, INK, 0.18),
+            _ if look == Look::Suggested && hover => mix(ROSE, WHITE, 0.35),
+            _ if look == Look::Suggested => ROSE,
+            _ if pressed => mix(theme.chip, theme.text, 0.16),
+            _ if hover => mix(theme.chip, theme.text, 0.08),
+            _ => theme.chip,
         };
-        let strong = if look == Look::Destructive { theme.error } else { theme.accent };
-        let (fill, border) = match () {
-            _ if !enabled => (mix(theme.back, theme.text, 0.05), mix(theme.back, theme.border, 0.6)),
-            _ if look == Look::Suggested && pressed => (mix(ROSE, INK, 0.18), border),
-            _ if look == Look::Suggested && hover => (mix(ROSE, WHITE, 0.35), border),
-            _ if pressed => (mix(fill, strong, 0.35), edge(strong)),
-            _ if hover => (fill, edge(strong)),
-            _ => (fill, border),
-        };
-        if self.model.focus_visible && self.model.focus == Some(id) {
-            let ring = Some((2.0, theme.mark()));
-            self.items.push(Item::Box {
-                at: at.grown(3.0),
-                radius: radius + 2.0,
-                fill: faint(BLACK, 0.0),
-                border: ring,
-            });
-        }
-        self.items.push(Item::Box { at, radius, fill, border: Some((1.5, border)) });
+        self.ring(id, at.grown(3.0), radius + 3.0);
+        self.items.push(Item::Box { at, radius, fill, border: None });
     }
 
     fn button(&mut self, id: Id, at: Rect, word: &str, look: Look, tip: String) {
-        self.frame(id, at, at.h / 2.0, look, true);
+        self.frame(id, at, self.button_size("X").1 / 2.0, look, true);
         let mut text = self.plain(word);
-        if look == Look::Suggested {
-            text.colour = INK;
+        match look {
+            Look::Suggested => text = Text { colour: INK, ..text.sized(1.0, 700) },
+            Look::Destructive => text.colour = self.pen.theme.error,
+            Look::Plain => {}
         }
+        let mut text = text.within(at.w - 2.0 * M, Align::Middle);
         let (w, h) = self.pen.measure(&text);
+        text.width = Some(w.ceil());
         let (x, y) = ((at.x + (at.w - w) / 2.0).round(), (at.y + (at.h - h) / 2.0).round());
         self.items.push(Item::Text { x, y, text });
         self.control(id, at, true, tip);
     }
 
-    /// Buttons side by side, each as wide as its word.
-    fn buttons(&mut self, list: Vec<(Id, String, Look, String)>, gap: f64, align: Align) {
+    /// Buttons side by side, each as wide as its word and the one which matters last; below each
+    /// other, that one first, where there is no room for them.
+    fn buttons(&mut self, list: Vec<(Id, String, Look, String)>, align: Align) {
         let sizes: Vec<(f64, f64)> = list.iter().map(|(_, word, ..)| self.button_size(word)).collect();
+        // What ends something lies further away.
+        let gap = if list.iter().any(|b| b.2 == Look::Destructive) { XL } else { S };
         let total = sizes.iter().map(|s| s.0).sum::<f64>() + gap * (list.len().saturating_sub(1)) as f64;
+        if total > self.w {
+            for (n, (id, word, look, tip)) in list.into_iter().rev().enumerate() {
+                self.space(if n == 0 { 0.0 } else { gap });
+                let text = self.plain(&*word).sized(1.0, 700).within(self.w - 2.0 * M, Align::Middle);
+                let height = self.pen.measure(&text).1 + 2.0 * S;
+                self.button(id, Rect::new(self.x, self.y, self.w, height), &word, look, tip);
+                self.space(height);
+            }
+            return;
+        }
         let mut x = match align {
             Align::Start => self.x,
             Align::Middle => self.x + (self.w - total) / 2.0,
@@ -494,58 +555,171 @@ impl<'a> Stack<'a> {
         self.y += height;
     }
 
-    fn wide_button(&mut self, id: Id, word: String) {
-        let height = self.button_size(&word).1;
-        self.button(id, Rect::new(self.x, self.y, self.w, height), &word, Look::Plain, String::new());
-        self.y += height;
+    /// Rows which belong together on one ground, below their heading.
+    fn group(&mut self, heading: Option<String>, lines: Vec<Line>) {
+        if lines.is_empty() {
+            return;
+        }
+        if let Some(heading) = heading {
+            self.heading(heading);
+        }
+        let (first, top) = (self.items.len(), self.y);
+        for (n, line) in lines.into_iter().enumerate() {
+            if n > 0 {
+                self.divide();
+            }
+            self.row_of(line);
+        }
+        self.ground(first, top);
+        self.space(L);
     }
 
-    fn checkbox(&mut self, id: Id, on: bool, word: String) {
-        let (accent, border, base) = (
-            self.pen.theme.mark(),
-            visible(self.pen.theme.border, self.pen.theme.back, self.pen.theme.text, 3.0),
-            self.pen.theme.base,
-        );
-        let size = (self.pen.em * 1.2).round();
-        let text = self.plain(word).within(self.w - size - 14.0, Align::Start);
-        let height = self.pen.measure(&text).1.max(size) + 6.0;
-        let whole = Rect::new(self.x, self.y, self.w, height);
-        let tick = Rect::new(self.x + 4.0, (self.y + (height - size) / 2.0).round(), size, size);
+    fn heading(&mut self, words: String) {
+        let (x, w) = (self.x, self.w);
+        (self.x, self.w) = (x + M, w - 2.0 * M);
+        let mut text = self.plain(words).sized(SMALL, 400);
+        text.colour = self.dimmed();
+        self.text(text, Align::Start);
+        (self.x, self.w) = (x, w);
+        self.space(XS);
+    }
+
+    /// The line between two rows.
+    fn divide(&mut self) {
+        let points = vec![(self.x + M, self.y), (self.x + self.w, self.y)];
+        self.items.push(Item::Line { points, width: 1.0, colour: self.pen.theme.line });
+    }
+
+    /// Puts the ground of a group behind everything since this item and height.
+    fn ground(&mut self, first: usize, top: f64) {
+        let at = Rect::new(self.x, top, self.w, self.y - top);
+        let fill = self.pen.theme.page;
+        self.items.insert(first, Item::Box { at, radius: CORNERS[1], fill, border: None });
+    }
+
+    /// The word at the left, and what is set at the right or, where that is too long, below it.
+    fn row_of(&mut self, line: Line) {
+        let theme = &self.pen.theme;
+        let pill = self.pill_size();
+        let (value, sign, enabled) = match &line.end {
+            End::Value(value) | End::Key(value) => (value.clone(), 0.0, true),
+            End::Go(value) => (value.clone(), 20.0, true),
+            End::Pick(value, enabled) => (value.clone(), 20.0, *enabled),
+            End::Switch(_) => (String::new(), pill.0 + M, true),
+        };
+        let (x, w) = (self.x + M, self.w - 2.0 * M);
+        let mut word = self.plain(line.word);
+        let mut value = Text { colour: theme.soft, ..self.plain(value) };
+        let (word_w, value_w) = (self.pen.measure(&word).0, self.pen.measure(&value).0);
+        let beside = value.words.is_empty() || word_w + XL + value_w + sign <= w;
+        if !beside || word_w + sign > w {
+            word = word.within(w - sign, Align::Start);
+        }
+        if !beside {
+            value = value.within(w - sign, Align::Start);
+            if matches!(line.end, End::Pick(..) | End::Go(_)) {
+                value = value.cut(EllipsizeMode::End);
+            }
+        }
+        let (word_h, value_h) = (self.pen.measure(&word).1, self.pen.measure(&value).1);
+        let tall = if beside { word_h } else { word_h + value_h }.max(pill.1) + 2.0 * S;
+        let at = Rect::new(self.x, self.y, self.w, tall);
+        let middle = at.middle().1;
+        if let Some(id) = line.id {
+            let inside = at.grown(-2.0);
+            if enabled && (self.model.hover == Some(id) || self.model.pressed == Some(id)) {
+                let fill = mix(theme.page, theme.text, 0.07);
+                self.items.push(Item::Box { at: inside, radius: CORNERS[0], fill, border: None });
+            }
+            self.ring(id, inside, CORNERS[0]);
+        }
+        let right = x + w - sign;
+        if beside {
+            self.items.push(Item::Text { x, y: (middle - word_h / 2.0).round(), text: word });
+            if !value.words.is_empty() {
+                self.line(right - value_w, middle, value);
+            }
+        } else {
+            self.items.push(Item::Text { x, y: at.y + S, text: word });
+            self.items.push(Item::Text { x, y: at.y + S + word_h, text: value });
+        }
+        let end = x + w - 6.0;
+        let points = match line.end {
+            End::Go(_) => vec![(end - 5.0, middle - 5.0), (end, middle), (end - 5.0, middle + 5.0)],
+            End::Pick(..) => vec![(end - 9.0, middle - 2.5), (end - 4.5, middle + 2.5), (end, middle - 2.5)],
+            _ => Vec::new(),
+        };
+        if !points.is_empty() && enabled {
+            self.items.push(Item::Line { points, width: 1.6, colour: theme.soft });
+        }
+        if let (End::Switch(on), Some(id)) = (&line.end, line.id) {
+            self.pill(Rect::new(x + w - pill.0, (middle - pill.1 / 2.0).round(), pill.0, pill.1), *on, id);
+        }
+        if let Some(id) = line.id {
+            self.control(id, at, enabled, String::new());
+        }
+        self.y += tall;
+    }
+
+    fn pill_size(&self) -> (f64, f64) {
+        let high = (self.pen.em * 1.4).round();
+        ((high * 1.75).round(), high)
+    }
+
+    /// A switch: the place of its knob says it as well as its colour.
+    fn pill(&mut self, at: Rect, on: bool, id: Id) {
+        let theme = &self.pen.theme;
         let hover = self.model.hover == Some(id);
-        if self.model.focus_visible && self.model.focus == Some(id) {
-            let ring = Some((2.0, accent));
-            self.items.push(Item::Box { at: whole, radius: 5.0, fill: faint(BLACK, 0.0), border: ring });
-        }
-        let edge = if on || hover { accent } else { border };
-        let inside = if on { mix(base, accent, 0.35) } else { base };
-        self.items.push(Item::Box { at: tick, radius: 3.0, fill: inside, border: Some((1.0, edge)) });
-        if on {
-            let part = |x: f64, y: f64| (tick.x + size * x, tick.y + size * y);
-            let points = vec![part(0.24, 0.52), part(0.43, 0.71), part(0.77, 0.3)];
-            self.items.push(Item::Line { points, width: size / 8.0, colour: self.pen.theme.text });
-        }
-        let h = self.pen.measure(&text).1;
-        self.items.push(Item::Text {
-            x: tick.x + size + 6.0,
-            y: (self.y + (height - h) / 2.0).round(),
-            text,
-        });
-        self.control(id, whole, true, String::new());
-        self.y += height;
+        let edge = if hover { theme.action } else { theme.soft };
+        let (fill, border, knob) = match on {
+            true => (theme.action, None, theme.card),
+            false => (theme.card, Some((1.5, edge)), edge),
+        };
+        self.items.push(Item::Box { at, radius: at.h / 2.0, fill, border });
+        let x = if on { at.x + at.w - at.h } else { at.x };
+        let round = Rect::new(x, at.y, at.h, at.h).grown(if on { -3.0 } else { -5.0 });
+        self.items.push(Item::Box { at: round, radius: round.h / 2.0, fill: knob, border: None });
     }
 
     /// A field which opens a list.
     fn field(&mut self, id: Id, at: Rect, value: &str, enabled: bool) {
-        self.frame(id, at, 5.0, Look::Plain, enabled);
+        self.frame(id, at, CORNERS[0], Look::Plain, enabled);
         let theme = &self.pen.theme;
-        let colour = if enabled { theme.text } else { mix(theme.back, theme.text, 0.45) };
+        let colour = if enabled { theme.text } else { mix(theme.card, theme.text, 0.45) };
         let text = Text::new(value, colour).within(at.w - 40.0, Align::Start).cut(EllipsizeMode::End);
         let middle = at.middle().1;
-        self.line(at.x + 9.0, middle, text);
+        self.line(at.x + M, middle, text);
         let x = at.x + at.w - 18.0;
         let points = vec![(x - 4.5, middle - 2.5), (x, middle + 2.5), (x + 4.5, middle - 2.5)];
         self.items.push(Item::Line { points, width: 1.6, colour });
         self.control(id, at, enabled, String::new());
+    }
+
+    /// A hint on a ground of its own: a sign, what it is about, and what can be done.
+    fn notice(&mut self, mood: Option<Mood>, words: String, buttons: Vec<(Id, String, Look, String)>) {
+        let wide = (self.pen.letter * 56.0).min(self.w).round();
+        let x = (self.x + (self.w - wide) / 2.0).round();
+        let mut inner = Stack::new(self.pen, self.model, x + L, wide - 2.0 * L);
+        inner.y = self.y + M;
+        let size = (self.pen.em * 1.4).round();
+        if let Some(mood) = mood {
+            let at = Rect::new(inner.x, inner.y, size, size);
+            inner.items.push(Item::Icon { at, path: sign(mood), colour: shade(&self.pen.theme, mood) });
+            (inner.x, inner.w) = (inner.x + size + S, inner.w - size - S);
+        }
+        inner.text(inner.plain(words), Align::Start);
+        (inner.x, inner.w) = (x + L, wide - 2.0 * L);
+        if !buttons.is_empty() {
+            inner.space(M);
+            inner.buttons(buttons, Align::End);
+        }
+        inner.space(M);
+        let at = Rect::new(x, self.y, wide, inner.y - self.y);
+        let fill = self.pen.theme.page;
+        self.items.push(Item::Box { at, radius: CORNERS[1], fill, border: None });
+        self.items.append(&mut inner.items);
+        self.controls.append(&mut inner.controls);
+        self.y = inner.y;
     }
 
     fn shift(&mut self, dx: f64, dy: f64) {
@@ -562,7 +736,7 @@ impl<'a> Stack<'a> {
         let faces: Vec<(Id, Face)> = list.iter().map(|&id| (id, face(id, model))).collect();
         let word = |face: &Face| {
             let colour = if over { WHITE } else { self.pen.theme.text };
-            let mut text = Text::new(face.word.clone(), colour).sized(0.85, 600);
+            let mut text = Text::new(face.word.clone(), colour).sized(SMALL, 600);
             text.edge = over;
             text
         };
@@ -587,7 +761,7 @@ impl<'a> Stack<'a> {
             if self.model.focus_visible && self.model.focus == Some(id) {
                 self.items.push(Item::Ring {
                     at: disc,
-                    colour: if over { self.pen.theme.accent } else { self.pen.theme.mark() },
+                    colour: if over { RING } else { self.pen.theme.action },
                     edges: over,
                 });
             }
@@ -602,7 +776,7 @@ impl<'a> Stack<'a> {
     }
 
     /// Colours of a round button and of what is on it. Over a picture it stays dark, whatever the
-    /// colours of the desktop; the accent is mixed in only as far as the white icon stays readable.
+    /// window.
     fn disc(&self, id: Id, face: &Face, over: bool) -> (Colour, Colour) {
         let theme = &self.pen.theme;
         let hover = self.model.hover == Some(id);
@@ -611,14 +785,14 @@ impl<'a> Stack<'a> {
         match () {
             _ if id == Id::HangUp => (rgb(if hover { 0xb42318 } else { 0xd92d20 }), WHITE),
             _ if !face.enabled && over => (faint(night, 0.45), rgb(0x9a9ea6)),
-            _ if !face.enabled => (mix(theme.back, theme.text, 0.07), mix(theme.back, theme.text, 0.5)),
-            _ if face.off => (mix(WHITE, theme.error, 0.3), mix(BLACK, theme.error, 0.55)),
-            _ if pressed && over => (mix(night, theme.accent, 0.45), WHITE),
-            _ if pressed => (mix(theme.back, theme.accent, 0.5), theme.text),
-            _ if hover && over => (mix(night, theme.accent, 0.35), WHITE),
-            _ if hover => (mix(theme.back, theme.accent, 0.35), theme.text),
+            _ if !face.enabled => (mix(theme.card, theme.text, 0.05), mix(theme.card, theme.text, 0.5)),
+            _ if face.off => (OFF, OFF_INK),
+            _ if over && pressed => (mix(night, WHITE, 0.28), WHITE),
+            _ if over && hover => (mix(night, WHITE, 0.18), WHITE),
             _ if over => (faint(night, 0.82), WHITE),
-            _ => (mix(theme.back, theme.text, 0.14), theme.text),
+            _ if pressed => (mix(theme.chip, theme.text, 0.16), theme.text),
+            _ if hover => (mix(theme.chip, theme.text, 0.08), theme.text),
+            _ => (theme.chip, theme.text),
         }
     }
 }
@@ -690,55 +864,142 @@ fn panel(part: Part, at: Rect, items: Vec<Item>, controls: Vec<Control>) -> Pane
     Panel { part, at, body: at, items, controls, flat: None, live: false }
 }
 
+/// Before a call the entries stand at the left, on a narrow window above. Gives the rest.
+fn sidebar(pen: &Pen, window: Rect, stack: &mut Stack) -> Rect {
+    let settings = stack.model.settings;
+    let entries = [
+        // Translators: an entry of the sidebar; the link for the next guest.
+        (Id::Invite, icons::LINK, gettext("New link"), !settings),
+        (Id::Settings, icons::SETTINGS, gettext("Settings"), settings),
+    ];
+    let bold = |word: &str| Text::new(word, pen.theme.text).sized(1.0, 700);
+    let high = pen.measure(&bold("X")).1 + 2.0 * S;
+    let icon = (pen.em * 1.3).round();
+    let wide = (pen.em * 17.0).max(200.0).round();
+    let beside = window.w - wide >= (pen.em * 30.0).max(420.0);
+    let widths = entries.each_ref().map(|(_, _, word, _)| pen.measure(&bold(word)).0 + icon + S + 2.0 * M);
+    let named = beside || widths.iter().sum::<f64>() + 3.0 * S <= window.w;
+    let (ground, rest) = match beside {
+        true => (Rect { w: wide, ..window }, Rect::new(wide, 0.0, window.w - wide, window.h)),
+        false => {
+            let bar = high + 2.0 * S;
+            (Rect { h: bar, ..window }, Rect::new(0.0, bar, window.w, window.h - bar))
+        }
+    };
+    stack.items.push(Item::Box { at: ground, radius: 0.0, fill: pen.theme.page, border: None });
+    let mut x = S;
+    for ((id, path, word, chosen), width) in entries.into_iter().zip(widths) {
+        let at = match beside {
+            // What is needed least stands at the foot.
+            true if id == Id::Settings => Rect::new(S, window.h - M - high, wide - 2.0 * S, high),
+            true => Rect::new(S, M, wide - 2.0 * S, high),
+            false => Rect::new(x, S, if named { width } else { icon + 2.0 * M }, high),
+        };
+        x += at.w + S;
+        let hover = stack.model.hover == Some(id);
+        if chosen || hover {
+            let fill = if chosen { pen.theme.chosen } else { mix(pen.theme.page, pen.theme.text, 0.07) };
+            stack.items.push(Item::Box { at, radius: CORNERS[0], fill, border: None });
+        }
+        stack.ring(id, at, CORNERS[0]);
+        let middle = at.middle().1;
+        let sign = Rect::new(at.x + M, (middle - icon / 2.0).round(), icon, icon);
+        stack.items.push(Item::Icon { at: sign, path, colour: pen.theme.text });
+        if named {
+            let text = stack.plain(&*word).sized(1.0, if chosen { 700 } else { 400 });
+            stack.line(sign.x + icon + S, middle, text);
+        }
+        stack.control(id, at, true, if named { String::new() } else { word });
+    }
+    rest
+}
+
+/// What can be set before a call, in groups of rows.
+fn settings(model: &Model, pen: &Pen, room: Rect, stack: &mut Stack, scene: &mut Scene) {
+    let wide = (pen.letter * 60.0).min(room.w - 2.0 * XL).round();
+    (stack.x, stack.w, stack.y) = ((room.x + (room.w - wide) / 2.0).round(), wide, room.y + XL);
+    // At the same left edge as the words of the rows below it.
+    (stack.x, stack.w) = (stack.x + M, wide - 2.0 * M);
+    stack.text(stack.title(gettext("Settings")), Align::Start);
+    (stack.x, stack.w) = (stack.x - M, wide);
+    stack.space(M);
+    let mut inner = Stack::new(pen, model, stack.x, wide);
+    inner.group(Some(gettext("During a call")), switches(model));
+    let mut ways = Vec::new();
+    if model.guest.is_some() && !model.url.is_empty() {
+        let page = model.url.split_once('#').map_or(&*model.url, |(page, _)| page);
+        let page = page.trim_start_matches("https://").trim_end_matches('/').to_string();
+        ways.push(Line::new(Id::ChangePage, gettext("Guest page"), End::Go(page)));
+    }
+    if model.offers_servers {
+        ways.push(Line::new(Id::ShowServers, gettext("Your own servers"), End::Go(String::new())));
+    }
+    inner.group(Some(gettext("Connection")), ways);
+    let help = vec![
+        Line::keyed(Id::Help, gettext("Help (H)"), End::Go),
+        Line::keyed(Id::Introduce, gettext("Introduction (F1)"), End::Go),
+    ];
+    inner.group(Some(gettext("Help")), help);
+    let at = Rect::new(stack.x, stack.y, wide, (room.y + room.h - L - stack.y).max(40.0));
+    scene.scroll[0] = scrolled(stack, inner, at, model.scroll[0]);
+    scene.room = Some(at);
+}
+
+fn switches(model: &Model) -> Vec<Line> {
+    vec![
+        Line::new(Id::Noise, gettext("Remove background noise"), End::Switch(model.remove_noise)),
+        Line::new(Id::Always, gettext("Always show the buttons"), End::Switch(model.always)),
+        Line::new(Id::Hint, gettext("Show a hint when the buttons go"), End::Switch(model.hint)),
+    ]
+}
+
 /// The views without a picture of the guest: everything below each other, in the middle.
 fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let mut own = None;
-    let mut stack = Stack::new(pen, model, 20.0, (window.w - 40.0).max(100.0));
-    let column = pen.letter * 66.0;
+    let mut stack = Stack::new(pen, model, 0.0, window.w);
+    let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.card, border: None };
+    stack.items.push(ground);
+    let room = if model.view == View::Wait { sidebar(pen, window, &mut stack) } else { window };
+    let mut before =
+        std::mem::replace(&mut stack, Stack::new(pen, model, room.x + XL, (room.w - 2.0 * XL).max(100.0)));
+    if model.view == View::Wait && model.settings {
+        settings(model, pen, room, &mut before, scene);
+        scene.panels.push(panel(Part::Base, window, before.items, before.controls));
+        return;
+    }
+    let column = pen.letter * 56.0;
     let words = |stack: &Stack, what: String| {
         let mut text = stack.plain(what);
-        text.width = Some(column);
+        (text.width, text.colour) = (Some(column), stack.dimmed());
         text
     };
     match model.view {
         View::Wait => {
             stack.text(stack.title(gettext("Waiting for your guest")), Align::Middle);
-            stack.space(20.0);
+            stack.space(S);
             let how = gettext("Send this link to one person. It is valid for 60 minutes and for one call.");
             stack.text(words(&stack, how), Align::Middle);
-            stack.space(20.0);
-            let link = if model.url.is_empty() { "…".into() } else { shown(&model.url) };
-            stack.text(words(&stack, link).cut(EllipsizeMode::Middle), Align::Middle);
-            stack.space(20.0);
+            stack.space(L);
+            link(pen, &mut stack);
+            stack.space(L);
             let copy = if model.copied { gettext("Copied") } else { gettext("Copy link") };
             let end = gettext("End without a call (Ctrl+W)");
-            let mut buttons = vec![
-                (Id::Copy, copy, Look::Suggested, String::new()),
+            let buttons = vec![
                 (Id::Cancel, gettext("Cancel"), Look::Plain, end),
+                (Id::Copy, copy, Look::Suggested, String::new()),
             ];
-            if model.guest.is_some() && !model.url.is_empty() {
-                let tip = gettext("Which page the link opens for your guest");
-                buttons.push((Id::ChangePage, gettext("Guest page…"), Look::Plain, tip));
-            }
-            stack.buttons(buttons, 20.0, Align::Middle);
-            firewall(model, pen, &mut stack, &words);
-            for (n, told) in model.told.iter().enumerate() {
-                stack.space(if n == 0 { 24.0 } else { 8.0 });
-                stack.text(words(&stack, told.clone()), Align::Middle);
-            }
-            if let Some((mood, hint)) = model.health.hint() {
-                stack.space(20.0);
-                let size = (pen.em * 1.5).round();
-                let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
-                let colour = shade(&pen.theme, mood);
-                stack.items.push(Item::Icon { at, path: sign(mood), colour });
-                stack.space(size + 6.0);
-                stack.text(words(&stack, hint), Align::Middle);
-            }
-            if model.offers_servers && (!model.told.is_empty() || model.health.wants_server()) {
-                stack.space(8.0);
+            stack.buttons(buttons, Align::Middle);
+            firewall(model, &mut stack);
+            let hint = model.health.hint();
+            let count = model.told.len() + usize::from(hint.is_some());
+            let hints = model.told.iter().map(|told| (Mood::Warn, told.clone())).chain(hint);
+            for (n, (mood, words)) in hints.enumerate() {
+                stack.space(L);
+                // What helps against all of them stands once, at the last.
+                let shows = model.offers_servers && (!model.told.is_empty() || model.health.wants_server());
                 let show = (Id::ShowServers, gettext("Show your servers"), Look::Plain, String::new());
-                stack.buttons(vec![show], 0.0, Align::Middle);
+                let buttons = if shows && n + 1 == count { vec![show] } else { Vec::new() };
+                stack.notice(Some(mood), words, buttons);
             }
         }
         View::Ring => {
@@ -753,82 +1014,92 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         }
         View::Ended => {
             stack.text(stack.title(gettext("Call ended")), Align::Middle);
-            stack.space(20.0);
+            stack.space(S);
             stack.text(words(&stack, model.reason.clone()), Align::Middle);
-            stack.space(20.0);
             if let Some(duration) = &model.duration {
+                stack.space(XS);
                 stack.text(words(&stack, duration.clone()), Align::Middle);
-                stack.space(20.0);
             }
+            stack.space(XL);
             let done = (Id::Close, gettext("Close"), Look::Suggested, String::new());
-            stack.buttons(vec![done], 0.0, Align::Middle);
+            stack.buttons(vec![done], Align::Middle);
         }
         _ => {
             stack.text(stack.title(gettext("That did not work")), Align::Middle);
-            stack.space(20.0);
-            stack.text(words(&stack, model.error.clone()), Align::Middle);
-            stack.space(8.0);
+            stack.space(S);
+            let error = Text { colour: pen.theme.text, ..words(&stack, model.error.clone()) };
+            stack.text(error, Align::Middle);
+            stack.space(S);
             let copied =
                 if model.copied { gettext("Copied") } else { gettext("Ctrl+C copies this message.") };
-            let mut hint = words(&stack, copied);
-            hint.colour = stack.dimmed();
-            stack.text(hint, Align::Middle);
-            stack.space(20.0);
+            stack.text(words(&stack, copied).sized(SMALL, 400), Align::Middle);
+            stack.space(XL);
             let set_up = (Id::SetUp, gettext("Set up a server"), Look::Suggested, String::new());
             let mut buttons = vec![close(Id::Close)];
             if model.expired {
-                buttons.insert(0, set_up);
+                buttons.push(set_up);
             } else {
                 buttons[0].2 = Look::Suggested;
             }
-            stack.buttons(buttons, 20.0, Align::Middle);
+            stack.buttons(buttons, Align::Middle);
         }
     }
     if model.view != View::Ring {
-        scene.needs.1 = stack.y + 2.0 * MARGIN;
+        scene.needs.1 = room.y + stack.y + 2.0 * MARGIN;
+        brand(pen, &mut stack, room.h - 2.0 * MARGIN);
     }
-    if matches!(model.view, View::Wait | View::Ended | View::Error) {
-        brand(pen, &mut stack, window.h - 2.0 * MARGIN);
-    }
-    let top = ((window.h - stack.y) / 2.0).round().max(8.0);
+    let top = (room.y + (room.h - stack.y) / 2.0).round().max(room.y + S);
     stack.shift(0.0, top);
     if let Some(own) = &mut own {
         own.y += top;
     }
+    stack.items.splice(0..0, before.items);
+    stack.controls.splice(0..0, before.controls);
     if model.step > 0 && model.view == View::Wait {
         // Everything is dark but what the first step speaks about.
         let copy = stack.controls.iter().find(|c| c.id == Id::Copy).filter(|_| model.step == 1);
         stack.items.push(Item::Dim { at: window, hole: copy.map(|c| c.at.grown(6.0)) });
         stack.controls.clear();
     }
-    let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.back, border: None };
-    stack.items.insert(0, ground);
     scene.panels.push(panel(Part::Base, window, stack.items, stack.controls));
     if let Some(own) = own {
         scene.panels.push(own_panel(model, pen, own, false));
     }
 }
 
-/// The logo with the name beside it, above what a page says before and after a call. On a window
-/// too low for both it gives way, so it never pushes a button out.
+/// The link as it may be seen, in a box of its own.
+fn link(pen: &Pen, stack: &mut Stack) {
+    let url = &stack.model.url;
+    let shown = if url.is_empty() { "…".into() } else { shown(url) };
+    let wide = (pen.letter * 50.0).min(stack.w).round();
+    let mut text = stack.plain(shown.trim_start_matches("https://"));
+    text.colour = stack.dimmed();
+    let high = pen.measure(&text).1 + 2.0 * S;
+    let at = Rect::new((stack.x + (stack.w - wide) / 2.0).round(), stack.y, wide, high);
+    let border = Some((1.0, pen.theme.line));
+    stack.items.push(Item::Box { at, radius: CORNERS[0], fill: pen.theme.card, border });
+    let icon = (pen.em * 1.3).round();
+    let sign = Rect::new(at.x + M, (at.middle().1 - icon / 2.0).round(), icon, icon);
+    stack.items.push(Item::Icon { at: sign, path: icons::LINK, colour: pen.theme.soft });
+    let text = text.within(wide - icon - S - 2.0 * M, Align::Start).cut(EllipsizeMode::Middle);
+    stack.line(sign.x + icon + S, at.middle().1, text);
+    stack.space(high);
+}
+
+/// The logo above what a page says before and after a call. On a window too low for both it gives
+/// way, so it never pushes a button out.
 fn brand(pen: &Pen, stack: &mut Stack, room: f64) {
-    let size = (pen.em * 4.0).round();
-    let (gap, below) = ((pen.em * 0.8).round(), 20.0);
-    if stack.y + size + below > room {
+    let size = (pen.em * 4.8).round();
+    if stack.y + size + L > room {
         return;
     }
-    // The name of the program, the same in every language.
-    let name = stack.plain("Amsel").sized(1.9, 700);
-    let (wide, tall) = pen.measure(&name);
-    let x = (stack.x + (stack.w - size - gap - wide) / 2.0).round();
-    stack.shift(0.0, size + below);
+    stack.shift(0.0, size + L);
+    let x = (stack.x + (stack.w - size) / 2.0).round();
     stack.items.push(Item::Logo(Rect::new(x, 0.0, size, size)));
-    let y = ((size - tall) / 2.0).round();
-    stack.items.push(Item::Text { x: x + size + gap, y, text: name });
 }
 
 /// The firewall keeps guests out: one question with two answers, in the form of the other hints.
-fn firewall(model: &Model, pen: &Pen, stack: &mut Stack, words: &dyn Fn(&Stack, String) -> Text) {
+fn firewall(model: &Model, stack: &mut Stack) {
     let Some(state) = &model.firewall else { return };
     if model.firewall_later && !model.health.wants_server() && matches!(state, Firewall::Ask { .. }) {
         return;
@@ -847,27 +1118,19 @@ fn firewall(model: &Model, pen: &Pen, stack: &mut Stack, words: &dyn Fn(&Stack, 
         Firewall::Done => gettext("The firewall lets guests in from home networks now."),
         Firewall::Tell(text) => text.clone(),
     };
-    stack.space(20.0);
-    let size = (pen.em * 1.5).round();
-    let at = Rect::new((stack.x + (stack.w - size) / 2.0).round(), stack.y, size, size);
-    let (mood, colour) = match state {
-        Firewall::Done => (Mood::Good, rgb(0x27ae60)),
-        _ => (Mood::Warn, rgb(0xe08a00)),
-    };
-    stack.items.push(Item::Icon { at, path: sign(mood), colour });
-    stack.space(size + 6.0);
-    stack.text(words(stack, text), Align::Middle);
+    let mood = if *state == Firewall::Done { Mood::Good } else { Mood::Warn };
     let again = matches!(state, Firewall::Failed);
+    let mut answers = Vec::new();
     if again || matches!(state, Firewall::Ask { .. }) {
-        stack.space(12.0);
-        let tip = gettext("The system asks for your password");
-        let allow = if again { gettext("Try again") } else { gettext("Allow") };
-        let mut answers = vec![(Id::AllowFirewall, allow, Look::Plain, tip)];
         if !again {
             answers.push((Id::NotNow, gettext("Not now"), Look::Plain, String::new()));
         }
-        stack.buttons(answers, 20.0, Align::Middle);
+        let tip = gettext("The system asks for your password");
+        let allow = if again { gettext("Try again") } else { gettext("Allow") };
+        answers.push((Id::AllowFirewall, allow, Look::Plain, tip));
     }
+    stack.space(L);
+    stack.notice(Some(mood), text, answers);
 }
 
 fn close(id: Id) -> (Id, String, Look, String) {
@@ -877,13 +1140,13 @@ fn close(id: Id) -> (Id, String, Look, String) {
 /// Someone is there. Gives the height of it all and the place of the own picture.
 fn asking(stack: &mut Stack, words: &dyn Fn(&Stack, String) -> Text, tall: f64, hint: bool) -> (f64, Rect) {
     stack.text(stack.title(gettext("Accept the call?")), Align::Middle);
-    stack.space(8.0);
+    stack.space(S);
     let who = gettext("Someone opened your link. Until you accept, they see and hear nothing.");
     stack.text(words(stack, who), Align::Middle);
-    stack.space(if tall > 0.0 { 20.0 } else { 0.0 });
+    stack.space(if tall > 0.0 { L } else { 0.0 });
     let wide = (tall * OWN_ASKING.0 / OWN_ASKING.1).round();
     let own = Rect::new((stack.x + (stack.w - wide) / 2.0).round(), stack.y, wide, tall);
-    stack.space(tall + 8.0);
+    stack.space(tall + M);
     // Translators: {} is six digits.
     let check = gettext(
         "Check code {}. Once you talk, compare it with the one your guest sees under “More”. Both the same: nobody in between.",
@@ -892,20 +1155,19 @@ fn asking(stack: &mut Stack, words: &dyn Fn(&Stack, String) -> Text, tall: f64, 
     let mut text = words(stack, fill(check.clone(), &[&digits]));
     text.digits = check.find("{}").map(|at| (at, at + digits.len()));
     stack.text(text, Align::Middle);
-    stack.space(16.0);
+    stack.space(L);
     stack.rounds(&[Id::Microphone, Id::Camera, Id::More], false);
-    stack.space(24.0);
+    stack.space(XL);
     let goes_out = gettext("Picture and sound go out from now on (Ctrl+Enter)");
     let answers = vec![
-        (Id::Accept, gettext("Accept"), Look::Suggested, goes_out),
         (Id::Decline, gettext("Decline"), Look::Destructive, gettext("Send the guest away (Ctrl+W)")),
+        (Id::Accept, gettext("Accept"), Look::Suggested, goes_out),
     ];
-    stack.buttons(answers, 40.0, Align::Middle);
+    stack.buttons(answers, Align::Middle);
     if hint {
-        stack.space(16.0);
-        let mut text = words(stack, gettext("Point at a button and it explains itself."));
-        text.colour = stack.dimmed();
-        stack.text(text, Align::Middle);
+        stack.space(L);
+        let hint = words(stack, gettext("Point at a button and it explains itself.")).sized(SMALL, 400);
+        stack.text(hint, Align::Middle);
     }
     (stack.y, own)
 }
@@ -932,7 +1194,7 @@ fn own_panel(model: &Model, pen: &Pen, at: Rect, tells: bool) -> Panel {
 
 fn own_control(at: Rect) -> Control {
     let tip = gettext("Click to exchange the two pictures (V), drag to move (P)");
-    Control { id: Id::Own, at, enabled: true, tip }
+    Control { id: Id::Own, at, enabled: true, tip, hidden: false }
 }
 
 fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
@@ -1008,7 +1270,7 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         scene.panels.push(lock(model, pen));
     } else if !model.microphone {
         let at = Rect::new(MARGIN, window.h - MARGIN - 44.0, 44.0, 44.0);
-        let (fill, ink) = (mix(WHITE, pen.theme.error, 0.3), mix(BLACK, pen.theme.error, 0.55));
+        let (fill, ink) = (OFF, OFF_INK);
         let items = vec![
             Item::Box { at, radius: 22.0, fill, border: None },
             Item::Icon { at: at.grown(-10.0), path: icons::MIC_OFF, colour: ink },
@@ -1029,15 +1291,13 @@ fn tint(mood: Mood) -> Colour {
     })
 }
 
-/// The colour of a sign on the ground of the window, where the tones for a dark ground are too
-/// weak: green, orange or the desktop's red, taken towards the text until it can be seen.
+/// The colour of a sign on the ground of the window.
 fn shade(theme: &Theme, mood: Mood) -> Colour {
-    let colour = match mood {
-        Mood::Good => rgb(0x27ae60),
-        Mood::Warn => rgb(0xe08a00),
+    match mood {
+        Mood::Good => theme.success,
+        Mood::Warn => theme.warn,
         Mood::Bad => theme.error,
-    };
-    visible(colour, theme.back, theme.text, 3.0)
+    }
 }
 
 fn sign(mood: Mood) -> &'static str {
@@ -1047,34 +1307,32 @@ fn sign(mood: Mood) -> &'static str {
 /// What is wrong in one sentence, and the one thing which helps most, over the buttons.
 fn trouble(model: &Model, pen: &Pen, window: Rect, buttons: f64, scene: &mut Scene) -> Option<Panel> {
     let rule = model.health.card()?;
-    let wide = (pen.letter * 40.0).max(340.0).min(window.w - 56.0);
+    let wide = (pen.letter * 40.0).max(340.0).min(window.w - 4.0 * L);
     let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
-    let title = stack.plain(gettext(rule.title.as_str())).sized(1.3, 700);
+    let title = stack.plain(gettext(rule.title.as_str())).sized(HEAD, 700);
     let line = pen.measure(&title.clone().cut(EllipsizeMode::End).within(wide, Align::Start)).1;
     let size = (pen.em * 1.6).round();
     let at = Rect::new(stack.x, ((line - size) / 2.0).round(), size, size);
     stack.items.push(Item::Icon { at, path: icons::WARNING, colour: shade(&pen.theme, Mood::Warn) });
-    (stack.x, stack.w) = (at.x + size + 10.0, wide - size - 10.0);
+    (stack.x, stack.w) = (at.x + size + S, wide - size - S);
     stack.text(title, Align::Start);
     (stack.x, stack.w) = (at.x, wide);
     if !rule.text.is_empty() {
-        stack.space(6.0);
+        stack.space(S);
         stack.text(stack.plain(gettext(rule.text.as_str())), Align::Start);
     }
-    stack.space(14.0);
+    stack.space(L);
+    let mut answers = vec![(Id::NotHelped, gettext("That did not help"), Look::Plain, String::new())];
     if let Some((_, word)) = health::remedy(rule) {
-        let height = stack.button_size(&word).1 + 10.0;
-        let at = Rect::new(stack.x, stack.y, wide, height);
-        stack.button(Id::Remedy, at, &word, Look::Suggested, String::new());
-        stack.space(height + 8.0);
+        answers.push((Id::Remedy, word, Look::Suggested, String::new()));
     }
-    stack.wide_button(Id::NotHelped, gettext("That did not help"));
+    stack.buttons(answers, Align::End);
     let tall = stack.y;
-    scene.needs.1 = scene.needs.1.max(tall + 36.0 + 12.0 + 12.0 + window.h - buttons);
-    let top = (buttons - 12.0 - 18.0 - tall).max(18.0).round();
+    scene.needs.1 = scene.needs.1.max(tall + 2.0 * L + 2.0 * M + window.h - buttons);
+    let top = (buttons - M - L - tall).max(L).round();
     stack.shift(0.0, top);
-    let body = Rect::new(at.x - 18.0, top - 18.0, wide + 36.0, tall + 36.0);
-    Some(Panel { part: Part::Card, ..boxed(stack, body, 16.0) })
+    let body = Rect::new(at.x - L, top - L, wide + 2.0 * L, tall + 2.0 * L);
+    Some(Panel { part: Part::Card, ..boxed(stack, body) })
 }
 
 /// The values of the call over the picture, as many as there is room for above `end`.
@@ -1166,23 +1424,23 @@ fn state(model: &Model, inner: &mut Stack) {
             inner.items.push(Item::Text { x: inner.x + size + 8.0, y: inner.y, text });
             inner.space(tall);
         }
-        inner.space(8.0);
+        inner.space(S);
     }
-    inner.space(6.0);
+    inner.space(XS);
     inner.text(inner.plain(gettext("What happened")).sized(1.0, 700), Align::Start);
-    inner.space(6.0);
+    inner.space(XS);
     let before = inner.y;
     for line in model.health.lines() {
         let end = if line.end.is_empty() { String::new() } else { format!(": {}", line.end) };
         entry(inner, line.mood, format!("{} {}{end}", line.clock, line.words), 400);
-        inner.space(4.0);
+        inner.space(XS);
     }
     if inner.y == before {
         inner.text(inner.plain(gettext("Nothing has happened so far.")), Align::Start);
     }
-    inner.space(14.0);
+    inner.space(L);
     inner.text(inner.plain(gettext("Report a problem")).sized(1.0, 700), Align::Start);
-    inner.space(4.0);
+    inner.space(XS);
     let what = gettext(
         "The report holds these lines and the values of the last ten minutes, but no link, key, check code, address, name, picture or sound. Copy it and send it to whoever helps you. Amsel sends nothing.",
     );
@@ -1210,8 +1468,7 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
     stack.items.push(Item::Box { at, radius: at.h / 2.0, fill: BADGE, border: None });
     let hover = model.hover == Some(Id::Lock);
     if model.focus_visible && model.focus == Some(Id::Lock) {
-        // The badge is dark whatever the desktop, so a dark accent is brightened.
-        let ring = Some((2.0, visible(pen.theme.accent, INK, WHITE, 3.0)));
+        let ring = Some((2.0, RING));
         let around = button.grown(4.0);
         stack.items.push(Item::Box {
             at: around,
@@ -1220,14 +1477,11 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
             border: ring,
         });
     }
-    let (ground, border, ink) = match model.checked {
-        true => (faint(WHITE, if hover { 0.16 } else { 0.0 }), None, WHITE),
-        false => {
-            let fill = if hover { mix(ROSE, WHITE, 0.35) } else { ROSE };
-            (fill, pen.theme.light().then_some((1.5, INK)), INK)
-        }
+    let (ground, ink) = match model.checked {
+        true => (faint(WHITE, if hover { 0.16 } else { 0.0 }), WHITE),
+        false => (if hover { mix(ROSE, WHITE, 0.35) } else { ROSE }, INK),
     };
-    stack.items.push(Item::Box { at: button, radius: button.h / 2.0, fill: ground, border });
+    stack.items.push(Item::Box { at: button, radius: button.h / 2.0, fill: ground, border: None });
     let middle = button.middle().1;
     let sign = Rect::new(button.x + 12.0, middle - 9.0, 18.0, 18.0);
     stack.items.push(Item::Icon { at: sign, path: icons::LOCK, colour: ink });
@@ -1303,11 +1557,11 @@ fn notes(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
 const SHADOW: f64 = 32.0;
 
 /// A box over the window with what is in the stack, which starts at its upper left corner.
-fn boxed(mut stack: Stack, body: Rect, radius: f64) -> Panel {
-    let theme = &stack.pen.theme;
-    let edge = Some((1.0, mix(theme.back, theme.border, 0.8)));
+fn boxed(mut stack: Stack, body: Rect) -> Panel {
+    let (theme, radius) = (&stack.pen.theme, CORNERS[2]);
+    let edge = Some((1.0, theme.line));
     let ground =
-        [Item::Shadow { at: body, radius }, Item::Box { at: body, radius, fill: theme.back, border: edge }];
+        [Item::Shadow { at: body, radius }, Item::Box { at: body, radius, fill: theme.card, border: edge }];
     stack.items.splice(0..0, ground);
     let mut card = panel(Part::Popup, body.grown(SHADOW), stack.items, stack.controls);
     card.body = body;
@@ -1321,7 +1575,9 @@ fn scrolled(stack: &mut Stack, inner: Stack, at: Rect, scroll: f64) -> f64 {
     let mut inner = inner;
     let tall = inner.y;
     inner.shift(0.0, at.y - scroll);
-    inner.controls.retain(|c| c.at.y + c.at.h > at.y + 2.0 && c.at.y < at.y + at.h - 2.0);
+    for c in &mut inner.controls {
+        c.hidden = c.at.y + c.at.h <= at.y + 2.0 || c.at.y >= at.y + at.h - 2.0;
+    }
     stack.items.push(Item::Clip(at.grown(4.0)));
     stack.items.append(&mut inner.items);
     stack.items.push(Item::Unclip);
@@ -1352,35 +1608,35 @@ fn card(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         false => add(0, Go::Next, gettext("Done"), Look::Suggested),
     }
     let probe = Stack::new(pen, model, 0.0, 0.0);
-    let foot = buttons.iter().map(|b| probe.button_size(&b.1).0 + 8.0).sum::<f64>()
+    let foot = buttons.iter().map(|b| probe.button_size(&b.1).0 + S).sum::<f64>()
         + pen.measure(&probe.plain(count.clone())).0
-        + 12.0;
-    let wide = (pen.letter * 42.0).max(foot).max(340.0).min(window.w - 56.0);
+        + M;
+    let wide = (pen.letter * 42.0).max(foot).max(340.0).min(window.w - 4.0 * L);
     let mut stack = Stack::new(pen, model, ((window.w - wide) / 2.0).round(), wide);
     let (title, words, shown) = sheet::step(model.step);
     stack.text(stack.title(title), Align::Start);
-    stack.space(8.0);
+    stack.space(S);
     stack.text(stack.plain(words), Align::Start);
     if !shown.is_empty() {
-        stack.space(12.0);
+        stack.space(M);
         for (n, path) in shown.iter().enumerate() {
             let at = Rect::new(stack.x + n as f64 * 48.0, stack.y, 28.0, 28.0);
             stack.items.push(Item::Icon { at, path, colour: pen.theme.text });
         }
         stack.space(28.0);
     }
-    stack.space(16.0);
+    stack.space(L);
     let middle = stack.y + stack.button_size("X").1 / 2.0;
     let mut text = stack.plain(count);
     text.colour = stack.dimmed();
     stack.line(stack.x, middle, text);
-    stack.buttons(buttons, 8.0, Align::End);
+    stack.buttons(buttons, Align::End);
     let tall = stack.y;
-    let top = (window.h - 40.0 - 20.0 - tall).max(24.0).round();
-    scene.needs.1 = scene.needs.1.max(tall + 84.0);
+    let top = (window.h - 2.0 * XL - tall).max(XL).round();
+    scene.needs.1 = scene.needs.1.max(tall + 3.0 * XL);
     stack.shift(0.0, top);
-    let body = Rect::new(stack.x - 20.0, top - 20.0, wide + 40.0, tall + 40.0);
-    scene.panels.push(boxed(stack, body, 14.0));
+    let body = Rect::new(stack.x - L, top - L, wide + 2.0 * L, tall + 2.0 * L);
+    scene.panels.push(boxed(stack, body));
 }
 
 /// The check code or the help. The call goes on behind it.
@@ -1391,26 +1647,26 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
         Sheet::Page => {
             let Some(guest) = &model.guest else { return };
             stack.text(stack.title(gettext("Guest page")), Align::Start);
-            stack.space(12.0);
+            stack.space(M);
             let how = gettext(
                 "Your guest's browser opens this page from the link. Change it only if you put a copy of the page on a server of your own.",
             );
             stack.text(stack.plain(how), Align::Start);
-            stack.space(12.0);
+            stack.space(M);
             stack.entry(Id::PageAddress, &guest.field);
             if let Some(problem) = &guest.problem {
-                stack.space(8.0);
+                stack.space(S);
                 let mut words = stack.plain(problem.clone());
                 words.colour = pen.theme.error;
                 stack.text(words, Align::Start);
             }
-            stack.space(16.0);
+            stack.space(L);
             let buttons = vec![
                 (Id::PageDefault, gettext("Restore default"), Look::Plain, String::new()),
                 (Id::CloseSheet, gettext("Cancel"), Look::Plain, String::new()),
                 (Id::PageSave, gettext("Save"), Look::Suggested, String::new()),
             ];
-            stack.buttons(buttons, 8.0, Align::End);
+            stack.buttons(buttons, Align::End);
             let tall = stack.y;
             let top = ((window.h - tall) / 2.0).round().max(24.0);
             scene.needs.1 = scene.needs.1.max(tall + 48.0);
@@ -1419,22 +1675,19 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
         }
         Sheet::Code => {
             stack.text(stack.title(gettext("Check code")), Align::Start);
-            stack.space(12.0);
-            let mut digits = stack.plain(halves(&model.code)).sized(2.0, 600);
+            stack.space(M);
+            let mut digits = stack.plain(halves(&model.code)).sized(DIGITS, 700);
             digits.mono = true;
             stack.text(digits, Align::Middle);
-            stack.space(12.0);
+            stack.space(M);
             let how = gettext(
                 "Read the digits to each other. If they are the same on both sides, nobody listens in on the way. If they differ, hang up.",
             );
             stack.text(stack.plain(how), Align::Start);
-            stack.space(12.0);
+            stack.space(L);
             let word = gettext("Checked, the digits match");
-            let height = stack.button_size(&word).1;
-            let at = Rect::new(stack.x, stack.y, stack.w, height);
-            stack.button(Id::Checked, at, &word, Look::Suggested, String::new());
-            stack.space(height + 12.0);
-            stack.buttons(vec![close(Id::CloseSheet)], 0.0, Align::End);
+            let done = (Id::Checked, word, Look::Suggested, String::new());
+            stack.buttons(vec![close(Id::CloseSheet), done], Align::End);
             let tall = stack.y;
             let top = ((window.h - tall) / 2.0).round().max(24.0);
             scene.needs.1 = scene.needs.1.max(tall + 48.0);
@@ -1447,36 +1700,36 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
             let help = which == Sheet::Help;
             let title = if help { gettext("Help") } else { gettext("How the call is doing") };
             stack.text(stack.title(title), Align::Start);
-            stack.space(12.0);
+            stack.space(M);
             let mut inner = Stack::new(pen, model, stack.x, wide - 14.0);
             if !help {
                 state(model, &mut inner);
             }
             for (n, (heading, body)) in sheet::help().into_iter().enumerate().filter(|_| help) {
-                inner.space(if n == 0 { 0.0 } else { 14.0 });
+                inner.space(if n == 0 { 0.0 } else { L });
                 inner.text(inner.plain(heading).sized(1.0, 700), Align::Start);
-                inner.space(4.0);
+                inner.space(XS);
                 inner.text(inner.plain(body), Align::Start);
             }
             let height = stack.button_size("X").1;
             let room = Rect::new(stack.x, stack.y, wide - 14.0, window.h - top - height - 12.0 - stack.y);
             let room = Rect { h: room.h.max(40.0), ..room };
             scene.scroll[0] = scrolled(&mut stack, inner, room, model.scroll[0]);
-            stack.y = room.y + room.h + 12.0;
+            stack.y = room.y + room.h + M;
             let mut buttons = vec![close(Id::CloseSheet)];
             // Alone it is the one which matters.
             if help {
                 buttons[0].2 = Look::Suggested;
             } else {
                 let word = if model.copied { gettext("Copied") } else { gettext("Copy the report") };
-                buttons.insert(0, (Id::Report, word, Look::Suggested, String::new()));
+                buttons.push((Id::Report, word, Look::Suggested, String::new()));
             }
-            stack.buttons(buttons, 8.0, Align::End);
+            stack.buttons(buttons, Align::End);
             (top, stack.y - top)
         }
     };
-    let body = Rect::new(stack.x - 20.0, top - 20.0, wide + 40.0, tall + 40.0);
-    scene.panels.push(boxed(stack, body, 14.0));
+    let body = Rect::new(stack.x - L, top - L, wide + 2.0 * L, tall + 2.0 * L);
+    scene.panels.push(boxed(stack, body));
 }
 
 /// What a list offers, which line counts now, and whether there is anything to choose.
@@ -1511,68 +1764,49 @@ pub fn choices(model: &Model, list: Id) -> (Vec<String>, usize, bool) {
 
 /// What lies under “More”.
 fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
-    let wide = 360.0_f64.max(pen.em * 26.0).min(window.w - 40.0);
+    let wide = 380.0_f64.max(pen.em * 28.0).min(window.w - 4.0 * L);
     let more = scene.control(Id::More).map_or(window, |more| more.at);
-    let left = (more.middle().0 - wide / 2.0).clamp(20.0, (window.w - 20.0 - wide).max(20.0)).round();
+    let left =
+        (more.middle().0 - wide / 2.0).clamp(2.0 * L, (window.w - 2.0 * L - wide).max(2.0 * L)).round();
     let mut inner = Stack::new(pen, model, left, wide);
-    let rows = [
-        (gettext("Check code"), None),
-        (gettext("Camera"), Some(Id::MenuCamera)),
-        (gettext("Microphone"), Some(Id::MenuMicrophone)),
-        (gettext("Speaker"), Some(Id::MenuSpeaker)),
-        // Translators: how much of the call is shown, standard or advanced.
-        (gettext("View"), Some(Id::MenuView)),
+    let pick = |id| {
+        let (mut values, now, enabled) = choices(model, id);
+        End::Pick(values.swap_remove(now.min(values.len() - 1)), enabled)
+    };
+    let told = |word, value| Line { id: None, word, end: End::Value(value) };
+    let way = model.way.clone().unwrap_or_else(|| "…".into());
+    let safe = vec![told(gettext("Check code"), halves(&model.code)), told(gettext("Connection"), way)];
+    inner.group(None, safe);
+    let [noise, always, hint] = <[Line; 3]>::try_from(switches(model)).unwrap_or_else(|_| unreachable!());
+    let devices = vec![
+        Line::new(Id::MenuCamera, gettext("Camera"), pick(Id::MenuCamera)),
+        Line::new(Id::MenuMicrophone, gettext("Microphone"), pick(Id::MenuMicrophone)),
+        Line::new(Id::MenuSpeaker, gettext("Speaker"), pick(Id::MenuSpeaker)),
+        noise,
     ];
-    let connection = gettext("Connection");
-    let titles = rows.iter().map(|(name, _)| name).chain([&connection]);
-    let names = titles.map(|name| pen.measure(&inner.plain(name.clone())).0).fold(0.0, f64::max);
-    let height = inner.button_size("X").1;
-    for (name, id) in rows {
-        let middle = inner.y + height / 2.0;
-        let own = pen.measure(&inner.plain(name.clone())).0;
-        inner.line(left + names - own, middle, inner.plain(name));
-        let at = Rect::new(left + names + 12.0, inner.y, wide - names - 12.0, height);
-        match id {
-            None => drop(inner.line(at.x, middle, inner.plain(halves(&model.code)))),
-            Some(id) => {
-                let (values, now, enabled) = choices(model, id);
-                inner.field(id, at, &values[now.min(values.len() - 1)], enabled);
-            }
-        }
-        inner.space(height + 8.0);
-        if id.is_none() {
-            // Two sentences beside their name, which stands at the first line.
-            let own = pen.measure(&inner.plain(connection.clone())).0;
-            let (x, y) = (left + names - own, inner.y);
-            inner.items.push(Item::Text { x, y, text: inner.plain(connection.clone()) });
-            let way = inner.plain(model.way.clone().unwrap_or_else(|| "…".into()));
-            let way = way.within(at.w, Align::Start);
-            let tall = pen.measure(&way).1;
-            inner.items.push(Item::Text { x: at.x, y, text: way });
-            inner.space(tall + 12.0);
-        }
-    }
-    inner.checkbox(Id::Noise, model.remove_noise, gettext("Remove background noise"));
-    inner.space(4.0);
-    inner.checkbox(Id::Always, model.always, gettext("Always show the buttons"));
-    inner.space(4.0);
-    inner.checkbox(Id::Hint, model.hint, gettext("Show a hint when the buttons go"));
-    for (id, word) in [
-        (Id::State, gettext("How the call is doing (I)")),
-        (Id::Help, gettext("Help (H)")),
-        (Id::FullScreen, gettext("Full screen (F11)")),
-        (Id::Introduce, gettext("Introduction (F1)")),
-    ] {
-        inner.space(8.0);
-        inner.wide_button(id, word);
-    }
+    inner.group(Some(gettext("Devices")), devices);
+    let shown = vec![
+        // Translators: how much of the call is shown, standard or advanced.
+        Line::new(Id::MenuView, gettext("View"), pick(Id::MenuView)),
+        always,
+        hint,
+        Line::keyed(Id::FullScreen, gettext("Full screen (F11)"), End::Key),
+    ];
+    inner.group(Some(gettext("Window")), shown);
+    let help = vec![
+        Line::keyed(Id::State, gettext("How the call is doing (I)"), End::Go),
+        Line::keyed(Id::Help, gettext("Help (H)"), End::Go),
+        Line::keyed(Id::Introduce, gettext("Introduction (F1)"), End::Go),
+    ];
+    inner.group(Some(gettext("Help")), help);
+    inner.y -= L;
     let tall = inner.y.min(window.h - 40.0);
-    let top = (more.y - 12.0 - 12.0 - tall).max(20.0).round();
+    let top = (more.y - M - M - tall).max(20.0).round();
     let mut stack = Stack::new(pen, model, left, wide);
     scene.scroll[0] = scrolled(&mut stack, inner, Rect::new(left, top, wide, tall), model.scroll[0]);
     let body = Rect::new(left - 12.0, top - 12.0, wide + 24.0, tall + 24.0);
     let field = model.list.and_then(|id| stack.controls.iter().find(|c| c.id == id).cloned());
-    scene.panels.push(boxed(stack, body, 6.0));
+    scene.panels.push(boxed(stack, body));
     if let Some(field) = field {
         list(model, pen, window, &field, scene);
     }
@@ -1582,28 +1816,29 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
 fn list(model: &Model, pen: &Pen, window: Rect, field: &Control, scene: &mut Scene) {
     let (names, now, _) = choices(model, field.id);
     let (x, wide) = (field.at.x + 4.0, field.at.w - 8.0);
-    let height = field.at.h;
+    let height = pen.measure(&Text::new("X", pen.theme.text)).1 + 2.0 * S;
     let mut inner = Stack::new(pen, model, x, wide);
     for (n, name) in names.iter().enumerate() {
         let (id, at) = (Id::Choice(n), Rect::new(x, inner.y, wide, height));
         if model.hover == Some(id) || model.focus == Some(id) {
-            let fill = mix(pen.theme.base, pen.theme.accent, 0.35);
-            inner.items.push(Item::Box { at, radius: 4.0, fill, border: None });
+            let fill = pen.theme.chosen;
+            inner.items.push(Item::Box { at, radius: CORNERS[0], fill, border: None });
         }
         let weight = if n == now { 700 } else { 400 };
         let text = inner.plain(name.clone()).sized(1.0, weight);
-        let text = text.within(wide - 14.0, Align::Start).cut(EllipsizeMode::End);
-        inner.line(x + 6.0, at.middle().1, text);
+        let text = text.within(wide - 2.0 * S, Align::Start).cut(EllipsizeMode::End);
+        inner.line(x + S, at.middle().1, text);
         inner.control(id, at, true, String::new());
         inner.space(height);
     }
     let tall = inner.y.min(window.h - 32.0);
-    let top = (field.at.y - now as f64 * height).min(window.h - 16.0 - tall).max(16.0).round();
+    let top =
+        (field.at.middle().1 - (now as f64 + 0.5) * height).min(window.h - 16.0 - tall).max(16.0).round();
     let mut stack = Stack::new(pen, model, x, wide);
     let room = Rect::new(x, top, wide - 8.0, tall);
     scene.scroll[1] = scrolled(&mut stack, inner, room, model.scroll[1]);
     let body = Rect::new(x - 4.0, top - 4.0, wide + 8.0, tall + 8.0);
-    let mut open = boxed(stack, body, 6.0);
+    let mut open = boxed(stack, body);
     open.part = Part::List;
     scene.panels.push(open);
 }
@@ -1622,9 +1857,9 @@ fn tip(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let y = if below + h + 8.0 < window.h - 60.0 { below } else { control.at.y - h - 10.0 };
     let x = (control.at.middle().0 - w / 2.0).clamp(4.0, (window.w - w - 4.0).max(4.0));
     let at = Rect::new(x.round(), y.max(4.0).round(), w, h);
-    let border = Some((1.0, pen.theme.border));
+    let border = Some((1.0, pen.theme.line));
     let items = vec![
-        Item::Box { at, radius: 5.0, fill: pen.theme.back, border },
+        Item::Box { at, radius: CORNERS[0], fill: pen.theme.card, border },
         Item::Text { x: at.x + 8.0, y: at.y + 6.0, text },
     ];
     scene.panels.push(panel(Part::Tip, at, items, Vec::new()));
@@ -1633,7 +1868,7 @@ fn tip(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{Theme, contrast};
+    use crate::theme::contrast;
 
     fn model(view: View) -> Model {
         Model {
@@ -1672,6 +1907,7 @@ mod tests {
             list: None,
             sheet: None,
             step: 0,
+            settings: false,
             focus: None,
             focus_visible: false,
             hover: None,
@@ -1779,7 +2015,7 @@ mod tests {
             assert_eq!(asked(&model), expected, "{state:?}");
             for dark in [false, true] {
                 let Some(folder) = std::env::var_os("AMSEL_SHOTS") else { continue };
-                let pen = Pen::new(Theme::breeze(dark));
+                let pen = Pen::new(Theme::of(dark));
                 let state = format!("{state:?}").to_lowercase();
                 let name: String = state.chars().take_while(char::is_ascii_alphabetic).collect();
                 let path = std::path::Path::new(&folder)
@@ -1828,6 +2064,16 @@ mod tests {
                 let order: Vec<Id> = first.chain(secret).chain([Id::Add, Id::Only]).collect();
                 assert_eq!(scene.reachable(), order);
                 assert!(scene.scroll[0] > 0.0);
+                if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                    for (side, dark) in [("light", false), ("dark", true)] {
+                        let pen = Pen::new(Theme { dpi, ..Theme::of(dark) });
+                        model.scroll[0] = 0.0;
+                        let path =
+                            std::path::Path::new(&folder).join(format!("servers-{kind}-{side}-{dpi}.png"));
+                        let panels = super::scene(&model, &pen, (620, 760)).panels;
+                        crate::paint::picture(&pen, &panels, (620, 760), &path);
+                    }
+                }
                 let last = scene.control(Id::Only).unwrap().at;
                 assert!(last.y + last.h <= 360.0, "{last:?}");
                 for control in &scene.panels[0].controls {
@@ -1841,7 +2087,7 @@ mod tests {
     #[test]
     fn a_guest_turned_away_for_its_keys_shows_while_waiting() {
         for dark in [false, true] {
-            let pen = Pen::new(Theme::breeze(dark));
+            let pen = Pen::new(Theme::of(dark));
             let mut model = model(View::Wait);
             let signs = |model: &Model| {
                 let scene = scene(model, &pen, (960, 640));
@@ -1890,7 +2136,7 @@ mod tests {
     fn the_guest_page_is_changed_before_a_call() {
         use amsel_core::link::PAGE;
         for dark in [false, true] {
-            let pen = Pen::new(Theme::breeze(dark));
+            let pen = Pen::new(Theme::of(dark));
             let shot = |model: &Model, name: &str, size: (i32, i32)| {
                 if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
                     let side = if dark { "dark" } else { "light" };
@@ -1900,10 +2146,15 @@ mod tests {
             };
             let mut model = model(View::Wait);
             model.url = format!("{PAGE}#x");
+            model.settings = true;
             assert!(scene(&model, &pen, (960, 640)).control(Id::ChangePage).is_none(), "given otherwise");
+            model.settings = false;
             model.guest = Some(Guest::default());
+            assert!(!scene(&model, &pen, (960, 640)).reachable().contains(&Id::ChangePage));
+            model.settings = true;
             assert!(scene(&model, &pen, (480, 360)).reachable().contains(&Id::ChangePage));
-            shot(&model, "wait", (960, 640));
+            shot(&model, "settings", (960, 640));
+            shot(&model, "settings-small", (480, 360));
             model.sheet = Some(Sheet::Page);
             model.focus = Some(Id::PageAddress);
             model.guest.as_mut().unwrap().field.put(PAGE);
@@ -1934,7 +2185,7 @@ mod tests {
             ("state", false, &["loss", "delay"], (960, 640)),
         ] {
             for dark in [false, true] {
-                let pen = Pen::new(Theme::breeze(dark));
+                let pen = Pen::new(Theme::of(dark));
                 let mut model = model(View::Call);
                 (model.microphone, model.advanced) = (true, advanced);
                 model.health = crate::health::tests::ill(ids);
@@ -1966,7 +2217,7 @@ mod tests {
     fn what_the_other_side_has_off_is_said() {
         for (name, size) in [("theirs", (960, 640)), ("theirs-small", (480, 480))] {
             for chrome in [true, false] {
-                let pen = Pen::new(Theme::breeze(true));
+                let pen = Pen::new(Theme::of(true));
                 let mut model = model(View::Call);
                 model.chrome = chrome;
                 let icons = |model: &Model| {
@@ -1996,8 +2247,8 @@ mod tests {
     #[test]
     fn signs_can_be_seen_light_and_dark() {
         for dark in [false, true] {
-            let theme = Theme::breeze(dark);
-            let back = theme.back;
+            let theme = Theme::of(dark);
+            let back = theme.card;
             let pen = Pen::new(theme);
             let mut seen = Vec::new();
             for (view, sheet, ids) in [
@@ -2031,7 +2282,7 @@ mod tests {
 
     #[test]
     fn the_logo_stands_before_and_after_a_call_and_gives_way_on_a_low_window() {
-        let pen = Pen::new(Theme::breeze(false));
+        let pen = Pen::new(Theme::of(false));
         let logos = |model: &Model, high| {
             let scene = scene(model, &pen, (960, high));
             let items = scene.panels.iter().flat_map(|p| &p.items);
@@ -2052,14 +2303,13 @@ mod tests {
         }
     }
 
-    /// Each button of the views with words: round, to be seen on the window, its word readable,
-    /// and one of them rose.
+    /// Each button of the views with words: round, its word readable, what has the
+    /// keyboard to be seen, and one of them rose.
     #[test]
     fn every_button_is_round_stands_out_and_one_is_rose() {
-        let accents = [0x3daee9, 0xf5c211, 0x1a237e, 0xe93d58];
-        for (dark, accent) in [false, true].into_iter().flat_map(|d| accents.map(|a| (d, a))) {
-            let theme = Theme { accent: rgb(accent), ..Theme::breeze(dark) };
-            let back = theme.back;
+        for dark in [false, true] {
+            let theme = Theme::of(dark);
+            let back = theme.card;
             let pen = Pen::new(theme);
             for (name, view, expired) in [
                 ("wait", View::Wait, false),
@@ -2074,12 +2324,21 @@ mod tests {
                 let plain = scene(&model, &pen, (960, 640));
                 if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
                     let side = if dark { "dark" } else { "light" };
-                    let path = std::path::Path::new(&folder).join(format!("{name}-{side}-{accent:06x}.png"));
+                    let path = std::path::Path::new(&folder).join(format!("{name}-{side}.png"));
                     crate::paint::picture(&pen, &plain.panels, (960, 640), &path);
                 }
                 let mut rose = 0;
                 for id in plain.reachable() {
-                    if matches!(id, Id::Microphone | Id::Camera | Id::More | Id::HangUp | Id::Own) {
+                    if matches!(
+                        id,
+                        Id::Microphone
+                            | Id::Camera
+                            | Id::More
+                            | Id::HangUp
+                            | Id::Own
+                            | Id::Invite
+                            | Id::Settings
+                    ) {
                         continue;
                     }
                     model.focus = Some(id);
@@ -2105,15 +2364,52 @@ mod tests {
                     rose += usize::from(fill == ROSE);
                     // In the call the button lies on the dark badge.
                     let ground = if view == View::Call { INK } else { back };
-                    let edge = border.map_or(fill, |(_, colour)| colour);
-                    let seen = contrast(edge, ground).max(contrast(fill, ground));
-                    assert!(seen >= 3.0, "{name} {id:?} {dark}: {seen}");
+                    assert!(border.is_none(), "{name} {id:?}: no edge");
                     let around = at.grown(if view == View::Call { 4.0 } else { 3.0 });
                     let (_, _, ring) = boxed(around).expect("the keyboard is shown");
                     let ring = contrast(ring.expect("a ring").1, ground);
-                    assert!(ring >= 3.0, "{name} {id:?} {dark} {accent:06x}: ring {ring}");
+                    assert!(ring >= 3.0, "{name} {id:?} {dark}: ring {ring}");
                 }
                 assert_eq!(rose, 1, "{name}");
+            }
+        }
+    }
+
+    /// Everything which lies over a view, for a look at it, also with letters twice as large. Below
+    /// what is scrolled the keyboard still finds every row.
+    #[test]
+    fn menu_sheets_and_steps_hold_all_their_rows() {
+        for (dark, dpi) in [(false, 96.0), (true, 96.0), (false, 192.0)] {
+            let pen = Pen::new(Theme { dpi, ..Theme::of(dark) });
+            for name in ["more", "list", "code", "help", "step", "settings"] {
+                let mut model = model(if name == "settings" { View::Wait } else { View::Call });
+                model.way = Some("Directly, without a server. Your guest sees your address.".into());
+                model.cameras = vec!["Integrated camera with a rather long name: Front".into()];
+                (model.menu, model.settings) = (matches!(name, "more" | "list"), name == "settings");
+                model.list = (name == "list").then_some(Id::MenuView);
+                model.step = usize::from(name == "step");
+                model.sheet = match name {
+                    "code" => Some(Sheet::Code),
+                    "help" => Some(Sheet::Help),
+                    _ => None,
+                };
+                let size = if dpi > 100.0 { (640, 720) } else { (960, 640) };
+                let scene = scene(&model, &pen, size);
+                if name == "more" {
+                    for id in [Id::MenuCamera, Id::Noise, Id::MenuView, Id::Hint, Id::State, Id::Introduce] {
+                        assert!(scene.reachable().contains(&id), "{id:?}");
+                    }
+                    for control in &scene.panel(Part::Popup).expect("the menu").controls {
+                        let hit = scene.hit(control.at.middle()).map(|c| c.id);
+                        let seen = !control.hidden && control.at.middle().1 < f64::from(size.1) - 20.0;
+                        assert!(!seen || hit == Some(control.id), "{control:?}");
+                    }
+                }
+                if let Some(folder) = std::env::var_os("AMSEL_SHOTS") {
+                    let side = if dark { "dark" } else { "light" };
+                    let path = std::path::Path::new(&folder).join(format!("over-{name}-{side}-{dpi}.png"));
+                    crate::paint::picture(&pen, &scene.panels, size, &path);
+                }
             }
         }
     }
@@ -2154,7 +2450,7 @@ mod tests {
         let mut model = model(View::Call);
         assert!(scene(&model, &pen, (960, 640)).reachable().contains(&Id::HangUp));
         model.sheet = Some(Sheet::Code);
-        assert_eq!(scene(&model, &pen, (960, 640)).reachable(), [Id::Checked, Id::CloseSheet]);
+        assert_eq!(scene(&model, &pen, (960, 640)).reachable(), [Id::CloseSheet, Id::Checked]);
     }
 
     #[test]
