@@ -42,6 +42,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
+                <data android:host="amsel-app.github.io" />
+                <data android:pathPrefix="/" />
+            </intent-filter>
+            <!-- Links from before the page moved. A filter of its own: within one, every host takes every path. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
                 <data android:host="weegee.github.io" />
                 <data android:pathPrefix="/amsel-guest/" />
             </intent-filter>

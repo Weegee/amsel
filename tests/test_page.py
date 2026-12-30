@@ -683,6 +683,77 @@ CONTACT = """async ring => {
 }"""
 
 
+def moved(browser):
+    """web/moved/, which takes the place of the page at its old address: a link goes on to the new one, the old
+    service worker goes, and nothing which cannot come along is left behind without a word."""
+    new = "https://amsel-app.github.io/"
+    published, asked = [ROOT / "web"], []
+
+    class Old(Quiet):
+        def translate_path(self, path):
+            asked.append(path)
+            # As published: the two files of web/moved/ over those of the page.
+            name = path.split("?")[0].lstrip("/") or "index.html"
+            found = next((f / name for f in (published[-1], ROOT / "web") if (f / name).is_file()), None)
+            return str(found or ROOT / "web/missing")
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Old)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    old = f"http://localhost:{server.server_address[1]}/"
+    # A file beside the page: its origin, without the script of the page.
+    beside = old + "manifest.webmanifest"
+    kept = """async () => [(await navigator.serviceWorker.getRegistrations()).length, await caches.has('amsel'),
+      (await indexedDB.databases()).map(one => one.name)]"""
+
+    def fresh():
+        context = browser.new_context(locale="en-US")
+        context.route(f"{new}**", lambda route: route.fulfill(
+            path=ROOT / "web" / (route.request.url[len(new):].split("?")[0] or "index.html")))
+        context.on("request", lambda r: asked.append(r.url))
+        return context, context.new_page()
+
+    context, page = fresh()
+    page.goto(old)
+    check(comes(page, "!!navigator.serviceWorker.controller", 10000), "the old page keeps itself, as before")
+    published.append(ROOT / "web/moved")
+    page.goto(f"{old}?lang=en#{FRAGMENT}")
+    page.wait_for_url(f"{new}**")
+    page.locator("#preview:visible").wait_for()
+    check(page.url == f"{new}?lang=en#{FRAGMENT}", "an old link goes on to the new address with all behind “#”")
+    check(not any(FRAGMENT[2:40] in one.split("#")[0] for one in asked), "no server is asked with what is behind “#”")
+    page.goto(beside)
+    check(page.evaluate(kept) == [0, False, []],
+          "the old service worker and what it kept are gone, and no database was made")
+    context.close()
+
+    contacts = """() => new Promise(done => {
+      const opening = indexedDB.open('amsel', 1);
+      opening.onupgradeneeded = () => opening.result.createObjectStore('contacts', { keyPath: 'contact' });
+      opening.onsuccess = () => {
+        const change = opening.result.transaction('contacts', 'readwrite'), store = change.objectStore('contacts');
+        store.put({ contact: 'phone' });
+        store.put({ contact: '01', name: 'Anna' });
+        change.oncomplete = () => { opening.result.close(); done(); };
+      };
+    })"""
+    for what, set_up, lost in (
+            ("a contact", contacts, {"names": ["Anna"], "settings": False, "app": False}),
+            ("a setting", "() => localStorage.setItem('amsel-always', 'true')",
+             {"names": [], "settings": True, "app": False})):
+        context, page = fresh()
+        page.goto(beside)
+        page.evaluate(set_up)
+        page.goto(f"{old}#{FRAGMENT}")
+        check(comes(page, "!!document.body.dataset.lost", 10000)
+              and json.loads(page.evaluate("document.body.dataset.lost")) == lost and page.url == f"{old}#{FRAGMENT}",
+              f"with {what} which cannot come along the page stays and knows it")
+        if lost["names"]:
+            check(page.evaluate("async () => (await indexedDB.databases()).length") == 1, "and deletes no contact")
+        context.close()
+    server.shutdown()
+    server.server_close()
+
+
 def ringing(browser):
     """A call by notification: the messages of core/src/ring.rs, shown and opened by the service worker."""
     ring = json.loads((ROOT / "tests/vectors/ring.json").read_text())
@@ -1265,6 +1336,7 @@ def main():
         contacts_view(browser, url)
         lost_microphone(browser, url)
         installable(browser)
+        moved(browser)
         ringing(browser)
         troubles(context, url)
         browser.close()

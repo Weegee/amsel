@@ -5,6 +5,7 @@
 The page may run its one script and use its one style sheet, nothing else. That script may start
 WebAssembly (ML-KEM, see build-mlkem.py), one worker out of its own text and the service worker
 web/sw.js (both through the policy “amsel”). Manifest, icons and font come from beside the page.
+web/moved/index.html, which stays at the old address of the page, may only run its one script.
 Exit: 0 done or up to date, 1 the policy does not match, 2 wrong usage or an unexpected page.
 """
 
@@ -16,6 +17,7 @@ import re
 import sys
 
 PAGE = pathlib.Path(__file__).resolve().parent.parent / "web/index.html"
+MOVED = PAGE.parent / "moved/index.html"
 META = re.compile(r'(<meta http-equiv="Content-Security-Policy"\s+content=")([^"]*)(">)')
 
 
@@ -33,28 +35,36 @@ def policy(page):
             "trusted-types amsel")
 
 
+def moved_policy(page):
+    return f"default-src 'none'; script-src {checksum(page, 'script')}; base-uri 'none'; form-action 'none'"
+
+
 def main():
     parser = argparse.ArgumentParser(prog="page-policy", description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="write nothing, only say whether the policy matches")
     args = parser.parse_args()
-    page = PAGE.read_bytes().decode()
-    try:
-        new, count = META.subn(lambda m: m[1] + policy(page) + m[3], page)
-    except SystemExit as stop:
-        print(stop, file=sys.stderr)
-        return 2
-    if count != 1:
-        print("page-policy: error: the page has no policy to write into", file=sys.stderr)
-        return 2
-    if new == page:
-        return 0
-    if args.check:
-        print("page-policy: error: the policy of web/index.html does not match its script and style.\n"
-              "Run “make page” and commit the result.", file=sys.stderr)
-        return 1
-    PAGE.write_bytes(new.encode())
-    print("web/index.html: policy written")
-    return 0
+    stale = False
+    for path, wanted in ((PAGE, policy), (MOVED, moved_policy)):
+        name = path.relative_to(PAGE.parent.parent)
+        page = path.read_bytes().decode()
+        try:
+            new, count = META.subn(lambda m: m[1] + wanted(page) + m[3], page)
+        except SystemExit as stop:
+            print(stop, file=sys.stderr)
+            return 2
+        if count != 1:
+            print(f"page-policy: error: {name} has no policy to write into", file=sys.stderr)
+            return 2
+        if new == page:
+            continue
+        if args.check:
+            print(f"page-policy: error: the policy of {name} does not match its script and style.\n"
+                  "Run “make page” and commit the result.", file=sys.stderr)
+            stale = True
+            continue
+        path.write_bytes(new.encode())
+        print(f"{name}: policy written")
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":

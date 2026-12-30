@@ -35,7 +35,7 @@ fn link(home: &Path, args: &[&str]) -> String {
 fn a_call_links_to_the_default_page_or_the_one_of_the_settings() {
     let home = std::env::temp_dir().join(format!("amsel-link-{}", std::process::id()));
     fs::create_dir_all(home.join("config/amsel")).unwrap();
-    assert!(link(&home, &[]).starts_with("https://weegee.github.io/amsel-guest/#"), "without any option");
+    assert!(link(&home, &[]).starts_with("https://amsel-app.github.io/#"), "without any option");
 
     let file = home.join("config/amsel/amsel.conf");
     fs::write(&file, "[call]\npage=https://example.org/amsel/\n").unwrap();

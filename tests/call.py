@@ -5,7 +5,7 @@
 Usage: tests/call.py [--runs N] [--plain] [--software] CASE...
 CASE is chromium-540, chromium-720, firefox, webkit, interrupted (the network goes away), troubles,
 devices and faults (devices, pictures and network fail one by one), unheard (no guest for two minutes), calm (30
-minutes without a trouble) or one of
+minutes without a trouble), moved (a link to the old address of the guest page) or one of
 narrow-1000, narrow-600, narrow-300, loss-5, loss-10, jitter (a bad network towards the browser) or
 loss-10-up (towards the program). With --runs the call is repeated and
 target/e2e/CASE.runs.json holds every run with mean and spread. With --plain the program runs
@@ -59,6 +59,8 @@ SMALL = """const original = navigator.mediaDevices.getUserMedia.bind(navigator.m
 navigator.mediaDevices.getUserMedia = c => original(
   {...c, video: {...c.video, width: {ideal: 960}, height: {ideal: 540}}});"""
 
+# Where the guest page was before, and where it is now (web/moved/, core/src/link.rs).
+OLD_PAGE, NEW_PAGE = "https://weegee.github.io/amsel-guest/", "https://amsel-app.github.io/"
 CASES = {
     "chromium-540": {"browser": "chromium", "size": 540, "seconds": 30, "pictures": 750, "extra": True},
     "chromium-720": {"browser": "chromium", "size": 720, "seconds": 30, "pictures": 750, "extra": False},
@@ -69,6 +71,7 @@ CASES = {
     "devices": {"browser": "chromium", "size": 540},
     "faults": {"browser": "chromium", "size": 540},
     "unheard": {"browser": "chromium", "size": 540},
+    "moved": {"browser": "chromium", "size": 540},
     "calm": {"browser": "chromium", "size": 720},
 }
 # What the network towards the browser does from the fourth second of the call on, and what has
@@ -331,11 +334,33 @@ class Guests:
             context.add_init_script(script)
         # The introduction of the first time is tested in tests/test_page.py.
         context.add_init_script("try { localStorage.setItem('amsel-tour', '1'); } catch {}")
+        if url.startswith(OLD_PAGE):
+            serve_addresses(context)
         page = context.new_page()
         page.goto(url)
         button_press(page, "preview")
         button_press(page, "join")
         return page
+
+
+def serve_addresses(context):
+    """Both addresses of the guest page, out of this folder: nothing here reaches a network."""
+    for address, folder in ((OLD_PAGE, ROOT / "web/moved"), (NEW_PAGE, ROOT / "web")):
+        context.route(f"{address}**", lambda route, address=address, folder=folder: route.fulfill(
+            path=folder / (route.request.url[len(address):].split("?")[0] or "index.html")))
+
+
+def moved(guests, _page_url):
+    """A link to the old address of the guest page leads into a call on the new one."""
+    amsel = Amsel(OLD_PAGE, 540)
+    try:
+        url = amsel.link()
+        page = guests.open(url)
+        check(page.url == NEW_PAGE + url[len(OLD_PAGE):], "an old link goes on to the new address, its part after “#” whole")
+        check(amsel.event("connected", 30) is not None, "and leads into the call")
+        page.context.close()
+    finally:
+        amsel.stop()
 
 
 def wrong_secret(guests, url, amsel):
@@ -1163,6 +1188,9 @@ def run(playwright, name, page_url, runs=1, plain=False):
     amsel = None
     try:
         guests = Guests(browser, case)
+        if name == "moved":
+            moved(guests, page_url)
+            return
         if name == "interrupted":
             interrupted(guests, page_url)
             return

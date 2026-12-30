@@ -22,7 +22,7 @@ Erzeuge einen Link:
 amsel call
 ```
 
-Der Link öffnet die Seite <https://weegee.github.io/amsel-guest/> oder [deine eigene](docs/de/guest-page.md). Ein Gast kann die Seite auch als App auf den Startbildschirm legen und den nächsten Link dort einfügen.
+Der Link öffnet die Seite <https://amsel-app.github.io/> oder [deine eigene](docs/de/guest-page.md). Ein Gast kann die Seite auch als App auf den Startbildschirm legen und den nächsten Link dort einfügen.
 
 Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. Der Gast öffnet ihn, startet die Vorschau, erlaubt Kamera und Mikrofon und tritt bei. Du nimmst an, dann seht und hört ihr euch.
 
@@ -34,7 +34,7 @@ Ein Fenster mit dem Link geht auf. Schick ihn deinem Gast mit einem Messenger. D
 
 ## Android
 
-Deine Gäste brauchen keine App: Sie öffnen deinen Link im Browser, bei einem am Handy erzeugten Link auf der Seite <https://weegee.github.io/amsel-guest/>. Die App ist dafür da, vom eigenen Handy aus anzurufen.
+Deine Gäste brauchen keine App: Sie öffnen deinen Link im Browser, bei einem am Handy erzeugten Link auf der Seite <https://amsel-app.github.io/>. Die App ist dafür da, vom eigenen Handy aus anzurufen.
 
 Auch die App kann [deine eigene Gastseite](docs/de/guest-page.md) benutzen, siehe „Einstellungen“ auf ihrer Startseite.
 
