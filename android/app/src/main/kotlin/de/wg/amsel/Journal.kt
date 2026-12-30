@@ -16,6 +16,8 @@ import java.time.temporal.ChronoUnit
 object Journal {
     private const val SIZE = 1L shl 20
     private const val DAYS = 14L
+    /** How `write` begins a line: the time comes first. */
+    private const val AT = "{\"at\":\""
     private val WORD = Regex("[a-z-]{0,32}")
     private val PLAIN = Regex("[A-Za-z0-9 _+-]{0,40}|DTLS 1\\.[23]|[A-Z0-9_]{0,64}")
     private val STATS = listOf(
@@ -34,10 +36,13 @@ object Journal {
         val oldest = now().minus(DAYS, ChronoUnit.DAYS)
         // A copy made for “Share” is no older than the log itself.
         copies(context).filter { it.lastModified() < oldest.toEpochMilli() }.forEach { it.delete() }
+        // Times of this one form sort as text in their order. No line is read as JSON: with a full log that
+        // took longer than all the rest of the start. A line cut off or of another form goes as well.
+        val since = oldest.toString()
         for (file in files(context).filter { it.exists() }) {
-            val kept = file.readLines().filter { line ->
-                runCatching { !Instant.parse(JSONObject(line).getString("at")).isBefore(oldest) }.getOrDefault(false)
-            }
+            val lines = file.readLines()
+            val kept = lines.filter { it.startsWith(AT) && it.endsWith("}") && it.drop(AT.length).take(since.length) >= since }
+            if (kept.size == lines.size) continue
             if (kept.isEmpty()) file.delete() else file.writeText(kept.joinToString("") { "$it\n" })
         }
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName

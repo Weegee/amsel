@@ -165,6 +165,23 @@ colours() {
     adb shell cmd uimode night no >/dev/null
 }
 
+# At a start the old lines leave the log, and so does one cut off; what the app wrote itself stays.
+pruned() {
+    local log=/data/data/de.wg.amsel/files/log/amsel.jsonl kept
+    user root 0
+    adb shell am force-stop de.wg.amsel
+    adb shell "sed -i '1i {\"at\":\"2000-01-01T00:00:00Z\",\"event\":\"start\"}' $log"
+    adb shell "echo '{\"at\":\"2999-01-01T00:00:00Z\",\"ev' >>$log"
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+    kept=$(adb shell cat $log)
+    user unroot 2000
+    if grep -qE '"at":"(2000|2999)' <<<"$kept" || (($(grep -c '"event":"start"' <<<"$kept") < 2)); then
+        echo "FAIL     apk: a start does not take exactly the old and cut off lines out of the log" >&2
+        return 1
+    fi
+    echo "PASS     apk: a start takes old lines out of the log and keeps the others"
+}
+
 # Pictures of the start of the app with large text, light and dark, where the logo takes its room
 # too. With a third word it is tapped and what comes then is kept as well.
 large() {
@@ -288,6 +305,7 @@ run_test() {
     done
     large "Create link" start "Create link"
     fonts
+    pruned
     # What follows is tried without them again.
     for permission in CAMERA RECORD_AUDIO POST_NOTIFICATIONS ACCESS_LOCAL_NETWORK; do
         adb shell pm revoke de.wg.amsel "android.permission.$permission"

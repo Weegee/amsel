@@ -41,6 +41,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import de.wg.amsel.Call.Stage
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
@@ -152,8 +153,14 @@ class MainActivity : Activity() {
     private var carded = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Loading the core and going through the log take about as long as building the views, so both
+        // happen beside it. Until `join` only that thread may write the log.
+        var works = false
+        val beside = thread {
+            Journal.start(this)
+            works = Core.selfTest() >= 0
+        }
         super.onCreate(savedInstanceState)
-        Journal.start(this)
         if (font.style != 0) theme.applyStyle(font.style, true)
         setContentView(R.layout.main)
         root = findViewById(R.id.root)
@@ -205,7 +212,8 @@ class MainActivity : Activity() {
             join(field.text.toString())
             true
         }
-        if (Core.selfTest() < 0) problem = R.string.self_test_failed
+        beside.join()
+        if (!works) problem = R.string.self_test_failed
         // Opened again from the recent apps, Android hands over the link of an earlier call once more.
         val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         later = savedInstanceState?.getString("later")
