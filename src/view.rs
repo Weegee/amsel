@@ -1876,6 +1876,9 @@ mod tests {
             let model = model(view);
             let (shown, needs) = logos(&model, 640);
             assert_eq!(shown, 1, "{view:?}");
+            // A screen reader hears the name once, as the title of the window.
+            let told = tree::shown(&scene(&model, &pen, (960, 640)), &model, "Amsel");
+            assert!(told.nodes.iter().all(|node| node.name != "Amsel"), "{view:?}");
             // What the window has to have stays the page without the logo.
             assert_eq!(logos(&model, needs as i32), (0, needs), "{view:?}");
         }
