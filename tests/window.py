@@ -113,7 +113,9 @@ class Desktop:
 
     def __init__(self, theme):
         RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
-        config = RUN / f"config-{theme}"
+        # Beside the runtime folder, not in it: the window may read all of that one, unlike the
+        # folder of a user's settings.
+        config = RUN.with_name(f"{RUN.name}-config") / theme
         (config / "gtk-4.0").mkdir(parents=True, exist_ok=True)
         (config / "gtk-4.0/settings.ini").write_text(
             "[Settings]\ngtk-theme-name=Breeze\ngtk-font-name=Noto Sans 10\n"
@@ -932,19 +934,31 @@ def guest_page(desktop):
 
 
 def failure(desktop, page_url, theme):
-    """A port which is taken shows the view for errors."""
+    """A port which is taken shows the view for errors, which holds the same words each time: here
+    also in the font amsel.conf names, which the window has to know before it is restricted."""
     taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     taken.bind(("0.0.0.0", 40001))
-    amsel = amsel_for(desktop, page_url, ["--port=40001"])
+    settings = desktop.config / "amsel/amsel.conf"
+    settings.parent.mkdir(exist_ok=True)
+    seen = {}
     try:
-        time.sleep(3)
-        desktop.shot(f"{theme}-12-error")
-        desktop.keys("-M", "ctrl", "c", "-m", "ctrl")
-        call.check("Port" in desktop.clipboard(), "Ctrl+C copies the message")
-        desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
-        call.check(amsel.exit(10) == 1, f"an error leaves status 1 ({amsel.process.poll()})")
+        for font, shot in (("atkinson", f"{theme}-12-error"), ("system", f"{theme}-12-error-system-font")):
+            settings.write_text(f"[window]\nfont={font}\n")
+            amsel = amsel_for(desktop, page_url, ["--port=40001"])
+            try:
+                time.sleep(3)
+                desktop.shot(shot)
+                seen[font] = desktop.image()
+                if font == "atkinson":
+                    desktop.keys("-M", "ctrl", "c", "-m", "ctrl")
+                    call.check("Port" in desktop.clipboard(), "Ctrl+C copies the message")
+                desktop.keys("-M", "ctrl", "w", "-m", "ctrl")
+                call.check(amsel.exit(10) == 1, f"an error leaves status 1 ({amsel.process.poll()})")
+            finally:
+                amsel.stop()
+        call.check(seen["atkinson"] != seen["system"], "font=system in amsel.conf changes the letters of the window")
     finally:
-        amsel.stop()
+        settings.unlink(missing_ok=True)
         taken.close()
 
 

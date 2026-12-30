@@ -10,8 +10,8 @@ pkgrel=1
 pkgdesc='One-to-one voice and video calls by link'
 arch=('x86_64')
 url='https://github.com/Weegee/amsel'
-license=('GPL-3.0-or-later' 'OFL-1.1') # OFL: the font of the guest page
-depends=('cairo' 'gcc-libs' 'glibc' 'glib2' 'gstreamer>=1.28.10' 'gst-plugins-base' 'gst-plugins-base-libs' 'gst-plugins-good'
+license=('GPL-3.0-or-later' 'OFL-1.1') # OFL: the fonts
+depends=('cairo' 'fontconfig' 'gcc-libs' 'glibc' 'glib2' 'gstreamer>=1.28.10' 'gst-plugins-base' 'gst-plugins-base-libs' 'gst-plugins-good'
          'gst-plugins-bad' 'gst-plugins-ugly' 'gst-libav' 'hicolor-icon-theme' 'libpipewire'
          'libxkbcommon' 'pango' 'wayland')
 optdepends=('at-spi2-core: use the window with a screen reader'

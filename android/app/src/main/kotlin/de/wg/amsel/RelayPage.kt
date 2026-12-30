@@ -131,7 +131,7 @@ class RelayPage(private val activity: MainActivity) {
         text = words
         textSize = size
         setTextColor(activity.getColor(R.color.ink))
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
     private fun draw() {

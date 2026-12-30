@@ -113,6 +113,8 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
             [".fonts", ".icons", ".themes"].iter().filter_map(|name| Some(home.as_ref()?.join(name))),
         );
         caches.push("fontconfig");
+        // The fonts Amsel brings, wherever it is installed.
+        readable.extend(crate::font::folder());
         if let Some(state) = state_dir() {
             let _ = std::fs::create_dir_all(&state);
             writable.push(state);
@@ -256,6 +258,30 @@ mod tests {
     use super::*;
 
     const INSIDE: &str = "AMSEL_SANDBOX_TEST";
+
+    #[test]
+    fn a_window_reads_the_fonts_which_amsel_brings() {
+        if std::env::var_os(INSIDE).is_none() {
+            let name = "sandbox::tests::a_window_reads_the_fonts_which_amsel_brings";
+            let run = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name, "--nocapture"])
+                .env(INSIDE, "1")
+                .output()
+                .unwrap();
+            print!("{}", String::from_utf8_lossy(&run.stdout));
+            eprint!("{}", String::from_utf8_lossy(&run.stderr));
+            assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"));
+            return;
+        }
+        let font = crate::font::folder().unwrap().join("atkinson_400.ttf");
+        let own = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        if files(&Needs { window: true, ..Default::default() }) == "none" {
+            eprintln!("BLOCKED: this kernel has no Landlock");
+            return;
+        }
+        std::fs::read(font).unwrap();
+        assert_eq!(std::fs::read(own).unwrap_err().kind(), ErrorKind::PermissionDenied);
+    }
 
     /// The restrictions cannot be lifted again, so they are tried in a process of their own.
     #[test]

@@ -304,4 +304,9 @@
     <string name="log_deleted">The log is deleted.</string>
     <string name="log_empty">The log is empty.</string>
     <string name="trouble_mark" translatable="false">✖ %1$s</string>
+    <string name="font">Font</string>
+    <string name="font_system">System font</string>
+    <string name="font_licences">Font licences</string>
+    <string name="font_atkinson" translatable="false">Atkinson Hyperlegible</string>
+    <string name="font_opendyslexic" translatable="false">Open\u200BDyslexic</string>
 </resources>

@@ -197,6 +197,7 @@ pub struct Pen {
 impl Pen {
     pub fn new(theme: Theme) -> Pen {
         use pango::prelude::FontMapExt;
+        crate::font::bring();
         let context = pangocairo::FontMap::default().create_context();
         pangocairo::functions::context_set_resolution(&context, theme.dpi);
         // Text has to be as wide on the screen as it was measured, on every scale.

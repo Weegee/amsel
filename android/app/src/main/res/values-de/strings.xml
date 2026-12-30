@@ -299,4 +299,7 @@
     <string name="delete">Löschen</string>
     <string name="log_deleted">Das Protokoll ist gelöscht.</string>
     <string name="log_empty">Das Protokoll ist leer.</string>
+    <string name="font">Schrift</string>
+    <string name="font_system">Systemschrift</string>
+    <string name="font_licences">Lizenzen der Schriften</string>
 </resources>

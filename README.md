@@ -65,6 +65,6 @@ A guest whose browser blocks UDP cannot join at all: see [the guest page says â€
 
 ## Licence
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts [Atkinson Hyperlegible](fonts/raw/licence_atkinson.txt) and [OpenDyslexic](fonts/raw/licence_opendyslexic.txt) come under the SIL Open Font License 1.1.
 
 The Obtainium button comes from [ImranR98/Obtainium](https://github.com/ImranR98/Obtainium), GPL-3.0.

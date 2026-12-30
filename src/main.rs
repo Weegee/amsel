@@ -5,6 +5,7 @@ mod a11y;
 mod contactcmd;
 mod debuglog;
 mod firewall;
+mod font;
 mod health;
 mod icons;
 mod layers;

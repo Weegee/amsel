@@ -2,6 +2,7 @@
 //! Colours and font of the desktop. KDE writes them for programs without Qt into `gtk-4.0` below
 //! the configuration, where they are read again when they change. Without them it is Breeze.
 
+use crate::font::Font;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -148,11 +149,13 @@ fn colour(text: &str) -> Option<Colour> {
 /// The files the theme comes from and when they changed last.
 pub struct Files {
     paths: [PathBuf; 3],
+    font: Font,
     seen: [Option<SystemTime>; 3],
 }
 
 impl Files {
-    pub fn new() -> Files {
+    /// `font` was read before, see `Font`.
+    pub fn new(font: Font) -> Files {
         let config = std::env::var_os("XDG_CONFIG_HOME")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
@@ -160,13 +163,16 @@ impl Files {
             .unwrap_or_default();
         // The later one wins, as if it were imported last.
         let paths = ["settings.ini", "gtk.css", "colors.css"].map(|name| config.join("gtk-4.0").join(name));
-        Files { paths, seen: [None; 3] }
+        Files { paths, font, seen: [None; 3] }
     }
 
     pub fn read(&mut self) -> Theme {
         self.seen = self.stamps();
         let text = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
-        Theme::from_texts(&text(&self.paths[0]), &(text(&self.paths[1]) + "\n" + &text(&self.paths[2])))
+        let styles = text(&self.paths[1]) + "\n" + &text(&self.paths[2]);
+        let mut theme = Theme::from_texts(&text(&self.paths[0]), &styles);
+        theme.font = self.font.before(&theme.font);
+        theme
     }
 
     /// The new theme if a file has changed since the last look.

@@ -26,6 +26,7 @@ use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
 use crate::firewall;
+use crate::font::Font;
 use crate::health::{self, Health, Mood, Remedy, Values};
 use crate::layers::{Layer, Spread, Video};
 use crate::media::{self, MissingElement, Own};
@@ -183,6 +184,8 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     prepare_environment();
     let devices = video_devices();
     let listener = open_report();
+    // The restrictions close the settings of Amsel to the window.
+    let font = Font::chosen(|name| std::env::var_os(name));
     // Before any library starts a thread, which would keep the rights it was born with. The
     // connections to the desktop, to PipeWire and to the GPU are made right after.
     let restricted = sandbox::files(&sandbox::Needs {
@@ -205,7 +208,7 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     if let Err(status) = crate::gstreamer_ready() {
         return status;
     }
-    match window(options, signal.clone(), restricted, devices, connection, (door, gate)) {
+    match window(options, signal.clone(), restricted, devices, connection, (door, gate, font)) {
         Ok(failed) => match (signal.load(Relaxed), failed) {
             (0, false) => ExitCode::SUCCESS,
             (0, true) => ExitCode::FAILURE,
@@ -236,7 +239,7 @@ fn window(
     restricted: &'static str,
     devices: Vec<PathBuf>,
     connection: Connection,
-    (door, gate): (Door, Option<firewall::Door>),
+    (door, gate, font): (Door, Option<firewall::Door>, Font),
 ) -> Result<bool> {
     let (events, wayland) = open(connection, "Amsel", wayland::SIZE)?;
     let (tell, notices) = channel::<Notice>();
@@ -254,7 +257,7 @@ fn window(
     let video = Video::new(&wayland.layers, options.software, small)?;
     let printer = (options.json && options.stats).then(|| options.printer());
     let camera = options.camera.as_deref();
-    let mut app = App::new(printer, camera, wayland, Some(video), base, cameras(&devices));
+    let mut app = App::new(printer, camera, wayland, Some(video), base, (cameras(&devices), font));
     app.door = door;
     app.listen(&events, a11y::early())?;
     app.timeline = options.timeline.clone();
@@ -304,7 +307,8 @@ pub fn servers(connection: Connection) -> Result<()> {
     };
     events.handle().insert_source(answers, hear).map_err(|e| e.error).context("answers")?;
     let base = wayland.layers.window();
-    let mut app = App::new(None, None, wayland, None, base, Vec::new());
+    let font = Font::chosen(|name| std::env::var_os(name));
+    let mut app = App::new(None, None, wayland, None, base, (Vec::new(), font));
     app.title = gettext("Your own servers");
     app.listen(&events, a11y::Reader::start())?;
     app.model.view = View::Servers;
@@ -494,12 +498,12 @@ impl App {
         wayland: Wayland,
         video: Option<Video>,
         base: Layer,
-        cameras: Vec<Camera>,
+        (cameras, font): (Vec<Camera>, Font),
     ) -> App {
         let mut base = Some(base);
         let surfaces =
             std::array::from_fn(|n| if n == 0 { base.take() } else { Some(wayland.layers.layer()) });
-        let mut theme = Files::new();
+        let mut theme = Files::new(font);
         let chosen = camera.and_then(|d| cameras.iter().position(|c| c.device == d));
         let offers_camera = camera.is_some() || !cameras.is_empty();
         let there = |name| state_file(name).is_some_and(|file| file.exists());

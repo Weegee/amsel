@@ -105,6 +105,7 @@ class Tour(private val activity: MainActivity) {
 
     private fun show(wanted: Int) {
         step = wanted
+        activity.findViewById<View>(R.id.tour_scroll).scrollTo(0, 0)
         val now = steps[step]
         val last = step == steps.lastIndex
         activity.findViewById<View>(R.id.tour_brand).visibility = if (step == 0) View.VISIBLE else View.GONE

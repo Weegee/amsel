@@ -729,6 +729,7 @@ def in_german(app):
     app.does("Back", app.back, "more", "MAIN")
     app.does("its settings", lambda: app.tap("settings_open"), "more", "SETTINGS")
     app.picture("settings-de")
+    wide_letters(app)
     app.does("Back once more", app.back, "more", "MAIN")
     app.does("the introduction can be seen again", lambda: app.tap("tour_again"), "tour", "1")
     app.picture("tour-de")
@@ -739,6 +740,63 @@ def in_german(app):
     looked = [app.look(name) for name in TOOLS]
     check(all(state != "G" and box[0] >= 0 and box[2] <= 336 for box, state in looked), f"and so do the buttons: {looked}")
     app.resize(420)
+
+
+def choose(app, name):
+    """Chooses a button with the keyboard, which scrolls the sheet to it. A tap would miss what
+    scrolling has moved: the place which is read here does not count it."""
+    for _ in range(30):
+        adb("shell", "input", "keyevent", "TAB")
+        if name in app.focused():
+            adb("shell", "input", "keyevent", "ENTER")
+            return
+    app.picture("missing")
+    check(False, f"the keyboard reaches the button “{name}”")
+    raise Stop
+
+
+def wide_letters(app):
+    """OpenDyslexic, the widest font, large and in German: chosen in a talk, which goes on over the
+    new start. The pictures are there to see that nothing is cut off. Starts and ends in the
+    settings, with Atkinson again."""
+    app.does("Back from them", app.back, "more", "MAIN")
+    # The buttons of the call stay, so that the pictures show them.
+    choose(app, "always")
+    app.does("its settings again", lambda: choose(app, "settings_open"), "more", "SETTINGS")
+    app.does("OpenDyslexic is chosen during the talk, the settings stay open",
+             lambda: choose(app, "font_opendyslexic"), "more", "SETTINGS")
+    app.does("Back from them", app.back, "more", "MAIN")
+    app.does("and the sheet is closed", app.back, "more", "closed")
+    adb("shell", "settings", "put", "system", "font_scale", "2.0")
+    time.sleep(3)
+    if not app.place("more"):
+        app.tap("call")
+    app.picture("talk-large-od")
+    app.tap("camera")
+    app.picture("camera-off-large-od")
+    app.tap("camera")
+    app.press("“Mehr” opens with large letters", "more", "more", "MAIN")
+    app.picture("more-large-od")
+    for _ in range(4):
+        adb("shell", "input", "swipe", "168", "700", "168", "200")
+    app.picture("more-large-od-end")
+    app.does("its help", lambda: choose(app, "help_open"), "more", "HELP")
+    app.picture("help-large-od")
+    app.does("Back from the help", app.back, "more", "MAIN")
+    app.does("its settings", lambda: choose(app, "settings_open"), "more", "SETTINGS")
+    app.picture("settings-large-od")
+    adb("shell", "input", "swipe", "168", "700", "168", "200")
+    app.picture("settings-large-od-end")
+    app.does("Back to “Mehr”", app.back, "more", "MAIN")
+    app.does("closed", app.back, "more", "closed")
+    adb("shell", "settings", "put", "system", "font_scale", "1.0")
+    time.sleep(3)
+    app.press("“Mehr” opens again", "more", "more", "MAIN")
+    app.does("the settings once more", lambda: choose(app, "settings_open"), "more", "SETTINGS")
+    app.does("Atkinson again", lambda: choose(app, "font_atkinson"), "more", "SETTINGS")
+    app.does("Back to “Mehr” for good", app.back, "more", "MAIN")
+    choose(app, "always")
+    app.does("the settings as before", lambda: choose(app, "settings_open"), "more", "SETTINGS")
 
 
 def camera_on_the_own_picture(app):

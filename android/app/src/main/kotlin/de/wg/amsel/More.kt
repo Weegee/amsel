@@ -67,7 +67,7 @@ class More(private val activity: MainActivity) {
         val titles = activity.resources.getStringArray(R.array.help_titles)
         activity.resources.getStringArray(R.array.help_texts).forEachIndexed { i, words ->
             help.addView(text(titles[i], 17f).apply {
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
                 isAccessibilityHeading = true
                 setPadding(0, dp(16), 0, dp(4))
             })
@@ -95,6 +95,10 @@ class More(private val activity: MainActivity) {
             Call.switchCamera()
         }
         box(R.id.advanced, activity::advanced) { activity.advanced = it }
+        val fonts = activity.findViewById<RadioGroup>(R.id.fonts)
+        fonts.check(activity.font.button)
+        fonts.setOnCheckedChangeListener { _, chosen -> activity.font = Font.entries.first { it.button == chosen } }
+        on(R.id.font_licences) { showLicences() }
         on(R.id.page_save) { save(address.text.toString().trim().ifEmpty { Core.defaultPage() }) }
         on(R.id.relays_open) { show(Page.RELAYS) }
         on(R.id.page_default) { save(Core.defaultPage()) }
@@ -209,6 +213,14 @@ class More(private val activity: MainActivity) {
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
         val report = reportText(version) ?: return
         Shared.send(activity, Shared.REPORT, report)
+    }
+
+    /** The licence of each font the app brings, as its authors wrote it. */
+    private fun showLicences() {
+        val words = listOf(R.raw.licence_atkinson, R.raw.licence_opendyslexic).joinToString("\n\n") { id ->
+            activity.resources.openRawResource(id).bufferedReader().use { it.readText() }
+        }
+        AlertDialog.Builder(activity).setMessage(words).setPositiveButton(android.R.string.ok, null).show()
     }
 
     private fun askToDelete() {

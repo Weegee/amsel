@@ -65,6 +65,6 @@ Blockiert der Browser deines Gastes UDP, kommt kein Anruf zustande: siehe [„De
 
 ## Lizenz
 
-GPL-3.0-or-later, siehe [LICENSE](LICENSE).
+GPL-3.0-or-later, siehe [LICENSE](LICENSE). Die Schriften [Atkinson Hyperlegible](fonts/raw/licence_atkinson.txt) und [OpenDyslexic](fonts/raw/licence_opendyslexic.txt) stehen unter der SIL Open Font License 1.1.
 
 Der Obtainium-Knopf stammt aus [ImranR98/Obtainium](https://github.com/ImranR98/Obtainium), GPL-3.0.

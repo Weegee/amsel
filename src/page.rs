@@ -19,20 +19,28 @@ pub enum Wrong {
     File(PathBuf, String),
 }
 
-/// What `page=` under `[call]` in the settings file says, if it says something.
-fn setting(text: &str) -> Option<&str> {
+/// What `key=` under `[section]` in the settings file says, if it says something.
+pub fn setting<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let (mut inside, mut found) = (false, None);
     for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
-            inside = line == "[call]";
+            inside = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) == Some(section);
         } else if inside
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "page"
+            && let Some((name, value)) = line.split_once('=')
+            && name.trim() == key
         {
             found = Some(value.trim()).filter(|value| !value.is_empty());
         }
     }
     found
+}
+
+/// Where amsel.conf is, after `XDG_CONFIG_HOME` or `HOME`.
+pub fn config_file(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let set = |name: &str| env(name).filter(|value| !value.is_empty());
+    let config = set("XDG_CONFIG_HOME").map(PathBuf::from).filter(|path| path.is_absolute());
+    let config = config.or_else(|| Some(PathBuf::from(set("HOME")?).join(".config")));
+    config.map(|folder| folder.join("amsel/amsel.conf"))
 }
 
 /// The page for the next link. `option` is what `--page` said, empty without it; it was checked
@@ -49,21 +57,13 @@ pub fn choose(option: &str, env: impl Fn(&str) -> Option<OsString>) -> Result<St
             Err(value) => Err(Wrong::Variable(value.to_string_lossy().into_owned())),
         };
     }
-    let Some(file) = file(&env) else { return Ok(PAGE.into()) };
+    let Some(file) = config_file(env) else { return Ok(PAGE.into()) };
     let Ok(bytes) = fs::read(&file) else { return Ok(PAGE.into()) };
-    match setting(&String::from_utf8_lossy(&bytes)) {
+    match setting(&String::from_utf8_lossy(&bytes), "call", "page") {
         Some(page) if page_ok(page) => Ok(page.into()),
         Some(page) => Err(Wrong::File(file, page.into())),
         None => Ok(PAGE.into()),
     }
-}
-
-/// The settings file; None without a home directory.
-fn file(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let set = |name: &str| env(name).filter(|value| !value.is_empty());
-    let config = set("XDG_CONFIG_HOME").map(PathBuf::from).filter(|path| path.is_absolute());
-    let config = config.or_else(|| Some(PathBuf::from(set("HOME")?).join(".config")));
-    Some(config?.join("amsel/amsel.conf"))
 }
 
 /// The settings file which the window may write another page into: None where `--page` or the
@@ -73,7 +73,7 @@ pub fn changeable(option: &str, env: impl Fn(&str) -> Option<OsString>) -> Optio
     if !option.is_empty() || env(VARIABLE).is_some_and(|value| !value.is_empty()) {
         return None;
     }
-    let file = file(env)?;
+    let file = config_file(env)?;
     fs::create_dir_all(file.parent()?).ok()?;
     OpenOptions::new().append(true).create(true).open(&file).ok()?;
     Some(file)

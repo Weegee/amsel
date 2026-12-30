@@ -52,6 +52,9 @@ android {
     // The library of the core, built by cargo-ndk before Gradle runs.
     sourceSets.getByName("main").jniLibs.directories.add(rootDir.resolve("../target/android/jniLibs").path)
 
+    // The fonts, which the program on the PC installs as well.
+    sourceSets.getByName("main").res.directories.add(rootDir.resolve("../fonts").path)
+
     lint {
         abortOnError = true
         warningsAsErrors = true

@@ -63,12 +63,42 @@ shows() {
     return 1
 }
 
+# Restarts the service of adb on the emulator with “adb $1”, until it runs as the user $2. The answer
+# to the command can get lost in this restart.
+user() {
+    local i
+    for ((i = 0; i < 10; i++)); do
+        adb "$1" >/dev/null 2>&1 || true
+        sleep 1
+        adb wait-for-device
+        [[ $(adb shell id -u 2>/dev/null | tr -d '\r') != "$2" ]] || return 0
+    done
+    echo "FAIL     apk: adb $1 has no effect" >&2
+    return 1
+}
+
+# Scrolls the page until the text $1 is on the screen and keeps a picture of it as $2.
+scrolls() {
+    local i
+    for ((i = 0; i < 8; i++)); do
+        adb shell uiautomator dump /sdcard/view.xml >/dev/null 2>&1 || true
+        adb shell cat /sdcard/view.xml 2>/dev/null | grep -qF "text=\"$1\"" && break
+        adb shell input swipe 168 600 168 350 800 # slow, so that the page stops with the finger
+        sleep 1
+    done
+    shows "$1" "$2"
+}
+
 # Taps what carries the text $1 on the screen seen last.
 taps() {
     local left top right bottom
     read -r left top right bottom <<<"$(adb shell cat /sdcard/view.xml |
         grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" |
         sed -n '1s/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')"
+    [[ -n $bottom ]] || {
+        echo "FAIL     apk: nothing to tap with the text: $1" >&2
+        return 1
+    }
     sleep 1
     adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
 }
@@ -147,13 +177,59 @@ large() {
         shows "$shown" "$name-large-$night"
         if [[ -n $button ]]; then
             taps "$button"
-            shows "Waiting for your guest" "waiting-large-$night"
+            shows "Waiting for your guest" "waiting-$name-large-$night"
         fi
     done
     adb shell cmd uimode night no >/dev/null
     adb shell settings put system font_scale 1.0
     adb shell am force-stop de.wg.amsel
     adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+}
+
+# Chooses a font in the settings; after a new start it must still be chosen.
+choose() {
+    local font=$1 name=$2
+    shows "Create link" "before-$name"
+    scrolls Settings "before-$name-end"
+    taps Settings
+    scrolls "Font licences" "choosing-$name"
+    taps "$font"
+    sleep 2
+    adb shell am force-stop de.wg.amsel
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+    shows "Create link" "start-$name"
+    scrolls Settings "start-$name-end"
+    taps Settings
+    scrolls "Font licences" "settings-$name"
+    if ! adb shell cat /sdcard/view.xml | grep -qE "text=\"$font\"[^>]* checked=\"true\""; then
+        echo "FAIL     apk: the font $font is not kept over a new start" >&2
+        return 1
+    fi
+    adb shell am force-stop de.wg.amsel
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+}
+
+# The other fonts with large text, to look at: the start, the waiting page and, for the widest,
+# the introduction. Ends with the default again.
+fonts() {
+    local prefs=/data/data/de.wg.amsel/shared_prefs/MainActivity.xml
+    choose "System font" system
+    large "Create link" start-system "Create link"
+    # The name has an invisible place to divide it at.
+    choose 'Open[^"]*Dyslexic' opendyslexic
+    large "Create link" start-opendyslexic "Create link"
+    # Only root reaches the settings file, which has to say that nothing was introduced yet.
+    user root 0
+    adb shell am force-stop de.wg.amsel
+    adb shell "sed -i '/introduced/s/true/false/' $prefs"
+    # All permissions are granted here, so the introduction starts with the call.
+    large "Buttons in the call" tour-opendyslexic
+    adb shell am force-stop de.wg.amsel
+    adb shell "sed -i '/introduced/s/false/true/' $prefs"
+    user unroot 2000
+    adb shell am start -W -n de.wg.amsel/.MainActivity >/dev/null
+    choose "Atkinson Hyperlegible" atkinson
+    echo "PASS     apk: each of the three fonts is kept over a new start"
 }
 
 run_test() {
@@ -211,6 +287,7 @@ run_test() {
         adb shell pm grant de.wg.amsel "android.permission.$permission"
     done
     large "Create link" start "Create link"
+    fonts
     # What follows is tried without them again.
     for permission in CAMERA RECORD_AUDIO POST_NOTIFICATIONS ACCESS_LOCAL_NETWORK; do
         adb shell pm revoke de.wg.amsel "android.permission.$permission"

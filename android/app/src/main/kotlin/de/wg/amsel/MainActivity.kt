@@ -20,6 +20,7 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -40,6 +41,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import de.wg.amsel.Call.Stage
+import kotlin.math.max
 import kotlin.math.min
 
 /** An answer faster than this was given without a question on the screen. */
@@ -134,12 +136,25 @@ class MainActivity : Activity() {
     /** The contact to be rung by the call which is being prepared. */
     private var ringing: String? = null
 
+    /** The settings stay open over the new start which a font takes. */
+    private var fontChanged = false
+
+    var font
+        get() = Font.entries.find { it.name == kept.getString("font", null) } ?: Font.ATKINSON
+        set(value) {
+            if (value == font) return
+            kept.edit().putString("font", value.name).apply()
+            fontChanged = true
+            recreate()
+        }
+
     /** The card which was last there, for the tests. */
     private var carded = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Journal.start(this)
+        if (font.style != 0) theme.applyStyle(font.style, true)
         setContentView(R.layout.main)
         root = findViewById(R.id.root)
         other = findViewById(R.id.other)
@@ -155,7 +170,12 @@ class MainActivity : Activity() {
         other.holder.addCallback(Picture(false))
         own.holder.addCallback(Picture(true))
         root.setOnApplyWindowInsetsListener { _, insets -> fit(insets) }
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { pictures.place() } }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            root.post {
+                pictures.place()
+                fitTools()
+            }
+        }
 
         on(R.id.call) { if (Call.stage == Stage.TALKING) showButtons(stack.visibility != View.VISIBLE) }
         on(R.id.microphone) { Call.switchMicrophone() }
@@ -191,6 +211,7 @@ class MainActivity : Activity() {
         later = savedInstanceState?.getString("later")
         if (savedInstanceState == null && !again) opened(intent)
         if (!Call.stage.running && tour.due()) tour.open()
+        if (savedInstanceState?.getBoolean("settings") == true) more.show(More.Page.SETTINGS)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -374,6 +395,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         later?.let { outState.putString("later", it) }
+        if (fontChanged) outState.putBoolean("settings", true)
     }
 
     /** What is missing is explained once more before Android is asked, or the settings are offered. */
@@ -683,19 +705,34 @@ class MainActivity : Activity() {
         Call.seen("peek")
     }
 
-    /** Narrower buttons on a narrow screen, and room before hanging up on a wide one. */
+    /**
+     * Narrower buttons on a narrow screen, wider ones for long names, and room before hanging up on
+     * a wide one. The names keep the size the system asks for as far as their words fit, and do not
+     * go below the normal 13 points unless even that is too wide.
+     */
     private fun fitTools() {
         if (root.width == 0) return
         val tools = listOf(R.id.microphone, R.id.camera, R.id.flip, R.id.more, R.id.hang_up)
-            .map { findViewById<View>(it) }.filter { it.visibility == View.VISIBLE }
+            .map { findViewById<Tool>(it) }.filter { it.visibility == View.VISIBLE }
         val density = resources.displayMetrics.density
         val room = root.width - stack.paddingLeft - stack.paddingRight
-        val each = min((80 * density).toInt(), room / tools.size)
-        for (tool in tools) {
+        var size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
+        fun needs() = tools.map { max(it.room(size), (56 * density).toInt()) }
+        var needed = needs()
+        while (needed.sum() > room && size > 8 * density) {
+            size -= density
+            needed = needs()
+        }
+        val usual = min((80 * density).toInt(), room / tools.size)
+        var widths = needed.map { max(it, usual) }
+        if (widths.sum() > room) widths = needed.map { it + (room - needed.sum()) / tools.size }
+        val spare = (room - widths.sum()).coerceAtLeast(0)
+        for ((tool, width) in tools.zip(widths)) {
+            tool.letters(size)
             val old = tool.layoutParams as LinearLayout.LayoutParams
-            val gap = if (tool.id == R.id.hang_up) min((16 * density).toInt(), room - each * tools.size) else 0
-            if (old.width == each && old.marginStart == gap) continue
-            old.width = each
+            val gap = if (tool.id == R.id.hang_up) min((16 * density).toInt(), spare) else 0
+            if (old.width == width && old.marginStart == gap) continue
+            old.width = width
             old.marginStart = gap
             tool.layoutParams = old
         }

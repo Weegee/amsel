@@ -1694,7 +1694,14 @@ mod tests {
 
     #[test]
     fn every_button_is_within_the_least_window_also_with_large_letters() {
-        for font in ["Sans 10", "Sans 20"] {
+        for font in [
+            "Sans 10",
+            "Sans 20",
+            "Atkinson Hyperlegible,Sans 10",
+            "Atkinson Hyperlegible,Sans 20",
+            "OpenDyslexic,Sans 10",
+            "OpenDyslexic,Sans 20",
+        ] {
             let pen = Pen::new(Theme { font: font.into(), ..Theme::default() });
             for view in [View::Wait, View::Ring, View::Call, View::Ended, View::Error] {
                 let mut model = model(view);

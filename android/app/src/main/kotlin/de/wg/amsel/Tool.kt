@@ -3,13 +3,16 @@ package de.wg.amsel
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Paint
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.ceil
 
 /** A round button of the call with its name below, as on the guest page. */
 class Tool(context: Context, attributes: AttributeSet?) : LinearLayout(context, attributes) {
@@ -32,6 +35,17 @@ class Tool(context: Context, attributes: AttributeSet?) : LinearLayout(context, 
         icon.imageTintList = ColorStateList.valueOf(context.getColor(ink))
         name.setText(text)
         contentDescription = context.getText(text)
+    }
+
+    /** The width the longest word of the name needs with letters of this size in pixels. */
+    fun room(size: Float): Int {
+        val paint = Paint(name.paint).apply { textSize = size }
+        val widest = name.text.split(' ').maxOf { paint.measureText(it) }
+        return ceil(widest + 4 * resources.displayMetrics.density).toInt()
+    }
+
+    fun letters(size: Float) {
+        if (name.textSize != size) name.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
     /** Larger while what it does is shown. */

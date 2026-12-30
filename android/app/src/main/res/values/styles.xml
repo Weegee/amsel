@@ -3,10 +3,29 @@
 <resources>
     <!-- Light or dark as the system is set. -->
     <style name="Theme.Amsel" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <!-- Asks Android to divide a word wider than its line with a hyphen; a word it has no
+             pattern for is still cut without one. Running text has a style of the system which
+             says otherwise, so it gets its own. -->
+        <item name="android:hyphenationFrequency">normal</item>
+        <item name="android:textViewStyle">@style/Text</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+    </style>
+
+    <style name="Text" parent="@android:style/Widget.DeviceDefault.TextView">
+        <item name="android:hyphenationFrequency">normal</item>
+    </style>
+
+    <!-- Another font than the theme's, as chosen in the settings. -->
+    <style name="Font.System" parent="">
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="Font.OpenDyslexic" parent="">
+        <item name="android:fontFamily">@font/opendyslexic</item>
     </style>
 
     <style name="Pill" parent="@android:style/Widget.DeviceDefault.Button.Borderless">

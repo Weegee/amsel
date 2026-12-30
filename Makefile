@@ -5,8 +5,9 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # Release date of this version, so that the tarball does not depend on the day it is built.
 RELEASED = $(shell sed -n 's/^\#\# $(VERSION) (\(.*\))$$/\1/p' CHANGELOG.md)
 # What the release tarball holds. Not packaging/: its PKGBUILD pins the hash of this tarball.
-DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data firewall po relay src tests/vectors web
+DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data firewall fonts po relay src tests/vectors web
 BINDIR = $(PREFIX)/bin
+FONTDIR = $(PREFIX)/share/amsel/fonts
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 DARKICONDIR = $(PREFIX)/share/icons/breeze-dark/apps/48
 MODIR = $(PREFIX)/share/locale/de/LC_MESSAGES
@@ -34,7 +35,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/contactcmd.rs src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs src/view/tree.rs \
 	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
-	src/firewall.rs relay/src/main.rs -
+	src/firewall.rs src/font.rs relay/src/main.rs -
 
 .PHONY: check-a11y build relay install uninstall check check-unit check-man check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist
 
@@ -51,6 +52,7 @@ install: build install-files
 # nothing by itself. It needs root and a folder polkit knows, so it is left out below a home folder.
 install-files:
 	install -Dm755 target/release/amsel $(DESTDIR)$(BINDIR)/amsel
+	install -Dm644 -t $(DESTDIR)$(FONTDIR) fonts/font/*.ttf fonts/font/*.otf fonts/raw/*.txt
 	install -Dm644 data/io.github.Weegee.Amsel.desktop $(DESTDIR)$(APPDIR)/io.github.Weegee.Amsel.desktop
 	install -Dm644 data/amsel.svg $(DESTDIR)$(ICONDIR)/amsel.svg
 	install -Dm644 data/amsel-dark.svg $(DESTDIR)$(DARKICONDIR)/amsel.svg
@@ -83,6 +85,7 @@ ifneq ($(filter /usr /usr/local,$(PREFIX)),)
 endif
 	rm -f $(BINDIR)/amsel $(MODIR)/amsel.mo $(ICONDIR)/amsel.svg $(DARKICONDIR)/amsel.svg $(APPDIR)/io.github.Weegee.Amsel.desktop
 	rm -f $(MANDIR)/man1/amsel.1 $(MANDIR)/de/man1/amsel.1
+	rm -f $(addprefix $(FONTDIR)/,$(notdir $(wildcard fonts/font/*.ttf fonts/font/*.otf fonts/raw/*.txt)))
 
 # Everything below runs in a container and needs nothing but podman and make on this computer.
 # The measured calls come first and alone. The rest waits for events and then runs side by side,

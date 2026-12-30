@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The choice of the font in the settings, see more.xml and MainActivity.kt. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.LinearLayout">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:accessibilityHeading="true"
+        android:text="@string/font"
+        android:textColor="@color/ink"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <!-- Each name in its own font. -->
+    <RadioGroup
+        android:id="@+id/fonts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <RadioButton
+            android:id="@+id/font_atkinson"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/atkinson"
+            android:minHeight="48dp"
+            android:text="@string/font_atkinson"
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+
+        <RadioButton
+            android:id="@+id/font_system"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif"
+            android:minHeight="48dp"
+            android:text="@string/font_system"
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+
+        <RadioButton
+            android:id="@+id/font_opendyslexic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/opendyslexic"
+            android:minHeight="48dp"
+            android:text="@string/font_opendyslexic"
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+    </RadioGroup>
+
+    <Button
+        android:id="@+id/font_licences"
+        style="@style/Pill.Wide"
+        android:layout_width="match_parent"
+        android:background="@drawable/pill_soft"
+        android:text="@string/font_licences"
+        android:textColor="@color/ink" />
+</merge>

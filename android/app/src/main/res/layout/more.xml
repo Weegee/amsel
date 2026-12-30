@@ -26,7 +26,7 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <LinearLayout
+            <de.wg.amsel.Buttons
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -34,13 +34,19 @@
 
                 <TextView
                     android:id="@+id/sheet_title"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_gravity="start"
+                    android:hyphenationFrequency="normal"
                     android:accessibilityHeading="true"
                     android:textColor="@color/ink"
                     android:textSize="22sp"
                     android:textStyle="bold" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
 
                 <Button
                     android:id="@+id/sheet_close"
@@ -48,7 +54,7 @@
                     android:background="@drawable/pill_soft"
                     android:text="@string/close"
                     android:textColor="@color/ink" />
-            </LinearLayout>
+            </de.wg.amsel.Buttons>
 
             <LinearLayout
                 android:id="@+id/sheet_code"
@@ -98,7 +104,7 @@
                 android:orientation="vertical">
 
                 <!-- Side by side, so that the sheet does not grow past a small screen. -->
-                <LinearLayout
+                <de.wg.amsel.Buttons
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:baselineAligned="false"
@@ -107,7 +113,7 @@
                     <Button
                         android:id="@+id/help_open"
                         style="@style/Pill.Wide"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:background="@drawable/pill_soft"
                         android:minWidth="0dp"
@@ -117,8 +123,8 @@
                     <Button
                         android:id="@+id/settings_open"
                         style="@style/Pill.Wide"
-                        android:layout_width="0dp"
                         android:layout_marginStart="8dp"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:background="@drawable/pill_soft"
                         android:minWidth="0dp"
@@ -126,7 +132,7 @@
                         android:paddingEnd="4dp"
                         android:text="@string/settings"
                         android:textColor="@color/ink" />
-                </LinearLayout>
+                </de.wg.amsel.Buttons>
 
                 <Button
                     android:id="@+id/switch_camera"
@@ -192,7 +198,7 @@
                     android:textColor="@color/ink"
                     android:textSize="15sp" />
 
-                <LinearLayout
+                <de.wg.amsel.Buttons
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:baselineAligned="false"
@@ -201,6 +207,7 @@
                     <Button
                         android:id="@+id/values_open"
                         style="@style/Pill.Wide"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:background="@drawable/pill_soft"
                         android:minWidth="0dp"
@@ -211,6 +218,7 @@
                         android:id="@+id/health_open"
                         style="@style/Pill.Wide"
                         android:layout_marginStart="8dp"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:background="@drawable/pill_soft"
                         android:minWidth="0dp"
@@ -218,7 +226,7 @@
                         android:paddingEnd="4dp"
                         android:text="@string/health"
                         android:textColor="@color/ink" />
-                </LinearLayout>
+                </de.wg.amsel.Buttons>
 
                 <LinearLayout
                     android:id="@+id/values"
@@ -327,7 +335,9 @@
                     android:text="@string/outside_manual"
                     android:textColor="@color/ink" />
 
-                <LinearLayout
+                <include layout="@layout/fonts" />
+
+                <de.wg.amsel.Buttons
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:baselineAligned="false"
@@ -336,6 +346,7 @@
                     <Button
                     android:id="@+id/settings_help"
                     style="@style/Pill.Wide"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                     android:background="@drawable/pill_soft"
@@ -345,13 +356,14 @@
                     <Button
                     android:id="@+id/settings_health"
                     style="@style/Pill.Wide"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                         android:layout_marginStart="8dp"
                     android:background="@drawable/pill_soft"
                     android:text="@string/health"
                     android:textColor="@color/ink" />
-                </LinearLayout>
+                </de.wg.amsel.Buttons>
             </LinearLayout>
 
             <LinearLayout
@@ -551,7 +563,7 @@
                     android:textColor="@color/ink"
                     android:textSize="14sp" />
 
-                <LinearLayout
+                <de.wg.amsel.Buttons
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:baselineAligned="false"
@@ -560,6 +572,7 @@
                     <Button
                     android:id="@+id/log_share"
                     style="@style/Pill.Wide"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                     android:background="@drawable/pill_soft"
@@ -569,13 +582,14 @@
                     <Button
                     android:id="@+id/log_delete"
                     style="@style/Pill.Wide"
+                        android:layout_width="wrap_content"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                         android:layout_marginStart="8dp"
                     android:background="@drawable/pill_soft"
                     android:text="@string/delete_log"
                     android:textColor="@color/ink" />
-                </LinearLayout>
+                </de.wg.amsel.Buttons>
 
                 <TextView
                     android:id="@+id/health_said"

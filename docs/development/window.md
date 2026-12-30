@@ -17,6 +17,7 @@ Stand 2026-12-29. Amsel zeichnet sein Fenster selbst, direkt auf Wayland. Warum,
 - Jeder Teil einer Ansicht (`Part`) hat eine eigene Ebene. Neu gezeichnet wird nur, was sich geändert hat. Das eigene Bild und das Bild des Gastes ändern keine andere Ebene.
 - Es gibt keinen festen Takt: Die Schleife schläft bis zum nächsten Ereignis oder Zeitpunkt (`deadline`).
 - Farben und Schrift liest Amsel aus `gtk-4.0/settings.ini`, `gtk.css` und `colors.css`. KDE schreibt sie dort für Programme ohne Qt; GTK braucht es dafür nicht.
+- Vor die Schrift des Desktops stellt `src/font.rs` Atkinson Hyperlegible (oder OpenDyslexic, `font=` unter `[window]` in `amsel.conf`); die Größe bleibt die des Desktops, fehlende Zeichen kommen aus seiner Schrift. Das Fenster liest die Wahl beim Start, bevor die Sandbox ihm die Einstellungen von Amsel nimmt. Die Dateien liegen in `fonts/`, installiert in `share/amsel/fonts`; die App nimmt dieselben. Quellen: [google/fonts](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible), [antijingoist/opendyslexic](https://github.com/antijingoist/opendyslexic), beide OFL 1.1, unverändert. OFL-Schriften dürfen neben GPL-Code mitgeliefert werden ([FSF-Liste](https://www.gnu.org/licenses/license-list.html#SILOFL)).
 - „Eigene Vermittler“ ist ein eigener Prozess mit demselben `App`, nur ohne Bild des Gastes (`window::servers`). Netz und Schlüsselbund fragt er in Threads, die Antworten kommen als `Answer` zurück.
 - Eine neue Ansicht: Zustand in `Model`, Aussehen in `view::scene`, Bedienung in `App::act` und `App::key`.
 
