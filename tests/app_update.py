@@ -153,8 +153,9 @@ def cramped():
         bar = re.search(rf'resource-id="{APP}:id/update"[^>]*?bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', screen())
         for words in ("Later", "Update"):
             reach(f'text="{words}"', f"“{words}” is in reach in the bar", *map(int, bar.groups()))
-        for words in ("Create link", "Paste a link"):
-            place = reach(f'text="{words}"', f"“{words}” is in reach above the notice", 40, 380)
+        # The main button stands below the page and does not scroll: anywhere above the bar will do.
+        for words, low in (("Create link", int(bar[1])), ("Paste a link", 380)):
+            place = reach(f'text="{words}"', f"“{words}” is in reach above the notice", 40, low)
         adb("shell", "input", "tap", *map(str, place))
         time.sleep(2)
         field = reach(f'resource-id="{APP}:id/link"', "the field for a link is in reach", 80, 700)

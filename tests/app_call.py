@@ -849,6 +849,9 @@ def wide_letters(app):
 
 def camera_on_the_own_picture(app):
     """The button to turn the camera goes and comes with the other buttons."""
+    # A card about the call keeps the buttons, and the emulator may well hear itself: it goes first.
+    if app.place("trouble_hide"):
+        app.tap("trouble_hide")
     if not app.place("turn"):
         app.tap("call")
     # Its last place, also if the buttons are hidden again by now.
