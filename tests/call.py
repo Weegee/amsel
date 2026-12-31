@@ -455,7 +455,7 @@ def caller_hangs_up(guests, url_page, size):
         if not until(page, mark(page, "connected"), 15) or not amsel.event("connected", 5):
             check(False, "connected for the hang-up of the program")
             raise Stop
-        check(page.evaluate("sendReport(JSON.stringify(makeReport(), null, 1))") is True and bool(amsel.seen("report")), "this browser can send its report to the program")
+        check(page.evaluate("sendReport(JSON.stringify(makeReport(), null, 1))") is True and bool(amsel.event("report", 5)), "this browser can send its report to the program")
         devices_are_told(page, amsel)
         amsel.process.send_signal(signal.SIGINT)
         over = until(page, "document.querySelector('#leave').hidden"
