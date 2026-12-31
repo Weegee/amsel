@@ -23,10 +23,10 @@ Für einen einzelnen Anruf nimmst du `amsel call --page=URL`. Die Variable `AMSE
 
 ## Am Handy
 
-1. Tippe auf der Startseite auf „Einstellungen“. Im Anruf findest du sie unter „Mehr“.
-2. Trag die Adresse unter „Gastseite“ ein.
+1. Tippe auf der Startseite auf das Zahnrad, „Einstellungen“. Im Anruf findest du sie unter „Mehr“.
+2. Tippe auf „Gastseite“ und trag die Adresse ein.
 3. Tippe auf „Speichern“.
 
 „Vorgabe wiederherstellen“ führt zur Seite oben zurück.
 
-Ein Tippen auf einen Link zu deiner eigenen Seite öffnet die App nicht. Füg den Link auf der Startseite ein oder teile ihn an Amsel.
+Ein Tippen auf einen Link zu deiner eigenen Seite öffnet die App nicht. Tippe auf der Startseite auf „Link einfügen“ oder teile ihn an Amsel.

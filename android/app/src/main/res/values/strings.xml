@@ -3,9 +3,9 @@
 <resources>
     <string name="app_name" translatable="false">Amsel</string>
     <string name="self_test_failed">Amsel does not work on this device. Install it again.</string>
-    <string name="create_text">Create a link and send it to one person.</string>
+    <string name="create_text">Send the link to one person.\nIt is valid for 60 minutes and one call.</string>
     <string name="create_link">Create link</string>
-    <string name="paste_text">Or paste a link you were sent.</string>
+    <string name="paste_text">Paste a link you received.</string>
     <string name="link">Link</string>
     <string name="open_link">Open link</string>
     <string name="will_ask">Android will ask for camera and microphone. The other side sees and hears you only after you agree.</string>
@@ -45,7 +45,7 @@
     <string name="encrypted">Encrypted from end to end</string>
     <string name="check_code">Check code</string>
     <string name="check_text">Read the digits to each other. If they are the same on both sides, nobody listens in on the way. If they differ, hang up.</string>
-    <string name="checked">Checked, the digits match</string>
+    <string name="checked">The digits are the same</string>
     <string name="close">Close</string>
     <string name="ended">The call has ended. Every call needs a new link.</string>
     <string name="failed_network">No network. Switch on Wi-Fi or mobile data and try again.</string>
@@ -90,7 +90,7 @@
     <string name="peek_on">Show a hint when the buttons go</string>
     <string name="tour">Introduction</string>
     <string name="encryption">Picture and sound are encrypted from end to end, also against future quantum computers. The network still sees who calls whom, when, and how much data flows.</string>
-    <string name="values">Values</string>
+    <string name="values">Show values</string>
     <string name="value_size">Picture</string>
     <string name="value_rate">Pictures per second</string>
     <string name="value_kbit">Data rate</string>
@@ -138,7 +138,6 @@
     <string name="undo">Undo</string>
     <string name="check_again">Check again</string>
     <string name="relay_add_title">Add a relay</string>
-    <string name="kind">Kind</string>
     <string name="kind_turn">TURN server</string>
     <string name="kind_turn_text">Helps in almost every network. It passes the encrypted call on and sees both IP addresses.</string>
     <string name="kind_cloudflare">Cloudflare account</string>
@@ -181,7 +180,6 @@
     <string name="code_text">On the phone of %1$s, open Amsel from the home screen, tap “Add contact” and scan this code, or send the link. Keep Amsel open until the contact is added: after sending, come back here. The code is valid for 60 minutes.</string>
     <string name="code_description">Code for the other phone to scan</string>
     <string name="call_contact">Call %1$s</string>
-    <string name="remove_contact">Remove %1$s</string>
     <string name="remove_question">Remove %1$s? To call again you both have to add each other anew.</string>
     <string name="name_needed">Enter both names, each at most 60 letters.</string>
     <string name="name_taken">You already have a contact %1$s.</string>
@@ -246,19 +244,19 @@
         <item>“Microphone” switches your sound off and on, “Camera” your picture. “Hang up” ends the call. The buttons are at the bottom of the picture. “More”, the button with three dots, has the settings and this help. Press and hold a button to read what it does.</item>
         <item>They go away after a few seconds so that you see more. Tap the picture and they are back. Under “More” you can keep them on the screen.</item>
         <item>The small picture is you. Tap it to see yourself large, tap the small one again to switch back. Drag it into any corner. If your device has two cameras, the small round button with arrows, at the bottom right of your picture, switches between front and back.</item>
-        <item>Both of you tap “Check”. It is at the top left of the picture, next to a small padlock. Each of you then sees six digits. One reads theirs aloud, the other compares them. Same digits: all is well, tap “Checked”. Different digits: hang up and do not use this link again. Do this in every new call.</item>
+        <item>Both of you tap “Check”. It is at the top left of the picture, next to a small padlock. Each of you then sees six digits. One reads theirs aloud, the other compares them. Same digits: all is well, tap “The digits are the same”. Different digits: hang up and do not use this link again. Do this in every new call.</item>
         <item>Look at the buttons: a red button is switched off, tap it. If none is red, turn up the volume of your device and ask the other person to look too. “More” lets you choose the speaker.</item>
         <item>Switch between Wi-Fi and mobile data, or move closer to your router. Switching your picture off with the “Camera” button needs much less data. If nothing helps, ask for a new link.</item>
         <item>Open the settings of this app in Android, allow camera and microphone and start again. Close other apps that use the camera.</item>
         <item>A link is meant for one call. For another call, create or ask for a new link. Or add the other person under “Contacts” on the start page: their phone then shows a notification when you call.</item>
         <item>In the same Wi-Fi nothing is needed. For a guest elsewhere, Amsel asks your router to open a way, which many forbid: look for “port sharing” or “UPnP” in its settings. In a mobile network there often is no way at all. A relay of your own then helps, which you set up under “Settings”, “Manual: own relays”: a TURN server or an account at Cloudflare in almost every network. Your guest has to set up nothing.</item>
-        <item>The links you create open a page in the browser. “Settings” on the start page shows its address; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: paste the link on the start page or share it to Amsel.</item>
-        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose for the boxes about the buttons and “Advanced”, the address of your guest page if you changed it, your own relays with their keys, which are encrypted, a log of your calls of the last 14 days, and your contacts. Their keys are sealed with the Android Keystore and are not in any backup. A call to a contact sends a notification through the push service of their phone, which sees your IP address but cannot read the link. The log holds numbers and words, no link, key or address. To delete it, open “How the call is doing” under “More” or in “Settings” and tap “Delete log”. When you create a link, your router and a public server of Cloudflare may be asked for a way in; the server then sees your IP address. “Settings” has a switch against it.</item>
+        <item>The links you create open a page in the browser. “Settings”, the gear at the top of the start page, shows its address under “Guest page”; there you can enter your own page and restore the default. Your page has to match this version of Amsel. A tap on a link to your own page does not open this app: tap “Paste a link” on the start page or share it to Amsel.</item>
+        <item>Picture and sound are encrypted from your device to the other one, so nobody on the way can watch or listen. The network providers still see who calls whom, when, and how much data flows. This app only remembers on your device that you saw the short introduction, what you chose in the settings and under “More”, the address of your guest page if you changed it, your own relays with their keys, which are encrypted, a log of your calls of the last 14 days, and your contacts. Their keys are sealed with the Android Keystore and are not in any backup. A call to a contact sends a notification through the push service of their phone, which sees your IP address but cannot read the link. The log holds numbers and words, no link, key or address. To delete it, open “How the call is doing” under “More” or in “Settings” and tap “Delete log”. When you create a link, your router and a public server of Cloudflare may be asked for a way in; the server then sees your IP address. “Settings” has a switch against it.</item>
     </string-array>
     <string name="hide">Hide</string>
     <string name="restart_camera">Camera off and on</string>
     <string name="health">How the call is doing</string>
-    <string name="advanced">Advanced: values over the picture</string>
+    <string name="advanced">Values over the picture</string>
     <string name="all_well">All is well</string>
     <string name="no_call">No call is running. The report is that of the last one.</string>
     <string name="history">What happened</string>
@@ -304,15 +302,34 @@
     <string name="log_deleted">The log is deleted.</string>
     <string name="log_empty">The log is empty.</string>
     <string name="trouble_mark" translatable="false">✖ %1$s</string>
+    <!-- The pages and groups of 0.7.0. -->
+    <string name="paste_link">Paste a link</string>
+    <string name="link_kept">Your last link is still here.</string>
+    <string name="display">Display</string>
+    <string name="connection">Connection</string>
+    <string name="links">Links</string>
+    <string name="manual">Guide</string>
+    <string name="version">Version</string>
+    <string name="look">Appearance</string>
+    <string name="mode">Mode</string>
+    <string name="mode_system">As the system</string>
+    <string name="mode_light">Light</string>
+    <string name="mode_dark">Dark</string>
+    <string name="black">Pure black</string>
+    <string name="black_text">In dark mode, saves power on OLED</string>
+    <string name="log">Log</string>
+    <string name="now">Now</string>
+    <string name="back_to">Back: %1$s</string>
+    <string name="call_now">Call</string>
+    <string name="remove_this">Remove contact</string>
     <string name="font">Font</string>
     <string name="font_system">System font</string>
     <string name="font_licences">Font licences</string>
     <string name="font_atkinson" translatable="false">Atkinson Hyperlegible</string>
     <string name="font_opendyslexic" translatable="false">Open\u200BDyslexic</string>
     <string name="updates">Updates</string>
-    <string name="updates_at_start">Check for updates at start</string>
+    <string name="updates_at_start">Check at start</string>
     <string name="check_now">Check now</string>
-    <string name="version_is">Amsel %1$s</string>
     <string name="update_checking">Looking for a newer version …</string>
     <string name="update_current">Amsel %1$s is up to date.</string>
     <string name="update_unreachable">No answer from GitHub. Check the network and try again.</string>

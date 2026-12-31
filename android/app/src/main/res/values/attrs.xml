@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- What pure black changes, see styles.xml. -->
+    <attr name="page" format="color" />
+    <attr name="card" format="color" />
+    <attr name="line" format="color" />
+    <attr name="chip" format="color" />
+</resources>

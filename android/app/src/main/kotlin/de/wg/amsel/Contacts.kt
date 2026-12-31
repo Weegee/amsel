@@ -3,13 +3,13 @@ package de.wg.amsel
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -18,9 +18,10 @@ import kotlin.concurrent.thread
 
 /** The page “Contacts” of the sheet: the list, a name for a new one, and the code its phone scans. */
 class Contacts(private val activity: MainActivity) {
-    private enum class Step { LIST, NAME, CODE }
+    private enum class Step { LIST, ONE, NAME, CODE }
 
     private var view = Step.LIST
+    private var one = ""
     private var link = ""
     private var said = ""
 
@@ -32,14 +33,21 @@ class Contacts(private val activity: MainActivity) {
     private val name: EditText = find(R.id.contact_name)
     private val me: EditText = find(R.id.contact_me)
 
-    init {
-        on(R.id.contact_add) {
-            said = ""
-            name.setText("")
-            me.setText(Book.load(activity)?.me.orEmpty())
-            go(Step.NAME)
-            name.requestFocus()
+    /** What the page is called at this step; null for the list itself. */
+    val title
+        get() = when (view) {
+            Step.LIST -> null
+            Step.ONE -> one
+            else -> activity.getString(R.string.add_contact)
         }
+    val deeper get() = view != Step.LIST
+    val canAdd get() = view == Step.LIST && Book.load(activity)?.all?.isNotEmpty() == true
+
+    init {
+        on(R.id.contact_add) { begin() }
+        on(R.id.contact_first) { begin() }
+        on(R.id.contact_call_one) { activity.callContact(one) }
+        on(R.id.contact_remove) { askToRemove(one) }
         on(R.id.contact_show) { add(name.text.toString().trim(), me.text.toString().trim()) }
         on(R.id.contact_share) {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
@@ -78,6 +86,14 @@ class Contacts(private val activity: MainActivity) {
         view = Step.LIST
     }
 
+    private fun begin() {
+        said = ""
+        name.setText("")
+        me.setText(Book.load(activity)?.me.orEmpty())
+        go(Step.NAME)
+        name.requestFocus()
+    }
+
     private fun go(wanted: Step) {
         view = wanted
         draw()
@@ -86,27 +102,36 @@ class Contacts(private val activity: MainActivity) {
     fun draw() {
         val book = Book.load(activity)
         shown(R.id.contacts_list, view == Step.LIST)
+        shown(R.id.contacts_one, view == Step.ONE)
         shown(R.id.contacts_new, view == Step.NAME)
         shown(R.id.contacts_code, view == Step.CODE)
         // The other phone needs a moment to scan it.
         find<View>(R.id.contacts_code).keepScreenOn = view == Step.CODE
         find<TextView>(R.id.contacts_said).text = if (book == null) activity.getString(R.string.contacts_unreadable) else said
         shown(R.id.contacts_said, book == null || said.isNotEmpty())
-        shown(R.id.contact_add, book != null)
+        val names = book?.all?.keys?.sortedBy { it.lowercase() }.orEmpty()
+        shown(R.id.contact_first, book != null && names.isEmpty())
         list.removeAllViews()
-        for (contact in book?.all?.keys?.sortedBy { it.lowercase() }.orEmpty()) list.addView(row(contact))
+        for (contact in names) list.addView(row(contact))
+        shown(R.id.contacts_rows, names.isNotEmpty())
+        activity.renamed()
     }
 
     private fun row(contact: String): View {
         val row = activity.layoutInflater.inflate(R.layout.contact, list, false)
         row.findViewById<TextView>(R.id.contact_row_name).text = contact
-        row.findViewById<Button>(R.id.contact_call).run {
+        row.setOnClickListener {
+            one = contact
+            said = ""
+            go(Step.ONE)
+        }
+        row.findViewById<TextView>(R.id.contact_letter).run {
+            text = contact.substring(0, contact.offsetByCodePoints(0, 1)).uppercase()
+            backgroundTintList = ColorStateList.valueOf(activity.getColor(AVATARS[Math.floorMod(contact.hashCode(), AVATARS.size)]))
+        }
+        row.findViewById<View>(R.id.contact_call).run {
             contentDescription = activity.getString(R.string.call_contact, contact)
             setOnClickListener { activity.callContact(contact) }
-        }
-        row.findViewById<Button>(R.id.contact_remove).run {
-            contentDescription = activity.getString(R.string.remove_contact, contact)
-            setOnClickListener { askToRemove(contact) }
         }
         return row
     }
@@ -118,10 +143,10 @@ class Contacts(private val activity: MainActivity) {
             .setPositiveButton(R.string.remove) { _, _ ->
                 val gone = Book.change(activity) { Book.Contacts(it.port, it.me, it.all - contact) }
                 said = if (gone) "" else activity.getString(R.string.contacts_unwritten)
-                draw()
+                go(Step.LIST)
                 Call.seen("contact\tremoved")
             }
-            .show()
+            .show().getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(activity.getColor(R.color.red))
     }
 
     private fun add(contact: String, own: String) {
@@ -202,5 +227,10 @@ class Contacts(private val activity: MainActivity) {
         val small = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
         val scale = 8
         return Bitmap.createScaledBitmap(small, side * scale, side * scale, false)
+    }
+
+    private companion object {
+        /** Behind the first letter of a name: always the same one for the same name. */
+        val AVATARS = listOf(R.color.avatar_1, R.color.avatar_2, R.color.avatar_3, R.color.avatar_4, R.color.avatar_5)
     }
 }

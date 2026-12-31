@@ -4,7 +4,7 @@
     android:color="?android:attr/colorControlHighlight">
     <item>
         <shape>
-            <solid android:color="@color/soft" />
+            <solid android:color="?chip" />
             <corners android:radius="26dp" />
         </shape>
     </item>

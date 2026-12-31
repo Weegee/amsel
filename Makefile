@@ -140,6 +140,7 @@ check-text: check-unit
 	$(BOX) offline python3 tools/build-troubles.py --check
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
+	$(BOX) offline python3 tools/app-colours.py --check
 	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(CARGO_JOBS) --workspace --all-targets -- -D warnings
 	$(BOX) online cargo fetch --locked --manifest-path fuzz/Cargo.toml

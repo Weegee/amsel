@@ -72,6 +72,10 @@ Die Werte am Gerät sind noch nicht gemessen.
 - Veröffentlichung. Der Signaturschlüssel liegt als Geheimnis im Repository.
 - Messungen und Abnahme am Gerät.
 
+## Look
+
+Rules, colours and where they are in the code: [design.md](design.md). Pictures: [before and after](views/android-look/README.md).
+
 ## Fonts
 
 The app and the program on the PC share the files in `fonts/` (Gradle adds it as a second resource folder). `Theme.Amsel` sets Atkinson Hyperlegible, the styles `Font.*` lay the choice from the settings over it. `make check-apk` chooses each font, checks that it is kept over a new start and takes pictures with large text (`target/android/start-*`, `settings-*`, `tour-opendyslexic-*`).

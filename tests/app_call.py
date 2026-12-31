@@ -67,12 +67,17 @@ def focused_on(window):
     return re.search(rf"mCurrentFocus=.*{window}", adb("shell", "dumpsys", "window", "displays")) is not None
 
 
-def written(words):
-    """Whether a screen which stands still shows these words somewhere."""
+def screen():
+    """What a screen which stands still shows, as uiautomator tells it."""
     adb("shell", "uiautomator", "dump", "/sdcard/view.xml")
     said = adb("shell", "cat", "/sdcard/view.xml")
     adb("shell", "rm", "/sdcard/view.xml")
-    return words in said
+    return said
+
+
+def written(words):
+    """Whether a screen which stands still shows these words somewhere."""
+    return words in screen()
 
 
 def what_happened():
@@ -124,8 +129,9 @@ class App:
     def look(self, name):
         """The edges of a view on the screen, and whether it can be seen ("V"), only keeps its place
         ("I") or takes no part in the layout ("G"). Works while the picture moves, unlike
-        uiautomator, which waits for a screen that stands still. Scrolling is not counted."""
-        path = []
+        uiautomator, which waits for a screen that stands still. How far the sheet is scrolled is
+        told by the app; `window` is the part of the screen its page can be seen in."""
+        path, self.window, holder = [], None, None
         for line in adb("shell", "dumpsys", "activity", APP).splitlines():
             view = re.match(r"( *)[\w.$]+\{\w+ (\S)\S* \S+ (-?\d+),(-?\d+)-(-?\d+),(-?\d+)(?: #\w+ \S+?:id/(\w+))?", line)
             if not view:
@@ -136,7 +142,15 @@ class App:
             x, y, seen = path[-1][1:] if path else (0, 0, "V")
             # "G" hides more than "I", and "I" more than "V": what holds a view counts as well.
             path.append((depth, x + left, y + top, min(seen, view[2], key="GIV".index)))
+            if view[7] == "sheet_scroll":
+                holder = depth
+                self.window = (x + left, y + top, x + right, y + bottom)
+                scrolled = [int(event[2]) for event in self.events("ui") if event[1] == "scroll"]
+                path[-1] = (depth, x + left, y + top - (scrolled[-1] if scrolled else 0), path[-1][3])
             if view[7] == name:
+                # Only what lies in the sheet is cut off by it.
+                if not any(inner[0] == holder for inner in path[:-1]):
+                    self.window = None
                 return (x + left, y + top, x + right, y + bottom), path[-1][3]
         return None, "G"
 
@@ -170,6 +184,29 @@ class App:
         self.picture("missing")
         check(False, f"the app shows the button “{name}”")
         raise Stop
+
+    def scrolls(self, place):
+        """Moves the page of the sheet towards a place which it does not show now."""
+        if not self.window:
+            return False
+        left, top, right, bottom = self.window
+        if top + 10 <= place[1] <= bottom - 10:
+            return False
+        # At its edge, where nothing takes the finger for a tap, and slow, so that it stops with it.
+        far = (bottom - top) // 2
+        way = max(-far, min(far, (top + bottom) // 2 - place[1]))
+        centre = (top + bottom) // 2
+        self.swipe((left + 6, centre - way // 2), (left + 6, centre + way // 2), 700)
+        time.sleep(0.5)
+        return True
+
+    def reveal(self, name):
+        """The edges of a view of the sheet, once the page shows its lower edge."""
+        for _ in range(8):
+            box = self.box(name)
+            if not box or not self.scrolls((box[0], box[3] - 20)):
+                break
+        return self.box(name)
 
     def told(self, *words):
         """How often the window has said this."""
@@ -357,7 +394,7 @@ def app_has_contacts(playwright, page_url, address):
     app.ui("the first visit of the contacts brings their step", "tour", "1")
     app.picture("contacts-step")
     app.does("“Done” closes it", lambda: app.tap("tour_next"), "tour", "closed")
-    app.tap("contact_add")
+    app.tap("contact_first")
     app.tap("contact_name")
     # The first Enter is “Next” and moves on, the second one shows the code.
     for name in ("Mia", "Ben"):
@@ -402,6 +439,8 @@ def app_has_contacts(playwright, page_url, address):
         browser.close()
     app = App()
     app.tap("contacts_open")
+    app.tap("contact_row")
+    app.picture("contact")
     app.tap("contact_remove")
     check(dialog("button1"), "removing a contact asks first")
     app.ui("and then forgets it", "contact", "removed")
@@ -661,7 +700,7 @@ def more_of_a_talk(app):
     app.tap("always")
     devices = int([event[2] for event in app.events("ui") if event[1] == "speakers"][-1])
     if devices > 1:
-        group = app.box("speakers")
+        group = app.reveal("speakers")
         app.does("another loudspeaker can be chosen",
                  lambda: adb("shell", "input", "tap", str(group[0] + 30), str(group[3] - 20)), "speaker")
     else:
@@ -909,6 +948,8 @@ def app_keeps_the_page():
     def settings():
         app = App()
         app.does("“Settings” opens from the start page", lambda: app.tap("settings"), "more", "SETTINGS")
+        app.picture("settings")
+        app.does("and leads to the guest page", lambda: app.tap("page_open"), "more", "GUEST")
         return app
 
     def enter(app, address):
@@ -929,18 +970,57 @@ def app_keeps_the_page():
         app.tap("third")
 
     app = settings()
-    app.picture("settings")
+    app.picture("guest-page")
     app.does("an address without https is refused", lambda: enter(app, "http://example.org/"), "page", "refused")
     app.picture("settings-refused")
     app.does("an own page is kept", lambda: enter(app, own), "page", "saved")
     # The keyboard goes a moment after the address is kept, and Back would still be its own.
     time.sleep(2)
     app.picture("settings-saved")
-    app.does("Back closes the settings", app.back, "more", "closed")
+    app.does("Back leads to the settings", app.back, "more", "SETTINGS")
+    app.does("and Back closes them", app.back, "more", "closed")
     link_names(app, own, "after a restart a new link names the own page")
     app = settings()
     app.does("“Restore default” is kept too", lambda: app.tap("page_default"), "page", "saved")
     link_names(app, default, "and a new link names the default page again")
+
+
+def app_looks():
+    """The start, the page for a link and the settings in each look; a chosen look is kept."""
+    adb("shell", "cmd", "uimode", "night", "yes")
+    app = App()
+    app.picture("start-black")
+    app.does("“Paste a link” opens", lambda: app.tap("paste_open"), "more", "PASTE")
+    app.picture("paste-black")
+    app.does("Back closes it", app.back, "more", "closed")
+    app.does("“Settings” opens", lambda: app.tap("settings"), "more", "SETTINGS")
+    app.reveal("black")
+    app.picture("settings-black")
+    app.does("without pure black the settings stay open", lambda: app.tap("black"), "more", "SETTINGS")
+    app.reveal("black")
+    app.picture("settings-dark")
+    app.tap("mode_open")
+    time.sleep(2)
+    app.picture("mode")
+    found = re.search(r'text="Light"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    if not check(found is not None, "the mode can be chosen"):
+        raise Stop
+    adb("shell", "input", "tap", *map(str, middle(tuple(map(int, found.groups())))))
+    app.ui("“Light” is taken", "mode", "LIGHT")
+    app.reveal("black")
+    app.picture("settings-light")
+    before = app
+    before.leave()
+    time.sleep(1)
+    app = App()
+    app.picture("start-light")
+    raw = adb("exec-out", "screencap", raw=True)
+    width, height = struct.unpack("<II", raw[:8])
+    spot = 16 + 4 * (width * (height // 4) + 8)
+    check(raw[spot:spot + 3] == bytes.fromhex("f5f2ee"), f"and kept, also while Android is dark: {raw[spot:spot + 3].hex()}")
+    app.does("the settings again", lambda: app.tap("settings"), "more", "SETTINGS")
+    app.tap("black")
+    adb("shell", "cmd", "uimode", "night", "no")
 
 
 def app_cancels():
@@ -950,8 +1030,8 @@ def app_cancels():
     app.need("link", 30)
     app.does("“Cancel” while waiting gives the link up", lambda: app.tap("third"), "hang-up")
     app.need("ended", 20)
-    # Only the start page has “Paste link”; the page of an ended call does not.
-    check(soon(lambda: app.box("paste") and not app.box("third") and not app.serving()),
+    # Only the start page has “Paste a link”; the page of an ended call does not.
+    check(soon(lambda: app.box("start_rows") and not app.box("third") and not app.serving()),
           "after “Cancel” the start page is back, without the words of an ended call")
     app.picture("cancelled")
 
@@ -994,7 +1074,7 @@ def app_is_guest(page_url):
         # The buttons are gone by now; the first tap brings them back.
         app.press("“Hang up” ends the call in the app", "hang_up", "hang-up")
         app.judge()
-        check(soon(lambda: app.box("first") and not app.box("paste")), "after a talk the app still says how it ended")
+        check(soon(lambda: app.box("first") and not app.box("start_rows")), "after a talk the app still says how it ended")
         ended = amsel.event("ended", 20)
         check(ended is not None and ended["reason"] == "guest", "hanging up in the app ends the call of the program")
         check(ended is not None and ended["decoded"] >= FEWEST and ended["height"] > ended["width"],
@@ -1377,8 +1457,7 @@ def own_relays(app, turn):
     """From the settings to a relay which works, by the keyboard once the page is open."""
     app.does("“Settings” opens", lambda: app.tap("settings"), "more", "SETTINGS")
     app.picture("settings-outside")
-    check(dialog("relays_open"), "the settings lead to the own relays")
-    app.ui("and they open", "more", "RELAYS")
+    app.does("the settings lead to the own relays", lambda: app.tap("relays_open"), "more", "RELAYS")
     app.picture("relays-empty")
 
     def enter(key):
@@ -1404,9 +1483,7 @@ def own_relays(app, turn):
     check(TURN not in kept(), "with its key")
     app.does("and “Undo” brings it back", lambda: app.tap("relay_undo"), "relays", "back")
     check(TURN in kept(), "as it was")
-    app.swipe((200, 700), (200, 100), 200)
-    app.swipe((200, 700), (200, 100), 200)
-    app.does("only own relays may be asked", lambda: dialog("relay_only"), "relays", "only", "true")
+    app.does("only own relays may be asked", lambda: app.tap("relay_only"), "relays", "only", "true")
     app.picture("relays-only")
     app.does("Back leads to the settings", app.back, "more", "SETTINGS")
     app.does("and out of them", app.back, "more", "closed")
@@ -1526,6 +1603,7 @@ def main():
         for call.case_name, case in (("app-guest", lambda: app_is_guest(page_url)),
                                      # After the case which walks through the introduction of the first start.
                                      ("app-settings", app_keeps_the_page),
+                                     ("app-looks", app_looks),
                                      ("app-cancel", app_cancels),
                                      ("app-relay-host", lambda: app_hosts_over_a_relay(playwright, page_url)),
                                      ("app-relay-guest", lambda: app_is_guest_over_a_relay(page_url)),

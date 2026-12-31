@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- “Settings”, see More.kt. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sheet_settings"
+    style="@style/Page">
+    <TextView
+        style="@style/Group"
+        android:text="@string/links" />
+    <LinearLayout style="@style/Card">
+        <Button
+            android:id="@+id/page_open"
+            style="@style/Row.Next"
+            android:text="@string/guest_page" />
+    </LinearLayout>
+    <TextView
+        style="@style/Group"
+        android:text="@string/outside" />
+    <LinearLayout style="@style/Card">
+        <Button
+            android:id="@+id/relays_open"
+            style="@style/Row.Next"
+            android:text="@string/outside_manual" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/outside_text"
+        style="@style/Note" />
+    <LinearLayout
+        android:id="@+id/updates"
+        style="@style/Page">
+        <TextView
+            style="@style/Group"
+            android:text="@string/updates" />
+        <LinearLayout style="@style/Card">
+            <Switch
+                android:id="@+id/updates_on"
+                style="@style/Row.Switch"
+                android:text="@string/updates_at_start" />
+            <de.wg.amsel.Buttons style="@style/Row">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start"
+                    android:text="@string/version" />
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/version"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/soft" />
+            </de.wg.amsel.Buttons>
+            <Button
+                android:id="@+id/updates_now"
+                style="@style/Row.Act"
+                android:text="@string/check_now" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/updates_said"
+            style="@style/Note"
+            android:accessibilityLiveRegion="polite"
+            android:visibility="gone" />
+    </LinearLayout>
+    <TextView
+        style="@style/Group"
+        android:text="@string/look" />
+    <LinearLayout style="@style/Card">
+        <de.wg.amsel.Buttons
+            android:id="@+id/mode_open"
+            style="@style/Row"
+            android:baselineAligned="false"
+            android:clickable="true"
+            android:focusable="true">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start"
+                android:text="@string/mode" />
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+            <TextView
+                android:id="@+id/mode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:drawableEnd="@drawable/ic_next"
+                android:drawablePadding="@dimen/gap_8"
+                android:drawableTint="@color/soft"
+                android:gravity="center_vertical"
+                android:textColor="@color/soft" />
+        </de.wg.amsel.Buttons>
+        <Switch
+            android:id="@+id/black"
+            style="@style/Row.Switch"
+            android:text="@string/black" />
+    </LinearLayout>
+    <TextView
+        style="@style/Group"
+        android:text="@string/font" />
+    <!-- Each name in its own font. -->
+    <RadioGroup
+        android:id="@+id/fonts"
+        style="@style/Card">
+        <RadioButton
+            android:id="@+id/font_atkinson"
+            style="@style/Row.Choice"
+            android:fontFamily="@font/atkinson"
+            android:text="@string/font_atkinson" />
+        <RadioButton
+            android:id="@+id/font_system"
+            style="@style/Row.Choice"
+            android:fontFamily="sans-serif"
+            android:text="@string/font_system" />
+        <RadioButton
+            android:id="@+id/font_opendyslexic"
+            style="@style/Row.Choice"
+            android:fontFamily="@font/opendyslexic"
+            android:text="@string/font_opendyslexic" />
+    </RadioGroup>
+    <LinearLayout
+        style="@style/Card"
+        android:layout_marginTop="@dimen/gap_12">
+        <Button
+            android:id="@+id/font_licences"
+            style="@style/Row.Next"
+            android:text="@string/font_licences" />
+    </LinearLayout>
+    <TextView
+        style="@style/Group"
+        android:text="@string/help" />
+    <LinearLayout style="@style/Card">
+        <Button
+            android:id="@+id/settings_help"
+            style="@style/Row.Next"
+            android:text="@string/manual" />
+        <Button
+            android:id="@+id/settings_health"
+            style="@style/Row.Next"
+            android:text="@string/health" />
+    </LinearLayout>
+</LinearLayout>

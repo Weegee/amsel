@@ -113,7 +113,7 @@ def taps(words, timeout=20, last=False):
     on top: the dump names the start page behind a sheet as well."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        found = re.findall(rf'text="{words}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+        found = re.findall(rf'(?:text|content-desc)="{words}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
         if found:
             left, top, right, bottom = map(int, found[-1 if last else 0])
             adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
@@ -150,18 +150,22 @@ def cramped():
         shows("Version 99.99.99 is there", "with little room the notice is there")
         picture("cramped")
         # The bar takes at most the lower half.
-        field = reach(f'resource-id="{APP}:id/link"', "the field for a link is in reach", 40, 380)
+        bar = re.search(rf'resource-id="{APP}:id/update"[^>]*?bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', screen())
+        for words in ("Later", "Update"):
+            reach(f'text="{words}"', f"“{words}” is in reach in the bar", *map(int, bar.groups()))
+        for words in ("Create link", "Paste a link"):
+            place = reach(f'text="{words}"', f"“{words}” is in reach above the notice", 40, 380)
+        adb("shell", "input", "tap", *map(str, place))
+        time.sleep(2)
+        field = reach(f'resource-id="{APP}:id/link"', "the field for a link is in reach", 80, 700)
         adb("shell", "input", "tap", *map(str, field))
         time.sleep(3)
         check("mInputShown=true" in adb("shell", "dumpsys", "input_method"), "the keyboard is open")
         picture("cramped-keyboard")
-        bar = re.search(rf'resource-id="{APP}:id/update"[^>]*?bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', screen())
-        upper, lower = map(int, bar.groups())
-        check(lower < 600, f"the bar sits above the keyboard (its lower edge at {lower} of 756)")
-        for words in ("Open link", "Settings"):
-            reach(f'text="{words}"', f"“{words}” is in reach above the keyboard", 40, upper)
-        for words in ("Later", "Update"):
-            reach(f'text="{words}"', f"“{words}” is in reach in the bar", upper, lower)
+        page = re.search(rf'resource-id="{APP}:id/sheet_scroll"[^>]*?bounds="\[\d+,(\d+)\]\[\d+,(\d+)\]"', screen())
+        upper, lower = map(int, page.groups())
+        check(lower < 600, f"the page ends above the keyboard (its lower edge at {lower} of 756)")
+        reach('text="Open link"', "“Open link” is in reach above the keyboard", upper, lower)
     finally:
         adb("shell", "settings", "put", "system", "font_scale", "1.0")
         adb("shell", "settings", "delete", "secure", "show_ime_with_hard_keyboard")
@@ -362,8 +366,8 @@ def app_updates_itself():
     # The switch, off: no request at all, and “Check now” still looks.
     start()
     taps("Settings")
-    reach('text="Check for updates at start"', "the settings have the switch", 100, 860)
-    taps("Check for updates at start")
+    reach('text="Check at start"', "the settings have the switch", 100, 860)
+    taps("Check at start")
     picture("settings")
     nothing(releases, "switched off", asked=False)
     releases.version = own

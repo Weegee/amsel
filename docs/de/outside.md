@@ -68,7 +68,7 @@ Dasselbe geht im Terminal: `amsel relay add turn turn.example.org` fügt einen V
 
 ### Am Handy
 
-1. Tippe auf der Startseite auf „Einstellungen“, dann auf „Manuell: eigene Vermittler“.
+1. Tippe auf der Startseite auf das Zahnrad, „Einstellungen“, dann auf „Manuell: eigene Vermittler“.
 2. Wähle die Art und trage Adresse und Schlüssel ein. Der Schlüssel bleibt verschlüsselt auf dem Handy.
 3. Tippe auf „Prüfen und hinzufügen“.
 

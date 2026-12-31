@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- “More” of a talk and its check code, see More.kt. -->
+<merge
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.LinearLayout">
+    <LinearLayout
+        android:id="@+id/sheet_code"
+        style="@style/Card"
+        android:layout_marginTop="@dimen/gap_8"
+        android:padding="@dimen/gap_16">
+        <TextView
+            android:id="@+id/digits"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/check_code"
+            android:fontFeatureSettings="tnum"
+            android:letterSpacing="0.04"
+            android:textSize="@dimen/text_title"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/gap_4"
+            android:text="@string/check_text"
+            android:textColor="@color/soft"
+            android:textSize="@dimen/text_small" />
+        <Button
+            android:id="@+id/checked"
+            style="@style/Pill.Main"
+            android:text="@string/checked" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/sheet_main"
+        style="@style/Page">
+        <TextView
+            style="@style/Group"
+            android:text="@string/display" />
+        <LinearLayout style="@style/Card">
+            <Button
+                android:id="@+id/switch_camera"
+                style="@style/Row"
+                android:drawableEnd="@drawable/ic_flip"
+                android:drawableTint="@color/soft"
+                android:text="@string/switch_camera" />
+            <Switch
+                android:id="@+id/always"
+                style="@style/Row.Switch"
+                android:text="@string/always" />
+            <Switch
+                android:id="@+id/peek_on"
+                style="@style/Row.Switch"
+                android:text="@string/peek_on" />
+            <Button
+                android:id="@+id/settings_open"
+                style="@style/Row.Next"
+                android:text="@string/settings" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/speaker_row"
+            style="@style/Page">
+            <TextView
+                style="@style/Group"
+                android:text="@string/speaker" />
+            <RadioGroup
+                android:id="@+id/speakers"
+                style="@style/Card" />
+        </LinearLayout>
+        <TextView
+            style="@style/Group"
+            android:text="@string/help" />
+        <LinearLayout style="@style/Card">
+            <Button
+                android:id="@+id/help_open"
+                style="@style/Row.Next"
+                android:text="@string/manual" />
+            <Button
+                android:id="@+id/tour_again"
+                style="@style/Row.Next"
+                android:text="@string/tour" />
+            <Button
+                android:id="@+id/health_open"
+                style="@style/Row.Next"
+                android:text="@string/health" />
+        </LinearLayout>
+        <TextView
+            style="@style/Note"
+            android:text="@string/encryption" />
+        <TextView
+            style="@style/Group"
+            android:text="@string/connection" />
+        <LinearLayout style="@style/Card">
+            <Switch
+                android:id="@+id/values_open"
+                style="@style/Row.Switch"
+                android:text="@string/values" />
+            <LinearLayout
+                android:id="@+id/values"
+                style="@style/Page"
+                android:padding="@dimen/gap_16"
+                android:visibility="gone" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/seen_by"
+            style="@style/Note"
+            android:visibility="gone" />
+    </LinearLayout>
+</merge>

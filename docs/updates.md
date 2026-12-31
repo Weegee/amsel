@@ -16,8 +16,8 @@ If a version closes right after the start, install a newer one over it from the 
 
 ## Switch it off
 
-1. Tap “Settings” on the start page.
-2. Untick “Check for updates at start”.
+1. Tap the gear, “Settings”, on the start page.
+2. Switch off “Check at start”.
 
 Then the app does not ask at all. “Check now” on the same page still looks when you tap it.
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- A link which came some other way than by a tap, see MainActivity.kt. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sheet_paste"
+    style="@style/Page">
+    <TextView
+        android:id="@+id/paste_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap_8"
+        android:labelFor="@+id/link"
+        android:text="@string/paste_text"
+        android:textColor="@color/soft" />
+    <!-- A link is a secret: nothing keeps or learns it. -->
+    <EditText
+        android:id="@+id/link"
+        style="@style/Field"
+        android:importantForAutofill="no"
+        android:layout_marginTop="@dimen/gap_16"
+        android:imeOptions="actionGo|flagNoPersonalizedLearning"
+        android:inputType="textUri|textNoSuggestions"
+        android:saveEnabled="false" />
+    <TextView
+        android:id="@+id/paste_said"
+        style="@style/Note.Said"
+        android:visibility="gone" />
+    <Button
+        android:id="@+id/open"
+        style="@style/Pill.Main"
+        android:text="@string/open_link" />
+</LinearLayout>

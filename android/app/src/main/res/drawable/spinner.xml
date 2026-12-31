@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/field" />
+    <item
+        android:width="20dp"
+        android:height="20dp"
+        android:end="@dimen/gap_16"
+        android:gravity="center_vertical|end">
+        <rotate
+            android:drawable="@drawable/ic_open"
+            android:fromDegrees="90"
+            android:toDegrees="90" />
+    </item>
+</layer-list>

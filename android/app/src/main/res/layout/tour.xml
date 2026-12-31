@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The introduction of the first call: five steps at most over the darkened screen, see Tour.kt. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/tour"
     android:layout_width="match_parent"
@@ -10,96 +11,54 @@
     android:clickable="true"
     android:visibility="gone"
     tools:ignore="Overdraw">
-
     <!-- The text scrolls where it must, the buttons stay in sight, also with large letters. -->
     <LinearLayout
         android:id="@+id/tour_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:layout_margin="15dp"
-        android:background="@drawable/card"
-        android:orientation="vertical">
-
+        android:layout_margin="@dimen/gap_16"
+        android:background="@drawable/dialog_card"
+        android:orientation="vertical"
+        android:padding="@dimen/gap_16">
         <ScrollView
             android:id="@+id/tour_scroll"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="16dp">
-
-            <!-- At the first step only; the logo is decoration. -->
-            <TextView
-                android:id="@+id/tour_brand"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:drawablePadding="12dp"
-                android:drawableStart="@drawable/logo_small"
-                android:gravity="center_vertical"
-                android:text="@string/app_name"
-                android:textColor="@color/ink"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tour_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:textColor="@color/ink"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tour_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/ink"
-                android:textSize="17sp" />
-
-            <TextView
-                android:id="@+id/tour_step"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:textColor="@color/ink"
-                android:textSize="15sp" />
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/tour_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:textSize="@dimen/text_head"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/tour_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/gap_8" />
+                <TextView
+                    android:id="@+id/tour_step"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/gap_12"
+                    android:textColor="@color/soft"
+                    android:textSize="@dimen/text_small" />
             </LinearLayout>
         </ScrollView>
-
-        <de.wg.amsel.Buttons
+        <Button
+            android:id="@+id/tour_next"
+            style="@style/Pill.Main" />
+        <Button
+            android:id="@+id/tour_skip"
+            style="@style/Pill.Text"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:paddingBottom="16dp"
-            android:paddingHorizontal="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/tour_skip"
-                style="@style/Pill"
-                android:text="@string/skip"
-                android:textColor="@color/ink" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <Button
-                android:id="@+id/tour_next"
-                style="@style/Pill"
-                android:background="@drawable/pill_main"
-                android:textColor="@color/icon_ink" />
-        </de.wg.amsel.Buttons>
+            android:layout_marginTop="@dimen/gap_4"
+            android:text="@string/skip" />
     </LinearLayout>
 </FrameLayout>

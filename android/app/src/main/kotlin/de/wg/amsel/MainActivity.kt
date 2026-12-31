@@ -8,6 +8,7 @@ import android.Manifest.permission.CAMERA
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -20,7 +21,6 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -36,14 +36,12 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import de.wg.amsel.Call.Stage
 import kotlin.math.max
-import kotlin.math.min
 
 /** An answer faster than this was given without a question on the screen. */
 private const val SILENT_MILLIS = 500
@@ -141,17 +139,30 @@ class MainActivity : Activity() {
     /** The contact to be rung by the call which is being prepared. */
     private var ringing: String? = null
 
-    /** The settings stay open over the new start which a font takes. */
-    private var fontChanged = false
-
     var font
         get() = Font.entries.find { it.name == kept.getString("font", null) } ?: Font.ATKINSON
         set(value) {
             if (value == font) return
             kept.edit().putString("font", value.name).apply()
-            fontChanged = true
             recreate()
         }
+
+    var mode
+        get() = Mode.entries.find { it.name == kept.getString("mode", null) } ?: Mode.SYSTEM
+        set(value) {
+            kept.edit().putString("mode", value.name).apply()
+            // Starts the window anew if this changes its colours.
+            getSystemService(UiModeManager::class.java).setApplicationNightMode(value.night)
+        }
+
+    /** In dark mode, whether what lies behind everything is black, which saves power on OLED. */
+    var black
+        get() = kept.getBoolean("black", true)
+        set(value) {
+            kept.edit().putBoolean("black", value).apply()
+            if (dark) recreate()
+        }
+    private val dark get() = !resources.getBoolean(R.bool.light_bars)
 
     /** The card which was last there, for the tests. */
     private var carded = ""
@@ -160,6 +171,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Journal.start(this)
         if (font.style != 0) theme.applyStyle(font.style, true)
+        if (dark && !black) theme.applyStyle(R.style.Grey, true)
         setContentView(R.layout.main)
         root = findViewById(R.id.root)
         other = findViewById(R.id.other)
@@ -184,10 +196,7 @@ class MainActivity : Activity() {
             }
         }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            root.post {
-                pictures.place()
-                fitTools()
-            }
+            root.post { pictures.place() }
         }
 
         on(R.id.call) { if (Call.stage == Stage.TALKING) showButtons(stack.visibility != View.VISIBLE) }
@@ -213,6 +222,7 @@ class MainActivity : Activity() {
             more.show(More.Page.CONTACTS)
             tour.contacts()
         }
+        on(R.id.paste_open) { more.show(More.Page.PASTE) }
         on(R.id.open) { join(field.text.toString()) }
         field.setOnEditorActionListener { _, _, _ ->
             join(field.text.toString())
@@ -388,6 +398,9 @@ class MainActivity : Activity() {
 
     fun keyboardAway() = more.keyboardAway()
 
+    /** The page in the sheet has another step, name or way back. */
+    fun renamed() = more.head()
+
     private fun first() {
         when (Call.stage) {
             Stage.WAITING -> {
@@ -431,7 +444,8 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         later?.let { outState.putString("later", it) }
-        if (fontChanged) outState.putBoolean("settings", true)
+        // They stay open over the new start which a font or a colour takes.
+        if (isChangingConfigurations && more.settings) outState.putBoolean("settings", true)
         if (Updates.step == Updates.Step.ALLOW) outState.putBoolean("update", true)
     }
 
@@ -508,6 +522,8 @@ class MainActivity : Activity() {
         if (!may(RECORD_AUDIO)) {
             problem = R.string.microphone_blocked
             field.setText(link)
+            // The start page says what helps, and that the link is still there.
+            more.close()
             return draw()
         }
         field.setText("")
@@ -563,6 +579,9 @@ class MainActivity : Activity() {
     private fun drawPage(stage: Stage) {
         val start = stage == Stage.START
         // Elsewhere the name beside the logo says all a title would.
+        show(R.id.settings, start)
+        show(R.id.brand, start)
+        show(R.id.told, !start)
         show(R.id.title, stage == Stage.WAITING)
         set(R.id.title, R.string.waiting)
         // Without this permission a call in the same Wi-Fi finds no way.
@@ -586,13 +605,21 @@ class MainActivity : Activity() {
                     stage == Stage.WAITING -> R.string.waiting_text
                     stage == Stage.PREPARING -> R.string.preparing
                     stage == Stage.OVER -> Call.notice
-                    problem != 0 -> problem
                     else -> R.string.create_text
                 },
                 // Only one possible reason among others, so the usual advice stays in front of it.
                 if (shut) R.string.failed_home_network else relay
             )
         }
+        set(R.id.hint, if (problem != 0) problem else R.string.create_text)
+        findViewById<TextView>(R.id.hint).setTextColor(getColor(if (problem != 0) R.color.ink else R.color.soft))
+        show(R.id.hint, start)
+        val refused = start && problem != 0 && problem != R.string.microphone_blocked
+        show(R.id.paste_said, refused)
+        if (refused) set(R.id.paste_said, problem)
+        val paste = findViewById<TextView>(R.id.paste_open)
+        paste.text = if (field.text.isEmpty()) getString(R.string.paste_link)
+        else twoLines(this, getString(R.string.paste_link), getString(R.string.link_kept))
         // Where an own server would help, or the one there is does not.
         show(R.id.set_up, told?.id == "nobody-heard" || relay != 0)
         show(R.id.first, stage != Stage.PREPARING)
@@ -606,10 +633,10 @@ class MainActivity : Activity() {
         val blocked = start && problem == R.string.microphone_blocked
         show(R.id.second, stage == Stage.WAITING || blocked || shut)
         set(R.id.second, if (blocked || shut) R.string.open_settings else R.string.copy_link)
+        show(R.id.page_rows, listOf(R.id.second, R.id.set_up).any { findViewById<View>(it).visibility == View.VISIBLE })
         show(R.id.third, stage == Stage.WAITING || stage == Stage.PREPARING)
-        show(R.id.paste, start)
-        show(R.id.contacts_open, start)
-        show(R.id.will_ask, lacking(Ask.CALL).isNotEmpty())
+        show(R.id.start_rows, start)
+        show(R.id.will_ask, start && lacking(Ask.CALL).isNotEmpty())
         drawUpdate(start)
     }
 
@@ -725,7 +752,6 @@ class MainActivity : Activity() {
         show(R.id.flip, !talking && Call.cameras.size > 1)
         show(R.id.more, talking)
         show(R.id.hang_up, !ringing)
-        fitTools()
 
         val check = findViewById<Button>(R.id.check)
         check.text = if (Call.checked) "" else getText(R.string.check)
@@ -778,39 +804,6 @@ class MainActivity : Activity() {
         Call.seen("peek")
     }
 
-    /**
-     * Narrower buttons on a narrow screen, wider ones for long names, and room before hanging up on
-     * a wide one. The names keep the size the system asks for as far as their words fit, and do not
-     * go below the normal 13 points unless even that is too wide.
-     */
-    private fun fitTools() {
-        if (root.width == 0) return
-        val tools = listOf(R.id.microphone, R.id.camera, R.id.flip, R.id.more, R.id.hang_up)
-            .map { findViewById<Tool>(it) }.filter { it.visibility == View.VISIBLE }
-        val density = resources.displayMetrics.density
-        val room = root.width - stack.paddingLeft - stack.paddingRight
-        var size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
-        fun needs() = tools.map { max(it.room(size), (56 * density).toInt()) }
-        var needed = needs()
-        while (needed.sum() > room && size > 8 * density) {
-            size -= density
-            needed = needs()
-        }
-        val usual = min((80 * density).toInt(), room / tools.size)
-        var widths = needed.map { max(it, usual) }
-        if (widths.sum() > room) widths = needed.map { it + (room - needed.sum()) / tools.size }
-        val spare = (room - widths.sum()).coerceAtLeast(0)
-        for ((tool, width) in tools.zip(widths)) {
-            tool.letters(size)
-            val old = tool.layoutParams as LinearLayout.LayoutParams
-            val gap = if (tool.id == R.id.hang_up) min((16 * density).toInt(), spare) else 0
-            if (old.width == width && old.marginStart == gap) continue
-            old.width = width
-            old.marginStart = gap
-            tool.layoutParams = old
-        }
-    }
-
     private fun fit(insets: WindowInsets): WindowInsets {
         val bars = insets.getInsets(
             WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
@@ -829,9 +822,11 @@ class MainActivity : Activity() {
             (it.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left + dp(8), bars.top + dp(64), bars.right + dp(8), 0)
             it.requestLayout()
         }
-        // The sheet reaches under the lower bar, its content stays above it.
-        findViewById<View>(R.id.sheet).setPadding(bars.left, bars.top + dp(24), bars.right, 0)
-        findViewById<View>(R.id.panel).setPadding(0, 0, 0, bars.bottom)
+        // Lines and buttons do not grow over a wide screen.
+        val side = max(dp(16), (resources.displayMetrics.widthPixels - bars.left - bars.right - dp(560)) / 2)
+        findViewById<ViewGroup>(R.id.page).getChildAt(0).setPadding(side, dp(8), side, dp(8))
+        findViewById<View>(R.id.page_buttons).setPadding(side, 0, side, dp(16))
+        more.fit(bars, side)
         findViewById<View>(R.id.tour).setPadding(bars.left, bars.top, bars.right, bars.bottom)
         return WindowInsets.CONSUMED
     }

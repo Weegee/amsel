@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
-    <!-- The logo above a page. On a low screen, so that the start still shows all its buttons. -->
+    <!-- The one set of distances. -->
+    <dimen name="gap_4">4dp</dimen>
+    <dimen name="gap_8">8dp</dimen>
+    <dimen name="gap_12">12dp</dimen>
+    <dimen name="gap_16">16dp</dimen>
+    <dimen name="gap_24">24dp</dimen>
+    <!-- The one set of letters: titles, running text, what stands beside it, names below a symbol. -->
+    <dimen name="text_title">32sp</dimen>
+    <dimen name="text_head">20sp</dimen>
+    <dimen name="text_body">17sp</dimen>
+    <dimen name="text_small">15sp</dimen>
+    <dimen name="text_tool">13sp</dimen>
+    <dimen name="round_card">14dp</dimen>
+    <dimen name="round_sheet">22dp</dimen>
+    <!-- The logo of the start page. On a low screen, so that all its buttons still show. -->
     <dimen name="logo">64dp</dimen>
 </resources>

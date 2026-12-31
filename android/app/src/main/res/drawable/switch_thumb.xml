@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Layers and no inset: a switch would let the padding of an inset stand over its track. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <layer-list>
+            <item
+                android:bottom="4dp"
+                android:left="4dp"
+                android:right="4dp"
+                android:top="4dp">
+                <shape android:shape="oval">
+                    <size
+                        android:width="24dp"
+                        android:height="24dp" />
+                    <solid android:color="?card" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item
+                android:bottom="4dp"
+                android:left="4dp"
+                android:right="4dp"
+                android:top="4dp">
+                <shape android:shape="oval">
+                    <size
+                        android:width="24dp"
+                        android:height="24dp" />
+                    <solid android:color="@color/soft" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

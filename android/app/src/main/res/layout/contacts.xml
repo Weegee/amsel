@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The contacts, one of them, and adding one: see Contacts.kt. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/sheet_contacts"
+    style="@style/Page">
+    <TextView
+        android:id="@+id/contacts_said"
+        style="@style/Note.Said"
+        android:layout_marginBottom="@dimen/gap_16" />
+    <LinearLayout
+        android:id="@+id/contacts_list"
+        style="@style/Page">
+        <LinearLayout
+            android:id="@+id/contacts_rows"
+            style="@style/Card"
+            android:divider="@drawable/divider_people"
+            android:layout_marginTop="@dimen/gap_8" />
+        <TextView
+            android:id="@+id/contacts_about"
+            style="@style/Note"
+            android:text="@string/contacts_about" />
+        <!-- Only while there is nobody yet; else the sign in the bar adds one. -->
+        <Button
+            android:id="@+id/contact_first"
+            style="@style/Pill.Main"
+            android:text="@string/add_contact" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/contacts_one"
+        style="@style/Page">
+        <Button
+            android:id="@+id/contact_call_one"
+            style="@style/Pill.Main"
+            android:text="@string/call_now" />
+        <LinearLayout
+            style="@style/Card"
+            android:layout_marginTop="@dimen/gap_24">
+            <Button
+                android:id="@+id/contact_remove"
+                style="@style/Row.Delete"
+                android:text="@string/remove_this" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/contacts_new"
+        style="@style/Page">
+        <TextView
+            style="@style/Group"
+            android:labelFor="@+id/contact_name"
+            android:text="@string/their_name" />
+        <EditText
+            android:id="@+id/contact_name"
+            style="@style/Field"
+            android:importantForAutofill="no"
+            android:imeOptions="actionNext|flagNoPersonalizedLearning"
+            android:inputType="textPersonName|textCapWords"
+            android:maxLength="60" />
+        <TextView
+            style="@style/Group"
+            android:labelFor="@+id/contact_me"
+            android:text="@string/your_name" />
+        <EditText
+            android:id="@+id/contact_me"
+            style="@style/Field"
+            android:importantForAutofill="no"
+            android:imeOptions="actionDone|flagNoPersonalizedLearning"
+            android:inputType="textPersonName|textCapWords"
+            android:maxLength="60" />
+        <Button
+            android:id="@+id/contact_show"
+            style="@style/Pill.Main"
+            android:layout_marginTop="@dimen/gap_24"
+            android:text="@string/show_code" />
+    </LinearLayout>
+    <!-- Upright, so the order of buttons in a row does not count; Cancel is below as in the introduction. -->
+    <LinearLayout
+        android:id="@+id/contacts_code"
+        style="@style/Page">
+        <ImageView
+            android:id="@+id/contact_code"
+            android:layout_width="240dp"
+            android:layout_height="240dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="@dimen/gap_8"
+            android:contentDescription="@string/code_description" />
+        <TextView
+            android:id="@+id/contact_code_text"
+            style="@style/Note"
+            android:layout_marginTop="@dimen/gap_16" />
+        <Button
+            android:id="@+id/contact_share"
+            style="@style/Pill.Main"
+            android:text="@string/share_link" />
+        <Button
+            android:id="@+id/contact_cancel"
+            style="@style/Pill.Text"
+            android:layout_width="match_parent"
+            android:layout_marginTop="@dimen/gap_8"
+            android:text="@string/cancel"
+            tools:ignore="ButtonOrder" />
+    </LinearLayout>
+</LinearLayout>

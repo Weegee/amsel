@@ -44,11 +44,11 @@ Without the password nobody can open the file. It holds the keys of your contact
 
 ## With the Android app
 
-1. Tap “Contacts” on the start page, then “Add contact”.
+1. Tap “Contacts” on the start page, then “Add contact” or the plus at the top.
 2. Enter their name and yours, then tap “Show code”.
 3. On the iPhone, open Amsel from the home screen, tap “Add contact” and scan the code, or paste the link you sent. Keep Amsel open until it says the contact is added: after sending the link, come back to it.
 
-“Call” shows the waiting page and sends the notification. “Remove” forgets the contact.
+The camera next to a name calls: the app shows the waiting page and sends the notification. Tap the name for “Remove contact”.
 
 A contact can call you only while Amsel on your phone waits for a guest. The keys stay on the phone, sealed with the Android Keystore, and are not in any backup.
 

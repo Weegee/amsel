@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Dark. Page, card and line are those of pure black, the default; the style Grey has the others. -->
 <resources>
-    <!-- The colours of the system, taken from the wallpaper (Material You). -->
-    <color name="page">@android:color/system_surface_dark</color>
-    <color name="ink">@android:color/system_on_surface_dark</color>
-    <color name="soft">@android:color/system_secondary_container_dark</color>
-    <color name="line">@android:color/system_outline_dark</color>
-    <!-- Around the one pink button of a view, seen on a light background only. -->
-    <color name="key_edge">#00000000</color>
+    <color name="page">#000000</color>
+    <color name="card">#1a191c</color>
+    <color name="line">#333036</color>
+    <color name="chip">#322f36</color>
+    <color name="ink">#f1eef3</color>
+    <color name="soft">#aaa5ae</color>
+    <color name="action">#ffb0c5</color>
+    <color name="red">#ff8f86</color>
     <color name="good">#7fe0a0</color>
     <color name="warn">#ffc266</color>
     <color name="bad">#ff9a92</color>
