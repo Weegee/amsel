@@ -207,6 +207,9 @@ impl Files {
 mod tests {
     use super::*;
 
+    /// The colour of a theme which has this role.
+    type Role = fn(&Theme) -> Colour;
+
     #[test]
     fn dark_and_the_font_come_from_the_desktop() {
         let theme = Theme::from_texts(
@@ -271,7 +274,7 @@ mod tests {
             cells.filter(|part| part.starts_with('#')).map(str::to_string).collect()
         };
         let (light, dark) = (Theme::of(false), Theme::of(true));
-        let roles: [(&str, fn(&Theme) -> Colour); 12] = [
+        let roles: [(&str, Role); 12] = [
             ("Seite", |t| t.page),
             ("Karte", |t| t.card),
             ("Text", |t| t.text),
