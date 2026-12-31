@@ -8,8 +8,9 @@ You need `secret-tool` (package `libsecret`) and an open keyring, such as KWalle
 
 Choose “Contacts” in the sidebar of the start window, or run `amsel contact window`.
 
-1. Choose “Add contact”, enter their name and yours, then “Show code”.
-2. On the iPhone, open Amsel from the home screen, tap “Add contact” and scan the code, or use “Copy link” and send it.
+1. On the iPhone, open the guest page in Safari, tap “Share” and “Add to Home Screen”. This needs iOS 16.4 or later.
+2. On the computer, choose “Add contact”, enter their name and yours, then “Show code”.
+3. On the iPhone, open Amsel from the home screen, tap “Add contact” and scan the code, or use “Copy link” and send it. Both are valid for 60 minutes.
 
 “Call” opens the call window, which says whether the notification left. “Remove” forgets the contact; “Undo” brings it back until you close the window.
 

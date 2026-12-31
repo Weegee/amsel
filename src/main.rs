@@ -96,6 +96,8 @@ fn complain(what: &str, help: &str) {
 #[derive(Debug)]
 struct Options {
     page: String,
+    /// What `--page` named, or empty.
+    named_page: String,
     /// The contact to call.
     contact: Option<String>,
     bell: RefCell<Option<contactcmd::Bell>>,
@@ -183,6 +185,7 @@ fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Task, String> {
     use lexopt::prelude::*;
     let mut o = Options {
         page: String::new(),
+        named_page: String::new(),
         contact: None,
         bell: RefCell::new(None),
         contacts: RefCell::default(),
@@ -323,7 +326,7 @@ fn usage(s: &Style) -> String {
     let (usage, options) = (gettext("Usage:"), gettext("OPTIONS"));
     let indent = " ".repeat(usage.chars().count());
     format!(
-        "{usage} {}{PROG} call [NAME] [{options}]{}\n{indent} {}{PROG} contact [add|remove]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} firewall [status|allow|remove]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
+        "{usage} {}{PROG} call [NAME] [{options}]{}\n{indent} {}{PROG} contact [add|remove|window]{}\n{indent} {}{PROG} relay [add|remove|check|only|window]{}\n{indent} {}{PROG} firewall [status|allow|remove]{}\n{indent} {}{PROG} report{}\n{indent} {}{PROG} log [show|open|delete]{}",
         s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off, s.code, s.off
     )
 }
@@ -1102,6 +1105,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // Before the default takes its place, for the window of the contacts.
+    options.named_page = options.page.clone();
     // The phone of a contact opens the page it was added with.
     if options.contact.is_none() {
         if options.window {

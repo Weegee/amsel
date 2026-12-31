@@ -179,6 +179,12 @@ impl Stack<'_> {
         self.space(L);
         let add = (Id::NewContact, gettext("Add contact"), Look::Suggested, String::new());
         self.buttons(vec![add], Align::End);
+        // What runs is finished first: its answer belongs to the list.
+        if page.busy
+            && let Some(control) = self.controls.last_mut()
+        {
+            control.enabled = false;
+        }
     }
 
     fn naming(&mut self, page: &Page) {

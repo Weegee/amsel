@@ -2005,6 +2005,19 @@ mod tests {
     }
 
     #[test]
+    fn no_contact_is_added_while_something_runs() {
+        let pen = Pen::new(Theme::default());
+        for busy in [false, true] {
+            let mut model = model(View::Contacts);
+            model.contacts = Some(contacts::Page { busy, ..book(0) });
+            let scene = scene(&model, &pen, (960, 760));
+            for id in [Id::NewContact, Id::Ring(0), Id::Forget(0)] {
+                assert_eq!(scene.control(id).expect("the button").enabled, !busy, "{id:?}");
+            }
+        }
+    }
+
+    #[test]
     fn every_button_is_within_the_least_window_also_with_large_letters() {
         for font in [
             "Sans 10",

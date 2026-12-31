@@ -5,8 +5,8 @@
 //! `view::contacts`.
 
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use calloop::channel::Sender;
@@ -47,13 +47,11 @@ pub struct Desk {
     adding: Option<(Arc<AtomicUsize>, JoinHandle<()>)>,
     /// Who was removed last.
     removed: Option<Gone>,
-    /// The window was closed while the phone was awaited.
-    shown: bool,
 }
 
 impl Desk {
     pub fn new(tell: Sender<Answer>, address: String) -> Desk {
-        Desk { tell, address, adding: None, removed: None, shown: false }
+        Desk { tell, address, adding: None, removed: None }
     }
 
     /// The keyring may take its time, so it is asked beside the window.
@@ -69,13 +67,16 @@ impl Desk {
     }
 }
 
-/// A closed window adds nobody: the wait ends and takes its entry of the keyring with it.
+/// The wait of a window which was closed; the program ends it before it ends itself.
+static LEFT: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+
+/// A closed window adds nobody: the wait is stopped, and takes its entry of the keyring with it.
+/// It may still ask the keyring or the network, so it is awaited once the window is gone.
 impl Drop for Desk {
     fn drop(&mut self) {
         self.stop();
-        // While the keyring still asks for its password, nobody is there to wait for.
-        if let Some((_, thread)) = self.adding.take().filter(|_| self.shown) {
-            let _ = thread.join();
+        if let (Some((_, thread)), Ok(mut left)) = (self.adding.take(), LEFT.lock()) {
+            *left = Some(thread);
         }
     }
 }
@@ -110,8 +111,15 @@ impl App {
         let Some(page) = &self.model.contacts else { return };
         let busy = page.busy;
         match id {
-            Id::Invite if myself(&["call"]) => self.close(),
-            Id::NewContact => {
+            Id::Invite => {
+                let page = self.contacts.as_ref().map_or("", |desk| &desk.address);
+                let named = format!("--page={page}");
+                let with: &[&str] = if page.is_empty() { &["call"] } else { &["call", &named] };
+                if myself(with) {
+                    self.close();
+                }
+            }
+            Id::NewContact if !busy => {
                 self.page(|page| {
                     (page.step, page.name, page.gone) = (Step::Name, Field::default(), None);
                     page.said = Default::default();
@@ -201,11 +209,15 @@ impl App {
                 return self.page(|page| page.said = (format!("{what}\n{help}"), Some(false)));
             }
         };
-        let Some(desk) = &mut self.contacts else { return };
         // One wait at a time: the one before may still ask the keyring.
-        if desk.adding.as_ref().is_some_and(|(_, thread)| !thread.is_finished()) {
-            return;
+        let before = self.contacts.as_ref().and_then(|desk| desk.adding.as_ref());
+        if before.is_some_and(|(_, thread)| !thread.is_finished()) {
+            let what = gettext(
+                "The attempt before has not ended yet. If the desktop asks for the password of the keyring, answer it, then choose “Show code” again.",
+            );
+            return self.page(|page| page.said = (what, Some(false)));
         }
+        let Some(desk) = &mut self.contacts else { return };
         let signal = Arc::new(AtomicUsize::new(0));
         let (tell, stop) = (desk.tell.clone(), signal.clone());
         let thread = std::thread::spawn(move || {
@@ -216,7 +228,7 @@ impl App {
             let done = done.map_err(|error| contactcmd::explain(&error));
             let _ = tell.send(Answer::Added(name, done));
         });
-        (desk.adding, desk.shown) = (Some((signal, thread)), false);
+        desk.adding = Some((signal, thread));
         self.page(|page| {
             (page.step, page.said, page.copied) = (Step::Waiting(None), Default::default(), false);
             page.notes.clear();
@@ -228,16 +240,11 @@ impl App {
 
     pub fn contact_answered(&mut self, answer: Answer) {
         match answer {
-            Answer::Link(url) => {
-                if let Some(desk) = &mut self.contacts {
-                    desk.shown = true;
+            Answer::Link(url) => self.page(|page| {
+                if matches!(page.step, Step::Waiting(_)) {
+                    page.step = Step::Waiting(Some(url));
                 }
-                self.page(|page| {
-                    if matches!(page.step, Step::Waiting(_)) {
-                        page.step = Step::Waiting(Some(url));
-                    }
-                });
-            }
+            }),
             Answer::Opened => self.page(|page| page.opened = true),
             Answer::Told(text) => self.page(|page| page.notes.push(text)),
             Answer::Added(name, done) => {
@@ -295,8 +302,10 @@ impl App {
                     true => Default::default(),
                     false => (format!("✗\u{2002}{}", contactcmd::no_keyring()), Some(false)),
                 };
+                // Where it failed, “Undo” stays for another try.
+                let still = (!done).then(|| fill(gettext("Removed {}."), &[&gone.name]));
                 self.page(|page| {
-                    (page.busy, page.said) = (false, said);
+                    (page.busy, page.said, page.gone) = (false, said, still);
                     page.names = contactcmd::names();
                 });
                 self.model.focus = Some(Id::NewContact);
@@ -331,11 +340,15 @@ pub fn run(page: String) -> u8 {
         complain(&gettext("No Wayland desktop was found."), &help);
         return 1;
     };
-    match window::contacts(connection, page) {
+    let code = match window::contacts(connection, page) {
         Ok(()) => 0,
         Err(error) => {
             complain(&fill(gettext("The window cannot be shown: {}"), &[&format!("{error:#}")]), &help);
             1
         }
+    };
+    if let Some(thread) = LEFT.lock().ok().and_then(|mut left| left.take()) {
+        let _ = thread.join();
     }
+    code
 }

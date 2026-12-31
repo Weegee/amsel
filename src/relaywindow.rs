@@ -27,11 +27,13 @@ pub const KINDS: [Kind; 4] = [Kind::Turn, Kind::Cloudflare, Kind::Relay, Kind::S
 pub struct Door(Option<ChildStdin>);
 
 impl Door {
-    /// For the window of this command, `relay` or `contact`.
-    pub fn new(command: &str) -> Door {
+    /// For the window of this command, `relay` or `contact`; that of the contacts is told the guest
+    /// page of `--page`, if there was one.
+    pub fn new(command: &str, page: &str) -> Door {
         let Ok(program) = std::env::current_exe() else { return Door::default() };
         let mut shell = Command::new("/bin/sh");
-        shell.args(["-c", "read -r open && exec \"$0\" \"$1\" window"]).arg(program).arg(command);
+        let script = "read -r open && exec \"$0\" \"$1\" window ${2:+\"--page=$2\"}";
+        shell.args(["-c", script]).arg(program).arg(command).arg(page);
         let shell = shell.stdin(Stdio::piped()).stdout(Stdio::null()).spawn();
         Door(shell.ok().and_then(|mut shell| shell.stdin.take()))
     }

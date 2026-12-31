@@ -285,8 +285,15 @@ def contacts(desktop, theme):
     for folder in (keys, tools, desktop.config / "amsel"):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-    (tools / "secret-tool").write_text(KEYRING.replace("KEYS", str(keys)))
-    (tools / "secret-tool").chmod(0o755)
+    fails, slow = RUN / f"keyring-fails-{theme}", RUN / f"keyring-slow-{theme}"
+    for flag in (fails, slow):
+        flag.unlink(missing_ok=True)
+    (tools / "secret-tool-kept").write_text(KEYRING.replace("KEYS", str(keys)))
+    (tools / "secret-tool").write_text(
+        f'#!/bin/sh\nif [ "$1" = store ]; then\n  [ -e {fails} ] && exit 1\n  [ -e {slow} ] && sleep 6\nfi\n'
+        f'exec {tools}/secret-tool-kept "$@"\n')
+    for tool in ("secret-tool", "secret-tool-kept"):
+        (tools / tool).chmod(0o755)
     env = desktop.env = {**desktop.env, "PATH": f"{tools}:{os.environ['PATH']}", "USER": "Kim",
                          "AMSEL_PAGE": "https://example.org/"}
     file = desktop.config / "amsel/contacts.conf"
@@ -315,6 +322,21 @@ def contacts(desktop, theme):
     process.terminate()
     process.wait()
 
+    close = ["-M", "ctrl", "-k", "w", "-m", "ctrl"]
+    for when in ("while the keyring is asked", "while the code is being made"):
+        if when == "while the keyring is asked":
+            slow.touch()
+        process = window()
+        desktop.keys("-k", "Return")
+        desktop.keys("Anna")
+        desktop.keys("-k", "Return")
+        if not slow.exists():
+            wait_for("the keyring is opened", lambda: kept() == ["-"])
+        desktop.keys(*close)
+        wait_for("the closed window ends", lambda: process.poll() is not None, 40)
+        call.check(not kept(), f"a window closed {when} leaves nothing in the keyring")
+        slow.unlink(missing_ok=True)
+
     file.write_text("port=47000\ncontact=Anna\ncontact=Großmutter Margarethe\n")
     (keys / "Anna").write_text("north")
     (keys / "Großmutter Margarethe").write_text("south")
@@ -327,7 +349,13 @@ def contacts(desktop, theme):
     time.sleep(0.6)
     desktop.shot(f"{theme}-contacts-removed")
     call.check(kept() == ["south"], "a removed contact leaves the keyring")
-    # “Undo” has the keyboard.
+    # “Undo” has the keyboard, and keeps it where the keyring refuses.
+    fails.touch()
+    desktop.keys("-k", "Return")
+    time.sleep(1)
+    desktop.shot(f"{theme}-contacts-undo-failed")
+    call.check("contact=Anna\n" not in file.read_text(), "nothing is brought back without its keys")
+    fails.unlink()
     desktop.keys("-k", "Return")
     wait_for("the contact is back", lambda: "contact=Anna\n" in file.read_text())
     call.check(kept() == ["north", "south"], "“Undo” brings the keys back")
@@ -339,21 +367,39 @@ def contacts(desktop, theme):
         if "contact" in process.args:
             process.terminate()
             process.wait()
-    start_window = start([call.PROGRAM, "call"], f"contacts-start-{theme}.log", env)
+    own = "http://localhost:8080/"
+    log = RUN / f"contacts-start-{theme}.log"
+    start_window = start([call.PROGRAM, "call", f"--page={own}", "--json", "--stats"], log.name, env)
     desktop.processes.append(start_window)
+
+    def focused():
+        lines = [line for line in log.read_text().splitlines() if '"event":"focus"' in line]
+        return json.loads(lines[-1]).get("widget") if lines else None
+
     time.sleep(8)
     # Past the introduction; a key sent before the window reads its keyboard is lost, so it goes twice.
     desktop.keys("-k", "Escape")
     desktop.keys("-k", "Escape")
-    desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab")
+    # Not by a count of Tabs, which every new button would change.
+    for _ in range(9):
+        if focused() == "contacts":
+            break
+        desktop.keys("-k", "Tab")
+    call.check(focused() == "contacts", "the sidebar of the start window leads to the contacts")
     desktop.shot(f"{theme}-contacts-sidebar")
     desktop.keys("-k", "Return")
     wait_for("the start window goes", lambda: start_window.poll() is not None)
-    opened = lambda: subprocess.run(["pgrep", "-f", "amsel contact window"], capture_output=True).returncode == 0
-    wait_for("the window for contacts comes", opened)
+
+    def runs(command):
+        return subprocess.run(["pgrep", "-f", command], capture_output=True).returncode == 0
+
+    wait_for("the window for contacts keeps the page", lambda: runs(f"amsel contact window --page={own}"))
     time.sleep(2)
     desktop.shot(f"{theme}-contacts-from-sidebar")
-    subprocess.run(["pkill", "-f", "amsel contact window"])
+    # From “Add contact”, which has the keyboard, the next stop is “New link”.
+    desktop.keys("-k", "Tab", "-k", "Return")
+    wait_for("“New link” keeps the page", lambda: runs(f"amsel call --page={own}"))
+    subprocess.run(["pkill", "-f", f"amsel (call|contact window) --page={own}"])
 
 
 def amsel_for(desktop, page_url, extra=()):

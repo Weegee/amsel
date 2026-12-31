@@ -184,7 +184,7 @@ fn prepare_environment() {
 pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
     a11y::start_early();
     // Before the program gives up the right to start others, and with the desktop still in reach.
-    let door = (Door::new("relay"), Door::new("contact"));
+    let door = (Door::new("relay", ""), Door::new("contact", &options.named_page));
     let gate = options.firewall.filter(firewall::Found::is_usual).and_then(|_| firewall::Door::new());
     prepare_environment();
     let devices = video_devices();

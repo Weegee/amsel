@@ -2183,3 +2183,9 @@ msgstr "Der Code wird erstellt …"
 
 msgid "Calling {} …"
 msgstr "Rufe {} an …"
+
+msgid "Do all this in a window:"
+msgstr "All das in einem Fenster:"
+
+msgid "The attempt before has not ended yet. If the desktop asks for the password of the keyring, answer it, then choose “Show code” again."
+msgstr "Der vorige Versuch ist noch nicht beendet. Fragt der Desktop nach dem Passwort des Schlüsselbunds, gib es ein und wähle dann erneut „Code zeigen“."

@@ -8,8 +8,9 @@ Du brauchst `secret-tool` (Paket `libsecret`) und einen offenen Schlüsselbund, 
 
 Wähle „Kontakte“ in der Seitenleiste des Startfensters, oder führe `amsel contact window` aus.
 
-1. Wähle „Kontakt hinzufügen“, gib den Namen der anderen Person und deinen ein, dann „Code zeigen“.
-2. Öffne auf dem iPhone Amsel vom Home-Bildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code, oder nimm „Link kopieren“ und schicke ihn.
+1. Öffne auf dem iPhone die Gastseite in Safari, tippe auf „Teilen“ und „Zum Home-Bildschirm“. Dafür braucht es iOS 16.4 oder neuer.
+2. Wähle am Rechner „Kontakt hinzufügen“, gib den Namen der anderen Person und deinen ein, dann „Code zeigen“.
+3. Öffne auf dem iPhone Amsel vom Home-Bildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code, oder nimm „Link kopieren“ und schicke ihn. Beides gilt 60 Minuten.
 
 „Anrufen“ öffnet das Anruffenster, das sagt, ob die Mitteilung hinausging. „Entfernen“ vergisst den Kontakt; „Rückgängig“ holt ihn zurück, bis du das Fenster schließt.
 

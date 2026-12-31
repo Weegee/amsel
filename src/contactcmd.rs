@@ -287,7 +287,12 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Action, Str
 fn help() {
     let s = style(std::io::stdout().is_terminal());
     let usage = gettext("Usage:");
-    out(&format!("{usage} {}amsel contact [add|remove] [NAME] [{}]{}\n", s.code, gettext("OPTIONS"), s.off));
+    out(&format!(
+        "{usage} {}amsel contact [add|remove|window] [NAME] [{}]{}\n",
+        s.code,
+        gettext("OPTIONS"),
+        s.off
+    ));
     out(&gettext("Contacts have the guest page on their home screen. “amsel call NAME” makes their"));
     out(&gettext("phone show a notification, and they reach you while Amsel waits for a guest."));
     out(&gettext("The keys are kept in the keyring."));
@@ -296,6 +301,7 @@ fn help() {
     example(gettext("Show a code which the phone of Anna scans:"), "amsel contact add Anna");
     example(gettext("Call Anna:"), "amsel call Anna");
     example(gettext("Forget Anna:"), "amsel contact remove Anna");
+    example(gettext("Do all this in a window:"), "amsel contact window");
     out(&format!("\n{}{}{}", s.bold, gettext("Options"), s.off));
     let option = |name: &str, what: String| out(&format!("  {}{name:<20}{} {what}", s.code, s.off));
     option("-p, --page=URL", gettext("Address of your own guest page"));
