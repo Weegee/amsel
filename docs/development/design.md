@@ -41,5 +41,6 @@ Text hat auf jedem Grund mindestens 4,5:1, Symbole und Umrisse mindestens 3:1. E
 - Vor dem Anruf steht links die Seitenleiste mit „Neuer Link“ und, ganz unten, „Einstellungen“. Ist das Fenster zu schmal, liegt sie als Zeile oben; reicht auch das nicht, bleiben die Symbole.
 - Einstellungen und „Mehr“ sind Zeilen in Gruppen (`Stack::group`): links das Wort, rechts Wert, Schalter oder Pfeil. Passt beides nicht nebeneinander, steht der Wert darunter.
 - Knöpfe eines Blatts stehen unten rechts, der Hauptknopf zuletzt. Passen sie nicht nebeneinander, stehen sie untereinander, der Hauptknopf zuerst.
+- Im Anruf ist höchstens ein Knopf rosa: „Prüfen“, bis eine Karte oder ein Blatt einen eigenen Hauptknopf zeigt. Hilfe und „Wie es dem Anruf geht“ enden über den Knöpfen, solange das Fenster hoch genug ist.
 - Was entfernt oder ablehnt, hat rote Schrift und steht weiter weg.
 - Auf dem Bild des Gastes bleibt alles dunkel, gleich ob hell oder dunkel gewählt ist.

@@ -1324,7 +1324,9 @@ fn trouble(model: &Model, pen: &Pen, window: Rect, buttons: f64, scene: &mut Sce
     stack.space(L);
     let mut answers = vec![(Id::NotHelped, gettext("That did not help"), Look::Plain, String::new())];
     if let Some((_, word)) = health::remedy(rule) {
-        answers.push((Id::Remedy, word, Look::Suggested, String::new()));
+        // Quiet below an open sheet, which has the rose button then.
+        let look = if model.sheet.is_some() { Look::Plain } else { Look::Suggested };
+        answers.push((Id::Remedy, word, look, String::new()));
     }
     stack.buttons(answers, Align::End);
     let tall = stack.y;
@@ -1453,7 +1455,7 @@ fn badge(at: Rect, text: Text) -> [Item; 2] {
 }
 
 /// The lock with the word “Check” until the digits were compared, and how long the call lasts.
-/// Until then it is a rose button.
+/// Until then it is a rose button, but a quiet one while something open has a rose button itself.
 fn lock(model: &Model, pen: &Pen) -> Panel {
     let seconds = model.accepted.map_or(0, |at| at.elapsed().as_secs());
     let time = Text::new(minutes(seconds), WHITE);
@@ -1477,9 +1479,12 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
             border: ring,
         });
     }
-    let (ground, ink) = match model.checked {
-        true => (faint(WHITE, if hover { 0.16 } else { 0.0 }), WHITE),
-        false => (if hover { mix(ROSE, WHITE, 0.35) } else { ROSE }, INK),
+    let remedy = model.health.card().is_some_and(|rule| health::remedy(rule).is_some());
+    let second = model.sheet.is_some() || model.step > 0 || remedy;
+    let (ground, ink) = match (model.checked, second) {
+        (true, _) => (faint(WHITE, if hover { 0.16 } else { 0.0 }), WHITE),
+        (false, true) => (faint(WHITE, if hover { 0.28 } else { 0.16 }), WHITE),
+        (false, false) => (if hover { mix(ROSE, WHITE, 0.35) } else { ROSE }, INK),
     };
     stack.items.push(Item::Box { at: button, radius: button.h / 2.0, fill: ground, border: None });
     let middle = button.middle().1;
@@ -1712,7 +1717,10 @@ fn open_sheet(model: &Model, pen: &Pen, window: Rect, which: Sheet, scene: &mut 
                 inner.text(inner.plain(body), Align::Start);
             }
             let height = stack.button_size("X").1;
-            let room = Rect::new(stack.x, stack.y, wide - 14.0, window.h - top - height - 12.0 - stack.y);
+            // Hanging up stays in sight, but in a low window the words need the room more.
+            let above = scene.buttons.map(|row| row.y - M - L).filter(|end| *end >= 320.0);
+            let end = above.unwrap_or(window.h - top);
+            let room = Rect::new(stack.x, stack.y, wide - 14.0, end - height - M - stack.y);
             let room = Rect { h: room.h.max(40.0), ..room };
             scene.scroll[0] = scrolled(&mut stack, inner, room, model.scroll[0]);
             stack.y = room.y + room.h + M;
@@ -2208,6 +2216,37 @@ mod tests {
                     let side = if dark { "dark" } else { "light" };
                     let path = std::path::Path::new(&folder).join(format!("{name}-{side}.png"));
                     crate::paint::picture(&pen, &scene.panels, size, &path);
+                }
+            }
+        }
+    }
+
+    /// Rose is for the one button which matters, and nothing open covers hanging up.
+    #[test]
+    fn one_button_is_rose_and_hanging_up_stays_in_sight() {
+        let pen = Pen::new(Theme::default());
+        let rose = |scene: &Scene| {
+            let items = scene.panels.iter().flat_map(|panel| &panel.items);
+            items.filter(|item| matches!(item, Item::Box { fill, .. } if *fill == ROSE)).count()
+        };
+        for view in [View::Wait, View::Ring, View::Call, View::Ended, View::Error] {
+            for sheet in [None, Some(Sheet::Code), Some(Sheet::Help), Some(Sheet::State)] {
+                let mut model = model(view);
+                model.firewall = Some(Firewall::Ask { sure: true });
+                assert_eq!(rose(&scene(&model, &pen, (1280, 800))), 1, "{view:?}");
+                if view != View::Call {
+                    continue;
+                }
+                model.sheet = sheet;
+                for ill in [&[][..], &["microphone-silent"]] {
+                    model.health = crate::health::tests::ill(ill);
+                    for size in [(1280, 800), (960, 640)] {
+                        let scene = scene(&model, &pen, size);
+                        assert_eq!(rose(&scene), 1, "{sheet:?} {ill:?}");
+                        let end = scene.control(Id::HangUp).expect("hanging up").at;
+                        let open = scene.panel(Part::Popup).is_some_and(|open| open.body.meets(&end));
+                        assert!(!open, "{sheet:?} at {size:?}");
+                    }
                 }
             }
         }

@@ -23,8 +23,8 @@ Seit 2026-12-30 öffnet das Blatt sich aus „Einstellungen“ in der Seitenleis
 | Aufgabe | Schritte |
 |---|---|
 | Link schicken | „Copy link“ (1) |
-| Eigene Seite eintragen | „Guest page…“, Adresse tippen oder einfügen, „Save“ (3) |
-| Zurück zur Vorgabe | „Guest page…“, „Restore default“, „Save“ (3) |
+| Eigene Seite eintragen | „Settings“, „Guest page“, Adresse tippen oder einfügen, „Save“ (4) |
+| Zurück zur Vorgabe | „Settings“, „Guest page“, „Restore default“, „Save“ (4) |
 
 Die Kaltlesung durch einen Leser ohne Vorwissen steht aus: Beim Bau war das Starten eines zweiten Lesers gesperrt.
 

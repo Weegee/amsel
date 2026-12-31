@@ -577,8 +577,9 @@ msgstr "Die Knöpfe sind weg"
 
 msgid ""
 "They go away after a few seconds so that you see more. Move the mouse or "
-"press a key and they are back. Under “More” you can keep them on the screen."
-msgstr "Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Bewege die Maus oder drücke eine Taste, dann sind sie wieder da. Unter „Mehr“ kannst du sie dauerhaft zeigen."
+"press a key and they are back. Under “More”, or before a call under "
+"“Settings”, you can keep them on the screen."
+msgstr "Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Bewege die Maus oder drücke eine Taste, dann sind sie wieder da. Unter „Mehr“, vor dem Anruf unter „Einstellungen“, kannst du sie dauerhaft zeigen."
 
 msgid "The two pictures"
 msgstr "Die zwei Bilder"
@@ -655,8 +656,9 @@ msgstr "Prüfen und Hilfe"
 
 msgid ""
 "Click “Check” next to the lock and compare the digits with your guest. Under "
-"“More” you find the help, camera, microphone and speaker."
-msgstr "Klicke neben dem Schloss auf „Prüfen“ und vergleiche die Ziffern mit deinem Gast. Unter „Mehr“ findest du die Hilfe, Kamera, Mikrofon und Lautsprecher."
+"“More” you find the help, camera, microphone and speaker. Before a call the "
+"help is under “Settings”."
+msgstr "Klicke neben dem Schloss auf „Prüfen“ und vergleiche die Ziffern mit deinem Gast. Unter „Mehr“ findest du die Hilfe, Kamera, Mikrofon und Lautsprecher. Vor dem Anruf steht die Hilfe unter „Einstellungen“."
 
 msgid "Little light. With more light your picture gets better."
 msgstr "Wenig Licht. Mit mehr Licht wird dein Bild besser."

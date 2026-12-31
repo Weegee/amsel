@@ -31,7 +31,7 @@ pub fn help() -> [(String, String); 10] {
         (
             gettext("The buttons are gone"),
             gettext(
-                "They go away after a few seconds so that you see more. Move the mouse or press a key and they are back. Under “More” you can keep them on the screen.",
+                "They go away after a few seconds so that you see more. Move the mouse or press a key and they are back. Under “More”, or before a call under “Settings”, you can keep them on the screen.",
             ),
         ),
         (
@@ -87,7 +87,7 @@ pub fn step(number: usize) -> (String, String, &'static [&'static str]) {
         _ => (
             gettext("Check and help"),
             gettext(
-                "Click “Check” next to the lock and compare the digits with your guest. Under “More” you find the help, camera, microphone and speaker.",
+                "Click “Check” next to the lock and compare the digits with your guest. Under “More” you find the help, camera, microphone and speaker. Before a call the help is under “Settings”.",
             ),
             &[icons::MORE_HORIZ],
         ),

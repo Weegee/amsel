@@ -40,4 +40,6 @@ Zur neuen Optik sah ein dritter Leser ohne Vorwissen (Modell, 2026-12-30) zehn B
 | „Mehr“ verdeckt in niedrigen Fenstern das Auflegen | „Mehr“ endet jetzt über den Knöpfen und rollt |
 | Hinweis zur Firewall breiter als der Link | Beide sind jetzt gleich breit |
 | Zweizeiliger Wert klebt neben seinem Wort | Mehrzeilige Werte stehen jetzt darunter |
+| „Hilfe“ verdeckt das Auflegen (2026-12-31, eigene Durchsicht) | Sie endet jetzt über den Knöpfen und rollt |
+| „Prüfen“ und Hauptknopf eines Blatts zugleich rosa (2026-12-31, eigene Durchsicht) | „Prüfen“ ist so lange ruhig |
 | Fachwörter bei den Vermittlern | Bleibt: Die Worte sind unverändert, nur wer einen Server betreibt, sieht sie |

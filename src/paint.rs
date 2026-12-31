@@ -342,7 +342,8 @@ impl Pen {
                     cr.set_fill_rule(cairo::FillRule::EvenOdd);
                     cr.rectangle(at.x, at.y, at.w, at.h);
                     if let Some(hole) = hole {
-                        cr.rectangle(hole.x, hole.y, hole.w, hole.h);
+                        // As round as the button in it.
+                        rounded(cr, hole, hole.h / 2.0);
                     }
                     colour(cr, faint(BLACK, 0.55));
                     let _ = cr.fill();
