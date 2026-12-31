@@ -68,7 +68,9 @@ def find(title, name, what=None):
 
 
 def press(thing):
-    call.check(thing.get_action_iface().do_action(0), f"“{thing.get_name()}” takes a press")
+    # The name first: what opens a list is out of the tree at once, and then has none any more.
+    name = thing.get_name()
+    call.check(thing.get_action_iface().do_action(0), f"“{name}” takes a press")
 
 
 def has(thing, state):
