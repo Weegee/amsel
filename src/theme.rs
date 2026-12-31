@@ -115,6 +115,11 @@ impl Theme {
         visible(self.line, self.card, self.text, 3.2)
     }
 
+    /// The ground of what cannot be used now, and the word or sign on it, which is still to be read.
+    pub fn unusable(&self) -> (Colour, Colour) {
+        (mix(self.card, self.text, 0.05), mix(self.card, self.text, 0.66))
+    }
+
     /// From the contents of `settings.ini` and of the style sheets.
     fn from_texts(settings: &str, styles: &str) -> Theme {
         let value = |name: &str| {
@@ -217,9 +222,10 @@ mod tests {
         assert_eq!(Theme::from_texts("", ""), Theme::default());
     }
 
-    /// Every pair in which the window uses its colours: words 4.5 to 1, signs and outlines 3 to 1.
+    /// What every view builds on: words 4.5 to 1, signs and outlines 3 to 1. The pairs as they are
+    /// drawn are measured in `view::tests::everything_can_be_read_in_every_state`.
     #[test]
-    fn every_pair_of_colours_can_be_read() {
+    fn the_colours_can_be_read_on_every_ground() {
         assert!((contrast(WHITE, BLACK) - 21.0).abs() < 0.01);
         for dark in [false, true] {
             let t = Theme::of(dark);
@@ -233,6 +239,8 @@ mod tests {
                 }
             }
             assert!(contrast(t.text, t.chosen) >= 4.5);
+            // Letters which are marked in a field.
+            assert!(contrast(t.text, mix(t.card, t.action, 0.3)) >= 4.5);
             for ground in [t.page, t.card] {
                 assert!(contrast(t.outline(), ground) >= 3.0, "dark={dark}, an outline");
             }
@@ -246,19 +254,50 @@ mod tests {
         }
     }
 
-    /// The table in the guide for the design is the same one.
+    /// The tables in the guide for the design say the same, line by line.
     #[test]
     fn the_design_guide_names_the_same_colours() {
         let guide = include_str!("../docs/development/design.md");
-        for dark in [false, true] {
-            let t = Theme::of(dark);
-            let own = [t.page, t.card, t.text, t.soft, t.line, t.chip, t.chosen, t.action];
-            let over = [NIGHT, PALE, SAID, HANG_UP, OFF, OFF_INK, RING, ROSE, INK];
-            for colour in own.into_iter().chain([t.error, t.success, t.warn]).chain(over) {
-                let [r, g, b] = [0, 1, 2].map(|n| (colour[n] * 255.0).round() as u8);
-                let name = format!("#{r:02x}{g:02x}{b:02x}");
-                assert!(guide.contains(&name), "{name} is missing");
-            }
+        let name = |colour: Colour| {
+            let [r, g, b] = [0, 1, 2].map(|n| (colour[n] * 255.0).round() as u8);
+            format!("#{r:02x}{g:02x}{b:02x}")
+        };
+        // The colours in the line of a role, without what the last column says about its use.
+        let told = |role: &str, columns: usize| -> Vec<String> {
+            let mut lines = guide.lines().filter_map(|line| line.strip_prefix(&format!("| {role} | ")));
+            let line = lines.next().unwrap_or_else(|| panic!("“{role}” is missing"));
+            assert!(lines.next().is_none(), "“{role}” stands there twice");
+            let cells = line.split(" | ").take(columns).flat_map(|cell| cell.split('`'));
+            cells.filter(|part| part.starts_with('#')).map(str::to_string).collect()
+        };
+        let (light, dark) = (Theme::of(false), Theme::of(true));
+        let roles: [(&str, fn(&Theme) -> Colour); 12] = [
+            ("Seite", |t| t.page),
+            ("Karte", |t| t.card),
+            ("Text", |t| t.text),
+            ("Zweiter Text", |t| t.soft),
+            ("Linie", |t| t.line),
+            ("Chip", |t| t.chip),
+            ("Auswahl", |t| t.chosen),
+            ("Aktion", |t| t.action),
+            ("Rot", |t| t.error),
+            ("Gut", |t| t.success),
+            ("Warnung", |t| t.warn),
+            ("Hauptknopf", |_| ROSE),
+        ];
+        for (role, of) in roles {
+            assert_eq!(told(role, 2), [name(of(&light)), name(of(&dark))], "{role}");
+        }
+        assert!(guide.contains(&format!("Text `{}`, ohne Rand", name(INK))));
+        for (role, colours) in [
+            ("Runder Knopf, Grund hinter Worten", vec![NIGHT]),
+            ("Nicht benutzbar", vec![PALE]),
+            ("Zweiter Text auf dem Bild", vec![SAID]),
+            ("Auflegen", vec![HANG_UP]),
+            ("Mikrofon oder Kamera aus", vec![OFF, OFF_INK]),
+            ("Tastaturfokus", vec![RING]),
+        ] {
+            assert_eq!(told(role, 1), colours.into_iter().map(name).collect::<Vec<_>>(), "{role}");
         }
     }
 

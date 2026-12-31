@@ -669,10 +669,13 @@ def by_hand(desktop, browser, page_url):
         call.check(len(desktop.find(off)) < 200, "another click switches it on")
         click(buttons["more"], low)
         desktop.shot("pointer-4-more")
-        # The row of the speaker.
-        click(560, low - 337)
+        # The middle of the row of the speaker.
+        focus = lambda: (amsel.seen("focus") or [{}])[-1].get("widget", "")
+        click(560, low - 325)
         desktop.shot("pointer-5-list")
-        click(20, 300)
+        call.check(focus().startswith("choice("), f"a click on a row opens its list ({focus()})")
+        desktop.keys("-k", "Escape")
+        call.check(focus() == "menuspeaker", f"it was the list of the speaker ({focus()})")
         click(20, 300)
         before = desktop.image()
         move(850, 500)
@@ -895,19 +898,28 @@ def guest_page(desktop):
     amsel = amsel_for(desktop, None)
     at = lambda: (amsel.seen("focus") or [{}])[-1].get("widget")
 
-    def press(widget):
+    def reach(widget):
         for _ in range(12):
             if at() == widget:
-                desktop.keys("-k", "space")
                 return True
             desktop.keys("-k", "Tab")
         return False
+
+    def press(widget):
+        found = reach(widget)
+        if found:
+            desktop.keys("-k", "space")
+        return found
 
     try:
         url = amsel.link()
         time.sleep(1.5)
         desktop.keys("-k", "Escape")
         desktop.shot("page-1-waiting")
+        call.check(press("settings") and reach("changepage"), "Tab goes through the settings")
+        desktop.keys("-k", "Escape")
+        call.check(at() in ("invite", "settings", "copy", "cancel") and reach("copy"),
+                   f"Escape leads back to the link, and the keyboard goes on there ({at()})")
         call.check(press("settings") and press("changepage"), "the settings of the window have the guest page")
         wait_for("the keyboard goes to the address", lambda: at() == "pageaddress")
         desktop.keys("example.org", "-k", "Return")

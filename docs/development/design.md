@@ -25,12 +25,17 @@ Auf dem Bild des Gastes gelten, hell wie dunkel, dieselben Farben:
 |---|---|
 | Runder Knopf, Grund hinter Worten | `#1b1d22`, 82 % deckend |
 | Nicht benutzbar | `#9a9ea6` |
-| Zweiter Text | `#c3c7ce` |
+| Zweiter Text auf dem Bild | `#c3c7ce` |
 | Auflegen | `#d92d20` |
 | Mikrofon oder Kamera aus | `#f7d0cd` mit Zeichen `#8c1d18` |
 | Tastaturfokus | `#ffb0c5` zwischen schwarzer und weißer Kante |
 
-Text hat auf jedem Grund mindestens 4,5:1, Symbole und Umrisse mindestens 3:1. Ein runder Knopf hebt sich nicht von jedem Bild ab; erkennbar macht ihn sein Zeichen, das 3:1 gegen den Knopf hat. Der Test `every_pair_of_colours_can_be_read` misst jedes Paar des PC-Fensters, `the_design_guide_names_the_same_colours` vergleicht diese Tabelle mit dem Code.
+Text hat auf jedem Grund mindestens 4,5:1, Symbole und Umrisse von Feldern und Schaltern mindestens 3:1, auch gesperrt, beim Zeigen und beim Drücken. Ein runder Knopf hebt sich nicht von jedem Bild ab; erkennbar macht ihn sein Zeichen, das 3:1 gegen den Knopf hat.
+
+- Zierde ohne Mindestwert (etwa 1,3:1): die Linie zwischen Zeilen, um Blätter und um den Link beim Warten, wie im gewählten Entwurf.
+- Worte unter den runden Knöpfen stehen ohne Grund auf dem Bild; eine dunkle Kante um die Buchstaben hält sie lesbar.
+- `everything_can_be_read_in_every_state` (`src/view.rs`) zeichnet die Ansichten des PC-Fensters und misst jedes Wort und Zeichen gegen seinen Grund: hell, dunkel, über einem weißen und einem schwarzen Bild, in Ruhe, beim Zeigen und beim Drücken.
+- `the_design_guide_names_the_same_colours` (`src/theme.rs`) vergleicht jede Zeile dieser Tabellen mit dem Code.
 
 ## PC-Fenster
 

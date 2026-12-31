@@ -17,6 +17,7 @@ use crate::sheet::{self, STEPS};
 use crate::sound::Device;
 use crate::theme::{
     BLACK, Colour, HANG_UP, INK, NIGHT, OFF, OFF_INK, PALE, RING, ROSE, SAID, Theme, WHITE, faint, mix,
+    visible,
 };
 use crate::{fill, icons};
 
@@ -39,6 +40,8 @@ const MARGIN: f64 = L;
 /// How wide words, link and hints of a page are, in letters.
 const COLUMN: f64 = 56.0;
 const ROUND: f64 = 58.0;
+/// How strong the bar is which shows where a scrolled part stands.
+const SCROLL: f64 = 0.5;
 /// Behind words and signs on a picture.
 const BADGE: Colour = faint(NIGHT, 0.82);
 
@@ -499,13 +502,15 @@ impl<'a> Stack<'a> {
     fn frame(&mut self, id: Id, at: Rect, radius: f64, look: Look, enabled: bool) {
         let theme = &self.pen.theme;
         let (hover, pressed) = (self.model.hover == Some(id), self.model.pressed == Some(id));
+        // Red words need more of the ground's light, so there it changes less.
+        let (over, down) = if look == Look::Destructive { (0.03, 0.06) } else { (0.08, 0.16) };
         let fill = match () {
-            _ if !enabled => mix(theme.card, theme.text, 0.05),
+            _ if !enabled => theme.unusable().0,
             _ if look == Look::Suggested && pressed => mix(ROSE, INK, 0.18),
             _ if look == Look::Suggested && hover => mix(ROSE, WHITE, 0.35),
             _ if look == Look::Suggested => ROSE,
-            _ if pressed => mix(theme.chip, theme.text, 0.16),
-            _ if hover => mix(theme.chip, theme.text, 0.08),
+            _ if pressed => mix(theme.chip, theme.text, down),
+            _ if hover => mix(theme.chip, theme.text, over),
             _ => theme.chip,
         };
         self.ring(id, at.grown(3.0), radius + 3.0);
@@ -690,7 +695,7 @@ impl<'a> Stack<'a> {
     fn field(&mut self, id: Id, at: Rect, value: &str, enabled: bool) {
         self.frame(id, at, CORNERS[0], Look::Plain, enabled);
         let theme = &self.pen.theme;
-        let colour = if enabled { theme.text } else { mix(theme.card, theme.text, 0.45) };
+        let colour = if enabled { theme.text } else { theme.unusable().1 };
         let text = Text::new(value, colour).within(at.w - 40.0, Align::Start).cut(EllipsizeMode::End);
         let middle = at.middle().1;
         self.line(at.x + M, middle, text);
@@ -788,12 +793,12 @@ impl<'a> Stack<'a> {
         let pressed = self.model.pressed == Some(id) || (id == Id::More && self.model.menu);
         match () {
             _ if id == Id::HangUp => (if hover { mix(HANG_UP, BLACK, 0.17) } else { HANG_UP }, WHITE),
-            _ if !face.enabled && over => (faint(NIGHT, 0.45), PALE),
-            _ if !face.enabled => (mix(theme.card, theme.text, 0.05), mix(theme.card, theme.text, 0.5)),
+            _ if !face.enabled && over => (BADGE, PALE),
+            _ if !face.enabled => theme.unusable(),
             _ if face.off => (OFF, OFF_INK),
             _ if over && pressed => (mix(NIGHT, WHITE, 0.28), WHITE),
             _ if over && hover => (mix(NIGHT, WHITE, 0.18), WHITE),
-            _ if over => (faint(NIGHT, 0.82), WHITE),
+            _ if over => (BADGE, WHITE),
             _ if pressed => (mix(theme.chip, theme.text, 0.16), theme.text),
             _ if hover => (mix(theme.chip, theme.text, 0.08), theme.text),
             _ => (theme.chip, theme.text),
@@ -1080,6 +1085,7 @@ fn link(pen: &Pen, stack: &mut Stack) {
     text.colour = stack.dimmed();
     let high = pen.measure(&text).1 + 2.0 * S;
     let at = Rect::new((stack.x + (stack.w - wide) / 2.0).round(), stack.y, wide, high);
+    // An ornament as the user chose it: nothing is typed or pressed here, the words say what it is.
     let border = Some((1.0, pen.theme.line));
     stack.items.push(Item::Box { at, radius: CORNERS[0], fill: pen.theme.card, border });
     let icon = (pen.em * 1.3).round();
@@ -1286,9 +1292,10 @@ fn call(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     scene.panels.extend(card);
 }
 
-/// The colour of a sign on a dark ground.
+/// The colour of a word or sign on the badge, light enough also where a white picture shines through.
 fn tint(mood: Mood) -> Colour {
-    shade(&Theme::of(true), mood)
+    let ground = mix(WHITE, faint(BADGE, 1.0), BADGE[3]);
+    visible(shade(&Theme::of(true), mood), ground, WHITE, 4.5)
 }
 
 /// The colour of a sign on the ground of the window.
@@ -1363,7 +1370,7 @@ fn live(model: &Model, pen: &Pen, window: Rect, end: f64) -> Option<Panel> {
     let name = |row: &health::Row| Text::new(row.name.clone(), grey);
     let names = rows.iter().map(|row| pen.measure(&name(row)).0).fold(0.0, f64::max) + 14.0;
     if !rows.is_empty() {
-        stack.space(4.0);
+        stack.space(XS);
     }
     for row in rows {
         if stack.y + height > room {
@@ -1483,7 +1490,7 @@ fn lock(model: &Model, pen: &Pen) -> Panel {
     let second = model.sheet.is_some() || model.step > 0 || remedy;
     let (ground, ink) = match (model.checked, second) {
         (true, _) => (faint(WHITE, if hover { 0.16 } else { 0.0 }), WHITE),
-        (false, true) => (faint(WHITE, if hover { 0.28 } else { 0.16 }), WHITE),
+        (false, true) => (faint(WHITE, if hover { 0.24 } else { 0.16 }), WHITE),
         (false, false) => (if hover { mix(ROSE, WHITE, 0.35) } else { ROSE }, INK),
     };
     stack.items.push(Item::Box { at: button, radius: button.h / 2.0, fill: ground, border: None });
@@ -1591,7 +1598,7 @@ fn scrolled(stack: &mut Stack, inner: Stack, at: Rect, scroll: f64) -> f64 {
         let length = (at.h * at.h / tall).max(24.0);
         let y = at.y + (at.h - length) * scroll / most;
         let bar = Rect::new(at.x + at.w + 6.0, y, 6.0, length);
-        let fill = faint(stack.pen.theme.text, 0.4);
+        let fill = faint(stack.pen.theme.text, SCROLL);
         stack.items.push(Item::Box { at: bar, radius: 3.0, fill, border: None });
     }
     most
@@ -1625,10 +1632,10 @@ fn card(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     if !shown.is_empty() {
         stack.space(M);
         for (n, path) in shown.iter().enumerate() {
-            let at = Rect::new(stack.x + n as f64 * 48.0, stack.y, 28.0, 28.0);
+            let at = Rect::new(stack.x + n as f64 * 2.0 * XL, stack.y, XL, XL);
             stack.items.push(Item::Icon { at, path, colour: pen.theme.text });
         }
-        stack.space(28.0);
+        stack.space(XL);
     }
     stack.space(L);
     let middle = stack.y + stack.button_size("X").1 / 2.0;
@@ -2218,6 +2225,166 @@ mod tests {
                     crate::paint::picture(&pen, &scene.panels, size, &path);
                 }
             }
+        }
+    }
+
+    /// Every word and sign of a scene with its contrast against what lies below it, and how much it
+    /// needs. `picture` stands for that of the guest and the own one.
+    fn contrasts(scene: &Scene, pen: &Pen, picture: Colour) -> Vec<(String, f64, f64)> {
+        let mut grounds: Vec<(Rect, Colour)> = Vec::new();
+        let mut found = Vec::new();
+        let below = |grounds: &[(Rect, Colour)], (x, y): (f64, f64)| {
+            let under = grounds.iter().rev().find(|(at, _)| at.contains((x, y)));
+            under.map_or(picture, |(_, colour)| *colour)
+        };
+        let over = |ground: Colour, colour: Colour| mix(ground, faint(colour, 1.0), colour[3]);
+        for panel in &scene.panels {
+            // What is darkened is not meant to be read.
+            if panel.part == Part::Dim || panel.items.iter().any(|i| matches!(i, Item::Dim { .. })) {
+                (found, grounds) = (Vec::new(), vec![(panel.at, BLACK)]);
+                continue;
+            }
+            if panel.flat.is_some() || panel.live {
+                grounds.push((panel.at, picture));
+            }
+            let mut clip = None::<Rect>;
+            for item in &panel.items {
+                let (place, colour, what, needs) = match item {
+                    Item::Clip(at) => {
+                        clip = Some(*at);
+                        continue;
+                    }
+                    Item::Unclip => {
+                        clip = None;
+                        continue;
+                    }
+                    Item::Box { at, fill, .. } if fill[3] > 0.0 => {
+                        let mut at = *at;
+                        if let Some(clip) = clip {
+                            let end = (at.y + at.h).min(clip.y + clip.h);
+                            at.y = at.y.max(clip.y);
+                            at.h = (end - at.y).max(0.0);
+                        }
+                        grounds.push((at, over(below(&grounds, at.middle()), *fill)));
+                        continue;
+                    }
+                    // Letters with an edge of their own stand out from any picture.
+                    Item::Text { x, y, text } if !text.edge && !text.words.is_empty() => {
+                        let (w, h) = pen.measure(text);
+                        let place = (x + text.width.unwrap_or(w) / 2.0, y + h / 2.0);
+                        (place, text.colour, text.words.clone(), 4.5)
+                    }
+                    Item::Icon { at, colour, .. } => (at.middle(), *colour, "a sign".to_string(), 3.0),
+                    // The line between two rows is an ornament: their distance parts them as well.
+                    Item::Line { points, colour, .. } if *colour != pen.theme.line => {
+                        (points[0], *colour, "a line".to_string(), 3.0)
+                    }
+                    _ => continue,
+                };
+                if clip.is_none_or(|clip| clip.contains(place)) {
+                    found.push((what, contrast(colour, below(&grounds, place)), needs));
+                }
+            }
+        }
+        found
+    }
+
+    /// Words 4.5 to 1 and signs 3 to 1, in every view, at rest, under the pointer and pressed.
+    #[test]
+    fn everything_can_be_read_in_every_state() {
+        let guest = || Guest { problem: Some("It has to start with https://".into()), ..Guest::default() };
+        let row = |works| servers::Row {
+            name: "turn.example.org".into(),
+            kind: "TURN server".into(),
+            works,
+            detail: "It does not answer.".into(),
+        };
+        let page = |busy| servers::Page {
+            rows: vec![row(None), row(Some(true)), row(Some(false))],
+            busy,
+            ..servers::Page::default()
+        };
+        let ill = crate::health::tests::ill;
+        let ask = || Some(Firewall::Ask { sure: true });
+        let mut models: Vec<(&str, Model)> = Vec::new();
+        let mut add = |name, view, change: &dyn Fn(&mut Model)| {
+            let mut model = model(view);
+            change(&mut model);
+            models.push((name, model));
+        };
+        add("waiting", View::Wait, &|m| (m.firewall, m.health) = (ask(), ill(&["delay"])));
+        add("allowed", View::Wait, &|m| m.firewall = Some(Firewall::Done));
+        add("settings", View::Wait, &|m| (m.settings, m.guest) = (true, Some(guest())));
+        add("guest page", View::Wait, &|m| (m.sheet, m.guest) = (Some(Sheet::Page), Some(guest())));
+        add("introduction", View::Wait, &|m| m.step = 2);
+        add("ringing", View::Ring, &|m| m.microphone = true);
+        add("ringing, no camera", View::Ring, &|m| (m.camera, m.offers_camera) = (false, false));
+        add("ringing, more", View::Ring, &|m| m.menu = true);
+        add("call", View::Call, &|m| m.microphone = true);
+        add("call, no camera", View::Call, &|m| (m.camera, m.offers_camera) = (false, false));
+        add("call, checked", View::Call, &|m| m.checked = true);
+        add("call, nothing from the other side", View::Call, &|m| {
+            (m.theirs, m.picture) = (Devices { microphone: false, camera: false }, false);
+        });
+        add("call, buttons gone", View::Call, &|m| m.chrome = false);
+        add("call, more", View::Call, &|m| m.menu = true);
+        add("call, list", View::Call, &|m| (m.menu, m.list) = (true, Some(Id::MenuSpeaker)));
+        add("call, card", View::Call, &|m| m.health = ill(&["microphone-silent"]));
+        add("call, values", View::Call, &|m| (m.advanced, m.health) = (true, ill(&["loss", "delay"])));
+        for sheet in [Sheet::Code, Sheet::State, Sheet::Help] {
+            add("call, sheet", View::Call, &|m| (m.sheet, m.health) = (Some(sheet), ill(&["loss"])));
+        }
+        add("ended", View::Ended, &|m| m.duration = Some("12:34".into()));
+        add("error", View::Error, &|m| m.expired = true);
+        add("servers", View::Servers, &|m| m.servers = Some(page(false)));
+        add("servers, busy", View::Servers, &|m| m.servers = Some(page(true)));
+        let mut low = std::collections::BTreeMap::new();
+        for dark in [false, true] {
+            let pen = Pen::new(Theme::of(dark));
+            for (name, model) in &mut models {
+                let size = (960, 760);
+                let ids: Vec<Id> =
+                    scene(model, &pen, size).panels.iter().flat_map(|p| &p.controls).map(|c| c.id).collect();
+                assert!(!ids.is_empty() || *name == "call, buttons gone", "{name}");
+                let states = ids.iter().flat_map(|&id| [(Some(id), None), (Some(id), Some(id))]);
+                for (hover, pressed) in std::iter::once((None, None)).chain(states) {
+                    (model.hover, model.pressed, model.tip) = (hover, pressed, hover);
+                    let scene = scene(model, &pen, size);
+                    for picture in [WHITE, BLACK] {
+                        let found = contrasts(&scene, &pen, picture);
+                        assert!(!found.is_empty(), "{name}: nothing was measured");
+                        for (what, ratio, needs) in
+                            found.into_iter().filter(|(_, ratio, needs)| ratio < needs)
+                        {
+                            let state = if pressed.is_some() { "pressed" } else { "" };
+                            let light = if picture == WHITE { "white" } else { "black" };
+                            let told = format!("{ratio:.2} of {needs}, picture {light}, {hover:?} {state}");
+                            low.entry(format!("“{what}” in {name}, dark={dark}")).or_insert(told);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(low.is_empty(), "too faint: {low:#?}");
+    }
+
+    /// The scrollbars lie on these two grounds.
+    #[test]
+    fn a_scrollbar_can_be_seen() {
+        for theme in [Theme::of(false), Theme::of(true)] {
+            assert!(contrast(mix(theme.card, theme.text, SCROLL), theme.card) >= 3.0);
+        }
+    }
+
+    /// The one set of distances: no number stands where one of them belongs.
+    #[test]
+    fn distances_come_from_the_one_set() {
+        for code in [include_str!("view.rs"), include_str!("view/servers.rs")] {
+            let bare = |line: &&str| {
+                line.split_once(".space(")
+                    .is_some_and(|(_, rest)| rest.starts_with(|c: char| c.is_ascii_digit()))
+            };
+            assert_eq!(code.lines().find(bare), None);
         }
     }
 

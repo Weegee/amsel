@@ -187,7 +187,7 @@ impl Stack<'_> {
         if waits && matches!(id, Id::Add | Id::Take(_)) {
             self.frame(id, at, at.h / 2.0, look, false);
             let mut text = self.plain(word);
-            text.colour = mix(self.pen.theme.card, self.pen.theme.text, 0.45);
+            text.colour = self.pen.theme.unusable().1;
             let x = (at.x + (at.w - self.pen.measure(&text).0) / 2.0).round();
             self.line(x, at.middle().1, text);
             self.control(id, at, true, tip);
@@ -342,7 +342,12 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
         let length = (window.h * window.h / tall).max(24.0);
         let y = (window.h - length) * scroll / scene.scroll[0];
         let at = Rect::new(window.w - 9.0, y, 6.0, length);
-        stack.items.push(Item::Box { at, radius: 3.0, fill: faint(pen.theme.text, 0.4), border: None });
+        stack.items.push(Item::Box {
+            at,
+            radius: 3.0,
+            fill: faint(pen.theme.text, super::SCROLL),
+            border: None,
+        });
     }
     let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.card, border: None };
     stack.items.insert(0, ground);
