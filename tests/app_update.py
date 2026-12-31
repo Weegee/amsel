@@ -108,14 +108,15 @@ def shows(words, what, timeout=30):
     return check(False, what)
 
 
-def taps(words, timeout=20, last=False):
-    """Taps what carries these words, scrolling down to it if need be. With `last` the one of what lies
-    on top: the dump names the start page behind a sheet as well."""
+def taps(words, timeout=20, name=""):
+    """Taps what carries these words, scrolling down to it if need be. The dump names the start page behind
+    a sheet as well, so words which are on both need the `name` of the view."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        found = re.findall(rf'(?:text|content-desc)="{words}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+        found = [node for node in re.findall(r"<node [^>]*>", screen())
+                 if re.search(rf' (?:text|content-desc)="{words}"', node) and (not name or f':id/{name}"' in node)]
         if found:
-            left, top, right, bottom = map(int, found[-1 if last else 0])
+            left, top, right, bottom = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', found[0]).groups())
             adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
             return
         adb("shell", "input", "swipe", "200", "700", "200", "300", "300")
@@ -394,7 +395,7 @@ def app_updates_itself():
     picture("settings-newer")
 
     # From the settings to the permission and on to the new version.
-    taps("Update", last=True)
+    taps("Update", name="updates_now")
     shows("Allow Amsel to install apps", "the notice goes on from there")
     taps("Open settings")
     end = time.monotonic() + 20
