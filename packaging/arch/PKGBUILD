@@ -20,12 +20,14 @@ optdepends=('at-spi2-core: use the window with a screen reader'
             'curl: use an own Cloudflare account for calls from outside'
             'polkit: let guests through ufw or firewalld')
 makedepends=('cargo' 'clang' 'gettext' 'make' 'pkgconf')
+# The tests lay the window out with the font of a desktop, and the clean container has none.
+checkdepends=('noto-fonts')
 # The C part (aws-lc) must not be GCC LTO objects, which the linker of Rust cannot read.
 options=('!lto')
 backup=('etc/ufw/applications.d/amsel')
 install=$pkgname.install
 source=("$pkgname-$pkgver.tar")
-sha256sums=('9e9f3486161b77ed036895d23f77a878d69c1d4b4b86edb11c2d2f8ebf5f6f97')
+sha256sums=('68322f7fc0655a78521f3162cd69305335d91bdcd2ef22adb8aa44c57e661f92')
 
 prepare() {
 	cd "$pkgname-$pkgver" || exit 1
