@@ -853,10 +853,17 @@ def camera_on_the_own_picture(app):
     # A card about the call keeps the buttons, and the emulator may well hear itself: it goes first.
     if app.place("trouble_hide"):
         app.tap("trouble_hide")
-    if not app.place("turn"):
-        app.tap("call")
-    # Its last place, also if the buttons are hidden again by now.
-    box = app.look("turn")[0]
+    # Its last place, also if the buttons are hidden again by now. A window which has just started anew
+    # gives the button a place only once it is shown, until then both of its corners are 0, 0.
+    box = None
+    for _ in range(6):
+        found, state = app.look("turn")
+        if found and found[0] < found[2]:
+            box = found
+            if state == "V":
+                break
+        if app.place("stack") is None:
+            app.tap("call")
     if not check(box is not None, "the camera button is on the own picture"):
         raise Stop
     spot = middle(box)
@@ -875,7 +882,7 @@ def camera_on_the_own_picture(app):
         adb("shell", "input", "tap", *map(str, spot))
         if back := app.place("turn") is not None or not app.gone("turn"):
             break
-    check(back and app.told("flip") == turned, "the first tap there only brings them back")
+    check(back and app.told("flip") == turned, f"the first tap there only brings them back: {spot}")
     app.press("the next one turns the camera", "turn", "flip", at=spot)
 
 
