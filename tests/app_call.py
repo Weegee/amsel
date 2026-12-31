@@ -817,7 +817,15 @@ def camera_on_the_own_picture(app):
     if not check(box is not None, "the camera button is on the own picture"):
         raise Stop
     spot = middle(box)
-    check(app.gone("stack") and app.place("turn") is None, "the camera button on the own picture goes with the buttons")
+    # A card about the call holds the buttons. The sound of this test is one both sides send, so Amsel
+    # may take it for an echo: the card is closed, as a person would do it.
+    for _ in range(4):
+        if app.gone("stack"):
+            break
+        if close := app.place("trouble_hide"):
+            adb("shell", "input", "tap", *map(str, close))
+    check(app.place("stack") is None and app.place("turn") is None,
+          "the camera button on the own picture goes with the buttons")
     turned = app.told("flip")
     adb("shell", "input", "tap", *map(str, spot))
     check(app.place("turn") is not None and app.told("flip") == turned, "the first tap there only brings them back")
