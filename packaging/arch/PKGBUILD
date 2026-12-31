@@ -5,7 +5,7 @@
 # pinned below. prepare() fetches the crates (network), build() and check() run offline.
 
 pkgname=amsel
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc='One-to-one voice and video calls by link'
 arch=('x86_64')

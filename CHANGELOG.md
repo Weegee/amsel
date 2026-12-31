@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-31)
 
 - Fixed, security: a guest in Safari could send the first moments of a call without the end-to-end encryption, only with that of the connection (seen with WebKit for Linux; your side never showed them). Now nothing is sent before it runs. Update your own copy of the guest page, for this as for contacts and the waiting notice.
 - Contacts, a first version: `amsel contact add NAME` shows a code for the guest page on an iPhone home screen, `amsel call NAME` then notifies that phone. “Contacts” in the sidebar of the PC window does both, removes with “Undo” and says whether the notification left. The Android app has “Contacts” on the start page to add, call and remove them. Not tried on a real iPhone, see `docs/contacts.md`. Screen readers such as Orca now find and press the window’s buttons (not tried with Orca, see `docs/screen-reader.md`).
