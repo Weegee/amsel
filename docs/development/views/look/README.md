@@ -33,7 +33,7 @@ Die Schrift der Gastseite ist auf Latein (bis U+017F) und wenige Zeichen gekürz
 - `chosen-black.webp`, `chosen-dark.webp`: dieselben mit reinem Schwarz und ohne
 - `chosen-pc-tone-warm.webp`: das PC-Fenster
 
-Die Android-App ist so gebaut: [vorher und nachher](../android-look/README.md).
+Die Android-App ist so gebaut. Vorher-nachher-Bilder jeder Ansicht fehlen noch.
 
 ## Erste Runde (29.12.2026)
 

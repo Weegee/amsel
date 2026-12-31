@@ -74,7 +74,7 @@ Die Werte am Gerät sind noch nicht gemessen.
 
 ## Look
 
-Rules, colours and where they are in the code: [design.md](design.md). Pictures: [before and after](views/android-look/README.md).
+Rules, colours and where they are in the code: [design.md](design.md). Pictures of the choice: [look](views/look/README.md).
 
 ## Fonts
 
