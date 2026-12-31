@@ -248,6 +248,9 @@ run_test() {
         echo "BLOCKED  apk: the emulator did not start, see $out/emulator.log" >&2
         exit 3
     }
+    # On a busy computer the freshly booted system says “System UI isn't responding” in a dialog which
+    # covers the app. Its own crashes and hangs are still in the log, which tests/app_call.py reads.
+    adb shell settings put global hide_error_dialogs 1
 
     adb install "$signed" >/dev/null
     adb logcat -c
