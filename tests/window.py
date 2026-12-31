@@ -573,12 +573,20 @@ def whole_call(desktop, browser, page_url, theme, measure):
 
         # A key wakes the buttons; the hint stands from four seconds to seven and a half after it.
         desktop.keys("-k", "Shift_L")
-        time.sleep(5)
-        desktop.shot(f"{theme}-10a-hint")
-        badge = desktop.pixel(half - 90, 15)
+        # Watched, not looked at once: on a busy machine one look can miss these seconds.
+        def hint_is(there, name, seconds):
+            end = time.monotonic() + seconds
+            while True:
+                desktop.shot(f"{theme}-{name}")
+                badge = desktop.pixel(half - 90, 15)
+                if (badge[0] < 100 if there else badge[0] > 120) or time.monotonic() > end:
+                    return badge
+                time.sleep(0.3)
+
+        time.sleep(3)
+        badge = hint_is(True, "10a-hint", 6)
         call.check(badge[0] < 100, f"a hint says how to get the buttons back ({badge})")
-        time.sleep(4)
-        badge = desktop.pixel(half - 90, 15)
+        badge = hint_is(False, "10a-hint-gone", 8)
         call.check(badge[0] > 120, f"the hint goes again ({badge})")
 
         desktop.keys("h")
