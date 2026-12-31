@@ -17,11 +17,12 @@ unsafe extern "C" {
     fn FcConfigAppFontAddDir(config: *mut c_void, folder: *const c_char) -> c_int;
 }
 
-/// Beside an installed program in `share`, beside a built one in the folder of the sources.
+/// Beside an installed program in `share`, beside a built one in the folder of the sources: a test
+/// built by Cargo 1.101 lies seven folders below it.
 pub fn folder() -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?;
     let installed = program.parent()?.parent()?.join("share/amsel/fonts");
-    let sources = program.ancestors().skip(1).take(6).map(|above| above.join("fonts/font"));
+    let sources = program.ancestors().skip(1).take(7).map(|above| above.join("fonts/font"));
     std::iter::once(installed).chain(sources).find(|folder| folder.join("atkinson_400.ttf").is_file())
 }
 
