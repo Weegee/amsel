@@ -125,6 +125,9 @@ fn control(control: &Control, panel: &Panel, model: &Model) -> Node {
         Id::Add | Id::Take(_) => {
             node.enabled &= !model.servers.as_ref().is_some_and(|page| page.busy);
         }
+        Id::NewContact | Id::Ring(_) | Id::Forget(_) => {
+            node.enabled &= !model.contacts.as_ref().is_some_and(|page| page.busy);
+        }
         _ => {}
     }
     if let Some(label) = label(id, model) {

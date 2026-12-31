@@ -290,7 +290,7 @@ def contacts(desktop, theme):
         flag.unlink(missing_ok=True)
     (tools / "secret-tool-kept").write_text(KEYRING.replace("KEYS", str(keys)))
     (tools / "secret-tool").write_text(
-        f'#!/bin/sh\nif [ "$1" = store ]; then\n  [ -e {fails} ] && exit 1\n  [ -e {slow} ] && sleep 6\nfi\n'
+        f'#!/bin/sh\nif [ "$1" = store ]; then\n  [ -e {fails} ] && exit 1\n  [ -e {slow} ] && sleep 6\nfi\n[ "$1" = lookup ] && [ -e {slow} ] && sleep 6\n'
         f'exec {tools}/secret-tool-kept "$@"\n')
     for tool in ("secret-tool", "secret-tool-kept"):
         (tools / tool).chmod(0o755)
@@ -340,8 +340,23 @@ def contacts(desktop, theme):
     file.write_text("port=47000\ncontact=Anna\ncontact=Großmutter Margarethe\n")
     (keys / "Anna").write_text("north")
     (keys / "Großmutter Margarethe").write_text("south")
-    window()
+    process = window()
     desktop.shot(f"{theme}-contacts-list")
+    # A second Return while the keyring is asked for the call stays on “Call”, not on “New link”.
+    slow.touch()
+    desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab")
+    desktop.keys("-k", "Return")
+    desktop.shot(f"{theme}-contacts-calling")
+    desktop.keys("-k", "Return")
+    time.sleep(1)
+    call.check(process.poll() is None, "a second Return while the keyring is asked leaves the window")
+    slow.unlink()
+    # The keys are made up, so the call does not start and the window says why.
+    time.sleep(7)
+    desktop.shot(f"{theme}-contacts-unreadable")
+    process.terminate()
+    process.wait()
+    window()
     # From “Add contact” the keyboard goes around: the sidebar, then the buttons of the first one.
     desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab")
     desktop.keys("-k", "Return")

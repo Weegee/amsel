@@ -185,12 +185,7 @@ impl Stack<'_> {
         let at = Rect::new((right - w).round(), y.round(), w, h);
         let waits = self.model.servers.as_ref().is_some_and(|page| page.busy);
         if waits && matches!(id, Id::Add | Id::Take(_)) {
-            self.frame(id, at, at.h / 2.0, look, false);
-            let mut text = self.plain(word);
-            text.colour = self.pen.theme.unusable().1;
-            let x = (at.x + (at.w - self.pen.measure(&text).0) / 2.0).round();
-            self.line(x, at.middle().1, text);
-            self.control(id, at, true, tip);
+            self.locked(id, at, &word, look, tip);
         } else {
             self.button(id, at, &word, look, tip);
         }

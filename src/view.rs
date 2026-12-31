@@ -554,6 +554,20 @@ impl<'a> Stack<'a> {
         self.control(id, at, true, tip);
     }
 
+    /// A button while something runs: pale, and pressing it does nothing, but it keeps the keyboard.
+    /// Were it left out, the next Return would press whatever the keyboard moved to.
+    fn locked(&mut self, id: Id, at: Rect, word: &str, look: Look, tip: String) {
+        self.frame(id, at, at.h / 2.0, look, false);
+        let mut text = self.plain(word);
+        if look == Look::Suggested {
+            text = text.sized(1.0, 700);
+        }
+        text.colour = self.pen.theme.unusable().1;
+        let x = (at.x + (at.w - self.pen.measure(&text).0) / 2.0).round();
+        self.line(x, at.middle().1, text);
+        self.control(id, at, true, tip);
+    }
+
     /// Buttons side by side, each as wide as its word and the one which matters last; below each
     /// other, that one first, where there is no room for them.
     fn buttons(&mut self, list: Vec<(Id, String, Look, String)>, align: Align) {
@@ -2004,6 +2018,7 @@ mod tests {
         page
     }
 
+    /// The buttons look as they are, and the keyboard stays on the one which was pressed.
     #[test]
     fn no_contact_is_added_while_something_runs() {
         let pen = Pen::new(Theme::default());
@@ -2012,7 +2027,11 @@ mod tests {
             model.contacts = Some(contacts::Page { busy, ..book(0) });
             let scene = scene(&model, &pen, (960, 760));
             for id in [Id::NewContact, Id::Ring(0), Id::Forget(0)] {
-                assert_eq!(scene.control(id).expect("the button").enabled, !busy, "{id:?}");
+                let control = scene.control(id).expect("the button");
+                let pale = scene.panels.iter().flat_map(|panel| &panel.items).any(|item| {
+                    matches!(item, Item::Box { at, fill, .. } if *at == control.at && *fill == pen.theme.unusable().0)
+                });
+                assert_eq!((pale, scene.reachable().contains(&id)), (busy, true), "{id:?}");
             }
         }
     }
@@ -2417,6 +2436,9 @@ mod tests {
         add("servers", View::Servers, &|m| m.servers = Some(page(false)));
         add("servers, busy", View::Servers, &|m| m.servers = Some(page(true)));
         add("contacts", View::Contacts, &|m| m.contacts = Some(book(0)));
+        add("contacts, busy", View::Contacts, &|m| {
+            m.contacts = Some(contacts::Page { busy: true, ..book(0) });
+        });
         add("contacts, name", View::Contacts, &|m| m.contacts = Some(book(1)));
         add("contacts, code", View::Contacts, &|m| m.contacts = Some(book(3)));
         add("waiting, notified", View::Wait, &|m| {

@@ -122,15 +122,11 @@ impl Stack<'_> {
         let right = self.x + self.w - M;
         let at = Rect::new((right - call_w).round(), y.round(), call_w, high);
         let tip = fill(gettext("Call {}"), &[name]);
-        self.button(Id::Ring(n), at, &call, Look::Plain, tip);
+        let press = if busy { Stack::locked } else { Stack::button };
+        press(self, Id::Ring(n), at, &call, Look::Plain, tip);
         let at = Rect::new((at.x - XL - remove_w).round(), y.round(), remove_w, high);
         let tip = fill(gettext("Remove {}"), &[name]);
-        self.button(Id::Forget(n), at, &remove, Look::Destructive, tip);
-        if busy {
-            for control in self.controls.iter_mut().rev().take(2) {
-                control.enabled = false;
-            }
-        }
+        press(self, Id::Forget(n), at, &remove, Look::Destructive, tip);
         // The Tab key goes from left to right.
         let end = self.controls.len();
         self.controls.swap(end - 2, end - 1);
@@ -177,13 +173,16 @@ impl Stack<'_> {
             self.buttons(vec![undo], Align::Start);
         }
         self.space(L);
-        let add = (Id::NewContact, gettext("Add contact"), Look::Suggested, String::new());
-        self.buttons(vec![add], Align::End);
+        let word = gettext("Add contact");
         // What runs is finished first: its answer belongs to the list.
-        if page.busy
-            && let Some(control) = self.controls.last_mut()
-        {
-            control.enabled = false;
+        if page.busy {
+            let (w, h) = self.button_size(&word);
+            let at = Rect::new((self.x + self.w - w).round(), self.y, w, h);
+            self.locked(Id::NewContact, at, &word, Look::Suggested, String::new());
+            self.y += h;
+        } else {
+            let add = (Id::NewContact, word, Look::Suggested, String::new());
+            self.buttons(vec![add], Align::End);
         }
     }
 
