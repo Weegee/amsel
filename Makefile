@@ -5,7 +5,7 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # Release date of this version, so that the tarball does not depend on the day it is built.
 RELEASED = $(shell sed -n 's/^\#\# $(VERSION) (\(.*\))$$/\1/p' CHANGELOG.md)
 # What the release tarball holds. Not packaging/: its PKGBUILD pins the hash of this tarball.
-DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data firewall fonts po relay src tests/vectors web
+DIST_PATHS = Cargo.lock Cargo.toml CHANGELOG.md LICENSE Makefile README.de.md README.md core data docs/de/troubles.md docs/development/design.md docs/troubles.md firewall fonts po relay src tests/vectors web
 BINDIR = $(PREFIX)/bin
 FONTDIR = $(PREFIX)/share/amsel/fonts
 ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/apps
