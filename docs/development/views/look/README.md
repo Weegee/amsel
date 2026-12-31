@@ -1,14 +1,20 @@
 # Gemeinsames Erscheinungsbild
 
-## PC-Fenster für 0.7.0
+## Gewählt für 0.7.0
 
-- Wahl (2026-12-30): Variante B, Seitenleiste mit neutraler Auswahl, warme Farben: `chosen-pc-light.webp`, `chosen-pc-dark.webp` (vor der Wahl der dunklen Farben gezeichnet; es gelten die Werte in [design.md](../../design.md)).
-- Grund: Die bisherigen Ansichten wirkten durcheinander; mit der Leiste steht jedes Ziel an einem festen Ort, und Rosa bleibt dem einen Hauptknopf.
-- Nicht gewählt: Variante A, eine Leiste oben mit denselben Zielen.
+- Wahl (2026-12-30): am Handy Zeilen in Karten auf warm getöntem Grund mit dem Logo in der Mitte des Starts, im PC-Fenster Variante B, eine Seitenleiste mit neutraler Auswahl; dazu reines Schwarz als Schalter am Handy.
+- Grund: Die Ansichten davor wirkten durcheinander und nicht durchdacht. Am PC steht mit der Leiste jedes Ziel an einem festen Ort, und Rosa bleibt dem einen Hauptknopf.
+- Nicht gewählt am PC: Variante A, eine Leiste oben mit denselben Zielen.
 
-## Farben und Knöpfe
+Die Regeln und Farben daraus stehen in [design.md](../../design.md). `chosen-logo-mid.webp` zeigt die Anordnung des Starts noch auf neutralem Grund, und die Bilder des PC-Fensters entstanden vor der Wahl der dunklen Farben: Es gelten die Werte dort.
 
-Stand 2026-12-30: **gewählt ist B mit runden Knöpfen** (29.12.2026); im PC-Fenster sind Rosa, runde Knöpfe und das Wort „Prüfcode“ gebaut. Das Logo steht im PC-Fenster (vor und nach dem Anruf) und in der Android-App (Start, Warten, erster Schritt der Einführung), die Schrift dort noch nicht. Die Gastseite ist ganz umgestellt.
+| Hell | Dunkel | Reines Schwarz | Start | PC-Fenster | PC-Fenster dunkel |
+|---|---|---|---|---|---|
+| ![Hell](chosen-tone-warm.webp) | ![Dunkel](chosen-dark.webp) | ![Reines Schwarz](chosen-black.webp) | ![Start](chosen-logo-mid.webp) | ![PC-Fenster](chosen-pc-light.webp) | ![PC-Fenster dunkel](chosen-pc-dark.webp) |
+
+## Runde davor (2026-12-29)
+
+Gewählt war B mit runden Knöpfen. Logo, Schrift und das Wort „Prüfcode“ gelten weiter, die Ränder um Rosa und die Farben nicht mehr.
 
 Die Schrift der Gastseite ist auf Latein (bis U+017F) und wenige Zeichen gekürzt, alles andere zeigt die Systemschrift. Quelle: `ofl/atkinsonhyperlegible` in <https://github.com/google/fonts>, SIL OFL 1.1 ohne reservierten Namen, Lizenztext in `web/atkinson-licence.txt`. Je Schnitt neu erzeugen:
 

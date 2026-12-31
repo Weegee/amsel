@@ -220,7 +220,7 @@ impl Stack<'_> {
             Some(url) => {
                 self.says(fill(
                     gettext(
-                        "On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code.",
+                        "On the phone of {}, open Amsel from the home screen, tap “Contacts”, then “+”, and scan the code.",
                     ),
                     &[name],
                 ));

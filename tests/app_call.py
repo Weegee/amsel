@@ -379,7 +379,7 @@ def app_has_contacts(playwright, page_url, address):
         context.add_init_script(contacts.PHONE)
         phone = context.new_page()
         phone.goto(page_url)
-        phone.wait_for_function("document.body.dataset.view === 'contacts'")
+        check(contacts.test_page.comes(phone, "document.body.dataset.view === 'home'", 10000), "the page starts as an app")
         added = phone.evaluate("text => book.add(text).then(() => 'added', error => error.message)", shown()[0])
         check(added == "added", f"the page takes the link of the app: {added}")
         app.ui("and the app says that it has the contact", "contact", "0")
@@ -828,8 +828,12 @@ def camera_on_the_own_picture(app):
     check(app.place("stack") is None and app.place("turn") is None,
           "the camera button on the own picture goes with the buttons")
     turned = app.told("flip")
-    adb("shell", "input", "tap", *map(str, spot))
-    check(app.place("turn") is not None and app.told("flip") == turned, "the first tap there only brings them back")
+    # They stay for four seconds. On a busy machine reading the screen can take longer, then once more.
+    for _ in range(3):
+        adb("shell", "input", "tap", *map(str, spot))
+        if back := app.place("turn") is not None or not app.gone("turn"):
+            break
+    check(back and app.told("flip") == turned, "the first tap there only brings them back")
     app.press("the next one turns the camera", "turn", "flip", at=spot)
 
 

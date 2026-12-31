@@ -20,6 +20,7 @@ PHONE, DESKTOP = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
 SMALL = {"width": 320, "height": 568}
 PAGE = VIEWS.parents[3] / "web/index.html"
 BUILT_VIEWS = VIEWS.parent / "page"
+# Pictures are not kept for every width: the phone in both colours, the narrow one and the computer in light.
 # A made-up link with documentation addresses, as in tests/test_page.py.
 LINK = "BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEREREREREREREREREREREREREREREREREREREREREREEwAACAZxABiABDbgAAAAAAAAAAAAAAAGcQQ"
 # How each state of the real page comes about, with drawn people for camera and other side.
@@ -96,13 +97,17 @@ BUILT = {
     "explain": call(720, 1280) + "describe($('mute'));", "camera-off": call(720, 1280) + "await toggleCamera();",
     "details": call(1280, 720) + "more(true); await readValues();",
     "help": call(720, 1280) + "more(true); showPage('help');", "check-code": call(720, 1280) + "more(true, 'code');",
+    "settings": "history.pushState({ more: true }, ''); more(true);",
+    "settings-end": "history.pushState({ more: true }, ''); more(true); $('panel').scrollTop = 9999;",
+    "details-end": call(720, 1280) + "more(true); await readValues(); $('panel').scrollTop = 9999;",
+    "over-link": "end(T.ended); $('link').hidden = $('open').hidden = false;",
     "parts": call(720, 1280) + "signs.limited_by = 'network'; sign({ camera: 'gone' }); " + "examine(); more(true); await readValues(); $('parts').parentElement.open = true; $('parts').scrollIntoView();",
     "card": call(720, 1280) + "sign({ microphone: 'stopped' }); " + JUDGED,
     "card-camera": call(1280, 720) + "sign({ camera: 'blocked' }); " + JUDGED,
     "advanced": call(720, 1280) + ADVANCED, "advanced-card": call(720, 1280) + ADVANCED + "sign({ camera: 'black' }); " + JUDGED,
     "report": call(720, 1280) + "sign({ camera: 'busy' }); " + JUDGED + "$('cardNot').click();",
     "interrupted": call(720, 1280) + "broken = true; status();",
-    "blocked": "end(`${halted('devices', 'blocked')} ${T.blockedApple}`, true);", "ended": "end(T.ended);",
+    "blocked": "end(`${halted('devices', 'blocked')}\\n\\n${T.blockedApple}`, true);", "ended": "end(T.ended);",
     "outdated": "say(halted('page', 'outdated')); view('over');",
 }
 
@@ -144,7 +149,7 @@ COVERED = """() => {
   return faults;
 }"""
 
-MEASURE = """smallest => {
+MEASURE = """([smallest, least, whole]) => {
   const faults = [];
   const light = c => {
     const [r, g, b] = c.match(/[\\d.]+/g).slice(0, 3).map(v => v / 255)
@@ -158,21 +163,35 @@ MEASURE = """smallest => {
     }
     return matchMedia('(prefers-color-scheme: dark)').matches ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
   };
-  for (const e of document.querySelectorAll('p, dt, dd, button, h1, h2, h3, label, #tools span, #contactList .name')) {
+  // A control which carries its state in its shape: three to one against what is around it.
+  for (const e of document.querySelectorAll('.switch, .field')) {
+    if (!e.checkVisibility({ visibilityProperty: true })) continue;
+    const [a, b] = [light(getComputedStyle(e).borderColor), light(behind(e.parentElement))].sort((x, y) => y - x);
+    if ((a + 0.05) / (b + 0.05) < 3) faults.push(`outline under 3: ${e.id}`);
+  }
+  // At most one rose button, and no colour of text but those of the style sheet.
+  const rose = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document;
+  const main = [...rose.querySelectorAll('button')].filter(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    && getComputedStyle(e).backgroundColor === 'rgb(255, 145, 175)');
+  if (main.length > 1) faults.push(`${main.length} rose buttons: ${main.map(e => e.id)}`);
+  for (const e of document.querySelectorAll('p, dt, dd, button, h1, h2, h3, label, summary, select, small, #tools span, #contactList .name')) {
     if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.matches('.sr')) continue;
     const style = getComputedStyle(e), box = e.getBoundingClientRect(), name = e.textContent.slice(0, 30);
     if (parseFloat(style.fontSize) < smallest) faults.push(`text under ${smallest} px: ${name}`);
-    if (e.tagName === 'BUTTON' && (box.width < 44 || box.height < 44)) faults.push(`target under 44 px: ${name}`);
+    if (/^(BUTTON|SUMMARY|SELECT)$/.test(e.tagName) && (box.width < least || box.height < least)) faults.push(`target under ${least} px: ${name}`);
     const [a, b] = [light(style.color), light(behind(e))].sort((x, y) => y - x);
     if ((a + 0.05) / (b + 0.05) < 4.5) faults.push(`contrast under 4.5: ${name}`);
     if (box.left < 0 || box.right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1) faults.push(`cut off: ${name}`);
-    // The word under a round button stays in one piece, however large the text is.
-    if (e.matches('#tools span')) for (const word of e.textContent.matchAll(/\\S+/g)) {
-      const range = document.createRange();
-      range.setStart(e.firstChild, word.index);
-      range.setEnd(e.firstChild, word.index + word[0].length);
-      if (range.getClientRects().length > 1) faults.push(`word broken: ${word[0]}`);
-    }
+    // A word on a control stays in one piece, however large the text is.
+    const texts = e.closest('#reportShown') ? [] : [...e.childNodes].filter(node => node.nodeType === 3);
+    if (whole && e.matches('#tools span, button, h1, h2, h3, label, summary, small, dt, .name, .row *'))
+      for (const text of [...texts, ...[...e.querySelectorAll(':scope > span')].map(span => span.firstChild).filter(node => node?.nodeType === 3)])
+        for (const word of text.data.matchAll(/\\S+/g)) {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          if (range.getClientRects().length > 1) faults.push(`word broken: ${word[0]}`);
+        }
   }
   if (document.documentElement.scrollWidth > innerWidth) faults.push('wider than the screen');
   return faults;
@@ -200,19 +219,22 @@ BOOK = """window.amselContacts = {
     { id: 'b', name: 'Ben', last: null }, { id: 'c', name: 'Carla', last: null }],
   scan: () => new Promise(() => {}),
 };"""
+# The way from the start of the app to the list, once its rows are there.
+LIST = "$('contactsOpen').click(); await new Promise(done => setTimeout(done, 100)); "
 # The views of the contacts, opened without a link.
 CONTACTS = {
-    "contacts": "", "contact": "$('contactList').querySelector('button').click();",
-    "contact-edit": "$('contactList').querySelector('button').click(); $('edit').click();",
-    "contact-remove": "$('contactList').querySelector('button').click(); $('edit').click(); $('remove').click();",
-    "add": "openAdd();", "incoming": "showIncoming({ name: 'Anna', words: '', text: T.isCalling });",
+    "home": "", "contacts": LIST, "contact": LIST + "$('contactList').querySelector('button').click();",
+    "contact-edit": LIST + "$('contactList').querySelector('button').click(); $('edit').click();",
+    "contact-remove": LIST + "$('contactList').querySelector('button').click(); $('remove').click();",
+    "contacts-none": "book.list = async () => []; " + LIST, "app-link": "$('linkOpen').click();",
+    "add": LIST + "openAdd();", "incoming": "showIncoming({ name: 'Anna', words: '', text: T.isCalling });",
     # The one step of the introduction which the list has, and the steps of the backup.
-    "contacts-step": "", "backup": "await showBackup();",
-    "backup-save": "await showBackup(); backupStep('save'); $('backupWrong').textContent = T.passwordShort;",
-    "backup-ready": "await showBackup(); backupStep('ready');",
-    "backup-open": "await showBackup(); $('fileName').textContent = 'amsel-contacts-2026-12-30.txt'; backupStep('open');",
-    "backup-replace": "await showBackup(); $('replaceText').textContent = T.replaceAsk.replace('{names}', 'Anna, Ben'); "
-                      "backupStep('replace');",
+    "contacts-step": LIST,
+    "backup-other": LIST + "showBackup('other'); $('backupWrong').textContent = T.backupForeign;",
+    "backup-save": LIST + "showBackup('save');  $('backupWrong').textContent = T.passwordShort;",
+    "backup-ready": LIST + "showBackup('ready'); ",
+    "backup-open": LIST + "showBackup('open'); $('fileName').textContent = 'amsel-contacts-2026-12-30.txt'; ",
+    "backup-replace": LIST + "showBackup('replace'); $('replaceText').textContent = T.replaceAsk.replace('{names}', 'Anna, Ben');",
 }
 
 
@@ -268,9 +290,9 @@ def one_view(scheme, size, scale, lang, write):
                     state == "waiting-card"):
                 faults.append(f"built {state} {lang} {scheme} {size['width']} {scale} %: not the waiting screen")
             faults += [f"built {state} {lang} {scheme} {size['width']} {scale} %: {f}"
-                       for f in page.evaluate(MEASURE, 12) + page.evaluate(COVERED) + page.evaluate(FITS, size["width"])]
+                       for f in page.evaluate(MEASURE, [12, 48, True]) + page.evaluate(COVERED) + page.evaluate(FITS, size["width"])]
             # German at the usual text size: everything in light colours, three states also in dark.
-            wanted = scheme == "light" or size == PHONE and state in ("start", "ready", "details", *CONTACTS)
+            wanted = scheme == "light" or size == PHONE and state in ("start", "ready", "details", "settings", *CONTACTS)
             if write and lang == "de" and scale == 100 and wanted:
                 name = f"{state}-{size['width']}{'' if scheme == 'light' else '-dark'}.png"
                 page.screenshot(path=BUILT_VIEWS / name)
@@ -284,7 +306,7 @@ def one_view(scheme, size, scale, lang, write):
                 # The pictures show the list closed; its values are only measured when it is open.
                 page.evaluate("document.querySelector('#panel details').open = true")
                 faults += [f"built values {lang} {scheme} {size['width']} {scale} %: {f}"
-                           for f in page.evaluate(MEASURE, 12)]
+                           for f in page.evaluate(MEASURE, [12, 48, True])]
             page.close()
         context.close()
         browser.close()
@@ -309,7 +331,7 @@ def main(arguments):
                             page.goto(f"{(VIEWS / f'{variant}.html').as_uri()}?state={state}&lang={lang}")
                             page.add_style_tag(content=f"html {{ font-size: {scale}%; }}")
                             faults += [f"{variant} {state} {lang} {scheme} {size['width']} {scale} %: {f}"
-                                       for f in page.evaluate(MEASURE, 17)]
+                                       for f in page.evaluate(MEASURE, [17, 44, False])]
                         # All states on the phone in light colours; the two main ones also otherwise.
                         usual = scheme == "light" and size is PHONE
                         other = state in ("ready", "call") and (scheme == "light" or size is PHONE)

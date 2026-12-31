@@ -42,7 +42,7 @@ Der Bericht ist der des laufenden oder des letzten Anrufs. Er ist weg, sobald An
 
 ## Auf der Gastseite
 
-1. Tippe auf „Mehr“.
+1. Tippe auf „Mehr“, nach dem Anruf auf das Zahnrad oben rechts.
 2. Öffne „Problem melden“. Du siehst den ganzen Bericht.
 3. Tippe auf „An mein Gegenüber senden“. Der Bericht geht durch den laufenden Anruf, verschlüsselt wie Bild und Ton.
 4. Ist der Anruf vorbei, tippe stattdessen auf „Bericht teilen“ oder „Bericht sichern“.

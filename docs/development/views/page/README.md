@@ -1,6 +1,6 @@
-# Gastseite: die Anrufansicht
+# Gastseite: jede Ansicht
 
-Gebaut nach der Wahl des Nutzers vom 2026-12-26: runde Knöpfe auf dem Bild, die nach vier Sekunden verschwinden. Die Bilder hier stammen aus der echten Seite mit gezeichneten Personen (Name: Zustand, Breite, `-dark` für dunkel). Neu rendern und messen:
+Das Gespräch ist gebaut nach der Wahl des Nutzers vom 2026-12-26 (runde Knöpfe auf dem Bild, die nach vier Sekunden verschwinden), alles andere nach der vom 2026-12-30: [Gestaltung](../../design.md). Die Bilder hier stammen aus der echten Seite mit gezeichneten Personen (Name: Zustand, Breite, `-dark` für dunkel). Neu rendern und messen:
 
 ```
 tests/box.sh offline python3 tools/render-views.py
@@ -12,8 +12,18 @@ tests/box.sh offline python3 tools/render-views.py
 |---|---|---|---|---|---|
 | ![Start](start-390.png) | ![Vorschau](ready-390.png) | ![Gespräch](call-390.png) | ![Stumm](muted-390.png) | ![Erklärung](explain-390.png) | ![Mehr](details-390.png) |
 
+In der App auf dem Home-Bildschirm:
+
+| Start | Kontakte | Kontakt | Hinzufügen | Einstellungen | Reines Schwarz |
+|---|---|---|---|---|---|
+| ![Start](home-390.png) | ![Kontakte](contacts-390.png) | ![Kontakt](contact-390.png) | ![Hinzufügen](add-390.png) | ![Einstellungen](settings-390.png) | ![Reines Schwarz](contacts-390-dark.png) |
+
+So sahen die Ansichten vor dem Umbau aus: Commit `d2b1a28`, derselbe Ordner.
+
 ## Anders als im Entwurf
 
+- Der Start der App hat keinen rosa Knopf: Einen Link erzeugt nur das Programm, die Gastseite öffnet ihn.
+- Kontakte haben unten zusätzlich die Einführung, eine leere Liste zeigt „Kontakt hinzufügen“ als Hauptknopf.
 - Statt „Die andere Seite sieht, dass du stumm bist“ steht dort, dass sie dich nicht hört: Das Programm zeigt den Zustand nicht an.
 - „Nur Ton“ ist jetzt der Kameraschalter in der Vorschau.
 - Die Wahl des Lautsprechers erscheint nur, wo der Browser sie kann.

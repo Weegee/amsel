@@ -163,7 +163,7 @@ def main():
         page = context.new_page()
         page.on("console", lambda message: print(f"      page: {message.text[:150]}", flush=True))
         page.goto(url)
-        test_page.comes(page, "document.body.dataset.view === 'contacts' && !!navigator.serviceWorker.controller", 15000)
+        test_page.comes(page, "document.body.dataset.view === 'home' && !!navigator.serviceWorker.controller", 15000)
         check(page.evaluate("book.list()") == [], "the app on the home screen starts without contacts")
         add = """text => book.add(text).then(() => 'added', error => error.message)"""
 
@@ -189,6 +189,7 @@ def main():
         check(page.evaluate(add, link) == "muted", "without notifications nothing is added")
         page.evaluate("window.allowed = 'granted'")
         check(page.evaluate(add, link.replace("#pair=", "#")) == "link", "the link of a call adds nobody")
+        page.click("#contactsOpen")
         page.evaluate("openAdd()")
         # Longer than the phone waits for the last word of the program.
         slow.write_text("12")
@@ -207,7 +208,7 @@ def main():
         again = second.line("#pair=")
         leaving = context.new_page()
         leaving.goto(url)
-        test_page.comes(leaving, "document.body.dataset.view === 'contacts'", 10000)
+        test_page.comes(leaving, "document.body.dataset.view === 'home'", 10000)
         slow.write_text("3")
         leaving.evaluate("link => { book.add(link).catch(() => {}); }", again)
         while slow.exists() and second.process.poll() is None:
@@ -266,7 +267,7 @@ def main():
         check(gone.returncode == 0 and not any((home / "keys").iterdir()), "“--yes” removes the contact and its keys")
         page.goto("about:blank")
         page.goto(url)
-        test_page.comes(page, "document.body.dataset.view === 'contacts'", 10000)
+        test_page.comes(page, "document.body.dataset.view === 'home'", 10000)
         left = page.evaluate("""async () => {
           await book.remove((await book.list())[0].id);
           return new Promise(resolve => { indexedDB.open('amsel', 1).onsuccess = ({ target }) => {

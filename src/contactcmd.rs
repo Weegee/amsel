@@ -360,7 +360,7 @@ fn add(name: &str, page: &str, me: &str, addresses: &[IpAddr]) -> Result<bool> {
         out(url);
         note(&fill(
             gettext(
-                "On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code.",
+                "On the phone of {}, open Amsel from the home screen, tap “Contacts”, then “+”, and scan the code.",
             ),
             &[name],
         ));
