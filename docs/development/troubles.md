@@ -82,7 +82,9 @@ Der Gast darf im Datenkanal weitersprechen. Jede Nachricht ist wie ein Tonrahmen
 
 Für diese Nachrichten wurde `VERSION` nicht erhöht: Ein Programm ohne sie überhört sie, und die Seite nennt den Bericht dann nicht angekommen.
 
-Vom Bericht des Gastes behält das Programm nur, was auf der Liste steht (`Timeline::guest_sent`).
+Für den Austausch von selbst sagt das Programm mit dem Byte `5`, dass es Berichte nimmt. Der Gast schickt seinen dann mit `3` als letztem Teil, und das Programm antwortet mit dem eigenen. Teile eines Berichts, der von selbst geht, haben 50 ms Abstand; nur der letzte beim Auflegen geht ohne.
+
+Vom Bericht der Gegenseite behält jede Seite nur, was auf der Liste steht (`Timeline::other_sent`).
 
 ## Umgesetzt aus der Kaltlesung
 

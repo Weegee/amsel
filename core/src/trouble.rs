@@ -286,7 +286,7 @@ pub struct Timeline {
     began: Option<Instant>,
     entries: VecDeque<(Instant, Vec<(&'static str, Value)>)>,
     /// The report the guest has sent, cut down to what a report may hold.
-    guest: Option<Json>,
+    other: Option<Json>,
     /// This side has opened a link, so its report is the one of a guest.
     joined: bool,
 }
@@ -332,11 +332,12 @@ impl Timeline {
         self.note(&values);
     }
 
-    /// Keeps a report of the guest, and nothing of it which is not on the list: a guest can send
-    /// whatever it likes. False if it is none.
-    pub fn guest_sent(&mut self, report: &[u8]) -> bool {
+    /// Keeps a report of the other side, and nothing of it which is not on the list: whoever is
+    /// there can send whatever they like. False if it is none.
+    pub fn other_sent(&mut self, report: &[u8]) -> bool {
+        let side = if self.joined { "host" } else { "guest" };
         let Ok(sent) = serde_json::from_slice::<Json>(report) else { return false };
-        if sent["report"] != "amsel" || sent["side"] != "guest" {
+        if sent["report"] != "amsel" || sent["side"] != side {
             return false;
         }
         let entries = list(&sent["timeline"]);
@@ -358,15 +359,36 @@ impl Timeline {
             .collect();
         let calls: Vec<&Json> =
             list(&sent["calls"]).iter().filter(|c| c.as_str().is_some_and(is_name)).take(64).collect();
-        self.guest = Some(json!({
-            "report": "amsel", "format": 1, "side": "guest",
+        let mut kept = json!({
+            "report": "amsel", "format": 1, "side": side,
             "calls": calls, "made": sent["made"].as_u64(), "timeline": timeline,
-        }));
+        });
+        // A browser names none.
+        if let Some(version) = sent["version"].as_str().filter(|version| is_version(version)) {
+            kept["version"] = json!(version);
+        }
+        self.other = Some(kept);
         true
     }
 
-    /// The report of the program. Everything in it is a number, a flag or a word of the list.
+    /// The random name of the first connection of the call, once there was one.
+    pub fn call(&self) -> Option<&str> {
+        self.calls.first().map(String::as_str)
+    }
+
+    /// The report of this side and, under its name, the one of the other side if it has sent it.
     pub fn report(&self, version: &str) -> Json {
+        let mut report = self.own_report(version);
+        if let Some(other) = &self.other
+            && let Some(side) = other["side"].as_str()
+        {
+            report[side] = other.clone();
+        }
+        report
+    }
+
+    /// The report of this side. Everything in it is a number, a flag or a word of the list.
+    pub fn own_report(&self, version: &str) -> Json {
         let began = self.began.or(self.entries.front().map(|(at, _)| *at)).unwrap_or_else(Instant::now);
         let timeline: Vec<Json> = self
             .entries
@@ -386,20 +408,23 @@ impl Timeline {
             })
             .collect();
         let made = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let mut report = json!({
+        json!({
             "report": "amsel", "format": 1, "side": if self.joined { "guest" } else { "host" }, "version": version,
             "calls": self.calls, "made": made, "timeline": timeline,
-        });
-        if let Some(guest) = &self.guest {
-            report["guest"] = guest.clone();
-        }
-        report
+        })
     }
 }
 
 /// Whether this is a random name of a connection.
 fn is_name(name: &str) -> bool {
     name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Whether this is a version as Amsel writes it, such as 1.2.3: three short numbers, so that no
+/// address and no words get through.
+fn is_version(version: &str) -> bool {
+    let number = |part: &str| (1..=4).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
+    version.split('.').count() == 3 && version.split('.').all(number)
 }
 
 /// Whether a report may hold a value with this name.
@@ -553,10 +578,20 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_takes_the_report_of_a_host_only() {
+        let mut timeline = Timeline::default();
+        timeline.join();
+        let sent = |side: &str| json!({"report": "amsel", "side": side, "timeline": []}).to_string();
+        assert!(!timeline.other_sent(sent("guest").as_bytes()));
+        assert!(timeline.other_sent(sent("host").as_bytes()));
+        assert_eq!(timeline.report("0.0.0")["host"]["side"], "host");
+    }
+
+    #[test]
     fn a_report_of_the_guest_is_cut_down_to_the_list() {
         let mut timeline = Timeline::default();
         for junk in [&b""[..], b"{", b"[]", b"{\"report\":\"amsel\"}", &[b'['; 5000], b"\xff\xfe"] {
-            assert!(!timeline.guest_sent(junk));
+            assert!(!timeline.other_sent(junk));
         }
         assert!(timeline.report("0.0.0").get("guest").is_none());
         let mark = "\u{1b}[31mSECRET 192.0.2.7";
@@ -570,14 +605,29 @@ mod tests {
                 "made": 7, "timeline": timeline, mark: mark})
             .to_string()
         };
-        assert!(timeline.guest_sent(sent(&entries).as_bytes()));
+        assert!(timeline.other_sent(sent(&entries).as_bytes()));
         let report = timeline.report("0.0.0");
         assert!(!report.to_string().contains("SECRET"), "{report}");
         assert_eq!(report["guest"]["timeline"], json!([entries[0], {}]));
         assert_eq!(report["guest"]["calls"], json!(["0123456789abcdef"]));
         entries.resize(2 * Timeline::MOST, json!({"rtt_ms": 1}));
-        assert!(timeline.guest_sent(sent(&entries).as_bytes()));
+        assert!(timeline.other_sent(sent(&entries).as_bytes()));
         assert_eq!(list(&timeline.report("0.0.0")["guest"]["timeline"]).len(), Timeline::MOST);
+    }
+
+    #[test]
+    fn a_version_of_the_other_side_is_kept_only_as_a_version() {
+        let mut timeline = Timeline::default();
+        let mut kept = |version: Json| {
+            let sent = json!({"report": "amsel", "side": "guest", "version": version, "timeline": []});
+            assert!(timeline.other_sent(sent.to_string().as_bytes()));
+            timeline.report("0.0.0")["guest"].get("version").cloned()
+        };
+        assert_eq!(kept(json!("0.7.0")), Some(json!("0.7.0")));
+        for version in ["", "1.2", "192.0.2.7", "0.7.0 SECRET", "10000.0.0", "1..2"] {
+            assert_eq!(kept(json!(version)), None, "{version}");
+        }
+        assert_eq!(kept(json!(7)), None);
     }
 
     #[test]

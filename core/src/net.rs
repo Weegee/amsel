@@ -354,10 +354,16 @@ pub enum Happening {
     Failed(Trouble),
     /// What the bandwidth estimation allows for video, in kbit/s.
     Estimate(u32),
-    /// The guest has sent its report. What is in it is not checked yet.
-    Report(Vec<u8>),
+    /// The other side has sent its report: a guest because the person there chose to, or, with
+    /// `by_itself`, either side as part of the exchange. What is in it is not checked yet.
+    Report {
+        text: Vec<u8>,
+        by_itself: bool,
+    },
     /// Which devices of the other side are on.
     Theirs(Devices),
+    /// As a guest: the other side takes reports by itself, and has said so.
+    Collects,
     /// As a guest: the other side has our report.
     ReportArrived,
     /// Somebody who becomes a contact said this, see `pair.rs`.
@@ -475,7 +481,10 @@ struct Session {
 /// What a guest says after the agreement.
 #[derive(PartialEq, Debug)]
 enum Told {
-    Report(Vec<u8>),
+    Report {
+        text: Vec<u8>,
+        by_itself: bool,
+    },
     /// Which of its devices are on.
     Devices(Devices),
     /// Its picture stands still and a new connection shall help, although this one is alive.
@@ -515,6 +524,10 @@ const RENEWAL: Duration = Duration::from_secs(10);
 const REPORT: usize = 512 * 1024;
 /// Tells the guest that its report has arrived.
 const ARRIVED: [u8; 1] = [4];
+/// Tells the guest that this side exchanges reports. An older guest cannot open it and leaves it.
+const COLLECTS: [u8; 1] = [5];
+/// Between two parts of a report which goes by itself, so that picture and sound go first.
+const PART_PAUSE: Duration = Duration::from_millis(50);
 
 /// How far the key agreement of a session is. Pictures and sound need `Done`.
 enum Agreement {
@@ -534,8 +547,7 @@ struct Lanes {
     report_in: Opener,
     state_out: Sealer,
     state_in: Opener,
-    /// Only a guest sends a report.
-    report_out: Option<Sealer>,
+    report_out: Sealer,
 }
 
 impl Lanes {
@@ -548,7 +560,7 @@ impl Lanes {
             report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
             state_out: Sealer::new(&keys.host_state, sframe::HOST_STATE),
             state_in: Opener::new(&keys.guest_state, sframe::GUEST_STATE),
-            report_out: None,
+            report_out: Sealer::new(&keys.host_report, sframe::HOST_REPORT),
         }
     }
 
@@ -559,11 +571,10 @@ impl Lanes {
             video_out: Sealer::new(&keys.guest_video, sframe::GUEST_VIDEO),
             audio_in: Opener::new(&keys.host_audio, sframe::HOST_AUDIO),
             video_in: Opener::new(&keys.host_video, sframe::HOST_VIDEO),
-            // Nobody sends a report to a guest.
-            report_in: Opener::new(&keys.guest_report, sframe::GUEST_REPORT),
+            report_in: Opener::new(&keys.host_report, sframe::HOST_REPORT),
             state_out: Sealer::new(&keys.guest_state, sframe::GUEST_STATE),
             state_in: Opener::new(&keys.host_state, sframe::HOST_STATE),
-            report_out: Some(Sealer::new(&keys.guest_report, sframe::GUEST_REPORT)),
+            report_out: Sealer::new(&keys.guest_report, sframe::GUEST_REPORT),
         }
     }
 }
@@ -591,7 +602,8 @@ impl Session {
             return None;
         }
         self.report.extend(text);
-        (*kind == 0).then(|| Told::Report(std::mem::take(&mut self.report)))
+        let by_itself = *kind == 3;
+        (*kind == 0 || by_itself).then(|| Told::Report { text: std::mem::take(&mut self.report), by_itself })
     }
 
     fn secure(&self) -> bool {
@@ -703,6 +715,8 @@ pub struct Host {
     session: Option<Session>,
     /// As a guest: sealed parts of the own report which wait for room in the data channel.
     report_parts: VecDeque<Vec<u8>>,
+    /// Set while the waiting parts go by themselves: the next one is not due before this.
+    part_due: Option<Instant>,
     call: Option<Call>,
     /// ICE names of the guest already used, so that a recorded packet opens nothing again.
     used: HashSet<String>,
@@ -810,6 +824,7 @@ impl Host {
             certificate,
             session: None,
             report_parts: VecDeque::new(),
+            part_due: None,
             call: None,
             used: HashSet::new(),
             carried: (0, 0),
@@ -1615,6 +1630,13 @@ impl Host {
                     {
                         out.push(Happening::ReportArrived);
                     }
+                    Event::ChannelData(message)
+                        if message.id == s.channel
+                            && self.visit.is_some()
+                            && message.data.as_slice() == COLLECTS =>
+                    {
+                        out.push(Happening::Collects);
+                    }
                     Event::ChannelData(message) if message.id == s.channel && s.talk.is_some() => {
                         // Whatever cannot be opened is left aside.
                         if let Some(text) = s.talk.as_mut().and_then(|t| t.open(&message.data).ok()) {
@@ -1623,13 +1645,18 @@ impl Host {
                     }
                     Event::ChannelData(message) if message.id == s.channel && s.secure() => {
                         match s.told(&message.data) {
-                            Some(Told::Report(text)) => out.push(Happening::Report(text)),
-                            Some(Told::Renewal) => self.renewal = Some(Instant::now()),
+                            Some(Told::Report { text, by_itself }) => {
+                                out.push(Happening::Report { text, by_itself });
+                            }
+                            // Only a guest opens a new connection.
+                            Some(Told::Renewal) if self.visit.is_none() => {
+                                self.renewal = Some(Instant::now())
+                            }
                             Some(Told::Devices(devices)) => {
                                 s.listens = true;
                                 out.push(Happening::Theirs(devices));
                             }
-                            None => {}
+                            Some(Told::Renewal) | None => {}
                         }
                     }
                     Event::ChannelData(message) if message.id == s.channel => {
@@ -1800,29 +1827,55 @@ impl Host {
         }
     }
 
-    /// As a guest: seals this report in parts and queues them for the data channel. False if there
-    /// is no living connection or a report is still on its way out.
-    pub fn send_report(&mut self, text: &[u8]) -> bool {
-        if text.is_empty() || !self.report_parts.is_empty() {
+    /// Seals this report in parts and queues them for the data channel: a guest's because the
+    /// person there chose to, or, with `by_itself`, either side's as part of the exchange. False if
+    /// there is no living connection, or for one which goes by itself while another report is still
+    /// on its way out. One the person sends waits its turn behind that.
+    pub fn send_report(&mut self, text: &[u8], by_itself: bool) -> bool {
+        let idle = self.report_parts.is_empty();
+        if text.is_empty() || (by_itself && !idle) {
             return false;
         }
         let Some(s) = self.session.as_mut().filter(|s| s.secure()) else { return false };
         let Agreement::Done(lanes) = &mut s.keys else { return false };
-        let Some(sealer) = lanes.report_out.as_mut() else { return false };
+        let sealer = &mut lanes.report_out;
         let mut parts = VecDeque::new();
         for (at, chunk) in text.chunks(4000).enumerate() {
-            let kind = if (at + 1) * 4000 < text.len() { 1 } else { 0 };
+            let kind = if (at + 1) * 4000 < text.len() {
+                1
+            } else if by_itself {
+                3
+            } else {
+                0
+            };
             let Ok(part) = sealer.part(&[&[kind], chunk].concat()) else { return false };
             parts.push_back(part);
         }
-        self.report_parts = parts;
+        self.report_parts.append(&mut parts);
+        // Behind a report which goes by itself, the pauses of that one stay.
+        if idle {
+            self.part_due = by_itself.then(Instant::now);
+        }
         self.next = Instant::now();
         true
     }
 
-    /// As a guest: puts waiting parts of the own report into the data channel as far as it has room.
+    /// Sends what still waits of the own report without pauses: this side is about to hang up.
+    pub fn hurry_report(&mut self) {
+        self.part_due = None;
+        self.next = Instant::now();
+    }
+
+    /// Puts waiting parts of the own report into the data channel as far as it has room.
     fn flush_report(&mut self) {
         loop {
+            if let Some(due) = self.part_due
+                && !self.report_parts.is_empty()
+                && Instant::now() < due
+            {
+                self.next = self.next.min(due);
+                return;
+            }
             let Some(part) = self.report_parts.pop_front() else { return };
             let Some(s) = self.session.as_mut().filter(|s| s.secure()) else {
                 self.report_parts.clear();
@@ -1833,7 +1886,11 @@ impl Host {
                 return;
             };
             match channel.write(true, &part) {
-                Ok(true) => {}
+                Ok(true) => {
+                    if self.part_due.is_some() {
+                        self.part_due = Some(Instant::now() + PART_PAUSE);
+                    }
+                }
                 Ok(false) => {
                     self.report_parts.push_front(part);
                     // Full until the other side confirms something; no use in asking all the time.
@@ -1846,6 +1903,20 @@ impl Host {
                 }
             }
         }
+    }
+
+    /// Tells the guest that this side exchanges reports. False if that could not be said yet.
+    pub fn collect(&mut self) -> bool {
+        let Some(s) = self.session.as_mut().filter(|s| s.secure()) else { return false };
+        let Some(mut channel) = s.rtc.channel(s.channel) else { return false };
+        let said = matches!(channel.write(true, &COLLECTS), Ok(true));
+        self.next = Instant::now();
+        said
+    }
+
+    /// Whether parts of the own report still wait for the data channel.
+    pub fn report_waits(&self) -> bool {
+        !self.report_parts.is_empty()
     }
 
     /// Tells the guest that its report has arrived and could be read.
@@ -2239,7 +2310,7 @@ mod tests {
         connect(&mut host, &mut guest);
         let reports = |seen: &[Happening]| -> Vec<usize> {
             seen.iter()
-                .filter_map(|h| if let Happening::Report(r) = h { Some(r.len()) } else { None })
+                .filter_map(|h| if let Happening::Report { text: r, .. } = h { Some(r.len()) } else { None })
                 .collect()
         };
         // Noise and a repeated part leave the call and the report alone. The parts are small, since
@@ -2273,12 +2344,12 @@ mod tests {
         visit(&mut host, guest, |here, there| connected(here) && connected(there));
         // More parts than a data channel takes at once, so they go out over several rounds.
         let text = vec![b'x'; 50_000];
-        assert!(guest.send_report(&text));
+        assert!(guest.send_report(&text, false));
         let mut got = None;
         let mut answered = false;
         visit(&mut host, guest, |here, there| {
             if let Some(report) = here.iter().find_map(|h| match h {
-                Happening::Report(report) => Some(report),
+                Happening::Report { text, by_itself: false } => Some(text),
                 _ => None,
             }) {
                 got = Some(report.clone());
@@ -2290,8 +2361,46 @@ mod tests {
         assert!(!answered, "no answer before the host has read the report");
         host.report_arrived();
         visit(&mut host, guest, |_, there| there.iter().any(|h| matches!(h, Happening::ReportArrived)));
-        // Nobody sends a report to a guest: the host cannot send one.
-        assert!(!host.send_report(b"{}"));
+        // The exchange: the host says that it takes part, and both send by themselves.
+        assert!(host.collect());
+        visit(&mut host, guest, |_, there| there.iter().any(|h| matches!(h, Happening::Collects)));
+        assert!(host.send_report(&text, true));
+        let mut got = None;
+        visit(&mut host, guest, |_, there| {
+            got = got.take().or_else(|| {
+                there.iter().find_map(|h| match h {
+                    Happening::Report { text, by_itself: true } => Some(text.clone()),
+                    _ => None,
+                })
+            });
+            got.is_some()
+        });
+        assert_eq!(got.as_deref(), Some(&text[..]));
+        assert!(!host.report_waits());
+        // Parts of a report which goes by itself keep a distance, the last one of a call does not.
+        assert!(host.send_report(&text[..20_000], true));
+        host.drive().unwrap();
+        assert!(host.report_waits());
+        host.hurry_report();
+        host.drive().unwrap();
+        assert!(!host.report_waits());
+        // One the person sends waits behind one which goes by itself, and both arrive whole.
+        let (swapped, chosen) = (vec![b'a'; 20_000], vec![b'm'; 100]);
+        assert!(guest.send_report(&swapped, true));
+        assert!(guest.send_report(&chosen, false));
+        assert!(!guest.send_report(&chosen, true));
+        let mut got = Vec::new();
+        visit(&mut host, guest, |here, _| {
+            got = here
+                .iter()
+                .filter_map(|h| match h {
+                    Happening::Report { text, by_itself } => Some((text.clone(), *by_itself)),
+                    _ => None,
+                })
+                .collect();
+            got.len() == 2
+        });
+        assert_eq!(got, [(swapped, true), (chosen, false)]);
     }
 
     #[test]

@@ -114,6 +114,18 @@ Die Regel von Amsel wieder entfernen; vor dem Deinstallieren von Amsel.
 .SS amsel report
 Einen Bericht über den laufenden Anruf ausgeben, ohne Link, Schlüssel und Adressen.
 Das geht, solange der Anruf oder sein Fenster offen ist; ist Amsel beendet, ist der Bericht weg.
+.TP
+.B \-\-saved
+Die Berichte beider Seiten auflisten, die Anrufe auf diesem Rechner hinterlassen haben.
+.TP
+.B \-\-delete
+Sie nach Rückfrage löschen.
+.TP
+.BR \-y ", " \-\-yes
+Mit \-\-delete, ohne Rückfrage.
+.TP
+.BR \-n ", " \-\-dry\-run
+Mit \-\-delete, nur sagen, was gelöscht würde.
 .SS amsel log
 Anzeigen, wo das Debug\-Log liegt und wie groß es ist.
 .TP
@@ -155,6 +167,9 @@ sendet ein Testbild.
 .TP
 .B \-\-no\-window
 Ohne Fenster laufen, für Tests und Skripte.
+.TP
+.B \-\-no\-reports
+Bei diesem Anruf keine Berichte von selbst senden und speichern.
 .TP
 .B \-\-software
 Ohne Grafikchip kodieren und dekodieren.

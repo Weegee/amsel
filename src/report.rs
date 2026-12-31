@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The report of a running call. The call keeps its last minutes in memory only and hands them to
-//! `amsel report` through a socket which nobody but the same user can open. Nothing is sent
-//! anywhere. What may be in a report is decided in core/src/trouble.rs.
+//! `amsel report` through a socket which nobody but the same user can open. This socket sends
+//! nothing anywhere; the exchange with the other side is `core/src/records.rs`. What may be in a report is decided in core/src/trouble.rs.
 
 use std::fs::{self, DirBuilder};
 use std::io::{Read, Write};

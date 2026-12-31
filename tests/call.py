@@ -25,6 +25,7 @@ import http.server
 import ipaddress
 import json
 import os
+import shutil
 import pathlib
 import re
 import signal
@@ -464,6 +465,50 @@ def caller_hangs_up(guests, url_page, size):
         page.context.close()
     finally:
         amsel.stop()
+
+
+def kept_reports(guests, page_url, size):
+    """Both reports lie with the host, also after a hard end; whoever says no sends and gets none."""
+    before = os.environ.get("XDG_STATE_HOME")
+    off = "try { localStorage.setItem('amsel-reports', 'off'); } catch {}"
+    try:
+        for who, script, extra in (("", None, ()), ("the guest", off, ()), ("the host", None, ("--no-reports",))):
+            state = pathlib.Path(tempfile.mkdtemp())
+            os.environ["XDG_STATE_HOME"] = str(state)
+            amsel = Amsel(page_url, size, extra=extra)
+            try:
+                page = guests.open(amsel.link(), script)
+                if not until(page, mark(page, "connected"), 15) or not amsel.event("connected", 5):
+                    check(False, "connected for the reports which are kept")
+                    raise Stop
+                page.wait_for_timeout(9000)
+                # A hard end: nothing is left to be written afterwards.
+                amsel.process.kill()
+                amsel.process.wait()
+                files = list((state / "amsel" / "reports").glob("*.json"))
+                text = files[0].read_text() if len(files) == 1 else "{}"
+                kept, told = json.loads(text), page.evaluate("hostReport?.side === 'host'")
+                if who == "the host":
+                    check(not files and not told, "with --no-reports nothing is kept and the guest gets none")
+                    check(not page.evaluate("Boolean(pc?.collects)"), "and the guest is not asked for one")
+                    continue
+                check(kept.get("side") == "host" and bool(kept.get("timeline")), f"the host keeps one record{who and ', also if the guest says no'}")
+                check(not PRIVATE.search(text) and not any(a in text for a in ADDRESSES), "the record holds nothing private")
+                if who:
+                    check("guest" not in kept and not told, "a guest who says no sends no report and gets none")
+                else:
+                    check(bool(kept.get("guest", {}).get("timeline")), "the record holds the report of the guest, after a hard end as well")
+                    check(told, "the guest has the report of the host")
+                    check("host" in page.evaluate("makeReport()"), "and “Report a problem” holds both")
+            finally:
+                amsel.stop()
+                page.context.close()
+                shutil.rmtree(state, ignore_errors=True)
+    finally:
+        if before is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = before
 
 
 def late_worker(guests, page_url, size):
@@ -1251,6 +1296,8 @@ def run(playwright, name, page_url, runs=1, plain=False):
             summarize(OUT / f"{name}.runs.json", found)
         else:
             caller_hangs_up(guests, page_url, case["size"])
+            if case["extra"]:
+                kept_reports(guests, page_url, case["size"])
             if kind == "webkit":
                 late_worker(guests, page_url, case["size"])
                 without_encryption(playwright, page_url)

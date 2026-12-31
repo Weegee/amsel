@@ -1598,10 +1598,10 @@ msgstr ""
 
 msgid ""
 "The report holds no link, key, check code, address, name, picture or sound. "
-"Nothing was sent."
+"This command sent nothing."
 msgstr ""
 "Der Bericht enthält weder Link noch Schlüssel, Prüfcode, Adressen, Namen, "
-"Bild oder Ton. Es wurde nichts verschickt."
+"Bild oder Ton. Dieser Befehl hat nichts verschickt."
 
 msgid "Save a report of the running call, without link, keys or addresses:"
 msgstr ""
@@ -2189,3 +2189,45 @@ msgstr "All das in einem Fenster:"
 
 msgid "The attempt before has not ended yet. If the desktop asks for the password of the keyring, answer it, then choose “Show code” again."
 msgstr "Der vorige Versuch ist noch nicht beendet. Fragt der Desktop nach dem Passwort des Schlüsselbunds, gib es ein und wähle dann erneut „Code zeigen“."
+
+msgid "Send and keep no reports of this call by itself"
+msgstr "Bei diesem Anruf keine Berichte von selbst senden und speichern"
+
+msgid "“report”: list the reports which calls have left here"
+msgstr "„report“: Berichte auflisten, die Anrufe hier hinterlassen haben"
+
+msgid "“report”: delete them, after asking"
+msgstr "„report“: sie nach Rückfrage löschen"
+
+msgid "“report --delete” without asking"
+msgstr "„report --delete“ ohne Rückfrage"
+
+msgid "“report --delete”: only say what it would delete"
+msgstr "„report --delete“: nur sagen, was gelöscht würde"
+
+msgid "Exchange call reports (no picture, sound or addresses)"
+msgstr "Anrufberichte austauschen (ohne Bild, Ton, Adressen)"
+
+msgid "--yes and --dry-run belong to “amsel report --delete”."
+msgstr "--yes und --dry-run gehören zu „amsel report --delete“."
+
+msgid "There is no home folder, so there are no saved reports."
+msgstr "Ohne persönlichen Ordner gibt es keine gespeicherten Berichte."
+
+msgid "There are no saved reports in {}."
+msgstr "In {} sind keine Berichte gespeichert."
+
+msgid "One file per call, kept for 14 days. “amsel report --delete” removes them."
+msgstr "Eine Datei je Anruf, 14 Tage lang aufbewahrt. „amsel report --delete“ entfernt sie."
+
+msgid "Would delete {} saved reports in {}."
+msgstr "Würde {} gespeicherte Berichte in {} löschen."
+
+msgid "Delete {} saved reports in {}? [y/N]"
+msgstr "{} gespeicherte Berichte in {} löschen? [j/N]"
+
+msgid "Deleted {} saved reports in {}."
+msgstr "{} gespeicherte Berichte in {} gelöscht."
+
+msgid "Both sides exchange technical reports of this call; --no-reports turns that off."
+msgstr "Beide Seiten tauschen technische Berichte dieses Anrufs aus; --no-reports schaltet das ab."

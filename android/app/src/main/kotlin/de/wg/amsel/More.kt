@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewStub
 import android.view.WindowInsets
+import android.widget.CompoundButton
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -89,6 +90,15 @@ class More(private val activity: MainActivity) {
             if (log.isEmpty()) said(R.string.log_empty) else Shared.send(activity, Shared.LOG, log)
         }
         on(R.id.log_delete) { askToDelete() }
+        activity.findViewById<CompoundButton>(R.id.keep_reports).run {
+            isChecked = Records.exchange(activity)
+            setOnCheckedChangeListener { _, on -> Records.setExchange(activity, on) }
+        }
+        on(R.id.records_share) {
+            val records = Records.all(activity)
+            if (records.isEmpty()) said(R.string.records_empty) else Shared.send(activity, Shared.RECORDS, records)
+        }
+        on(R.id.records_delete) { askToDeleteRecords() }
         on(R.id.trouble_hide) { Call.hideCard() }
         on(R.id.trouble_remedy) {
             Call.switchCamera()
@@ -241,6 +251,18 @@ class More(private val activity: MainActivity) {
                 Journal.delete(activity)
                 said(R.string.log_deleted)
                 Call.seen("log\tdeleted")
+            }
+            .show()
+    }
+
+    private fun askToDeleteRecords() {
+        AlertDialog.Builder(activity)
+            .setMessage(R.string.delete_records_question)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                Records.delete(activity)
+                said(R.string.records_deleted)
+                Call.seen("records\tdeleted")
             }
             .show()
     }

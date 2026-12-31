@@ -26,6 +26,8 @@ pub const GUEST_REPORT: u8 = 4;
 /// Which devices are off, told by each side.
 pub const GUEST_STATE: u8 = 5;
 pub const HOST_STATE: u8 = 6;
+/// The report of the host, which only a guest reads.
+pub const HOST_REPORT: u8 = 7;
 /// Clear bytes of the first slice: its header, the kind of slice and the parameter set it uses.
 const CLEAR: usize = 3;
 

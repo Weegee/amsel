@@ -292,7 +292,7 @@
     <string name="report_sent">✅ Dein Gegenüber hat den Bericht jetzt.</string>
     <string name="report_unsent">Der Bericht kam nicht an. Gib ihn mit dem Knopf darüber weiter.</string>
     <string name="report_none">Seit Amsel läuft, gab es noch keinen Anruf.</string>
-    <string name="report_note">Bericht und Protokoll enthalten Zahlen und Stichworte zu Anrufen: keinen Link, Schlüssel und keine Adresse, nichts Gesagtes oder Gezeigtes. Sie verlassen das Handy nur dorthin, wohin du sie schickst.</string>
+    <string name="report_note">Bericht und Protokoll enthalten Zahlen und Stichworte zu Anrufen: keinen Link, Schlüssel und keine Adresse, nichts Gesagtes oder Gezeigtes. Sie verlassen das Handy dorthin, wohin du sie schickst; mit Anrufberichten bekommt auch die Gegenseite den Bericht dieser Seite.</string>
     <string name="share_log">Protokoll teilen</string>
     <string name="delete_log">Protokoll löschen</string>
     <string name="delete_log_question">Das Protokoll löschen?</string>
@@ -323,4 +323,10 @@
     <string name="update_no_room">Für das Update ist nicht genug Speicher frei. Deine Version bleibt.</string>
     <string name="update_refused">Android hat das Update abgelehnt. Die Datei wurde nicht installiert, deine bisherige App bleibt.</string>
     <string name="update_foreign">Die Datei stammt nicht von Amsel. Sie wurde nicht installiert, deine bisherige App bleibt.</string>
+    <string name="exchange_reports">Anrufberichte austauschen (ohne Bild, Ton, Adressen)</string>
+    <string name="share_records">Anrufberichte teilen</string>
+    <string name="delete_records">Anrufberichte löschen</string>
+    <string name="delete_records_question">Alle gespeicherten Anrufberichte löschen?</string>
+    <string name="records_deleted">Die Anrufberichte sind gelöscht.</string>
+    <string name="records_empty">Es sind keine Anrufberichte gespeichert.</string>
 </resources>

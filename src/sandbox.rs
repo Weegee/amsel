@@ -29,6 +29,8 @@ pub struct Needs {
     pub window: bool,
     /// The folder of the debug log, which is rotated in it.
     pub log: Option<PathBuf>,
+    /// Where the reports of both sides of a call are kept.
+    pub records: Option<PathBuf>,
     /// The settings file, where the window may change the guest page: this file alone, which has
     /// to exist, is read and written.
     pub settings: Option<PathBuf>,
@@ -97,6 +99,10 @@ fn restrict(needs: &Needs) -> Result<RulesetStatus> {
     let mut writable: Vec<PathBuf> = ["/dev/dri", "/dev/null"].map(PathBuf::from).into();
     writable.extend(needs.cameras.iter().cloned());
     writable.extend(needs.log.clone());
+    if let Some(records) = &needs.records {
+        let _ = std::fs::create_dir_all(records);
+        writable.push(records.clone());
+    }
     let mut caches = vec!["gstreamer-1.0", "mesa_shader_cache"];
     let mut connect = Vec::new();
     if needs.window {

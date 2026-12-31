@@ -81,6 +81,8 @@ pub enum Id {
     /// A line of the open list.
     Choice(usize),
     Noise,
+    /// Whether reports are exchanged and kept.
+    Reports,
     Always,
     Hint,
     /// How the call is doing, and what happened.
@@ -221,6 +223,8 @@ pub struct Model {
     pub corner: usize,
     /// Background noise is removed from the own microphone.
     pub remove_noise: bool,
+    /// Reports are exchanged with the other side and kept.
+    pub exchange: bool,
     pub always: bool,
     pub hint: bool,
     /// The buttons and what belongs to them are there.
@@ -1061,6 +1065,15 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 let buttons = if shows && n + 1 == count { vec![show] } else { Vec::new() };
                 stack.notice(Some(mood), words, buttons);
             }
+            // Last, so that the way of the keyboard through what is above stays the same.
+            stack.space(L);
+            let word = gettext("Exchange call reports (no picture, sound or addresses)");
+            // As wide as the link above it.
+            let (x, w) = (stack.x, stack.w);
+            stack.w = (pen.letter * COLUMN).min(w).round();
+            stack.x = (x + (w - stack.w) / 2.0).round();
+            stack.group(None, vec![Line::new(Id::Reports, word, End::Switch(model.exchange))]);
+            (stack.x, stack.w) = (x, w);
         }
         View::Ring => {
             // On a window too low for all of it the own picture gives way, then the last line.
@@ -1967,6 +1980,7 @@ mod tests {
             swapped: false,
             corner: 3,
             remove_noise: true,
+            exchange: true,
             always: false,
             hint: true,
             chrome: true,
@@ -2664,6 +2678,8 @@ mod tests {
                             | Id::Invite
                             | Id::Settings
                             | Id::Contacts
+                            // A switch in a row, not a button.
+                            | Id::Reports
                     ) {
                         continue;
                     }

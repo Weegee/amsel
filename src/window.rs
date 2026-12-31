@@ -193,8 +193,11 @@ pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> E
     let font = Font::chosen(|name| std::env::var_os(name));
     // Before any library starts a thread, which would keep the rights it was born with. The
     // connections to the desktop, to PipeWire and to the GPU are made right after.
+    let conf = page::settings_file(|name| std::env::var_os(name));
     let restricted = sandbox::files(&sandbox::Needs {
-        settings: options.page_file.clone(),
+        // One file for both.
+        settings: options.page_file.clone().or_else(|| conf.clone()),
+        records: crate::records_folder(),
         cameras: devices.clone(),
         translations: locale_dir(),
         window: true,
@@ -277,6 +280,8 @@ fn window(
     app.model.firewall_later =
         firewall::remembered(firewall::LATER) || options.firewall.is_some_and(|found| found.assumed);
     app.settings = options.page_file.clone();
+    app.conf = page::settings_file(|name| std::env::var_os(name));
+    app.model.exchange = options.exchange;
     app.model.guest = app.settings.is_some().then(view::Guest::default);
     app.tell_pasted = Some(tell.clone());
     app.gate = gate;
@@ -442,6 +447,7 @@ fn record(command: &Command) {
         Command::ChooseMicrophone(node) => ("microphone.chosen", None, node.as_deref()),
         Command::ChooseSpeaker(node) => ("speaker.chosen", None, node.as_deref()),
         Command::RemoveNoise(on) => ("noise.removal", Some(*on), None),
+        Command::Exchange(on) => ("report.exchange", Some(*on), None),
         Command::Report(_) => ("report", None, None),
     };
     tracing::info!(target: "amsel::window", reason = name, on, device, "command");
@@ -462,6 +468,8 @@ fn remember(name: &str, there: bool) {
 pub struct App {
     /// The settings file, where the guest page may be changed here.
     settings: Option<PathBuf>,
+    /// The settings file for what else is chosen here; None without a home folder.
+    conf: Option<PathBuf>,
     tell_pasted: Option<Sender<Notice>>,
     // First, so that the sink is gone before the connection it draws through.
     /// Only a window with a call has pictures.
@@ -572,6 +580,7 @@ impl App {
             corner: 3,
             // On unless the person switched it off; the file marks that.
             remove_noise: !there("keep-noise"),
+            exchange: true,
             always: there("always-show"),
             hint: !there("no-hint"),
             chrome: true,
@@ -618,6 +627,7 @@ impl App {
             gate: None,
             desk: None,
             settings: None,
+            conf: None,
             tell_pasted: None,
             liked: 0.0,
             reach: Reach::default(),
@@ -673,6 +683,7 @@ impl App {
         };
         let mut settings = options.settings(source, true);
         settings.remove_noise = self.model.remove_noise;
+        settings.exchange = self.model.exchange;
         let mut relay = Relay(options.printer(), tell.clone(), None);
         let rung = tell.clone();
         relay.0.heard = Some(Box::new(move |good, text| drop(rung.send(Notice::Rung(good, text)))));
@@ -1421,6 +1432,13 @@ impl App {
                 self.model.remove_noise = !self.model.remove_noise;
                 remember("keep-noise", !self.model.remove_noise);
                 self.send(Command::RemoveNoise(self.model.remove_noise));
+            }
+            Id::Reports => {
+                self.model.exchange = !self.model.exchange;
+                if let Some(file) = &self.conf {
+                    let _ = page::save_reports(file, self.model.exchange);
+                }
+                self.send(Command::Exchange(self.model.exchange));
             }
             Id::Always => {
                 self.model.always = !self.model.always;

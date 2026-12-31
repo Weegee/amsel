@@ -193,6 +193,11 @@ struct Wish {
     ways: String,
     /// One line per contact: name, tab, what `contact::Saved::text` gave.
     contacts: String,
+    /// Where the reports of both sides are kept, and whether they are exchanged.
+    records: String,
+    exchange: bool,
+    /// The version of the app, which its reports name; the native crate has none.
+    version: String,
 }
 
 fn run(wish: &Wish) -> Result<String> {
@@ -229,6 +234,9 @@ fn run(wish: &Wish) -> Result<String> {
         meet: RefCell::new(meet),
         contacts: RefCell::new(callers),
         timeline: current.timeline.clone(),
+        records: (!wish.records.is_empty()).then(|| wish.records.clone().into()),
+        exchange: wish.exchange,
+        version: wish.version.clone(),
     };
     let mut phone = Phone {
         windows: windows().context("no surface")?,
@@ -373,6 +381,9 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
     port: jint,
     ways: JString,
     contacts: JString,
+    records: JString,
+    exchange: jboolean,
+    version: JString,
 ) -> jstring {
     let wish = Wish {
         link: text(&mut env, &link),
@@ -382,6 +393,9 @@ pub extern "system" fn Java_de_wg_amsel_Core_run(
         port: u16::try_from(port).unwrap_or(0),
         ways: text(&mut env, &ways),
         contacts: text(&mut env, &contacts),
+        records: text(&mut env, &records),
+        exchange: exchange != 0,
+        version: text(&mut env, &version),
     };
     let last = run(&wish).unwrap_or_else(|e| {
         // The cause is for the tests alone: it may name an address, so the app neither shows nor logs it.
@@ -417,6 +431,7 @@ pub extern "system" fn Java_de_wg_amsel_Core_command(mut env: JNIEnv, _: JObject
     let command = match said.split_once('\t').unwrap_or((&said, "")) {
         ("accept", _) => Command::Accept,
         ("hang-up", _) => Command::HangUp,
+        ("exchange", on) => Command::Exchange(on == "on"),
         ("microphone", on) => Command::Microphone(on == "on"),
         ("camera", on) => Command::Camera(on == "on"),
         ("choose-camera", id) => Command::ChooseCamera(id.into()),

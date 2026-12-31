@@ -55,7 +55,27 @@ Dein Gegenüber bekommt mit `amsel report` beide Berichte; der des Gastes steht 
 - Was schiefging, was Amsel versucht hat und ob es half.
 - Die Art von Browser, System und Netz, zum Beispiel „firefox“, „wlan“, „tunnel“ (ein VPN) oder „internet-v6“.
 
-Nie darin: Link, Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton. Von selbst wird nichts verschickt.
+Nie darin: Link, Schlüssel, Prüfcode, Adressen, Namen, Bild oder Ton.
+
+Alle Felder: `report` („amsel“), `format`, `side` (`host` oder `guest`), `version` (nicht vom Browser), `calls`, `made` (Zeit), `timeline` mit `at` (Sekunden) und diesen Werten: `path`, `camera`, `microphone`, `output`, `picture_in`, `picture_out`, `online`, `visible`, `battery`, `limited_by`, `height_out`, `fps_out`, `height_in`, `fps_in`, `kbit_out`, `kbit_in`, `rtt_ms`, `loss_out`, `loss_in`, `gaps`, `estimate_kbit`, `refused`, `decoder`, `audio_delay_ms`, `way`, `interface`, `vpn`, `network`, `router`, `server`, `stun`, `trouble`, `step`, `do`, `helped`, `reason`, `encoder`, `browser`, `browser_version`, `system`, `echo`, `overdriven`, `microphone_choice`, `speaker_choice`, `sound_system`.
+
+## Anrufberichte beider Seiten
+
+Bis Amsel 1.0.0 schicken sich beide Seiten ihren Bericht während des Anrufs und beim Auflegen. Ab 1.0.0 ist das aus, bis du es einschaltest. Deine Wahl bleibt bei Updates erhalten.
+
+- Dein Rechner und die App speichern je Anruf eine Datei mit beiden Berichten, 14 Tage lang und höchstens 10 MiB.
+- Ein Browser speichert nichts: Sein Bericht liegt bei der Person, die den Link erstellt hat.
+- Ausschalten vor dem Beitritt oder beim Warten: „Anrufberichte austauschen“. In der App auch unter „Mehr“. Am Rechner auch `reports=off` unter `[call]` in `~/.config/amsel/amsel.conf`, oder `--no-reports` für einen Anruf.
+- Wer es ausschaltet, sendet nichts. Ein Gast bekommt dann auch keinen Bericht. Wer selbst einlädt, speichert dann auch keinen.
+
+Am Rechner die Dateien auflisten oder löschen:
+
+```bash
+amsel report --saved
+amsel report --delete
+```
+
+In der App: „Mehr“, „Wie es dem Anruf geht“, dann „Anrufberichte teilen“ oder „Anrufberichte löschen“.
 
 ## „XDG_RUNTIME_DIR ist nicht gesetzt“
 

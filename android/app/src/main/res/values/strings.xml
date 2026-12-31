@@ -296,7 +296,7 @@
     <string name="report_sent">✅ The other side has your report now.</string>
     <string name="report_unsent">The report did not arrive. Pass it on with the button above.</string>
     <string name="report_none">There has been no call since Amsel started.</string>
-    <string name="report_note">Report and log hold numbers and words about calls: no link, key or address, nothing said or shown. They leave the phone only where you send them.</string>
+    <string name="report_note">Report and log hold numbers and words about calls: no link, key or address, nothing said or shown. They leave the phone where you send them; with call reports on, the other side also gets this side’s report.</string>
     <string name="share_log">Share log</string>
     <string name="delete_log">Delete log</string>
     <string name="delete_log_question">Delete the log?</string>
@@ -330,4 +330,10 @@
     <string name="update_no_room">There is not enough free space for the update. Your version stays.</string>
     <string name="update_refused">Android refused the update. The file was not installed, your version stays.</string>
     <string name="update_foreign">This file is not from Amsel. It was not installed, your version stays.</string>
+    <string name="exchange_reports">Exchange call reports (no picture, sound or addresses)</string>
+    <string name="share_records">Share call reports</string>
+    <string name="delete_records">Delete call reports</string>
+    <string name="delete_records_question">Delete all saved call reports?</string>
+    <string name="records_deleted">The call reports are deleted.</string>
+    <string name="records_empty">No call reports are saved.</string>
 </resources>
