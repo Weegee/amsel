@@ -241,6 +241,29 @@ impl Stack<'_> {
     }
 }
 
+/// Moves what does not fit into `room` below the edge, with a bar which says so.
+pub(super) fn scrolling(
+    model: &Model,
+    pen: &Pen,
+    window: Rect,
+    room: Rect,
+    stack: &mut Stack,
+    scene: &mut Scene,
+) {
+    let tall = stack.y - room.y;
+    scene.likes = (tall + room.y).min(TALL);
+    scene.scroll[0] = (tall - room.h).max(0.0);
+    let scroll = model.scroll[0].clamp(0.0, scene.scroll[0]).round();
+    stack.shift(0.0, -scroll);
+    if scene.scroll[0] > 0.0 {
+        let length = (room.h * room.h / tall).max(24.0);
+        let y = room.y + (room.h - length) * scroll / scene.scroll[0];
+        let at = Rect::new(window.w - 9.0, y, 6.0, length);
+        let fill = faint(pen.theme.text, super::SCROLL);
+        stack.items.push(Item::Box { at, radius: 3.0, fill, border: None });
+    }
+}
+
 pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
     let Some(page) = &model.servers else { return };
     let wide = (window.w - 2.0 * XL).clamp(100.0, WIDE);
@@ -333,22 +356,7 @@ pub(super) fn servers(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene)
     stack.switch(page);
     stack.space(XL);
 
-    let tall = stack.y;
-    scene.likes = tall.min(TALL);
-    scene.scroll[0] = (tall - window.h).max(0.0);
-    let scroll = model.scroll[0].clamp(0.0, scene.scroll[0]).round();
-    stack.shift(0.0, -scroll);
-    if scene.scroll[0] > 0.0 {
-        let length = (window.h * window.h / tall).max(24.0);
-        let y = (window.h - length) * scroll / scene.scroll[0];
-        let at = Rect::new(window.w - 9.0, y, 6.0, length);
-        stack.items.push(Item::Box {
-            at,
-            radius: 3.0,
-            fill: faint(pen.theme.text, super::SCROLL),
-            border: None,
-        });
-    }
+    scrolling(model, pen, window, window, &mut stack, scene);
     let ground = Item::Box { at: window, radius: 0.0, fill: pen.theme.card, border: None };
     stack.items.insert(0, ground);
     let field = stack.controls.iter().find(|c| model.list == Some(Id::Kind) && c.id == Id::Kind).cloned();

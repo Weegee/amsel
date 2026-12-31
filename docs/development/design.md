@@ -44,6 +44,7 @@ Text hat auf jedem Grund mindestens 4,5:1, Symbole und Umrisse von Feldern und S
 - Abstände: 4, 8, 12, 16, 24. Schriftgrößen: Titel 1,45, Zwischentitel 1,2, Text 1, klein 0,9, Ziffern 2, alle mal der Schrift des Desktops.
 - Ecken: 8 Feld und Eintrag, 10 Gruppe, 16 Blatt und Menü. Knöpfe sind rund.
 - Vor dem Anruf steht links die Seitenleiste mit „Neuer Link“ und, ganz unten, „Einstellungen“. Ist das Fenster zu schmal, liegt sie als Zeile oben; reicht auch das nicht, bleiben die Symbole.
+- Kontakte sind ein eigenes Fenster mit derselben Seitenleiste (`src/view/contacts.rs`). Der Code zum Scannen ist hell wie dunkel schwarz auf weiß.
 - Einstellungen und „Mehr“ sind Zeilen in Gruppen (`Stack::group`): links das Wort, rechts Wert, Schalter oder Pfeil. Passt beides nicht nebeneinander, steht der Wert darunter.
 - Knöpfe eines Blatts stehen unten rechts, der Hauptknopf zuletzt. Passen sie nicht nebeneinander, stehen sie untereinander, der Hauptknopf zuerst.
 - Im Anruf ist höchstens ein Knopf rosa: „Prüfen“, bis eine Karte oder ein Blatt einen eigenen Hauptknopf zeigt. Hilfe und „Wie es dem Anruf geht“ enden über den Knöpfen, solange das Fenster hoch genug ist.

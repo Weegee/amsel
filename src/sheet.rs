@@ -5,7 +5,7 @@ use gettextrs::gettext;
 
 use crate::icons;
 
-pub const STEPS: usize = 3;
+pub const STEPS: usize = 4;
 
 /// What a person without any knowledge of the technology needs to know.
 pub fn help() -> [(String, String); 10] {
@@ -84,12 +84,19 @@ pub fn step(number: usize) -> (String, String, &'static [&'static str]) {
             gettext("They hide after four seconds. Move the mouse or press a key and they are back."),
             &[icons::MIC, icons::VIDEOCAM, icons::MORE_HORIZ, icons::CALL_END],
         ),
-        _ => (
+        3 => (
             gettext("Check and help"),
             gettext(
                 "Click “Check” next to the lock and compare the digits with your guest. Under “More” you find the help, camera, microphone and speaker. Before a call the help is under “Settings”.",
             ),
             &[icons::MORE_HORIZ],
+        ),
+        _ => (
+            gettext("Call without a link"),
+            gettext(
+                "Under “Contacts” you add somebody once, whose phone scans a code. After that a call makes their phone ring.",
+            ),
+            &[icons::PERSON],
         ),
     }
 }

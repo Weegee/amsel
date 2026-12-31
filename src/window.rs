@@ -25,6 +25,7 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use wayland_client::Connection;
 use wayland_client::globals::registry_queue_init;
 
+use crate::contactwindow;
 use crate::firewall;
 use crate::font::Font;
 use crate::health::{self, Health, Mood, Remedy, Values};
@@ -53,12 +54,16 @@ const HIDE_FOCUSED: Duration = Duration::from_secs(10);
 /// The hint how to get the buttons back stands this long after they went.
 const PEEK: Duration = Duration::from_millis(3500);
 const TOAST: Duration = Duration::from_secs(8);
-const COPIED: Duration = Duration::from_secs(2);
+/// Set once the step about contacts was seen.
+const TOUR_CONTACTS: &str = "tour-contacts";
+pub(crate) const COPIED: Duration = Duration::from_secs(2);
 const TIP_AFTER: Duration = Duration::from_millis(500);
 const LOOK_AT_THEME: Duration = Duration::from_secs(3);
 
 /// What the call tells the window, owned so that it can change threads.
 enum Notice {
+    /// What became of the notification to a contact.
+    Rung(bool, String),
     Link(String, Reach),
     /// From the clipboard, for the field with the guest page.
     Pasted(String),
@@ -179,7 +184,7 @@ fn prepare_environment() {
 pub fn run(options: Options, signal: Arc<AtomicUsize>, log: &debuglog::Log) -> ExitCode {
     a11y::start_early();
     // Before the program gives up the right to start others, and with the desktop still in reach.
-    let door = Door::new();
+    let door = (Door::new("relay"), Door::new("contact"));
     let gate = options.firewall.filter(firewall::Found::is_usual).and_then(|_| firewall::Door::new());
     prepare_environment();
     let devices = video_devices();
@@ -239,7 +244,7 @@ fn window(
     restricted: &'static str,
     devices: Vec<PathBuf>,
     connection: Connection,
-    (door, gate, font): (Door, Option<firewall::Door>, Font),
+    (door, gate, font): ((Door, Door), Option<firewall::Door>, Font),
 ) -> Result<bool> {
     let (events, wayland) = open(connection, "Amsel", wayland::SIZE)?;
     let (tell, notices) = channel::<Notice>();
@@ -258,7 +263,9 @@ fn window(
     let printer = (options.json && options.stats).then(|| options.printer());
     let camera = options.camera.as_deref();
     let mut app = App::new(printer, camera, wayland, Some(video), base, (cameras(&devices), font));
-    app.door = door;
+    (app.door, app.contacts_door) = door;
+    // The contact who is called has been told the link.
+    app.gave_link = options.contact.is_some();
     app.listen(&events, a11y::early())?;
     app.timeline = options.timeline.clone();
     app.model.told = options.told.clone();
@@ -315,6 +322,29 @@ pub fn servers(connection: Connection) -> Result<()> {
     // There is no call to end before it closes.
     app.finished = true;
     app.open_servers(Desk::new(tell));
+    show(events, app).map(drop)
+}
+
+/// The window for the contacts of the user, without a call.
+pub fn contacts(connection: Connection, page: String) -> Result<()> {
+    let title = gettext("Contacts");
+    let (events, wayland) = open(connection, &title, (760, 560))?;
+    let (tell, answers) = channel();
+    let hear = |arrival, _: &mut (), app: &mut App| {
+        if let Arrival::Msg(answer) = arrival {
+            app.contact_answered(answer);
+        }
+    };
+    events.handle().insert_source(answers, hear).map_err(|e| e.error).context("answers")?;
+    let base = wayland.layers.window();
+    let font = Font::chosen(|name| std::env::var_os(name));
+    let mut app = App::new(None, None, wayland, None, base, (Vec::new(), font));
+    app.title = title;
+    app.listen(&events, a11y::Reader::start())?;
+    app.model.view = View::Contacts;
+    // There is no call to end before it closes.
+    app.finished = true;
+    app.open_contacts(contactwindow::Desk::new(tell, page));
     show(events, app).map(drop)
 }
 
@@ -446,6 +476,12 @@ pub struct App {
     pub scene: Scene,
     /// Opens the window for the servers of the user.
     door: Door,
+    /// Opens the window for contacts.
+    contacts_door: Door,
+    /// The link was copied, or sent to a contact.
+    gave_link: bool,
+    /// What the window for contacts knows beside what it shows.
+    pub contacts: Option<contactwindow::Desk>,
     /// Asks for the rule of the firewall, if this program may.
     gate: Option<firewall::Door>,
     /// What that window works with.
@@ -559,6 +595,9 @@ impl App {
             way: None,
             expired: false,
             servers: None,
+            contacts: None,
+            offers_contacts: true,
+            rung: None,
             guest: None,
             firewall: None,
             firewall_later: false,
@@ -573,6 +612,9 @@ impl App {
             model,
             scene: Scene::default(),
             door: Door::default(),
+            contacts_door: Door::default(),
+            gave_link: false,
+            contacts: None,
             gate: None,
             desk: None,
             settings: None,
@@ -632,6 +674,8 @@ impl App {
         let mut settings = options.settings(source, true);
         settings.remove_noise = self.model.remove_noise;
         let mut relay = Relay(options.printer(), tell.clone(), None);
+        let rung = tell.clone();
+        relay.0.heard = Some(Box::new(move |good, text| drop(rung.send(Notice::Rung(good, text)))));
         // One own picture at a time is on its way to the window; more would only queue up.
         let (busy, teller) = (self.own_busy.clone(), tell.clone());
         let show = move |own| {
@@ -735,6 +779,7 @@ impl App {
             Notice::Theirs(devices) => self.model.theirs = devices,
             Notice::Toast(what) => self.toast(None, what),
             Notice::Trouble(rule, step) => self.trouble(rule, step),
+            Notice::Rung(good, text) => self.model.rung = Some((good, text)),
             Notice::Values(values) => {
                 self.model.health.measured(values);
                 self.dirty |= self.model.advanced || self.model.sheet == Some(Sheet::State);
@@ -1330,7 +1375,10 @@ impl App {
     pub(crate) fn act(&mut self, id: Id) {
         self.dirty = true;
         match id {
-            Id::Copy => self.copy(self.model.url.clone()),
+            Id::Copy => {
+                self.gave_link = true;
+                self.copy(self.model.url.clone());
+            }
             Id::Cancel | Id::Close => self.close(),
             Id::Accept => self.accept(),
             Id::Decline | Id::HangUp => self.send(Command::HangUp),
@@ -1339,6 +1387,7 @@ impl App {
             Id::More if self.model.menu => self.close_menu(),
             Id::More => self.open_menu(),
             Id::Lock => self.open_sheet(Sheet::Code),
+            _ if self.model.view == View::Contacts => self.contact_pressed(id),
             Id::Invite | Id::Settings => {
                 self.model.settings = id == Id::Settings;
                 self.model.scroll = [0.0; 2];
@@ -1408,6 +1457,13 @@ impl App {
                 self.door.open();
                 self.model.offers_servers = false;
                 self.model.focus = self.first_focus();
+            }
+            Id::Contacts if self.model.view == View::Wait => {
+                self.contacts_door.open();
+                // A link which was copied or sent may be on its way to somebody, so this window stays then.
+                if !self.gave_link {
+                    self.close();
+                }
             }
             Id::SetUp => {
                 self.door.open();
@@ -1555,12 +1611,17 @@ impl App {
             View::Error if self.model.expired => Id::SetUp,
             View::Ended | View::Error => Id::Close,
             View::Servers => Id::Name,
+            View::Contacts => Id::NewContact,
         })
     }
 
     fn first_time(&mut self) {
-        if !state_file("tour").is_some_and(|file| file.exists()) {
+        let seen = |mark| state_file(mark).is_some_and(|file| file.exists());
+        if !seen("tour") {
             self.show_step(1);
+        } else if !seen(TOUR_CONTACTS) {
+            // After an update only what is new is shown.
+            self.show_step(STEPS);
         }
     }
 
@@ -1581,6 +1642,7 @@ impl App {
             self.model.focus = self.first_focus();
             self.dirty = true;
             remember("tour", true);
+            remember(TOUR_CONTACTS, true);
         }
     }
 
@@ -1607,14 +1669,14 @@ impl App {
         let which = usize::from(self.model.list.is_some());
         let part = match self.model.view {
             _ if which == 1 => Part::List,
-            View::Servers => Part::Base,
+            View::Servers | View::Contacts => Part::Base,
             View::Wait if self.scene.room.is_some() && self.model.sheet.is_none() => Part::Base,
             _ => Part::Popup,
         };
         let Some(panel) = self.scene.panel(part) else { return };
         let Some(control) = self.model.focus.and_then(|id| self.scene.control(id)) else { return };
         // An entry of the sidebar stays where it is.
-        if part == Part::Base && matches!(control.id, Id::Invite | Id::Settings) {
+        if part == Part::Base && matches!(control.id, Id::Invite | Id::Contacts | Id::Settings) {
             return;
         }
         let body = self.scene.room.filter(|_| part == Part::Base).unwrap_or(panel.body.grown(-12.0));
@@ -1658,6 +1720,7 @@ impl App {
             Keysym::Escape if self.model.menu => return self.close_menu(),
             Keysym::Escape if self.model.sheet.is_some() => return self.close_sheet(),
             Keysym::Escape if self.model.settings => return self.act(Id::Invite),
+            Keysym::Escape if self.model.view == View::Contacts => return self.act(Id::StopAdding),
             Keysym::Escape => return self.end_tour(),
             Keysym::Return | Keysym::KP_Enter | Keysym::space if !ctrl && !alt => {
                 let focus = self.model.focus.and_then(|id| self.scene.control(id));
@@ -1669,7 +1732,8 @@ impl App {
             }
             _ => {}
         }
-        if self.model.sheet.is_some() || self.model.step > 0 || self.model.view == View::Servers {
+        let apart = matches!(self.model.view, View::Servers | View::Contacts);
+        if self.model.sheet.is_some() || self.model.step > 0 || apart {
             return;
         }
         let in_call = matches!(self.model.view, View::Ring | View::Call);

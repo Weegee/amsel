@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 760px; height: 560px; display: flex; background: #fdfbf8; color: #1c1b1f;
+         font: 13px "Noto Sans", sans-serif; }
+  nav { width: 200px; background: #f5f2ee; padding: 12px 8px; }
+  nav div { padding: 8px 12px; border-radius: 8px; }
+  .on { background: #ded8d0; font-weight: 700; }
+  main { flex: 1; padding: 24px; }
+  h1 { font-size: 19px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 20px 0 8px; }
+  p { color: #504c54; margin: 0 0 16px; }
+  .group { background: #f5f2ee; border-radius: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid #e2ddd6; }
+  .row:first-child { border: 0; }
+  .row b { flex: 1; }
+  button { border: 0; border-radius: 99px; background: #ebe6e0; padding: 8px 16px; font: inherit; }
+  .rose { background: #ff91af; font-weight: 700; }
+  .red { color: #b3261e; margin-right: 16px; }
+  input { display: block; width: 100%; box-sizing: border-box; border: 1px solid #504c54; border-radius: 8px;
+          padding: 8px 12px; margin: 4px 0 12px; font: inherit; }
+  .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .mid { text-align: center; }
+  .link { border: 1px solid #e2ddd6; border-radius: 8px; padding: 8px 12px; margin-bottom: 16px; }
+</style>
+<body></body>
+<script>
+  const rows = names => `<div class="group">${names.map(n =>
+    `<div class="row"><b>${n}</b><button class="red">Entfernen</button><button>Anrufen</button></div>`).join("")}</div>`;
+  const names = ["Anna", "Großmutter Margarethe", "Jonas"];
+  const side = (items, on) => `<nav>${items.map((i, n) => `<div class="${n === on ? "on" : ""}">${i}</div>`).join("")}</nav>`;
+  const views = {
+    b: side(["Neuer Link", "Kontakte"], 1) + `<main><h1>Kontakte</h1>${rows(names)}
+       <h2>Kontakt hinzufügen</h2>Name der anderen Person<input>Dein Name auf dem Telefon<input value="Kim">
+       <div class="end"><button class="rose">Code zeigen</button></div></main>`,
+    c: side(["Neuer Link", "Einstellungen"], 0) + `<main class="mid"><h1>Warte auf deinen Gast</h1>
+       <p>Schicke diesen Link an eine Person.</p><div class="link">example.org/…</div>
+       <button>Abbrechen</button> <button class="rose">Link kopieren</button>
+       <h2>Oder einen Kontakt anrufen</h2><div style="text-align:left">${rows(names)}</div>
+       <div class="end"><button>Kontakt hinzufügen</button></div></main>`,
+  };
+  document.body.innerHTML = views[location.hash.slice(1) || "b"];
+</script>

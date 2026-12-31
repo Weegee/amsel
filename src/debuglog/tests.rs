@@ -318,8 +318,14 @@ fn secrets_never_reach_the_file() {
         let mut config = folder.config(Severity::Debug);
         config.redactor = Redactor::new(redact, "/home/exampleuser", "exampleuser", "examplehost");
         run(config, |log| {
-            let mut printer =
-                Printer { json: false, stats: false, bell: None, theirs: Default::default(), shape: None };
+            let mut printer = Printer {
+                json: false,
+                stats: false,
+                bell: None,
+                heard: None,
+                theirs: Default::default(),
+                shape: None,
+            };
             printer.event(Event::Link {
                 port_taken: false,
                 url: &link,

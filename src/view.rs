@@ -2,6 +2,7 @@
 //! What the window shows: from the state of the call to boxes, words and buttons with a place.
 //! Nothing here knows Wayland, and nothing changes the state.
 
+pub mod contacts;
 pub mod servers;
 pub mod tree;
 
@@ -54,6 +55,8 @@ pub enum View {
     Error,
     /// The servers of the user, in a window without a call.
     Servers,
+    /// The contacts of the user, in a window of its own.
+    Contacts,
 }
 
 /// Everything that can be pressed.
@@ -101,6 +104,18 @@ pub enum Id {
     Settings,
     /// The same after a call nobody came to; this window goes.
     SetUp,
+    /// The entry of the sidebar which opens the window for contacts.
+    Contacts,
+    /// Shows the step for the names of a new contact, and leaves it again.
+    NewContact,
+    StopAdding,
+    ContactName,
+    MyName,
+    ShowCode,
+    CopyInvite,
+    /// Calls or removes the contact in this line.
+    Ring(usize),
+    Forget(usize),
     /// Removes the server in this line.
     Take(usize),
     Undo,
@@ -123,7 +138,7 @@ pub enum Id {
 impl Id {
     /// A field for typing.
     pub fn typed(self) -> bool {
-        matches!(self, Id::Name | Id::Key | Id::PageAddress)
+        matches!(self, Id::Name | Id::Key | Id::PageAddress | Id::ContactName | Id::MyName)
     }
 }
 
@@ -236,6 +251,11 @@ pub struct Model {
     /// Nobody came while the link was valid.
     pub expired: bool,
     pub servers: Option<servers::Page>,
+    pub contacts: Option<contacts::Page>,
+    /// Whether the sidebar leads to the contacts.
+    pub offers_contacts: bool,
+    /// What became of the notification to the contact who is called, and whether that is good.
+    pub rung: Option<(bool, String)>,
     /// None where the guest page cannot be changed here.
     pub guest: Option<Guest>,
     pub firewall: Option<Firewall>,
@@ -248,6 +268,7 @@ impl Model {
     pub fn field(&mut self, id: Id) -> Option<&mut servers::Field> {
         match id {
             Id::PageAddress => self.guest.as_mut().map(|guest| &mut guest.field),
+            Id::ContactName | Id::MyName => self.contacts.as_mut()?.field(Some(id)),
             _ => self.servers.as_mut()?.field(Some(id)),
         }
     }
@@ -843,6 +864,7 @@ pub fn scene(model: &Model, pen: &Pen, (width, height): (i32, i32)) -> Scene {
     match model.view {
         View::Call => call(model, pen, window, &mut scene),
         View::Servers => servers::servers(model, pen, window, &mut scene),
+        View::Contacts => contacts::contacts(model, pen, window, &mut scene),
         _ => page(model, pen, window, &mut scene),
     }
     // Behind the sheet with the guest page nothing can be pressed, and it looks so.
@@ -876,18 +898,27 @@ fn panel(part: Part, at: Rect, items: Vec<Item>, controls: Vec<Control>) -> Pane
 /// Before a call the entries stand at the left, on a narrow window above. Gives the rest.
 fn sidebar(pen: &Pen, window: Rect, stack: &mut Stack) -> Rect {
     let settings = stack.model.settings;
-    let entries = [
+    let apart = stack.model.view == View::Contacts;
+    let mut entries = vec![
         // Translators: an entry of the sidebar; the link for the next guest.
-        (Id::Invite, icons::LINK, gettext("New link"), !settings),
-        (Id::Settings, icons::SETTINGS, gettext("Settings"), settings),
+        (Id::Invite, icons::LINK, gettext("New link"), !settings && !apart),
     ];
+    if apart || stack.model.offers_contacts {
+        // Translators: an entry of the sidebar; the people who can be called without a link.
+        entries.push((Id::Contacts, icons::PERSON, gettext("Contacts"), apart));
+    }
+    // What can be set belongs to a call.
+    if !apart {
+        entries.push((Id::Settings, icons::SETTINGS, gettext("Settings"), settings));
+    }
     let bold = |word: &str| Text::new(word, pen.theme.text).sized(1.0, 700);
     let high = pen.measure(&bold("X")).1 + 2.0 * S;
     let icon = (pen.em * 1.3).round();
     let wide = (pen.em * 17.0).max(200.0).round();
     let beside = window.w - wide >= (pen.em * 30.0).max(420.0);
-    let widths = entries.each_ref().map(|(_, _, word, _)| pen.measure(&bold(word)).0 + icon + S + 2.0 * M);
-    let named = beside || widths.iter().sum::<f64>() + 3.0 * S <= window.w;
+    let widths: Vec<f64> =
+        entries.iter().map(|(_, _, word, _)| pen.measure(&bold(word)).0 + icon + S + 2.0 * M).collect();
+    let named = beside || widths.iter().sum::<f64>() + (widths.len() + 1) as f64 * S <= window.w;
     let (ground, rest) = match beside {
         true => (Rect { w: wide, ..window }, Rect::new(wide, 0.0, window.w - wide, window.h)),
         false => {
@@ -901,6 +932,7 @@ fn sidebar(pen: &Pen, window: Rect, stack: &mut Stack) -> Rect {
         let at = match beside {
             // What is needed least stands at the foot.
             true if id == Id::Settings => Rect::new(S, window.h - M - high, wide - 2.0 * S, high),
+            true if id == Id::Contacts => Rect::new(S, M + high + XS, wide - 2.0 * S, high),
             true => Rect::new(S, M, wide - 2.0 * S, high),
             false => Rect::new(x, S, if named { width } else { icon + 2.0 * M }, high),
         };
@@ -998,6 +1030,11 @@ fn page(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
                 (Id::Copy, copy, Look::Suggested, String::new()),
             ];
             stack.buttons(buttons, Align::Middle);
+            if let Some((good, words)) = &model.rung {
+                stack.space(L);
+                let mood = if *good { Mood::Good } else { Mood::Warn };
+                stack.notice(Some(mood), words.clone(), Vec::new());
+            }
             firewall(model, &mut stack);
             let hint = model.health.hint();
             let count = model.told.len() + usize::from(hint.is_some());
@@ -1939,10 +1976,32 @@ mod tests {
             way: None,
             expired: false,
             servers: None,
+            contacts: None,
+            offers_contacts: true,
+            rung: None,
             guest: None,
             firewall: None,
             firewall_later: false,
         }
+    }
+
+    /// The window for contacts with its three steps.
+    fn book(step: usize) -> contacts::Page {
+        let mut page = contacts::Page {
+            names: vec!["Anna".into(), "Großmutter Margarethe".into()],
+            step: match step {
+                0 => contacts::Step::List,
+                1 => contacts::Step::Name,
+                2 => contacts::Step::Waiting(None),
+                _ => contacts::Step::Waiting(Some("https://example.org/#x".into())),
+            },
+            said: ("✗\u{2002}That did not work.".into(), Some(false)),
+            gone: Some("Removed Jonas.".into()),
+            notes: vec!["The firewall of this computer keeps guests out.".into()],
+            ..contacts::Page::default()
+        };
+        page.name.put("Anna");
+        page
     }
 
     #[test]
@@ -1956,10 +2015,11 @@ mod tests {
             "OpenDyslexic,Sans 20",
         ] {
             let pen = Pen::new(Theme { font: font.into(), ..Theme::default() });
-            for view in [View::Wait, View::Ring, View::Call, View::Ended, View::Error] {
+            for view in [View::Wait, View::Ring, View::Call, View::Ended, View::Error, View::Contacts] {
                 let mut model = model(view);
                 for open in 0..9 {
                     model.step = open.clamp(4, 7) - 4;
+                    model.contacts = (view == View::Contacts).then(|| book(open % 4));
                     model.health = match open {
                         0 | 1 => crate::health::tests::ill(&["loss"]),
                         4 => crate::health::tests::ill(&["microphone-silent", "delay"]),
@@ -1975,6 +2035,10 @@ mod tests {
                         8 => Some(Sheet::State),
                         _ => None,
                     };
+                    // The window for contacts has neither sheets nor an introduction.
+                    if view == View::Contacts {
+                        (model.sheet, model.step) = (None, 0);
+                    }
                     let needs = scene(&model, &pen, (480, 360)).needs;
                     let size = (needs.0.ceil().max(480.0), needs.1.ceil().max(360.0));
                     let window = Rect::new(-0.5, -0.5, size.0 + 1.0, size.1 + 1.0);
@@ -2339,6 +2403,12 @@ mod tests {
         add("error", View::Error, &|m| m.expired = true);
         add("servers", View::Servers, &|m| m.servers = Some(page(false)));
         add("servers, busy", View::Servers, &|m| m.servers = Some(page(true)));
+        add("contacts", View::Contacts, &|m| m.contacts = Some(book(0)));
+        add("contacts, name", View::Contacts, &|m| m.contacts = Some(book(1)));
+        add("contacts, code", View::Contacts, &|m| m.contacts = Some(book(3)));
+        add("waiting, notified", View::Wait, &|m| {
+            m.rung = Some((false, "The notification was refused.".into()))
+        });
         let mut low = std::collections::BTreeMap::new();
         for dark in [false, true] {
             let pen = Pen::new(Theme::of(dark));
@@ -2558,6 +2628,7 @@ mod tests {
                             | Id::Own
                             | Id::Invite
                             | Id::Settings
+                            | Id::Contacts
                     ) {
                         continue;
                     }

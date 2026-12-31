@@ -1986,7 +1986,7 @@ msgid "Add one: their phone scans a code"
 msgstr "Hinzufügen: das Telefon scannt einen Code"
 
 msgid "On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code."
-msgstr "Öffne auf dem Telefon von {} Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code."
+msgstr "Öffne auf dem Telefon von {} die App Amsel vom Startbildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code."
 
 msgid "The link does the same if you send it. It is valid for 60 minutes. Ctrl+C stops."
 msgstr "Der Link tut dasselbe, wenn du ihn verschickst. Er gilt 60 Minuten. Strg+C bricht ab."
@@ -2123,3 +2123,63 @@ msgstr "Die Kamera der Gegenseite ist wieder an."
 #: src/font.rs
 msgid "“font” under [window] in {} needs atkinson, system or opendyslexic, not “{}”."
 msgstr "„font“ unter [window] in {} braucht atkinson, system oder opendyslexic, nicht „{}“."
+
+msgid "Their name"
+msgstr "Name der anderen Person"
+
+msgid "Your name on their phone"
+msgstr "Dein Name auf dem Telefon"
+
+msgid "Added {}."
+msgstr "{} ist hinzugefügt."
+
+msgid "“amsel contact” does the same in the terminal."
+msgstr "„amsel contact“ tut dasselbe im Terminal."
+
+msgid "Call without a link"
+msgstr "Anrufen ohne Link"
+
+msgid "Under “Contacts” you add somebody once, whose phone scans a code. After that a call makes their phone ring."
+msgstr "Unter „Kontakte“ fügst du jemanden einmal hinzu, dessen Telefon dafür einen Code scannt. Danach klingelt es dort, wenn du anrufst."
+
+msgid "Contacts"
+msgstr "Kontakte"
+
+msgid "Call"
+msgstr "Anrufen"
+
+msgid "Call {}"
+msgstr "{} anrufen"
+
+msgid "A call makes their phone show a notification, so you send no link. They can call you while Amsel waits for a guest."
+msgstr "Ein Anruf zeigt auf dem Telefon eine Mitteilung, du schickst also keinen Link. Angerufen wirst du, solange Amsel auf einen Gast wartet."
+
+msgid "You have no contacts yet. To add one, their phone scans a code."
+msgstr "Du hast noch keine Kontakte. Zum Hinzufügen scannt das andere Telefon einen Code."
+
+msgid "Add contact"
+msgstr "Kontakt hinzufügen"
+
+msgid "First, on their iPhone: open the guest page in Safari, tap “Share”, then “Add to Home Screen”."
+msgstr "Zuerst auf dem iPhone: die Gastseite in Safari öffnen, auf „Teilen“ tippen, dann „Zum Home-Bildschirm“."
+
+msgid "Show code"
+msgstr "Code zeigen"
+
+msgid "Add {}"
+msgstr "{} hinzufügen"
+
+msgid "Waiting for the keyring. Unlock it if the desktop asks."
+msgstr "Warte auf den Schlüsselbund. Entsperre ihn, falls der Desktop fragt."
+
+msgid "Or send them the link. It is valid for 60 minutes."
+msgstr "Oder schicke den Link. Er gilt 60 Minuten."
+
+msgid "Waiting for the phone of {} …"
+msgstr "Warte auf das Telefon von {} …"
+
+msgid "Making the code …"
+msgstr "Der Code wird erstellt …"
+
+msgid "Calling {} …"
+msgstr "Rufe {} an …"

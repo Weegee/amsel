@@ -4,7 +4,18 @@ A contact has the guest page on the home screen of their phone. When you call, t
 
 You need `secret-tool` (package `libsecret`) and an open keyring, such as KWallet or GNOME Keyring.
 
-## Add a contact
+## In the window
+
+Choose “Contacts” in the sidebar of the start window, or run `amsel contact window`.
+
+1. Choose “Add contact”, enter their name and yours, then “Show code”.
+2. On the iPhone, open Amsel from the home screen, tap “Add contact” and scan the code, or use “Copy link” and send it.
+
+“Call” opens the call window, which says whether the notification left. “Remove” forgets the contact; “Undo” brings it back until you close the window.
+
+If you copied the link of the start window before, that window stays open, so that your guest can still come. Close it before you add a contact.
+
+## Add a contact in the terminal
 
 1. On the iPhone, open the guest page in Safari, tap “Share” and “Add to Home Screen”. This needs iOS 16.4 or later.
 2. On the computer, run this. It shows a code and a link:

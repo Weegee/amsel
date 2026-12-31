@@ -27,10 +27,11 @@ pub const KINDS: [Kind; 4] = [Kind::Turn, Kind::Cloudflare, Kind::Relay, Kind::S
 pub struct Door(Option<ChildStdin>);
 
 impl Door {
-    pub fn new() -> Door {
+    /// For the window of this command, `relay` or `contact`.
+    pub fn new(command: &str) -> Door {
         let Ok(program) = std::env::current_exe() else { return Door::default() };
         let mut shell = Command::new("/bin/sh");
-        shell.args(["-c", "read -r open && exec \"$0\" relay window"]).arg(program);
+        shell.args(["-c", "read -r open && exec \"$0\" \"$1\" window"]).arg(program).arg(command);
         let shell = shell.stdin(Stdio::piped()).stdout(Stdio::null()).spawn();
         Door(shell.ok().and_then(|mut shell| shell.stdin.take()))
     }
@@ -321,6 +322,9 @@ impl App {
         let Some(field) = self.model.field(id) else { return false };
         match key {
             Keysym::Return | Keysym::KP_Enter if id == Id::PageAddress => self.act(Id::PageSave),
+            Keysym::Return | Keysym::KP_Enter if matches!(id, Id::ContactName | Id::MyName) => {
+                self.act(Id::ShowCode)
+            }
             Keysym::Return | Keysym::KP_Enter => self.serve(Id::Add),
             Keysym::Left if !shift && !field.selection().is_empty() => {
                 field.go(field.selection().start, false)
@@ -336,6 +340,7 @@ impl App {
             Keysym::Delete => field.erase(false),
             Keysym::a if ctrl => field.select_all(),
             Keysym::v if ctrl && id == Id::PageAddress => self.paste_page(),
+            Keysym::v if ctrl && self.contacts.is_some() => self.paste_contact(id),
             Keysym::v if ctrl => {
                 if let Some(tell) = self.desk.as_ref().map(|desk| desk.tell.clone()) {
                     self.wayland.paste(move |what| drop(tell.send(Answer::Pasted(id, what))));

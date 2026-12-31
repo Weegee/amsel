@@ -30,6 +30,8 @@ fn label(id: Id, model: &Model) -> Option<String> {
         Id::MenuSpeaker => gettext("Speaker"),
         Id::MenuView => gettext("View"),
         Id::Kind => gettext("Kind"),
+        Id::ContactName => gettext("Their name"),
+        Id::MyName => gettext("Your name on their phone"),
         Id::Name if account() => gettext("Key ID"),
         Id::Name => gettext("Address, for example turn.example.org"),
         Id::Key if account() => gettext("API token"),
@@ -72,7 +74,9 @@ fn control(control: &Control, panel: &Panel, model: &Model) -> Node {
             (node.name, node.help) = (face(id, model).word, tip.into());
         }
         // What is drawn on these says less than their tip.
-        Id::Lock | Id::Own | Id::Peek | Id::Take(_) => (node.name, node.help) = (head.into(), rest.into()),
+        Id::Lock | Id::Own | Id::Peek | Id::Take(_) | Id::Ring(_) | Id::Forget(_) => {
+            (node.name, node.help) = (head.into(), rest.into())
+        }
         Id::MenuCamera | Id::MenuMicrophone | Id::MenuSpeaker | Id::MenuView | Id::Kind => {
             node.kind = Kind::List;
             node.value = match (&model.servers, id) {
@@ -88,6 +92,14 @@ fn control(control: &Control, panel: &Panel, model: &Model) -> Node {
             node.value = model.servers.as_ref().map(|page| page.name.text.clone()).unwrap_or_default();
         }
         Id::Key => node.kind = Kind::Secret,
+        Id::ContactName | Id::MyName => {
+            node.kind = Kind::Field;
+            let page = model.contacts.as_ref();
+            node.value = page.map_or_else(String::new, |page| match id {
+                Id::MyName => page.me.text.clone(),
+                _ => page.name.text.clone(),
+            });
+        }
         Id::PageAddress => {
             node.kind = Kind::Field;
             node.name = gettext("Address of the guest page");

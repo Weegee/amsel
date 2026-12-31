@@ -3,6 +3,7 @@
 
 mod a11y;
 mod contactcmd;
+mod contactwindow;
 mod debuglog;
 mod firewall;
 mod font;
@@ -563,6 +564,8 @@ pub struct Printer {
     stats: bool,
     /// For the phone of the contact this call is for.
     bell: Option<contactcmd::Bell>,
+    /// Told what became of the notification, for a window.
+    heard: Option<Box<dyn FnOnce(bool, String) + Send>>,
     /// Which devices of the other side were on when it last said so.
     theirs: Devices,
     /// What the debug log said last about the pictures.
@@ -717,7 +720,7 @@ impl Front for Printer {
                     note(&gettext("“amsel relay check” asks your servers."));
                 }
                 if let Some(bell) = self.bell.take() {
-                    let (url, json) = (url.to_string(), self.json);
+                    let (url, json, heard) = (url.to_string(), self.json, self.heard.take());
                     // The push service may take a while to answer.
                     std::thread::spawn(move || {
                         let (sent, text) = bell.ring(&url);
@@ -725,6 +728,9 @@ impl Front for Printer {
                             out(&serde_json::json!({"event": "notified", "result": sent.word()}).to_string());
                         }
                         note(&text);
+                        if let Some(heard) = heard {
+                            heard(sent == post::Sent::Taken, text);
+                        }
                     });
                 }
                 note(&gettext(
@@ -1051,6 +1057,7 @@ impl Options {
             json: self.json,
             stats: self.stats,
             bell: self.bell.take(),
+            heard: None,
             theirs: Devices::default(),
             shape: None,
         }
@@ -1185,6 +1192,9 @@ mod tests {
 
     #[test]
     fn options_are_understood() {
+        // As the window for contacts calls, also with a name which looks like an option.
+        let Ok(Task::Call(o)) = parse(&["call", "--", "-Anna"]) else { panic!("a contact can be called") };
+        assert_eq!(o.contact.as_deref(), Some("-Anna"));
         let Ok(Task::Call(o)) = parse(&[
             "call",
             "--page=http://localhost:8080/",

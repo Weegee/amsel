@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use amsel_core::Trouble;
@@ -25,6 +25,7 @@ use anyhow::{Context, Result, ensure};
 use gettextrs::gettext;
 use qrcodegen::{QrCode, QrCodeEcc};
 
+use crate::contactwindow;
 use crate::firewall;
 use crate::post::{Post, Sent};
 use crate::relaycmd::{self, feed};
@@ -33,8 +34,18 @@ use crate::{complain, fill, note, out, page_refused, refused, style, without_sec
 #[derive(Debug, PartialEq)]
 pub enum Action {
     List,
-    Add { name: String, page: String, me: String, addresses: Vec<IpAddr> },
-    Remove { name: String, sure: bool },
+    Add {
+        name: String,
+        page: String,
+        me: String,
+        addresses: Vec<IpAddr>,
+    },
+    Remove {
+        name: String,
+        sure: bool,
+    },
+    /// With the guest page named for those added there.
+    Window(String),
     Help,
 }
 
@@ -110,7 +121,7 @@ fn clear(name: &str) -> bool {
     tool(&["clear"], name).status().is_ok_and(|status| status.success())
 }
 
-fn no_keyring() -> String {
+pub fn no_keyring() -> String {
     gettext(
         "The keys cannot be kept in the keyring. Check that secret-tool (libsecret) is installed and the keyring is open.",
     )
@@ -268,6 +279,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Action, Str
             Ok(Action::Add { name, page: page.unwrap_or_default(), me: named(Some(me))?, addresses })
         }
         Some("remove") => Ok(Action::Remove { name: named(words.next())?, sure }),
+        Some("window") => Ok(Action::Window(page.unwrap_or_default())),
         Some(other) => Err(fill(gettext("There is no command “{}”."), &[&without_secret(other)])),
     }
 }
@@ -335,41 +347,75 @@ fn add(name: &str, page: &str, me: &str, addresses: &[IpAddr]) -> Result<bool> {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         let _ = signal_hook::flag::register_usize(sig, signal.clone(), sig as usize);
     }
-    // Opens the keyring now, while no phone waits for it.
-    store(name, "-")?;
-    let met = show(name, page, me, addresses, &signal);
+    let shown = |url: &str| {
+        if let Some(code) = code(url).filter(|_| std::io::stdout().is_terminal()) {
+            out(&code);
+        }
+        out(url);
+        note(&fill(
+            gettext(
+                "On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code.",
+            ),
+            &[name],
+        ));
+        note(&gettext("The link does the same if you send it. It is valid for 60 minutes. Ctrl+C stops."));
+    };
+    let met = invite(name, page, me, addresses, &signal, || {}, note, shown);
     if matches!(met, Ok(true)) {
         out(&fill(gettext("Added {}. Call with: amsel call {}"), &[name, &quoted(name)]));
-    } else {
+    }
+    met
+}
+
+/// Adds a contact: gives their link to `shown` and waits for the phone. False if `signal` stopped it.
+// Three of these are what its caller is told on the way.
+#[allow(clippy::too_many_arguments)]
+pub fn invite(
+    name: &str,
+    page: &str,
+    me: &str,
+    addresses: &[IpAddr],
+    signal: &AtomicUsize,
+    opened: impl FnOnce(),
+    told: impl Fn(&str),
+    shown: impl FnOnce(&str),
+) -> Result<bool> {
+    // Opens the keyring now, while no phone waits for it.
+    store(name, "-")?;
+    opened();
+    let met = meet(name, page, me, addresses, signal, told, shown);
+    if !matches!(met, Ok(true)) {
         clear(name);
     }
     met
 }
 
-/// Shows the code and waits for the phone.
-fn show(name: &str, page: &str, me: &str, addresses: &[IpAddr], signal: &AtomicUsize) -> Result<bool> {
+fn meet(
+    name: &str,
+    page: &str,
+    me: &str,
+    addresses: &[IpAddr],
+    signal: &AtomicUsize,
+    told: impl Fn(&str),
+    shown: impl FnOnce(&str),
+) -> Result<bool> {
+    // It was stopped while the keyring was asked.
+    if signal.load(Ordering::Relaxed) != 0 {
+        return Ok(false);
+    }
     let mut book = Book::load();
     // The first contact settles the port for all: the usual one, for which one rule of a firewall is enough.
     let mut host = if book.port == 0 { Host::usual(addresses)? } else { Host::new(addresses, book.port)? };
     if let Some(found) = firewall::in_the_way(host.port()).filter(|found| !found.assumed) {
-        note(&firewall::warning(found));
+        told(&firewall::warning(found));
     }
     if addresses.is_empty() {
         let (mut plan, said) = relaycmd::plan(&relaycmd::Servers::load(), &relaycmd::Desktop);
-        said.iter().for_each(|text| note(text));
+        said.iter().for_each(|text| told(text));
         plan.router = true;
         host.open_ways(Scout::start(plan))?;
     }
-    let url = format!("{page}#{}{}", pair::PREFIX, host.fragment());
-    if let Some(code) = code(&url).filter(|_| std::io::stdout().is_terminal()) {
-        out(&code);
-    }
-    out(&url);
-    note(&fill(
-        gettext("On the phone of {}, open Amsel from the home screen, tap “Add contact” and scan the code."),
-        &[name],
-    ));
-    note(&gettext("The link does the same if you send it. It is valid for 60 minutes. Ctrl+C stops."));
+    shown(&format!("{page}#{}{}", pair::PREFIX, host.fragment()));
     let (standing, host_port) = (Standing::new(name)?, host.port());
     let hold = |agreed: pair::Agreed| {
         // Made again from what is stored, since the invitation itself is still in use.
@@ -385,6 +431,47 @@ fn show(name: &str, page: &str, me: &str, addresses: &[IpAddr], signal: &AtomicU
     })
 }
 
+/// Whether a call to this contact can start: without their keys it would end unseen.
+pub fn ready(name: &str) -> bool {
+    Secret::load(name).is_ok()
+}
+
+/// The names of all contacts.
+pub fn names() -> Vec<String> {
+    Book::load().names
+}
+
+/// What the keyring holds for a removed contact, to bring it back. It is a secret.
+pub struct Gone {
+    place: usize,
+    pub name: String,
+    kept: String,
+}
+
+/// Removes a contact, and keeps what brings it back.
+pub fn forget(name: &str) -> Result<Gone, ()> {
+    let mut book = Book::load();
+    let place = book.names.iter().position(|n| n == name).ok_or(())?;
+    let told = tool(&["lookup"], name).stdout(Stdio::piped()).output();
+    let kept = told.ok().filter(|told| told.status.success());
+    let kept = kept.and_then(|told| String::from_utf8(told.stdout).ok()).unwrap_or_default();
+    book.names.remove(place);
+    if !clear(name) || book.save().is_err() {
+        return Err(());
+    }
+    Ok(Gone { place, name: name.into(), kept: kept.trim_end().into() })
+}
+
+/// Brings a removed contact back.
+pub fn restore(gone: &Gone) -> Result<()> {
+    ensure!(!gone.kept.is_empty(), no_keyring());
+    store(&gone.name, &gone.kept)?;
+    let mut book = Book::load();
+    book.names.retain(|n| n != &gone.name);
+    book.names.insert(gone.place.min(book.names.len()), gone.name.clone());
+    Ok(book.save()?)
+}
+
 /// For a command to copy.
 fn quoted(name: &str) -> String {
     let plain = name.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c)) && !name.starts_with('-');
@@ -392,7 +479,7 @@ fn quoted(name: &str) -> String {
 }
 
 /// What went wrong, in the words of the person.
-fn explain(error: &anyhow::Error) -> (String, String) {
+pub fn explain(error: &anyhow::Error) -> (String, String) {
     match error.downcast_ref::<Trouble>() {
         Some(Trouble::PortInUse) => (
             gettext("Another call is running, which has the port of your contacts."),
@@ -461,6 +548,7 @@ pub fn run(action: Action) -> ExitCode {
             0
         }
         Action::Remove { name, sure } => remove(&name, sure),
+        Action::Window(page) => contactwindow::run(page),
         Action::Add { name, .. } if Book::load().names.contains(&name) => {
             complain(
                 &fill(gettext("There already is a contact {}."), &[&name]),

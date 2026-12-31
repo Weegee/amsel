@@ -4,7 +4,18 @@ Ein Kontakt hat die Gastseite auf dem Startbildschirm seines Telefons. Rufst du 
 
 Du brauchst `secret-tool` (Paket `libsecret`) und einen offenen Schlüsselbund, etwa KWallet oder GNOME-Schlüsselbund.
 
-## Kontakt hinzufügen
+## Im Fenster
+
+Wähle „Kontakte“ in der Seitenleiste des Startfensters, oder führe `amsel contact window` aus.
+
+1. Wähle „Kontakt hinzufügen“, gib den Namen der anderen Person und deinen ein, dann „Code zeigen“.
+2. Öffne auf dem iPhone Amsel vom Home-Bildschirm, tippe auf „Kontakt hinzufügen“ und scanne den Code, oder nimm „Link kopieren“ und schicke ihn.
+
+„Anrufen“ öffnet das Anruffenster, das sagt, ob die Mitteilung hinausging. „Entfernen“ vergisst den Kontakt; „Rückgängig“ holt ihn zurück, bis du das Fenster schließt.
+
+Hast du vorher den Link des Startfensters kopiert, bleibt jenes Fenster offen, damit dein Gast noch kommen kann. Schließe es, bevor du einen Kontakt hinzufügst.
+
+## Kontakt im Terminal hinzufügen
 
 1. Öffne auf dem iPhone die Gastseite in Safari, tippe auf „Teilen“ und „Zum Home-Bildschirm“. Das geht ab iOS 16.4.
 2. Starte am Rechner diesen Befehl. Er zeigt einen Code und einen Link:

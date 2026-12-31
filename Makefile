@@ -34,7 +34,7 @@ FUZZ_FLAGS = --cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverag
 # and only complains about lifetimes.
 XGETTEXT = xgettext -L C --from-code=UTF-8 --keyword=gettext --keyword=pgettext:1c,2 \
 	--add-comments=Translators --package-name=amsel src/contactcmd.rs src/health.rs src/logcmd.rs src/main.rs src/platform.rs src/relaycmd.rs src/view/tree.rs \
-	src/relaywindow.rs src/sheet.rs src/view.rs src/view/servers.rs src/window.rs \
+	src/contactwindow.rs src/relaywindow.rs src/sheet.rs src/view.rs src/view/contacts.rs src/view/servers.rs src/window.rs \
 	src/firewall.rs src/font.rs relay/src/main.rs -
 
 .PHONY: check-a11y build relay install uninstall check check-unit check-man check-text check-call check-binaries check-side check-views check-contacts check-outside check-window check-troubles check-calm check-browsers check-deps check-android apk check-apk fuzz page mlkem measure listening pot install-files dist

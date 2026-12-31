@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Contacts in the window on the PC: “Contacts” in the sidebar lists them, adds one with a code their phone scans, calls and removes them (with “Undo”), no terminal needed. The window also says whether the notification left. See `docs/contacts.md`.
 - Fixed, security: a guest in Safari could send the first moments of a call without the end-to-end encryption, only with that of the connection (seen with WebKit for Linux; your side never showed them). Now nothing is sent before it runs. Update your own copy of the guest page, for this as for contacts and the waiting notice.
 - Contacts, a first version: `amsel contact add NAME` shows a code for the guest page on an iPhone home screen, `amsel call NAME` then notifies that phone. The Android app has “Contacts” on the start page to add, call and remove them. Not tried on a real iPhone, see `docs/contacts.md`. Screen readers such as Orca now find and press the window’s buttons (not tried with Orca, see `docs/screen-reader.md`).
 - Guest page address: links now open <https://amsel-app.github.io/> without `--page`; old links work, on Android allow the new address once in the settings. Set your own with `page=` under `[call]` in `~/.config/amsel/amsel.conf`, with `AMSEL_PAGE` or in the window under “Settings”, see `docs/guest-page.md`.

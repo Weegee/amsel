@@ -65,7 +65,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
 # Behind the buttons of a call, the hardest case for their contrast.
 WHITE = PICTURE.replace("#c62828", "#ffffff").replace("#1565c0", "#ffffff")
 
-THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "trouble", "firewall", "page")
+THEMES = ("light", "dark", "scheme", "pointer", "servers-light", "servers-dark", "contacts-light", "contacts-dark", "trouble", "firewall", "page")
 # Colours of our own, as KDE writes them for GTK: background, text, accent, error.
 SCHEMES = {"rose": ("#f6e6ee", "#3a1030", "#c2185b", "#b00020"),
            "forest": ("#10301a", "#e2f2e6", "#2e7d32", "#b00020")}
@@ -148,7 +148,8 @@ class Desktop:
         sway.write_text(f"output HEADLESS-1 resolution {SIZE[0]}x{SIZE[1]}\n"
                         "output HEADLESS-1 background #5a6272 solid_color\n"
                         "default_border none\nxwayland disable\n"
-                        'for_window [title="Eigene Vermittler"] floating enable\n')
+                        'for_window [title="Eigene Vermittler"] floating enable\n'
+                        'for_window [title="Kontakte"] floating enable\n')
         wlroots = {"WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "SWAYSOCK": str(RUN / "sway.sock")}
         self.env.update(wlroots)
         self.processes.append(start(["sway", "-c", str(sway)], "sway.log", self.env))
@@ -275,6 +276,84 @@ def settled(page):
         if before is None or level is None or max(before, level) <= max(2 * min(before, level), TONE / 100):
             break
     return level
+
+
+def contacts(desktop, theme):
+    """The window for contacts, with a keyring which does not exist outside: the list, a code which no
+    phone scans, and a contact which is removed and brought back."""
+    keys, tools = RUN / f"keys-{theme}", RUN / "bin"
+    for folder in (keys, tools, desktop.config / "amsel"):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+    (tools / "secret-tool").write_text(KEYRING.replace("KEYS", str(keys)))
+    (tools / "secret-tool").chmod(0o755)
+    env = desktop.env = {**desktop.env, "PATH": f"{tools}:{os.environ['PATH']}", "USER": "Kim",
+                         "AMSEL_PAGE": "https://example.org/"}
+    file = desktop.config / "amsel/contacts.conf"
+    kept = lambda: sorted(path.read_text() for path in keys.iterdir())
+
+    def window():
+        process = start([call.PROGRAM, "contact", "window"], f"contacts-{theme}.log", env)
+        desktop.processes.append(process)
+        time.sleep(2)
+        return process
+
+    process = window()
+    desktop.shot(f"{theme}-contacts-empty")
+    # “Add contact” has the keyboard.
+    desktop.keys("-k", "Return")
+    desktop.keys("Anna")
+    desktop.shot(f"{theme}-contacts-name")
+    desktop.keys("-k", "Return")
+    # Without a network the ways through the router take their full time.
+    time.sleep(15)
+    desktop.shot(f"{theme}-contacts-code")
+    call.check(kept() == ["-"], "the keyring is opened before the code is shown")
+    desktop.keys("-k", "Escape")
+    wait_for("the wait ends", lambda: not kept())
+    call.check(not file.exists() or "contact=" not in file.read_text(), "“Cancel” adds nobody")
+    process.terminate()
+    process.wait()
+
+    file.write_text("port=47000\ncontact=Anna\ncontact=Großmutter Margarethe\n")
+    (keys / "Anna").write_text("north")
+    (keys / "Großmutter Margarethe").write_text("south")
+    window()
+    desktop.shot(f"{theme}-contacts-list")
+    # From “Add contact” the keyboard goes around: the sidebar, then the buttons of the first one.
+    desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab")
+    desktop.keys("-k", "Return")
+    wait_for("the contact goes", lambda: "contact=Anna\n" not in file.read_text())
+    time.sleep(0.6)
+    desktop.shot(f"{theme}-contacts-removed")
+    call.check(kept() == ["south"], "a removed contact leaves the keyring")
+    # “Undo” has the keyboard.
+    desktop.keys("-k", "Return")
+    wait_for("the contact is back", lambda: "contact=Anna\n" in file.read_text())
+    call.check(kept() == ["north", "south"], "“Undo” brings the keys back")
+    call.check(file.read_text().index("contact=Anna") < file.read_text().index("contact=Gro"),
+               "it stands where it stood")
+
+    # The entry in the sidebar of the start window leads here, and that window goes.
+    for process in desktop.processes:
+        if "contact" in process.args:
+            process.terminate()
+            process.wait()
+    start_window = start([call.PROGRAM, "call"], f"contacts-start-{theme}.log", env)
+    desktop.processes.append(start_window)
+    time.sleep(8)
+    # Past the introduction; a key sent before the window reads its keyboard is lost, so it goes twice.
+    desktop.keys("-k", "Escape")
+    desktop.keys("-k", "Escape")
+    desktop.keys("-k", "Tab", "-k", "Tab", "-k", "Tab")
+    desktop.shot(f"{theme}-contacts-sidebar")
+    desktop.keys("-k", "Return")
+    wait_for("the start window goes", lambda: start_window.poll() is not None)
+    opened = lambda: subprocess.run(["pgrep", "-f", "amsel contact window"], capture_output=True).returncode == 0
+    wait_for("the window for contacts comes", opened)
+    time.sleep(2)
+    desktop.shot(f"{theme}-contacts-from-sidebar")
+    subprocess.run(["pkill", "-f", "amsel contact window"])
 
 
 def amsel_for(desktop, page_url, extra=()):
@@ -1103,6 +1182,8 @@ def main(arguments):
                 desktop = Desktop(theme)
                 if theme.startswith("servers"):
                     own_servers(desktop, page_url, theme)
+                elif theme.startswith("contacts"):
+                    contacts(desktop, theme)
                 elif theme == "scheme":
                     own_colours(desktop, browser, page_url)
                 elif theme == "pointer":
