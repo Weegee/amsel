@@ -108,13 +108,12 @@ class Tour(private val activity: MainActivity) {
         activity.findViewById<View>(R.id.tour_scroll).scrollTo(0, 0)
         val now = steps[step]
         val last = step == steps.lastIndex
-        activity.findViewById<View>(R.id.tour_brand).visibility = if (step == 0) View.VISIBLE else View.GONE
         activity.findViewById<TextView>(R.id.tour_title).setText(now.title)
         activity.findViewById<TextView>(R.id.tour_text).setText(now.words)
         activity.findViewById<TextView>(R.id.tour_step).text =
             if (steps.size == 1) "" else activity.getString(R.string.step, step + 1, steps.size)
         activity.findViewById<TextView>(R.id.tour_next).setText(if (last) R.string.tour_done else R.string.next)
-        activity.findViewById<View>(R.id.tour_skip).visibility = if (last) View.INVISIBLE else View.VISIBLE
+        activity.findViewById<View>(R.id.tour_skip).visibility = if (last) View.GONE else View.VISIBLE
         Call.seen("tour\t${step + 1}")
     }
 

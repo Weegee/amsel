@@ -1,44 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- One contact of the list, see Contacts.kt. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/contact_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="12dp"
-    android:orientation="vertical">
-
+    android:background="@drawable/row"
+    android:baselineAligned="false"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/gap_16"
+    android:paddingEnd="@dimen/gap_4"
+    android:paddingTop="@dimen/gap_8"
+    android:paddingBottom="@dimen/gap_8">
+    <!-- Decoration: the name stands next to it. In dp, since the letter has to stay inside. -->
+    <TextView
+        android:id="@+id/contact_letter"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/avatar"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:textColor="#ffffff"
+        android:textSize="17dp"
+        android:textStyle="bold"
+        tools:ignore="SpUsage" />
     <TextView
         android:id="@+id/contact_row_name"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:textColor="@color/ink"
-        android:textSize="19sp"
-        android:textStyle="bold" />
-
-    <de.wg.amsel.Buttons
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:baselineAligned="false">
-
-        <Button
-            android:id="@+id/contact_call"
-            style="@style/Pill.Wide"
-            android:layout_width="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/pill_main"
-            android:minWidth="0dp"
-            android:text="@string/call"
-            android:textColor="@color/icon_ink" />
-
-        <Button
-            android:id="@+id/contact_remove"
-            style="@style/Pill.Wide"
-            android:layout_width="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:background="@drawable/pill_soft"
-            android:minWidth="0dp"
-            android:text="@string/remove"
-            android:textColor="@color/ink" />
-    </de.wg.amsel.Buttons>
+        android:layout_weight="1"
+        android:layout_marginStart="@dimen/gap_12"
+        android:layout_marginEnd="@dimen/gap_8" />
+    <ImageButton
+        android:id="@+id/contact_call"
+        android:layout_width="56dp"
+        android:layout_height="48dp"
+        android:background="@drawable/row"
+        android:contentDescription="@string/call_now"
+        android:scaleType="center"
+        android:src="@drawable/ic_camera"
+        android:tint="@color/action" />
 </LinearLayout>

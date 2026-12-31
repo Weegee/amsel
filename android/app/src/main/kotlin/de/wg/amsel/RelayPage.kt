@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package de.wg.amsel
 
-import android.graphics.Typeface
 import android.text.method.PasswordTransformationMethod
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -36,7 +34,7 @@ class RelayPage(private val activity: MainActivity) {
     private val kinds: Spinner = activity.findViewById(R.id.relay_kind)
     private val name: EditText = activity.findViewById(R.id.relay_name)
     private val key: EditText = activity.findViewById(R.id.relay_key)
-    private val only: CheckBox = activity.findViewById(R.id.relay_only)
+    private val only: CompoundButton = activity.findViewById(R.id.relay_only)
     private val add: View = activity.findViewById(R.id.relay_add)
 
     /** What each server said last, a word of the core. */
@@ -59,7 +57,7 @@ class RelayPage(private val activity: MainActivity) {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        activity.findViewById<CheckBox>(R.id.relay_peek).setOnCheckedChangeListener { _, shown ->
+        activity.findViewById<CompoundButton>(R.id.relay_peek).setOnCheckedChangeListener { _, shown ->
             val at = key.selectionEnd
             key.transformationMethod = if (shown) null else PasswordTransformationMethod.getInstance()
             key.setSelection(at)
@@ -127,52 +125,35 @@ class RelayPage(private val activity: MainActivity) {
         }, server.name
     )
 
-    private fun text(words: String, size: Float, bold: Boolean = false) = TextView(activity).apply {
-        text = words
-        textSize = size
-        setTextColor(activity.getColor(R.color.ink))
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
     private fun draw() {
         val list = relays.list
-        val density = activity.resources.displayMetrics.density
+        val gap = activity.resources.getDimensionPixelSize(R.dimen.gap_16)
         rows.removeAllViews()
         list.forEachIndexed { at, server ->
             val word = found[server]
-            val about = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            about.addView(text(server.name, 17f, bold = true))
             val title = Kind.entries.firstOrNull { it.word == server.kind }?.title ?: R.string.unknown
-            about.addView(text(activity.getString(title), 15f))
-            about.addView(
-                text(
-                    when {
-                        word == null -> activity.getString(R.string.relay_checking)
-                        helps(word) -> "✓\u2002" + activity.getString(R.string.relay_works)
-                        else -> "✗\u2002" + problem(server, word)
-                    }, 15f
-                )
-            )
-            val button = Button(activity, null, 0, R.style.Pill).apply {
+            val state = when {
+                word == null -> activity.getString(R.string.relay_checking)
+                helps(word) -> "✓\u2002" + activity.getString(R.string.relay_works)
+                else -> "✗\u2002" + problem(server, word)
+            }
+            val row = LinearLayout(activity, null, 0, R.style.Card)
+            row.addView(TextView(activity).apply {
+                text = twoLines(activity, server.name, "${activity.getString(title)}\n$state")
+                setPadding(gap, gap, gap, gap)
+            }, MATCH_PARENT, WRAP_CONTENT)
+            row.addView(Button(activity, null, 0, R.style.Row_Delete).apply {
                 setText(R.string.remove)
                 contentDescription = activity.getString(R.string.remove_one, server.name)
-                setBackgroundResource(R.drawable.pill_soft)
-                setTextColor(activity.getColor(R.color.ink))
                 isEnabled = !busy
                 setOnClickListener { takeAway(at, server) }
-            }
-            // For the tests, which know views by their names.
-            if (at == 0) button.id = R.id.relay_remove
-            val row = LinearLayout(activity).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (12 * density).toInt(), 0, 0)
-            }
-            row.addView(about, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = (12 * density).toInt() })
-            row.addView(button, WRAP_CONTENT, WRAP_CONTENT)
-            rows.addView(row, MATCH_PARENT, WRAP_CONTENT)
+                // For the tests, which know views by their names.
+                if (at == 0) id = R.id.relay_remove
+            }, MATCH_PARENT, WRAP_CONTENT)
+            rows.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
         }
         shown(R.id.relay_none, list.isEmpty())
-        shown(R.id.relay_again, list.isNotEmpty())
+        shown(R.id.relay_again_card, list.isNotEmpty())
         add.isEnabled = !busy
         val hope = list.any { found[it] == null || helps(found[it]) }
         activity.findViewById<TextView>(R.id.relay_only_text).text = when {

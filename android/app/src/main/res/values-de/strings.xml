@@ -2,9 +2,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="self_test_failed">Amsel läuft auf diesem Gerät nicht. Installiere es neu.</string>
-    <string name="create_text">Erzeuge einen Link und schick ihn an eine Person.</string>
+    <string name="create_text">Schick den Link einer Person.\nEr gilt 60 Minuten und für einen Anruf.</string>
     <string name="create_link">Link erzeugen</string>
-    <string name="paste_text">Oder füge einen Link ein, den du bekommen hast.</string>
+    <string name="paste_text">Füge einen Link ein, den du bekommen hast.</string>
     <string name="link">Link</string>
     <string name="open_link">Link öffnen</string>
     <string name="will_ask">Android fragt gleich nach Kamera und Mikrofon. Die andere Seite sieht und hört dich erst, wenn du zustimmst.</string>
@@ -44,7 +44,7 @@
     <string name="encrypted">Von Ende zu Ende verschlüsselt</string>
     <string name="check_code">Prüfcode</string>
     <string name="check_text">Lest euch die Ziffern vor. Sind sie auf beiden Seiten gleich, hört unterwegs niemand mit. Sind sie verschieden, legt auf.</string>
-    <string name="checked">Geprüft, die Ziffern sind gleich</string>
+    <string name="checked">Die Ziffern sind gleich</string>
     <string name="close">Schließen</string>
     <string name="ended">Der Anruf ist beendet. Jeder Anruf braucht einen neuen Link.</string>
     <string name="failed_network">Kein Netz. Schalte WLAN oder Mobilfunk ein und versuche es noch einmal.</string>
@@ -87,7 +87,7 @@
     <string name="peek_on">Hinweis zeigen, wenn die Knöpfe verschwinden</string>
     <string name="tour">Einführung</string>
     <string name="encryption">Bild und Ton sind von Ende zu Ende verschlüsselt, auch gegen künftige Quantencomputer. Das Netz sieht weiterhin, wer wann mit wem spricht und wie viele Daten fließen.</string>
-    <string name="values">Werte</string>
+    <string name="values">Werte zeigen</string>
     <string name="value_size">Bild</string>
     <string name="value_rate">Bilder je Sekunde</string>
     <string name="value_kbit">Datenrate</string>
@@ -144,8 +144,7 @@
     <string name="relay_removed">%1$s ist entfernt.</string>
     <string name="undo">Rückgängig</string>
     <string name="check_again">Erneut prüfen</string>
-    <string name="relay_add_title">Hinzufügen</string>
-    <string name="kind">Art</string>
+    <string name="relay_add_title">Vermittler hinzufügen</string>
     <string name="kind_turn">TURN-Server</string>
     <string name="kind_turn_text">Hilft in fast jedem Netz. Er leitet den verschlüsselten Anruf weiter und sieht beide IP-Adressen.</string>
     <string name="kind_cloudflare">Konto bei Cloudflare</string>
@@ -188,7 +187,7 @@
 
     <!-- Contacts -->
     <string name="contacts">Kontakte</string>
-    <string name="contacts_about">Rufst du einen Kontakt an, zeigt sein Telefon eine Mitteilung, du verschickst also keinen Link. Er erreicht dich nur, solange Amsel auf einen Gast wartet: „Link erstellen“ antippen.</string>
+    <string name="contacts_about">Rufst du einen Kontakt an, zeigt sein Telefon eine Mitteilung, du verschickst also keinen Link. Er erreicht dich nur, solange Amsel auf einen Gast wartet: „Link erzeugen“ antippen.</string>
     <string name="add_contact">Kontakt hinzufügen</string>
     <string name="their_name">Name des Kontakts</string>
     <string name="your_name">Dein Name, wie der Kontakt ihn sieht</string>
@@ -196,7 +195,6 @@
     <string name="code_text">Öffne auf dem Telefon von %1$s Amsel vom Startbildschirm, tippe auf „Kontakte“, dann auf „+“, und scanne diesen Code, oder schicke den Link. Lass Amsel offen, bis der Kontakt hinzugefügt ist: Komm nach dem Schicken hierher zurück. Der Code gilt 60 Minuten.</string>
     <string name="code_description">Code, den das andere Telefon scannt</string>
     <string name="call_contact">%1$s anrufen</string>
-    <string name="remove_contact">%1$s entfernen</string>
     <string name="remove_question">%1$s entfernen? Um wieder anzurufen, müsst ihr euch neu hinzufügen.</string>
     <string name="name_needed">Gib beide Namen ein, je höchstens 60 Zeichen.</string>
     <string name="name_taken">Du hast schon einen Kontakt %1$s.</string>
@@ -242,19 +240,19 @@
         <item>„Mikrofon“ schaltet deinen Ton aus und an, „Kamera“ dein Bild. „Auflegen“ beendet den Anruf. Die Knöpfe liegen unten auf dem Bild. Unter „Mehr“, dem Knopf mit den drei Punkten, sind die Einstellungen und diese Hilfe. Halte einen Knopf gedrückt, dann steht da, was er tut.</item>
         <item>Nach ein paar Sekunden verschwinden sie, damit du mehr siehst. Tippe auf das Bild, dann sind sie wieder da. Unter „Mehr“ kannst du sie dauerhaft zeigen.</item>
         <item>Das kleine Bild bist du. Tippe darauf, um dich groß zu sehen; tippe wieder auf das kleine Bild, um zurückzutauschen. Du kannst es in jede Ecke ziehen. Hat dein Gerät zwei Kameras, wechselt der kleine runde Knopf mit den Pfeilen, unten rechts auf deinem Bild, zwischen vorn und hinten.</item>
-        <item>Tippt beide auf „Prüfen“. Es steht oben links im Bild, neben einem kleinen Vorhängeschloss. Ihr seht dann je sechs Ziffern. Eine Person liest ihre laut vor, die andere vergleicht sie mit ihren. Gleiche Ziffern: alles gut, tippe auf „Geprüft“. Andere Ziffern: auflegen und diesen Link nicht mehr benutzen. Macht das bei jedem neuen Anruf.</item>
+        <item>Tippt beide auf „Prüfen“. Es steht oben links im Bild, neben einem kleinen Vorhängeschloss. Ihr seht dann je sechs Ziffern. Eine Person liest ihre laut vor, die andere vergleicht sie mit ihren. Gleiche Ziffern: alles gut, tippe auf „Die Ziffern sind gleich“. Andere Ziffern: auflegen und diesen Link nicht mehr benutzen. Macht das bei jedem neuen Anruf.</item>
         <item>Sieh dir die Knöpfe an: Ein roter Knopf ist ausgeschaltet, tippe darauf. Ist keiner rot, stell dein Gerät lauter und bitte die andere Seite, auch nachzusehen. Unter „Mehr“ kannst du den Lautsprecher wählen.</item>
         <item>Wechsle zwischen WLAN und Mobilfunk oder geh näher an den Router. Schaltest du mit dem Knopf „Kamera“ dein Bild aus, werden viel weniger Daten gebraucht. Hilft nichts, bitte um einen neuen Link.</item>
         <item>Öffne in Android die Einstellungen dieser App, erlaube Kamera und Mikrofon und fang noch einmal an. Beende andere Apps, die die Kamera benutzen.</item>
         <item>Ein Link ist für einen Anruf gedacht. Für den nächsten erzeuge einen neuen oder bitte darum. Oder füge die andere Person auf der Startseite unter „Kontakte“ hinzu: Rufst du an, zeigt ihr Telefon dann eine Mitteilung.</item>
         <item>Im selben WLAN ist nichts nötig. Für einen Gast anderswo bittet Amsel deinen Router, einen Weg zu öffnen. Viele Router verbieten das: Suche in seinen Einstellungen nach „Portfreigabe“ oder „UPnP“. Im Mobilfunk gibt es oft gar keinen Weg. Dann hilft ein eigener Vermittler, den du unter „Einstellungen“, „Manuell: eigene Vermittler“ einrichtest: ein TURN-Server oder ein Konto bei Cloudflare in fast jedem Netz. Dein Gast muss nichts einrichten.</item>
-        <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“ auf der Startseite zeigt ihre Adresse; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Füg den Link auf der Startseite ein oder teile ihn an Amsel.</item>
-        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du bei den Häkchen zu den Knöpfen und zu „Erweitert“ gewählt hast, die Adresse deiner Gastseite, falls du sie geändert hast, deine eigenen Vermittler mit ihren verschlüsselten Schlüsseln und ein Protokoll deiner Anrufe der letzten 14 Tage. Das Protokoll enthält Zahlen und Stichworte, keinen Link, Schlüssel und keine Adresse. Zum Löschen öffne unter „Mehr“ oder in den „Einstellungen“ „Wie es dem Anruf geht“ und tippe auf „Protokoll löschen“. Gespeichert sind auch deine Kontakte: Ihre Schlüssel sind mit dem Android Keystore versiegelt und in keiner Sicherung. Ein Anruf bei einem Kontakt schickt eine Mitteilung über den Push-Dienst seines Telefons; der sieht deine IP-Adresse, kann den Link aber nicht lesen. Wenn du einen Link erzeugst, fragt Amsel vielleicht deinen Router und einen öffentlichen Server von Cloudflare nach einem Weg; der Server sieht dann deine IP-Adresse. Unter „Einstellungen“ gibt es einen Schalter dagegen.</item>
+        <item>Die Links, die du erzeugst, öffnen im Browser eine Seite. „Einstellungen“, das Zahnrad oben auf der Startseite, zeigt ihre Adresse unter „Gastseite“; dort trägst du deine eigene ein und stellst die Vorgabe wieder her. Deine Seite muss zu dieser Version von Amsel passen. Ein Tippen auf einen Link zu deiner eigenen Seite öffnet diese App nicht: Tippe auf der Startseite auf „Link einfügen“ oder teile ihn an Amsel.</item>
+        <item>Bild und Ton sind von deinem Gerät bis zum anderen verschlüsselt, unterwegs kann sie also niemand ansehen oder anhören. Die Anbieter des Netzes sehen trotzdem, wer wann mit wem spricht und wie viele Daten fließen. Diese App merkt sich nur auf deinem Gerät, dass du die kurze Einführung gesehen hast, was du in den Einstellungen und unter „Mehr“ gewählt hast, die Adresse deiner Gastseite, falls du sie geändert hast, deine eigenen Vermittler mit ihren verschlüsselten Schlüsseln und ein Protokoll deiner Anrufe der letzten 14 Tage. Das Protokoll enthält Zahlen und Stichworte, keinen Link, Schlüssel und keine Adresse. Zum Löschen öffne unter „Mehr“ oder in den „Einstellungen“ „Wie es dem Anruf geht“ und tippe auf „Protokoll löschen“. Gespeichert sind auch deine Kontakte: Ihre Schlüssel sind mit dem Android Keystore versiegelt und in keiner Sicherung. Ein Anruf bei einem Kontakt schickt eine Mitteilung über den Push-Dienst seines Telefons; der sieht deine IP-Adresse, kann den Link aber nicht lesen. Wenn du einen Link erzeugst, fragt Amsel vielleicht deinen Router und einen öffentlichen Server von Cloudflare nach einem Weg; der Server sieht dann deine IP-Adresse. Unter „Einstellungen“ gibt es einen Schalter dagegen.</item>
     </string-array>
     <string name="hide">Ausblenden</string>
     <string name="restart_camera">Kamera aus und an</string>
     <string name="health">Wie es dem Anruf geht</string>
-    <string name="advanced">Erweitert: Werte über dem Bild</string>
+    <string name="advanced">Werte über dem Bild</string>
     <string name="all_well">Alles in Ordnung</string>
     <string name="no_call">Gerade läuft kein Anruf. Der Bericht ist der vom letzten.</string>
     <string name="history">Verlauf</string>
@@ -299,13 +297,32 @@
     <string name="delete">Löschen</string>
     <string name="log_deleted">Das Protokoll ist gelöscht.</string>
     <string name="log_empty">Das Protokoll ist leer.</string>
+    <!-- The pages and groups of 0.7.0. -->
+    <string name="paste_link">Link einfügen</string>
+    <string name="link_kept">Dein letzter Link ist noch da.</string>
+    <string name="display">Anzeige</string>
+    <string name="connection">Verbindung</string>
+    <string name="links">Links</string>
+    <string name="manual">Anleitung</string>
+    <string name="version">Version</string>
+    <string name="look">Aussehen</string>
+    <string name="mode">Modus</string>
+    <string name="mode_system">Wie das System</string>
+    <string name="mode_light">Hell</string>
+    <string name="mode_dark">Dunkel</string>
+    <string name="black">Reines Schwarz</string>
+    <string name="black_text">Im dunklen Modus, spart Strom auf OLED</string>
+    <string name="log">Protokoll</string>
+    <string name="now">Jetzt</string>
+    <string name="back_to">Zurück: %1$s</string>
+    <string name="call_now">Anrufen</string>
+    <string name="remove_this">Kontakt entfernen</string>
     <string name="font">Schrift</string>
     <string name="font_system">Systemschrift</string>
     <string name="font_licences">Lizenzen der Schriften</string>
     <string name="updates">Updates</string>
-    <string name="updates_at_start">Beim Start nach Updates suchen</string>
+    <string name="updates_at_start">Beim Start suchen</string>
     <string name="check_now">Jetzt suchen</string>
-    <string name="version_is">Amsel %1$s</string>
     <string name="update_checking">Suche nach einer neueren Version …</string>
     <string name="update_current">Amsel %1$s ist aktuell.</string>
     <string name="update_unreachable">Keine Antwort von GitHub. Prüfe das Netz und versuche es noch einmal.</string>

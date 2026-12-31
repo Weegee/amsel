@@ -68,7 +68,7 @@ The same works in the terminal: `amsel relay add turn turn.example.org` adds a s
 
 ### On the phone
 
-1. Tap “Settings” on the start page, then “Manual: own relays”.
+1. Tap the gear, “Settings”, on the start page, then “Manual: own relays”.
 2. Choose the kind and type the address and the key. The key stays encrypted on the phone.
 3. Tap “Check and add”.
 

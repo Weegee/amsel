@@ -34,10 +34,10 @@ The report is gone once Amsel is closed.
 
 ## In the Android app
 
-1. During a call, tap “More”, then “How the call is doing”. Before or after a call: “Settings” on the start page, then the same button.
+1. During a call, tap “More”, then “How the call is doing”. Before or after a call: the gear, “Settings”, on the start page, then the same row.
 2. Tap “Share report” and choose where to send it.
 
-“Advanced” on that page shows the live values over the picture.
+“Values over the picture” on that page shows them live during a call.
 The report is that of the running or the last call. It is gone once Android has closed Amsel.
 
 ## On the guest page

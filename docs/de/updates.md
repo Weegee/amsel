@@ -16,8 +16,8 @@ Schließt sich eine Fassung gleich nach dem Start, installiere eine neuere von d
 
 ## Abschalten
 
-1. Tippe auf der Startseite auf „Einstellungen“.
-2. Entferne den Haken bei „Beim Start nach Updates suchen“.
+1. Tippe auf der Startseite auf das Zahnrad, „Einstellungen“.
+2. Schalte „Beim Start suchen“ aus.
 
 Dann fragt die App gar nicht. „Jetzt suchen“ auf derselben Seite sucht weiterhin, wenn du darauf tippst.
 

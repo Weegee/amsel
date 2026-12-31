@@ -3,6 +3,7 @@ package de.wg.amsel
 
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Insets
 import android.graphics.Typeface
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -10,15 +11,14 @@ import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewStub
 import android.view.WindowInsets
-import android.widget.CompoundButton
 import android.widget.Button
-import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -30,12 +30,13 @@ import java.text.NumberFormat
 /** “More” of a talk, as on the guest page: one sheet with its pages. Before a call it holds the settings. */
 class More(private val activity: MainActivity) {
     enum class Page(val title: Int) {
-        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.help), SETTINGS(R.string.settings),
-        RELAYS(R.string.relays), HEALTH(R.string.health), CONTACTS(R.string.contacts)
+        MAIN(R.string.more), CODE(R.string.check_code), HELP(R.string.manual), SETTINGS(R.string.settings),
+        GUEST(R.string.guest_page), RELAYS(R.string.relays), HEALTH(R.string.health), CONTACTS(R.string.contacts),
+        PASTE(R.string.paste_link)
     }
 
     private val sheet: View = activity.findViewById(R.id.sheet)
-    private val panel: ScrollView = activity.findViewById(R.id.panel)
+    private val scroll: ScrollView = activity.findViewById(R.id.sheet_scroll)
     private val values: LinearLayout = activity.findViewById(R.id.values)
     private var page = Page.MAIN
     private var helpFrom = Page.MAIN
@@ -51,6 +52,11 @@ class More(private val activity: MainActivity) {
     /** The right column of the values, in the order of the names. */
     private val told: List<TextView>
 
+    private var bars = Insets.NONE
+
+    /** Whether it lies over the picture of a talk, not over the whole window. */
+    private val over get() = Call.stage == Call.Stage.TALKING
+    val settings get() = open && page == Page.SETTINGS
     val open get() = sheet.visibility == View.VISIBLE
 
     val contacts = Contacts(activity)
@@ -64,25 +70,28 @@ class More(private val activity: MainActivity) {
             values.addView(row, MATCH_PARENT, WRAP_CONTENT)
             value
         }
-        val help = activity.findViewById<LinearLayout>(R.id.help_list)
+        val help = activity.findViewById<LinearLayout>(R.id.sheet_help)
         val titles = activity.resources.getStringArray(R.array.help_titles)
         activity.resources.getStringArray(R.array.help_texts).forEachIndexed { i, words ->
-            help.addView(text(titles[i], 17f).apply {
+            help.addView(text(titles[i], R.dimen.text_body).apply {
                 setTypeface(typeface, Typeface.BOLD)
                 isAccessibilityHeading = true
-                setPadding(0, dp(16), 0, dp(4))
+                setPadding(0, gap(if (i == 0) R.dimen.gap_8 else R.dimen.gap_24), 0, gap(R.dimen.gap_4))
             })
-            help.addView(text(words, 16f))
+            help.addView(text(words, R.dimen.text_body))
         }
         on(R.id.sheet) { close() }
         on(R.id.sheet_close) { close() }
+        on(R.id.sheet_back) { back() }
+        on(R.id.page_open) { show(Page.GUEST) }
+        on(R.id.mode_open) { chooseMode() }
+        // For the tests, which know only where a view lies in its page.
+        scroll.setOnScrollChangeListener { _, _, y, _, _ -> Call.seen("scroll\t$y") }
         on(R.id.help_open) { help(Page.MAIN) }
         on(R.id.settings_help) { help(Page.SETTINGS) }
-        on(R.id.help_back) { back() }
         on(R.id.settings_open) { show(Page.SETTINGS) }
         on(R.id.health_open) { health(Page.MAIN) }
         on(R.id.settings_health) { health(Page.SETTINGS) }
-        on(R.id.health_back) { back() }
         on(R.id.report_send) { sendReport() }
         on(R.id.report_share) { shareReport() }
         on(R.id.log_share) {
@@ -125,12 +134,13 @@ class More(private val activity: MainActivity) {
             close()
             activity.tour.open(again = true)
         }
-        on(R.id.values_open) {
-            values.visibility = if (values.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        activity.findViewById<CompoundButton>(R.id.values_open).setOnCheckedChangeListener { _, on ->
+            shown(R.id.values, on)
             shown(R.id.seen_by, false)
             refresh()
-            panel.post { panel.fullScroll(View.FOCUS_DOWN) }
+            if (on) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }
+        box(R.id.black, activity::black) { activity.black = it }
         box(R.id.updates_on, activity::updating) { activity.updating = it }
         on(R.id.updates_now) {
             if (Updates.step < Updates.Step.AVAILABLE) {
@@ -145,33 +155,115 @@ class More(private val activity: MainActivity) {
         box(R.id.peek_on, activity::hinting) { activity.hinting = it }
     }
 
+    private fun chooseMode() {
+        AlertDialog.Builder(activity).setTitle(R.string.mode)
+            .setSingleChoiceItems(Mode.entries.map { activity.getString(it.title) }.toTypedArray(), activity.mode.ordinal) { box, at ->
+                box.dismiss()
+                activity.mode = Mode.entries[at]
+                drawSettings()
+                Call.seen("mode\t${activity.mode.name}")
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    /** What the rows of the settings say about what lies behind them. */
+    private fun drawSettings() {
+        fun words(id: Int, words: CharSequence) {
+            activity.findViewById<TextView>(id).text = words
+        }
+        val page = activity.guestPage.removePrefix("https://").removeSuffix("/")
+        words(R.id.page_open, twoLines(activity, activity.getString(R.string.guest_page), page))
+        words(R.id.mode, activity.getString(activity.mode.title))
+        words(R.id.black, twoLines(activity, activity.getString(R.string.black), activity.getString(R.string.black_text)))
+        words(R.id.outside_text, outside())
+    }
+
     private fun box(id: Int, now: () -> Boolean, set: (Boolean) -> Unit) {
-        val box = activity.findViewById<CheckBox>(id)
+        val box = activity.findViewById<CompoundButton>(id)
         box.isChecked = now()
         box.setOnCheckedChangeListener { _, checked -> set(checked) }
     }
 
     private fun on(id: Int, action: () -> Unit) = activity.findViewById<View>(id).setOnClickListener { action() }
 
-    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+    private fun gap(size: Int) = activity.resources.getDimensionPixelSize(size)
 
-    private fun text(words: CharSequence, size: Float) = TextView(activity).apply {
+    private fun text(words: CharSequence, size: Int) = TextView(activity).apply {
         text = words
-        textSize = size
-        setTextColor(activity.getColor(R.color.ink))
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, activity.resources.getDimension(size))
     }
 
-    private fun line(words: Int) = text(activity.getString(words), 16f)
+    private fun line(words: Int) = text(activity.getString(words), R.dimen.text_small)
+
+    /** Keeps clear of the bars of the system and of the edges of a wide screen. */
+    fun fit(bars: Insets, side: Int) {
+        this.bars = bars
+        val inside = scroll.getChildAt(0)
+        inside.setPadding(side, 0, side, gap(R.dimen.gap_24))
+        // The words of the bar begin at the same edge as those below it.
+        activity.findViewById<View>(R.id.sheet_bar).setPadding(side - gap(R.dimen.gap_16), 0, side - gap(R.dimen.gap_16), 0)
+        place()
+    }
+
+    /** The lower part of the window in a talk, all of it before and after. */
+    private fun place() {
+        val panel = activity.findViewById<View>(R.id.panel)
+        sheet.setPadding(bars.left, if (over) bars.top + gap(R.dimen.gap_24) else 0, bars.right, 0)
+        panel.setPadding(0, if (over) gap(R.dimen.gap_8) else bars.top, 0, bars.bottom)
+        val high = if (over) WRAP_CONTENT else MATCH_PARENT
+        if (panel.layoutParams.height == high) return
+        panel.layoutParams.height = high
+        panel.setBackgroundResource(if (over) R.drawable.sheet else R.drawable.page)
+        panel.requestLayout()
+    }
+
+    /** The page behind this one; null where the sheet closes. */
+    private fun behind() = when (page) {
+        Page.HELP -> helpFrom
+        Page.HEALTH -> healthFrom
+        Page.GUEST, Page.RELAYS -> Page.SETTINGS
+        // Outside a talk there is no “More” behind the settings.
+        Page.SETTINGS -> Page.MAIN.takeIf { over }
+        else -> null
+    }
+
+    /** The bar, the same on every page: back on the left, on the right what closes or adds. */
+    fun head() {
+        val title = contacts.title.takeIf { page == Page.CONTACTS } ?: activity.getString(page.title)
+        val back = when {
+            page == Page.CONTACTS && contacts.deeper -> activity.getString(R.string.contacts)
+            behind() != null -> activity.getString(behind()!!.title)
+            over -> ""
+            Call.stage == Call.Stage.START -> activity.getString(R.string.app_name)
+            else -> activity.getString(R.string.back)
+        }
+        activity.findViewById<Button>(R.id.sheet_back).run {
+            visibility = if (back.isEmpty()) View.GONE else View.VISIBLE
+            text = back
+            contentDescription = activity.getString(R.string.back_to, back)
+        }
+        // A sheet has its name in the bar as long as there is room for it, a page below in large letters.
+        val name = activity.findViewById<TextView>(R.id.sheet_name)
+        val used = (name.paint.measureText(back) + name.paint.measureText(title)) * 1.1f +
+            name.paint.measureText(activity.getString(R.string.tour_done)) + 6 * gap(R.dimen.gap_24)
+        val small = over && used < activity.resources.displayMetrics.widthPixels
+        name.visibility = if (small) View.VISIBLE else View.INVISIBLE
+        name.text = title
+        activity.findViewById<TextView>(R.id.sheet_title).text = title
+        shown(R.id.sheet_title, !small)
+        shown(R.id.sheet_close, over)
+        shown(R.id.contact_add, page == Page.CONTACTS && contacts.canAdd)
+    }
 
     fun show(wanted: Page) {
         val opening = !open
         // Coming back from the help, what was typed stays.
-        if (wanted == Page.SETTINGS && (opening || page == Page.MAIN)) {
+        if (wanted == Page.GUEST) {
             address.setText(activity.guestPage)
             shown(R.id.page_said, false)
         }
         keyboardAway()
-        if (wanted == Page.SETTINGS) activity.findViewById<TextView>(R.id.outside_text).text = outside()
+        if (wanted == Page.SETTINGS) drawSettings()
         if (wanted == Page.RELAYS) {
             val own = relays ?: run {
                 activity.findViewById<ViewStub>(R.id.relays_stub).inflate()
@@ -182,21 +274,22 @@ class More(private val activity: MainActivity) {
         page = wanted
         sheet.visibility = View.VISIBLE
         if (opening) {
-            values.visibility = View.GONE
-            shown(R.id.seen_by, false)
+            activity.findViewById<CompoundButton>(R.id.values_open).isChecked = false
             speakers()
         }
-        activity.findViewById<TextView>(R.id.sheet_title).setText(page.title)
+        place()
         shown(R.id.sheet_code, page == Page.MAIN || page == Page.CODE)
-        shown(R.id.code_head, page == Page.MAIN)
         shown(R.id.sheet_main, page == Page.MAIN)
         shown(R.id.sheet_settings, page == Page.SETTINGS)
+        shown(R.id.sheet_guest, page == Page.GUEST)
+        shown(R.id.sheet_paste, page == Page.PASTE)
         if (relays != null) shown(R.id.sheet_relays, page == Page.RELAYS)
         shown(R.id.sheet_help, page == Page.HELP)
         shown(R.id.sheet_health, page == Page.HEALTH)
         shown(R.id.sheet_contacts, page == Page.CONTACTS)
         if (page == Page.CONTACTS) contacts.draw()
-        panel.scrollTo(0, 0)
+        head()
+        scroll.scrollTo(0, 0)
         refresh()
         activity.overlays()
         Call.seen("more\t${page.name}")
@@ -252,7 +345,7 @@ class More(private val activity: MainActivity) {
                 said(R.string.log_deleted)
                 Call.seen("log\tdeleted")
             }
-            .show()
+            .show().getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(activity.getColor(R.color.red))
     }
 
     private fun askToDeleteRecords() {
@@ -289,16 +382,15 @@ class More(private val activity: MainActivity) {
             }
         }
         words(R.id.health_parts, parts)
+        shown(R.id.health_parts_head, parts.isNotEmpty())
         val lines = SpannableStringBuilder()
         for (line in health.lines.asReversed()) {
-            lines.append('\n')
+            if (lines.isNotEmpty()) lines.append('\n')
             val end = if (line.end != 0) " · ${activity.getString(line.end)}" else ""
             lines.append(marked(line.mood, "${line.clock} ${activity.getString(line.words)}$end"))
         }
-        if (lines.isEmpty()) lines.append('\n').append(activity.getText(R.string.nothing_yet))
-        val history = SpannableStringBuilder(activity.getText(R.string.history))
-        history.setSpan(StyleSpan(Typeface.BOLD), 0, history.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        words(R.id.health_lines, history.append(lines))
+        if (lines.isEmpty()) lines.append(activity.getText(R.string.nothing_yet))
+        words(R.id.health_lines, lines)
 
         // A guest in a living call may send the report to the other side, as on the guest page.
         val canSend = Call.guest && Call.linked && Call.stage == Call.Stage.TALKING
@@ -336,11 +428,7 @@ class More(private val activity: MainActivity) {
     fun back() {
         when {
             page == Page.CONTACTS && contacts.back() -> {}
-            page == Page.HELP -> show(helpFrom)
-            page == Page.RELAYS -> show(Page.SETTINGS)
-            page == Page.HEALTH -> show(healthFrom)
-            // Outside a talk there is no “More” behind the settings.
-            page == Page.SETTINGS && Call.stage == Call.Stage.TALKING -> show(Page.MAIN)
+            behind() != null -> show(behind()!!)
             else -> close()
         }
     }
@@ -387,10 +475,12 @@ class More(private val activity: MainActivity) {
             Updates.step == Updates.Step.CHECKING -> activity.getString(R.string.update_checking)
             Updates.step == Updates.Step.CURRENT -> activity.getString(R.string.update_current, own)
             Updates.step == Updates.Step.UNREACHABLE -> activity.getString(Updates.problem)
-            else -> activity.getString(R.string.version_is, own)
+            else -> ""
         }
+        activity.findViewById<TextView>(R.id.version).text = own
         val said = activity.findViewById<TextView>(R.id.updates_said)
         if (said.text.toString() != words) said.text = words
+        shown(R.id.updates_said, words.isNotEmpty())
         activity.findViewById<TextView>(R.id.updates_now)
             .setText(if (newer) R.string.update_now else R.string.check_now)
     }
@@ -444,12 +534,9 @@ class More(private val activity: MainActivity) {
         val group = activity.findViewById<RadioGroup>(R.id.speakers)
         group.removeAllViews()
         for (device in devices) {
-            val button = RadioButton(activity)
+            val button = RadioButton(activity, null, 0, R.style.Row_Choice)
             button.id = View.generateViewId()
             button.text = name(device)
-            button.textSize = 17f
-            button.minHeight = dp(48)
-            button.setTextColor(activity.getColor(R.color.ink))
             group.addView(button, MATCH_PARENT, WRAP_CONTENT)
             if (device.id == current) group.check(button.id)
             button.setOnClickListener {

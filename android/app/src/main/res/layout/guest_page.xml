@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The page the links of this app open, see More.kt. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sheet_guest"
+    style="@style/Page">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap_8"
+        android:labelFor="@+id/page_address"
+        android:text="@string/guest_page_text"
+        android:textColor="@color/soft" />
+    <EditText
+        android:id="@+id/page_address"
+        style="@style/Field"
+        android:importantForAutofill="no"
+        android:layout_marginTop="@dimen/gap_16"
+        android:imeOptions="actionDone"
+        android:inputType="textUri|textNoSuggestions" />
+    <TextView
+        android:id="@+id/page_said"
+        style="@style/Note.Said"
+        android:visibility="gone" />
+    <Button
+        android:id="@+id/page_save"
+        style="@style/Pill.Main"
+        android:text="@string/save" />
+    <LinearLayout
+        style="@style/Card"
+        android:layout_marginTop="@dimen/gap_24">
+        <Button
+            android:id="@+id/page_default"
+            style="@style/Row.Act"
+            android:text="@string/restore_default" />
+    </LinearLayout>
+</LinearLayout>

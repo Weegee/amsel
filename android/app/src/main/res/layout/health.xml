@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- How the call is doing, its report and the log, see More.kt. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sheet_health"
+    style="@style/Page">
+    <LinearLayout
+        style="@style/Card"
+        android:layout_marginTop="@dimen/gap_8"
+        android:padding="@dimen/gap_16">
+        <TextView
+            android:id="@+id/health_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/health_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/gap_4"
+            android:textColor="@color/soft"
+            android:textSize="@dimen/text_small" />
+    </LinearLayout>
+    <Button
+        android:id="@+id/report_send"
+        style="@style/Pill.Main"
+        android:text="@string/report_send"
+        android:visibility="gone" />
+    <Button
+        android:id="@+id/report_share"
+        style="@style/Pill.Main"
+        android:text="@string/share_report" />
+    <TextView
+        android:id="@+id/report_said"
+        style="@style/Note.Said"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/report_note"
+        style="@style/Note"
+        android:text="@string/report_note" />
+    <include layout="@layout/records" />
+    <TextView
+        android:id="@+id/health_parts_head"
+        style="@style/Group"
+        android:text="@string/now" />
+    <TextView
+        android:id="@+id/health_parts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/card"
+        android:lineSpacingExtra="@dimen/gap_4"
+        android:padding="@dimen/gap_16" />
+    <TextView
+        style="@style/Group"
+        android:text="@string/history" />
+    <TextView
+        android:id="@+id/health_lines"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/card"
+        android:lineSpacingExtra="@dimen/gap_4"
+        android:padding="@dimen/gap_16"
+        android:textSize="@dimen/text_small" />
+    <TextView
+        style="@style/Group"
+        android:text="@string/log" />
+    <LinearLayout style="@style/Card">
+        <Switch
+            android:id="@+id/advanced"
+            style="@style/Row.Switch"
+            android:text="@string/advanced" />
+        <Button
+            android:id="@+id/log_share"
+            style="@style/Row.Act"
+            android:text="@string/share_log" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/health_said"
+        style="@style/Note.Said"
+        android:visibility="gone" />
+    <LinearLayout
+        style="@style/Card"
+        android:layout_marginTop="@dimen/gap_16">
+        <Button
+            android:id="@+id/log_delete"
+            style="@style/Row.Delete"
+            android:text="@string/delete_log" />
+    </LinearLayout>
+</LinearLayout>

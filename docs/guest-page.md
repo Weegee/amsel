@@ -23,10 +23,10 @@ For one call, use `amsel call --page=URL`. The variable `AMSEL_PAGE` sets it for
 
 ## On the phone
 
-1. On the start page, tap “Settings”. In a call, it is under “More”.
-2. Enter the address under “Guest page”.
+1. On the start page, tap the gear, “Settings”. In a call, it is under “More”.
+2. Tap “Guest page” and enter the address.
 3. Tap “Save”.
 
 “Restore default” goes back to the page above.
 
-A tap on a link to your own page does not open the app. Paste the link on the start page or share it to Amsel.
+A tap on a link to your own page does not open the app. Tap “Paste a link” on the start page or share it to Amsel.

@@ -114,11 +114,12 @@ apk:
 	AMSEL_BOX=apk $(BOX) online env JOBS=$(JOBS) tests/apk.sh build
 
 # Not part of check. Builds, then starts the app in an emulator, which needs /dev/kvm, and makes
-# calls with the program and a browser.
+# calls with the program and a browser. APP_CASES="NAME..." runs only these cases of the calls, so
+# that two work folders can share the work; without it all of them run.
 check-apk: apk
 	$(BOX) online cargo fetch --locked
 	$(BOX) offline cargo build --release --locked --offline -j$(JOBS)
-	tests/app-call.sh
+	tests/app-call.sh $(APP_CASES)
 
 # Not part of check. Finds are kept in target/fuzz/ and never committed.
 fuzz:
@@ -140,6 +141,7 @@ check-text: check-unit
 	$(BOX) offline python3 tools/build-troubles.py --check
 	$(BOX) offline python3 tools/page-policy.py --check
 	$(BOX) offline python3 tools/build-mlkem.py --check
+	$(BOX) offline python3 tools/app-colours.py --check
 	$(BOX) offline cargo fmt --all --check
 	$(BOX) offline cargo clippy --release --locked --offline -j$(CARGO_JOBS) --workspace --all-targets -- -D warnings
 	$(BOX) online cargo fetch --locked --manifest-path fuzz/Cargo.toml

@@ -22,6 +22,21 @@ Die Schrift der Gastseite ist auf Latein (bis U+017F) und wenige Zeichen gekürz
         --unicodes='U+0020-007E,U+00A0-017F,U+2013-2014,U+2018-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2190-2193,U+2212' \
         --output-file=web/atkinson-400.woff
 
+## Wahl für 0.7.0 (30.12.2026)
+
+**Gewählt:** am Handy Zeilen in Karten auf warm getöntem Grund, das Logo groß in der Mitte des Starts, alles zum Tippen unten; am PC eine Seitenleiste mit den Kontakten. Regeln und Farben: [design.md](../../design.md).
+
+**Grund:** Die bisherigen Ansichten wirkten durcheinander: gestapelte Knöpfe statt Gruppen.
+
+- `chosen-logo-mid.webp`: Start am Handy (die Farben sind die der nächsten Bilder)
+- `chosen-tone-warm.webp`: Start, Kontakte, Einstellungen, hell
+- `chosen-black.webp`, `chosen-dark.webp`: dieselben mit reinem Schwarz und ohne
+- `chosen-pc-tone-warm.webp`: das PC-Fenster
+
+Die Android-App ist so gebaut: [vorher und nachher](../android-look/README.md).
+
+## Erste Runde (29.12.2026)
+
 In allen Varianten gleich: Logo aus `data/amsel.svg`, Atkinson Hyperlegible, die Symbole der Gastseite, dieselben Wörter und dieselbe Reihenfolge der Knöpfe, rotes Auflegen. Rosa #ff91af ist nur Fläche mit Schwarz #1c1b1f darauf, im Hellen mit schwarzem Rand, nie Textfarbe.
 
 | Variante | Setzt auf | Text mindestens | Bedienteile mindestens |

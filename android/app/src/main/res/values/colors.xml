@@ -1,22 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Every colour of the app, light. The same are in docs/development/design.md, with their
+     contrasts; tools/app-colours.py compares both (make check-text). -->
 <resources>
-    <!-- The two colours of data/amsel.svg. -->
+    <!-- The two colours of data/amsel.svg, also of the one pink button of a page. -->
     <color name="icon_background">#ff91af</color>
     <color name="icon_ink">#1c1b1f</color>
-    <!-- The colours of the system, taken from the wallpaper (Material You). -->
-    <color name="page">@android:color/system_surface_light</color>
-    <color name="ink">@android:color/system_on_surface_light</color>
-    <color name="soft">@android:color/system_secondary_container_light</color>
-    <color name="line">@android:color/system_outline_light</color>
+
+    <color name="page">#f5f2ee</color>
+    <color name="card">#fdfbf8</color>
+    <color name="line">#e2ddd6</color>
+    <color name="chip">#ebe6e0</color>
+    <color name="ink">#1c1b1f</color>
+    <color name="soft">#504c54</color>
+    <color name="action">#9c2450</color>
+    <color name="red">#b3261e</color>
+    <color name="good">#1b6e3a</color>
+    <color name="warn">#8a4b00</color>
+    <color name="bad">#b3261e</color>
+
+    <!-- Behind the first letter of a contact, which is white. -->
+    <color name="avatar_1">#a0443c</color>
+    <color name="avatar_2">#2b7a6b</color>
+    <color name="avatar_3">#343e6b</color>
+    <color name="avatar_4">#6b4a8a</color>
+    <color name="avatar_5">#7a5a1e</color>
+
+    <!-- Over the picture of a call, light and dark alike. -->
     <color name="picture">#111318</color>
     <color name="tool">#b81b1d22</color>
     <color name="off">#f9c6c0</color>
     <color name="on_off">#8a1109</color>
     <color name="hang_up">#d92d20</color>
-    <!-- Around the one pink button of a view, seen on a light background only. -->
-    <color name="key_edge">#1c1b1f</color>
-    <color name="good">#1b6e3a</color>
-    <color name="warn">#8a4b00</color>
-    <color name="bad">#b3261e</color>
 </resources>
