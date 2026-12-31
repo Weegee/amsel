@@ -1789,7 +1789,8 @@ fn menu(model: &Model, pen: &Pen, window: Rect, scene: &mut Scene) {
         End::Pick(values.swap_remove(now.min(values.len() - 1)), enabled)
     };
     let told = |word, value| Line { id: None, word, end: End::Value(value) };
-    let way = model.way.clone().unwrap_or_else(|| "…".into());
+    // As high as what will stand there, or the rows below would move away from the pointer.
+    let way = model.way.clone().unwrap_or_else(|| "…\n\u{a0}".into());
     let safe = vec![told(gettext("Check code"), halves(&model.code)), told(gettext("Connection"), way)];
     inner.group(None, safe);
     let [noise, always, hint] = <[Line; 3]>::try_from(switches(model)).unwrap_or_else(|_| unreachable!());
@@ -2368,7 +2369,19 @@ mod tests {
         assert!(low.is_empty(), "too faint: {low:#?}");
     }
 
-    /// The scrollbars lie on these two grounds.
+    /// The way of a call is known a moment after it was accepted, when the pointer may be on a row.
+    #[test]
+    fn the_rows_of_the_menu_stay_where_they_are() {
+        let pen = Pen::new(Theme::default());
+        let mut model = model(View::Call);
+        model.menu = true;
+        let speaker = |model: &Model| scene(model, &pen, (1000, 640)).control(Id::MenuSpeaker).map(|c| c.at);
+        let before = speaker(&model);
+        model.way = Some("in the local network\nOnly your guest sees your IP address.".into());
+        assert_eq!(speaker(&model), before);
+    }
+
+    /// A scrollbar lies on the ground of a card.
     #[test]
     fn a_scrollbar_can_be_seen() {
         for theme in [Theme::of(false), Theme::of(true)] {
